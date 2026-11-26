@@ -3,11 +3,11 @@
 // fail on each kind of violation.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { checkBundle, checkEntry, linkNodeModules, repoRoot } from "../../../scripts/bundle-net-check.mjs";
+import { checkBundle, checkEntry, linkNodeModules, NET_IMPORT_EXCEPTIONS, repoRoot } from "../../../scripts/bundle-net-check.mjs";
 
 test("real cage bundle: rebuilt byte-identical to the shipped bundle, and network-clean", async () => {
   const r = await checkBundle("cage");
@@ -45,6 +45,9 @@ function withEntry(source, fn) {
 const NEGATIVE = [
   ["node:http import", 'import http from "node:http";\nconsole.log(http.STATUS_CODES[200]);\n', /node:http imported by/],
   ["node:dns import", 'import { lookup } from "node:dns";\nconsole.log(typeof lookup);\n', /node:dns imported by/],
+  ["node:dns/promises import", 'import { lookup } from "node:dns/promises";\nconsole.log(typeof lookup);\n', /node:dns\/promises imported by/],
+  ["bare dns/promises import", 'import { lookup } from "dns/promises";\nconsole.log(typeof lookup);\n', /node:dns\/promises imported by/],
+  ["node:http2 import", 'import http2 from "node:http2";\nconsole.log(typeof http2.connect);\n', /node:http2 imported by/],
   ["global fetch", 'const r = await fetch("https://example.invalid");\nconsole.log(r.status);\n', /OWNER-NET-GLOBALS/],
   ["globalThis.fetch", "console.log(typeof globalThis.fetch);\n", /OWNER-NET-GLOBALS/],
   ["WebSocket", "console.log(typeof WebSocket);\n", /OWNER-NET-GLOBALS/],
@@ -85,3 +88,22 @@ test("checker accepts the named exceptions and the allowed platform modules", ()
       assert.ok(r.inputs.includes("node_modules/@effect/platform-node-shared/dist/NodeStream.js"));
     },
   ));
+
+test("every named exception in the checker is named in ADR-0064's Network section, with its built-ins", () => {
+  const adr = readFileSync(path.join(repoRoot, ".gitagent/out-of-scope/ADR-0064-effect-migration.md"), "utf8");
+  const section = adr.slice(adr.indexOf("### Network"), adr.indexOf("S3.8 adds the whole-tree"));
+  assert.ok(section.length > 100, "ADR-0064 Network section found");
+  // file (without the packages/ prefix) -> the ADR line naming it; `a/{b,c}.ts` names a/b.ts and a/c.ts
+  const named = new Map();
+  for (const line of section.split("\n")) {
+    for (const [, token] of line.matchAll(/`([^`]+\.ts)`/g)) {
+      const brace = /^(.*)\{([^}]+)\}(.*)$/.exec(token);
+      for (const t of brace ? brace[2].split(",").map((x) => brace[1] + x + brace[3]) : [token]) named.set(t.replace(/^packages\//, ""), line);
+    }
+  }
+  for (const [file, builtins] of Object.entries(NET_IMPORT_EXCEPTIONS)) {
+    const line = named.get(file.replace(/^packages\//, ""));
+    assert.ok(line, `${file} is not named in ADR-0064's Network section`);
+    for (const b of builtins) assert.ok(line.includes(`node:${b}`), `ADR-0064 does not name node:${b} for ${file}`);
+  }
+});

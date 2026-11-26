@@ -6,7 +6,8 @@
 //     the six allowed ones (NodeSink, NodeStream and internal/* only as dependencies of those six);
 //   - an input importing node:http, node:https, node:http2, node:tls, node:dgram, node:dns or node:net, except the
 //     named-exception files of ADR-0064;
-//   - an included input (bytesInOutput > 0) whose source matches the OWNER-NET-GLOBALS pattern of
+//   - a module from effect's network folders other than the nine D1 data modules;
+//   - an included input (bytesInOutput > 0) whose source file matches the OWNER-NET-GLOBALS pattern of
 //     TARGET_ARCHITECTURE.yaml (global fetch, WebSocket) outside that rule's owners.
 // For the real bundles it first proves that the copied build options have not drifted: the rebuilt output must be
 // byte-identical to the shipped dist files. A probe bundle uses a generated entry (in the temp dir) that re-exports the
@@ -32,8 +33,29 @@ export const PLATFORM_ALLOWED = ["NodeFileSystem", "NodePath", "NodeChildProcess
 export const PLATFORM_TRANSITIVE = ["NodeSink", "NodeStream", "internal/utils", "internal/stream", "internal/nodeChildProcessSpawner"];
 export const NET_BUILTINS = ["http", "https", "http2", "tls", "dgram", "dns", "net"];
 export const BANNED_PACKAGES = ["ws", "undici", "@effect/platform-node"];
+/**
+ * effect's network-capable folders (dist/<folder>/...). Only EFFECT_DATA_MODULES may be bundled from them. sql,
+ * persistence and reactivity are not listed: the root barrel reaches them internally and they open no connection.
+ */
+export const EFFECT_NET_FOLDERS = ["http", "http-api", "net", "rpc", "socket", "cluster", "devtools", "observability", "ai", "chat", "eventlog", "workers", "workflow", "graphql", "jose"];
+/** The nine pure-data modules effect/Schema loads (ADR-0064 D1), plus their internal helper http/internal/urlParams. */
+export const EFFECT_DATA_MODULES = [
+  "http/Cookies",
+  "http/Headers",
+  "http/UrlParams",
+  "http/internal/urlParams",
+  "net/Dns",
+  "net/Host",
+  "net/IpInterface",
+  "net/IpNetwork",
+  "net/NetAddress",
+];
 
-/** ADR-0064 named exceptions for node: network built-ins, as repository-relative files. */
+/**
+ * ADR-0064 named exceptions for node: network built-ins, as repository-relative files. This is a hand copy of the
+ * "Network: ADR-0055 upheld" list in .gitagent/out-of-scope/ADR-0064-effect-migration.md and must match it;
+ * packages/opengantry-cage/tests/bundle-net.test.mjs checks that every file here is named in the ADR.
+ */
 export const NET_IMPORT_EXCEPTIONS = {
   "packages/cage/src/sandbox-probe/probe.ts": ["net", "dgram"],
   "packages/missions/src/npm-ci/fetch.ts": ["https", "tls"],
@@ -227,14 +249,22 @@ export function analyseMetafile(metafile, absWorkingDir) {
     const rel = repoRel(absWorkingDir, p);
     const pkg = packageOf(rel);
     if (pkg && BANNED_PACKAGES.includes(pkg.name)) problems.push(`banned package bundled: ${rel}`);
+    if (pkg?.name === "effect") {
+      const mod = platformModule(pkg.sub);
+      if (EFFECT_NET_FOLDERS.includes(mod.split("/")[0]) && !EFFECT_DATA_MODULES.includes(mod)) {
+        problems.push(`effect network module outside the nine D1 data modules bundled: ${rel}`);
+      }
+    }
     if (pkg?.name === "@effect/platform-node-shared" && !platformOk(p)) {
       problems.push(`@effect/platform-node-shared module outside the allowlist bundled: ${rel}`);
     }
     for (const imp of metafile.inputs[p].imports) {
+      // A subpath (node:dns/promises, dns/promises) is judged by its first segment.
       const spec = imp.path.replace(/^node:/, "");
-      if (imp.external && NET_BUILTINS.includes(spec)) {
+      const builtin = spec.split("/")[0];
+      if (imp.external && NET_BUILTINS.includes(builtin)) {
         const allowed = NET_IMPORT_EXCEPTIONS[rel] ?? [];
-        if (!allowed.includes(spec)) problems.push(`network built-in node:${spec} imported by ${rel} (not a named exception)`);
+        if (!allowed.includes(builtin)) problems.push(`network built-in node:${spec} imported by ${rel} (not a named exception)`);
       }
       if (imp.external && BANNED_PACKAGES.some((b) => imp.path === b || imp.path.startsWith(`${b}/`))) {
         problems.push(`banned package ${imp.path} imported (external) by ${rel}`);

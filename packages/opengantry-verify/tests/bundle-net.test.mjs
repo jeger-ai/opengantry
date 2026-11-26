@@ -58,3 +58,39 @@ test("checker fails on an Effect network module reached through the package's ./
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ADR-0064 D1: from effect's network folders only the nine data modules that effect/Schema loads (plus their internal
+// urlParams helper) may be bundled; any other module there fails by that rule, whatever it imports.
+for (const spec of ["effect/socket/Socket", "effect/http/HttpClient", "effect/rpc/RpcClient"]) {
+  test(`checker fails on ${spec} by the D1 data-module rule`, async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "bundle-net-neg-"));
+    try {
+      const file = path.join(dir, "entry.mjs");
+      writeFileSync(file, `import * as M from ${JSON.stringify(spec)};\nconsole.log(Object.keys(M).length);\n`);
+      const r = await checkEntry(file);
+      const mod = `node_modules/effect/dist/${spec.slice("effect/".length)}.js`;
+      assert.ok(
+        r.problems.includes(`effect network module outside the nine D1 data modules bundled: ${mod}`),
+        r.problems.join("\n"),
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test("probe bundles carry only the D1 data modules from effect's network folders", async () => {
+  const r = await checkBundle("verify", { probe: true });
+  const net = r.effectInputs.filter((i) => /^node_modules\/effect\/dist\/(http|net)\//.test(i)).sort();
+  assert.deepEqual(net, [
+    "node_modules/effect/dist/http/Cookies.js",
+    "node_modules/effect/dist/http/Headers.js",
+    "node_modules/effect/dist/http/UrlParams.js",
+    "node_modules/effect/dist/http/internal/urlParams.js",
+    "node_modules/effect/dist/net/Dns.js",
+    "node_modules/effect/dist/net/Host.js",
+    "node_modules/effect/dist/net/IpInterface.js",
+    "node_modules/effect/dist/net/IpNetwork.js",
+    "node_modules/effect/dist/net/NetAddress.js",
+  ]);
+});
