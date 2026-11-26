@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const PROJECT = path.join("test", "effect-compat");
 const PROBES = ["core", "git", "cage", "plane", "verify", "missions", "cli"];
+const BUNDLE_PROBES = ["cage-effects", "verify-cli-effects", "verify-index-effects"];
 
 const COMPILERS: ReadonlyArray<{ name: string; argv: ReadonlyArray<string> }> = [
   { name: "TypeScript 7", argv: [path.join(ROOT, "node_modules", ".bin", "tsc")] },
@@ -26,6 +27,15 @@ test("test/effect-compat has one probe file per package", () => {
     assert.ok(existsSync(path.join(ROOT, PROJECT, `${probe}.ts`)), `missing probe ${PROJECT}/${probe}.ts`);
   }
   assert.ok(existsSync(path.join(ROOT, PROJECT, "tsconfig.json")), `missing ${PROJECT}/tsconfig.json`);
+});
+
+test("the probe bundles' Effect modules (test/effect-compat/bundle/) are part of the type-checked project", () => {
+  const list = runCompiler(COMPILERS[0]!.argv, ["-p", PROJECT, "--listFilesOnly"]);
+  assert.equal(list.status, 0, list.stderr);
+  const files = list.stdout.split(/\r?\n/).map((f) => f.split(path.sep).join("/"));
+  for (const probe of BUNDLE_PROBES) {
+    assert.ok(files.some((f) => f.endsWith(`test/effect-compat/bundle/${probe}.ts`)), `${probe}.ts is not type-checked`);
+  }
 });
 
 for (const compiler of COMPILERS) {

@@ -3,9 +3,9 @@
 // scripts/bundle-net-check.mjs generates the probe entry: `export *` from this module, then from the real library entry
 // (src/cli/verify-lib.ts).
 import { Effect } from "effect";
-import * as probeCore from "../core.ts";
-import * as probeGit from "../git.ts";
-import * as probeVerify from "../verify.ts";
+import * as probeCore from "../core.js";
+import * as probeGit from "../git.js";
+import * as probeVerify from "../verify.js";
 
 export { Cause, Effect, Exit, Layer } from "effect";
 
