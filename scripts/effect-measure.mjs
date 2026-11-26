@@ -61,7 +61,12 @@ async function buildAll() {
   return built;
 }
 
-/** Size rows: [label, before, after, budget, note]. */
+const nodeMajor = () => Number(process.versions.node.split(".")[0]);
+/** gzip rows depend on Node's bundled zlib; --check-sizes compares them only on the Node major recorded in the table. */
+const GZIP_LABEL = "gzip -9";
+const NODE_MAJOR_RE = /gzip rows measured on Node major (\d+)/;
+
+/** Size rows as table lines. */
 function sizeRows(built) {
   const rows = [];
   for (const [name, label] of [
@@ -71,7 +76,7 @@ function sizeRows(built) {
     const before = totals(built[`${name}:before`]);
     const after = totals(built[`${name}:after`]);
     rows.push([`${label}, raw`, before.raw, after.raw]);
-    rows.push([`${label}, gzip -9`, before.gzip, after.gzip]);
+    rows.push([`${label}, ${GZIP_LABEL}`, before.gzip, after.gzip]);
   }
   const unpacked = cageUnpackedSize();
   const estimate = unpacked - totals(built["cage:before"]).raw + totals(built["cage:after"]).raw;
@@ -96,31 +101,36 @@ function timeOnce(argv, opts) {
   return { ms, status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-/** Median of `runs` timings for before and after, interleaved, after one warm-up each; exit codes must be stable. */
+/**
+ * Median of `runs` timings for before and after, interleaved, after one warm-up each. Every run must exit 0, and
+ * `c.expect(stdout + stderr)` (when given) must hold, so a timing never comes from a different code path.
+ */
 function timePair(before, after, runs) {
   const samples = { before: [], after: [] };
-  const status = {};
-  for (const [k, c] of Object.entries({ before, after })) status[k] = timeOnce(c.argv, c.opts).status;
+  const run = (k, c) => {
+    const r = timeOnce(c.argv, c.opts);
+    if (r.status !== 0) throw new Error(`${k}: node ${c.argv.join(" ")} exited ${r.status}, expected 0\n${r.stderr}`);
+    if (c.expect && !c.expect.test(r.stdout + r.stderr)) throw new Error(`${k}: node ${c.argv.join(" ")} output does not match ${c.expect}:\n${r.stdout}${r.stderr}`);
+    return r.ms;
+  };
+  for (const [k, c] of Object.entries({ before, after })) run(k, c);
   for (let i = 0; i < runs; i++) {
-    for (const [k, c] of Object.entries({ before, after })) {
-      const r = timeOnce(c.argv, c.opts);
-      if (r.status !== status[k]) throw new Error(`${c.argv.join(" ")}: exit ${r.status}, expected ${status[k]}\n${r.stderr}`);
-      samples[k].push(r.ms);
-    }
+    for (const [k, c] of Object.entries({ before, after })) samples[k].push(run(k, c));
   }
-  return { before: median(samples.before), after: median(samples.after), status };
+  return { before: median(samples.before), after: median(samples.after) };
 }
 
-function gitEnv() {
+/** The inherited env without GIT_* (a hook's GIT_DIR) and GANTRY_* (an executor shell's GANTRY_MISSION and friends). */
+function cleanEnv() {
   const env = { ...process.env };
-  for (const k of Object.keys(env)) if (k.startsWith("GIT_")) delete env[k];
+  for (const k of Object.keys(env)) if (k.startsWith("GIT_") || k.startsWith("GANTRY_")) delete env[k];
   return env;
 }
 
 /** A temp git repo with one commit and no mission (the plain pre-commit hook path). */
 function hookRepo() {
   const dir = mkdtempSync(path.join(os.tmpdir(), "effect-measure-hook-"));
-  const env = gitEnv();
+  const env = cleanEnv();
   const git = (...args) => execFileSync("git", args, { cwd: dir, env, stdio: "pipe" });
   git("init", "-q");
   git("config", "user.email", "probe@example.invalid");
@@ -141,26 +151,26 @@ function timingRows(built, runs) {
     const rows = [];
     const add = (label, t) => {
       const budget = Math.ceil(t.after * TIME_FACTOR);
-      const exits = t.status.before === t.status.after ? `exit ${t.status.before}` : `exit ${t.status.before} / ${t.status.after}`;
-      rows.push(`| ${label} (${exits}) | ${t.before.toFixed(1)} | ${t.after.toFixed(1)} | ${budget} |`);
+      rows.push(`| ${label} | ${t.before.toFixed(1)} | ${t.after.toFixed(1)} | ${budget} |`);
     };
-    add("`gantry --version` (after: Effect preload)", timePair({ argv: [cli, "--version"] }, { argv: [...preload, cli, "--version"] }, runs));
+    const env = cleanEnv();
+    const version = { opts: { env }, expect: /^\d+\.\d+\.\d+/ };
+    add("`gantry --version` (after: Effect preload)", timePair({ argv: [cli, "--version"], ...version }, { argv: [...preload, cli, "--version"], ...version }, runs));
+    // src/cli/commands/hook.ts prints this line when no mission is pinned (no GANTRY_MISSION*, no pin file).
+    const hook = { opts: { cwd: repo.dir, env: repo.env }, expect: /pre-commit: no pinned mission — skipping TMVC guard/ };
     add(
       "`gantry hook pre-commit`, repo with one commit and no mission (after: Effect preload)",
-      timePair(
-        { argv: [cli, "hook", "pre-commit"], opts: { cwd: repo.dir, env: repo.env } },
-        { argv: [...preload, cli, "hook", "pre-commit"], opts: { cwd: repo.dir, env: repo.env } },
-        runs,
-      ),
+      timePair({ argv: [cli, "hook", "pre-commit"], ...hook }, { argv: [...preload, cli, "hook", "pre-commit"], ...hook }, runs),
     );
     const cage = (k) => path.join(built[`cage:${k}`].outDir, "opengantry-cage.js");
-    add("`gantry-cage --help` (bundle)", timePair({ argv: [cage("before"), "--help"] }, { argv: [cage("after"), "--help"] }, runs));
+    const help = { opts: { env }, expect: /gantry-cage/ };
+    add("`gantry-cage --help` (bundle)", timePair({ argv: [cage("before"), "--help"], ...help }, { argv: [cage("after"), "--help"], ...help }, runs));
     const importArgv = (k) => [
       "--input-type=module",
       "-e",
       "import * as lib from " + JSON.stringify(pathToFileURL(path.join(built[`verify:${k}`].outDir, "index.js")).href) + ";\nif (typeof lib.runVerifyContract !== 'function') process.exit(9);\n",
     ];
-    add("verify library import (`index.js`)", timePair({ argv: importArgv("before") }, { argv: importArgv("after") }, runs));
+    add("verify library import (`index.js`)", timePair({ argv: importArgv("before"), opts: { env } }, { argv: importArgv("after"), opts: { env } }, runs));
     return rows;
   } finally {
     rmSync(repo.dir, { recursive: true, force: true });
@@ -171,14 +181,14 @@ function table(size, timing, runs) {
   const date = new Date().toISOString().slice(0, 10);
   const lines = [
     BEGIN,
-    `Measured ${date} by \`node scripts/effect-measure.mjs --write-adr\` (Node ${process.version}, ${process.platform}/${process.arch}, median of ${runs} runs per timing). Status: **proposed — the owner signs before S1.2b.**`,
+    `Measured ${date} by \`node scripts/effect-measure.mjs --write-adr\` (Node ${process.version}, ${process.platform}/${process.arch}, median of ${runs} runs per timing; gzip rows measured on Node major ${nodeMajor()}). Status: **proposed — the owner signs before S1.2b.**`,
     "",
     "| Size | Before (bytes) | After (bytes) | Proposed budget (bytes) |",
     "|---|---:|---:|---:|",
     ...size,
   ];
   if (timing) {
-    lines.push("", "| Cold start, wall clock including node startup | Before (ms) | After (ms) | Proposed budget (ms) |", "|---|---:|---:|---:|", ...timing);
+    lines.push("", "| Cold start, wall clock including node startup; every run exits 0 | Before (ms) | After (ms) | Proposed budget (ms) |", "|---|---:|---:|---:|", ...timing);
   }
   lines.push(END);
   return lines.join("\n");
@@ -201,14 +211,21 @@ async function main(argv) {
     const size = sizeRows(built);
     if (argv.includes("--check-sizes")) {
       const { text, b, e } = recordedBlock();
-      const recorded = new Set(text.slice(b, e).split("\n"));
-      const stale = size.filter((row) => !recorded.has(row));
+      const block = text.slice(b, e);
+      const recorded = new Set(block.split("\n"));
+      const recordedMajor = Number(NODE_MAJOR_RE.exec(block)?.[1]);
+      const compareGzip = recordedMajor === nodeMajor();
+      if (!compareGzip) {
+        console.log(`effect-measure: gzip rows were recorded on Node major ${recordedMajor}, this is ${nodeMajor()}; comparing raw sizes only`);
+      }
+      const stale = size.filter((row) => (compareGzip || !row.includes(GZIP_LABEL)) && !recorded.has(row));
       if (stale.length > 0) {
         console.error(`effect-measure: ${stale.length} size row(s) in ADR-0064 differ from a fresh build; expected:\n${stale.join("\n")}`);
         console.error("Re-run `node scripts/effect-measure.mjs --write-adr` (sizes changed; the owner re-signs the budgets).");
         return 1;
       }
-      console.log(`effect-measure: the ${size.length} size rows in ADR-0064 match a fresh build`);
+      const checked = size.filter((row) => compareGzip || !row.includes(GZIP_LABEL)).length;
+      console.log(`effect-measure: the ${checked} checked size rows in ADR-0064 match a fresh build`);
       return 0;
     }
     const block = table(size, timingRows(built, runs), runs);
