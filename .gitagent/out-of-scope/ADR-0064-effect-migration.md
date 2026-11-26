@@ -158,7 +158,36 @@ No other lockfile entry changed. A later version or a new transitive package is 
 
 ### Budgets
 
-Cold start and bundle size budgets: measured in S1.2, signed by the owner before S1.2b.
+Cold start and bundle size budgets: measured in S1.2 (MSN-0411), signed by the owner before S1.2b. **Nothing below is enforced until the owner signs it;** S1.2b then enforces the signed rows in `pack:check` and `scripts/cold-start-check.mjs`.
+
+What `scripts/effect-measure.mjs` measures:
+- **Before** is today's code: the cage and verify bundles rebuilt with the options of their `build.mjs` (the rebuild is byte-identical to the shipped `dist/`, checked by `scripts/bundle-net-check.mjs`), and the unbundled main CLI.
+- **After** for the bundles is a probe build: the same options, with an entry that loads the Effect usage under `test/effect-compat/bundle/` first and then the real entry, with `effect` inlined. For verify it includes the `Effect`, `Exit`, `Layer` and `Cause` re-exports of §5. It approximates the size of the migrated code; it does not yet remove any 4.x code (zod, commander and hand-written helpers that later slices delete).
+- **After for the main CLI is an approximation.** The main package is not bundled, so its "after" is today's CLI started with `node --import test/effect-compat/cli-preload.mjs`, which loads the `effect` barrel, `effect/Schema`, `effect/cli`, `effect/process` and the six platform modules before the CLI runs.
+- Sizes are raw bytes and gzip (zlib level 9). The cage package's `npm pack` unpacked size after is an estimate: the unpacked size minus the old bundle plus the probe bundle, against the existing 2 MiB cap (`packages/opengantry-cage/tests/size-budget.test.mjs`).
+- Cold start is the median wall clock of N runs (default 20), including Node's own startup, interleaving before and after after one warm-up each. The pre-commit row runs in a temp repository with one commit and no mission, the plain hook path.
+- Proposed budgets: sizes `ceil(after × 1.10)` bytes, cold start `ceil(median after × 1.25)` ms. The MSN-0411 gate runs `--check-sizes`, which rebuilds the size rows and fails when they differ from this table; timings vary by machine and are never checked.
+
+<!-- effect-measure:begin -->
+Measured 2026-11-26 by `node scripts/effect-measure.mjs --write-adr` (Node v24.22.3, linux/x64, median of 20 runs per timing). Status: **proposed — the owner signs before S1.2b.**
+
+| Size | Before (bytes) | After (bytes) | Proposed budget (bytes) |
+|---|---:|---:|---:|
+| cage bundle (`opengantry-cage.js`), raw | 307,108 | 1,226,112 | 1,348,724 |
+| cage bundle (`opengantry-cage.js`), gzip -9 | 84,599 | 314,071 | 345,479 |
+| verify bundle (all `.js` outputs: `index.js`, `cli.js`, chunks), raw | 315,449 | 1,210,591 | 1,331,651 |
+| verify bundle (all `.js` outputs: `index.js`, `cli.js`, chunks), gzip -9 | 88,547 | 313,638 | 345,002 |
+| cage package, npm pack unpacked size (after: estimate; cap 2,097,152) | 312,081 | 1,231,085 | 1,354,194 |
+
+| Cold start, wall clock including node startup | Before (ms) | After (ms) | Proposed budget (ms) |
+|---|---:|---:|---:|
+| `gantry --version` (after: Effect preload) (exit 0) | 148.7 | 273.0 | 342 |
+| `gantry hook pre-commit`, repo with one commit and no mission (after: Effect preload) (exit 0) | 155.9 | 279.3 | 350 |
+| `gantry-cage --help` (bundle) (exit 0) | 36.0 | 81.2 | 102 |
+| verify library import (`index.js`) (exit 0) | 63.0 | 93.0 | 117 |
+<!-- effect-measure:end -->
+
+Reading the table (MSN-0411): with `effect` inlined, both bundles grow about fourfold; the cage package estimate stays well under its 2 MiB cap. The largest cold-start cost is the main CLI's "after", because the unbundled `effect` barrel and its root modules load file by file. The bundled cage and verify pay far less. Both points are inputs to the owner's signature; the metafile check (`scripts/bundle-net-check.mjs`) found no network module, global `fetch` or `WebSocket` in either bundle, before or after.
 
 ## Consequences
 
