@@ -214,6 +214,10 @@ async function main(argv) {
       const block = text.slice(b, e);
       const recorded = new Set(block.split("\n"));
       const recordedMajor = Number(NODE_MAJOR_RE.exec(block)?.[1]);
+      if (!Number.isInteger(recordedMajor)) {
+        console.error("effect-measure: ADR-0064's table does not record the Node major of its gzip rows; re-run --write-adr");
+        return 1;
+      }
       const compareGzip = recordedMajor === nodeMajor();
       if (!compareGzip) {
         console.log(`effect-measure: gzip rows were recorded on Node major ${recordedMajor}, this is ${nodeMajor()}; comparing raw sizes only`);
