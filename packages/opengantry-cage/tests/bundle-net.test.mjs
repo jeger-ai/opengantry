@@ -48,6 +48,14 @@ const NEGATIVE = [
   ["node:dns/promises import", 'import { lookup } from "node:dns/promises";\nconsole.log(typeof lookup);\n', /node:dns\/promises imported by/],
   ["bare dns/promises import", 'import { lookup } from "dns/promises";\nconsole.log(typeof lookup);\n', /node:dns\/promises imported by/],
   ["node:http2 import", 'import http2 from "node:http2";\nconsole.log(typeof http2.connect);\n', /node:http2 imported by/],
+  ["the internal alias _http_client", 'import client from "_http_client";\nconsole.log(typeof client);\n', /node:_http_client imported by/],
+  ["the internal alias node:_tls_wrap", 'import wrap from "node:_tls_wrap";\nconsole.log(typeof wrap);\n', /node:_tls_wrap imported by/],
+  [
+    "process.getBuiltinModule(\"node:net\")",
+    'const net = process.getBuiltinModule("node:net");\nconsole.log(typeof net.connect);\n',
+    /getBuiltinModule naming a network built-in in .*entry\.mjs: node:net/,
+  ],
+  ["process.getBuiltinModule('_http_agent')", "console.log(typeof process.getBuiltinModule('_http_agent'));\n", /getBuiltinModule naming a network built-in/],
   ["global fetch", 'const r = await fetch("https://example.invalid");\nconsole.log(r.status);\n', /OWNER-NET-GLOBALS/],
   ["globalThis.fetch", "console.log(typeof globalThis.fetch);\n", /OWNER-NET-GLOBALS/],
   ["WebSocket", "console.log(typeof WebSocket);\n", /OWNER-NET-GLOBALS/],
@@ -106,4 +114,16 @@ test("every named exception in the checker is named in ADR-0064's Network sectio
     assert.ok(line, `${file} is not named in ADR-0064's Network section`);
     for (const b of builtins) assert.ok(line.includes(`node:${b}`), `ADR-0064 does not name node:${b} for ${file}`);
   }
+});
+
+// An effect bump that pulls a new top-level folder into the bundle fails here visibly (ADR-0064 Network, MSN-0411).
+test("probe cage bundle: the exact set of top-level effect folders", async () => {
+  const r = await checkBundle("cage", { probe: true });
+  const folders = new Set(
+    r.effectInputs.map((i) => {
+      const rest = i.slice("node_modules/effect/dist/".length).split("/");
+      return rest.length > 1 ? rest[0] : "(root modules)";
+    }),
+  );
+  assert.deepEqual([...folders].sort(), ["(root modules)", "cli", "crypto", "encoding", "http", "internal", "net", "persistence", "process", "reactivity", "sql"]);
 });

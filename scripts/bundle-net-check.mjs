@@ -4,7 +4,8 @@
 // can open a network connection:
 //   - a bundled input from `ws`, `undici`, `@effect/platform-node`, or a `@effect/platform-node-shared` module outside
 //     the six allowed ones (NodeSink, NodeStream and internal/* only as dependencies of those six);
-//   - an input importing node:http, node:https, node:http2, node:tls, node:dgram, node:dns or node:net, except the
+//   - an input importing node:http, node:https, node:http2, node:tls, node:dgram, node:dns or node:net (subpaths and
+//     the _http_*/_tls_* aliases included), or an included input calling process.getBuiltinModule on one, except the
 //     named-exception files of ADR-0064;
 //   - a module from effect's network folders other than the nine D1 data modules;
 //   - an included input (bytesInOutput > 0) whose source file matches the OWNER-NET-GLOBALS pattern of
@@ -32,6 +33,19 @@ export const PLATFORM_ALLOWED = ["NodeFileSystem", "NodePath", "NodeChildProcess
  */
 export const PLATFORM_TRANSITIVE = ["NodeSink", "NodeStream", "internal/utils", "internal/stream", "internal/nodeChildProcessSpawner"];
 export const NET_BUILTINS = ["http", "https", "http2", "tls", "dgram", "dns", "net"];
+/**
+ * The network built-in a specifier names, or null. `node:` is stripped, a subpath (dns/promises) is judged by its first
+ * segment, and Node's internal aliases count as their public module (_http_client and the other _http_* as http,
+ * _tls_wrap and _tls_common as tls).
+ */
+export function netBuiltin(specifier) {
+  const first = specifier.replace(/^node:/, "").split("/")[0];
+  if (first.startsWith("_http_")) return "http";
+  if (first.startsWith("_tls_")) return "tls";
+  return NET_BUILTINS.includes(first) ? first : null;
+}
+/** process.getBuiltinModule("…") naming a network built-in or an internal alias (effect's own async_hooks call passes). */
+export const GET_BUILTIN_NET = /getBuiltinModule\s*\(\s*["'`](?:node:)?(https?|http2|tls|net|dgram|dns|_http_\w+|_tls_\w+)\b/g;
 export const BANNED_PACKAGES = ["ws", "undici", "@effect/platform-node"];
 /**
  * effect's network-capable folders (dist/<folder>/...). Only EFFECT_DATA_MODULES may be bundled from them. sql,
@@ -259,10 +273,9 @@ export function analyseMetafile(metafile, absWorkingDir) {
       problems.push(`@effect/platform-node-shared module outside the allowlist bundled: ${rel}`);
     }
     for (const imp of metafile.inputs[p].imports) {
-      // A subpath (node:dns/promises, dns/promises) is judged by its first segment.
       const spec = imp.path.replace(/^node:/, "");
-      const builtin = spec.split("/")[0];
-      if (imp.external && NET_BUILTINS.includes(builtin)) {
+      const builtin = netBuiltin(spec);
+      if (imp.external && builtin) {
         const allowed = NET_IMPORT_EXCEPTIONS[rel] ?? [];
         if (!allowed.includes(builtin)) problems.push(`network built-in node:${spec} imported by ${rel} (not a named exception)`);
       }
@@ -270,10 +283,17 @@ export function analyseMetafile(metafile, absWorkingDir) {
         problems.push(`banned package ${imp.path} imported (external) by ${rel}`);
       }
     }
-    if ((included.get(p) ?? 0) > 0 && !rule.owners.has(rel)) {
-      const abs = path.resolve(absWorkingDir, p);
-      if (existsSync(abs) && rule.pattern.test(readFileSync(abs, "utf8"))) {
+    const abs = path.resolve(absWorkingDir, p);
+    if ((included.get(p) ?? 0) > 0 && existsSync(abs)) {
+      const source = readFileSync(abs, "utf8");
+      if (!rule.owners.has(rel) && rule.pattern.test(source)) {
         problems.push(`global fetch or WebSocket (OWNER-NET-GLOBALS) in included input ${rel}`);
+      }
+      for (const [, name] of source.matchAll(GET_BUILTIN_NET)) {
+        const builtin = netBuiltin(name);
+        if (!(NET_IMPORT_EXCEPTIONS[rel] ?? []).includes(builtin)) {
+          problems.push(`process.getBuiltinModule naming a network built-in in ${rel}: node:${name} (not a named exception)`);
+        }
       }
     }
   }

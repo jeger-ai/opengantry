@@ -94,3 +94,15 @@ test("probe bundles carry only the D1 data modules from effect's network folders
     "node_modules/effect/dist/net/NetAddress.js",
   ]);
 });
+
+// An effect bump that pulls a new top-level folder into the bundle fails here visibly (ADR-0064 Network, MSN-0411).
+test("probe verify bundle: the exact set of top-level effect folders", async () => {
+  const r = await checkBundle("verify", { probe: true });
+  const folders = new Set(
+    r.effectInputs.map((i) => {
+      const rest = i.slice("node_modules/effect/dist/".length).split("/");
+      return rest.length > 1 ? rest[0] : "(root modules)";
+    }),
+  );
+  assert.deepEqual([...folders].sort(), ["(root modules)", "cli", "crypto", "encoding", "http", "internal", "net", "persistence", "process", "reactivity", "sql"]);
+});
