@@ -189,3 +189,17 @@ test("a reference folder whose packages are not the published 4.1.0 is refused, 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a reference that resolves into this checkout is refused, although the checkout still says 4.1.0", T, () => {
+  const dir = tmp("cold-start-");
+  try {
+    const ref = path.join(dir, "ref");
+    fs.mkdirSync(path.join(ref, "node_modules", "@jeger-ai"), { recursive: true });
+    fs.symlinkSync(ROOT, path.join(ref, "node_modules", "@jeger-ai", "opengantry"));
+    const r = run(COLD, ["--runs", "1", "--reference", ref, "--current", fakeSide(path.join(dir, "cur"), 0)]);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /the reference @jeger-ai\/opengantry resolves into this checkout/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

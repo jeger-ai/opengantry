@@ -11,7 +11,7 @@
 // run must exit 0 and print its expected output, so a timing never comes from an error path.
 import { execFileSync, spawnSync } from "node:child_process";
 import console from "node:console";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -22,6 +22,7 @@ export const REFERENCE_VERSION = "4.1.0";
 /**
  * The registry as it stood when S1.2 measured (ADR-0064): npm resolves the reference's dependency ranges to the newest
  * versions published before this date, so the reference does not drift as its dependencies publish new releases.
+ * It moves together with REFERENCE_VERSION: the reference packages themselves must be published before it.
  */
 const REFERENCE_BEFORE = "2026-11-26";
 const RUN_TIMEOUT_MS = 60_000;
@@ -69,10 +70,17 @@ function installReference() {
   }
 }
 
-/** Refuse a reference whose packages are not the published 4.1.0 ones (a later build would make every ratio ~1). */
+/**
+ * Refuse a reference whose packages are not the published 4.1.0 ones (a later build would make every ratio ~1). This
+ * checkout still says 4.1.0 in its package.json files, so a package resolving into it is refused as well.
+ */
 function checkReferenceVersion(dir) {
+  const root = realpathSync(repoRoot);
   for (const p of REFERENCE_PACKAGES) {
-    const file = path.join(dir, "node_modules", "@jeger-ai", p, "package.json");
+    const pkgDir = path.join(dir, "node_modules", "@jeger-ai", p);
+    const real = existsSync(pkgDir) ? realpathSync(pkgDir) : null;
+    if (real !== null && (real === root || real.startsWith(root + path.sep))) throw new Error(`the reference @jeger-ai/${p} resolves into this checkout (${real}), not to the published ${REFERENCE_VERSION}`);
+    const file = path.join(pkgDir, "package.json");
     const version = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).version : null;
     if (version !== REFERENCE_VERSION) throw new Error(`the reference @jeger-ai/${p} is ${String(version)}, not ${REFERENCE_VERSION} (${file})`);
   }
@@ -87,15 +95,20 @@ function cleanEnv() {
 /** A temp git repo with one commit and no mission: the plain pre-commit hook path. */
 function hookRepo(env) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "gantry-cold-start-hook-"));
-  const git = (...args) => execFileSync("git", args, { cwd: dir, env, stdio: "pipe" });
-  git("init", "-q");
-  git("config", "user.email", "probe@example.invalid");
-  git("config", "user.name", "probe");
-  git("config", "commit.gpgsign", "false");
-  writeFileSync(path.join(dir, "README.md"), "probe\n");
-  git("add", "README.md");
-  git("commit", "-q", "-m", "init");
-  return dir;
+  try {
+    const git = (...args) => execFileSync("git", args, { cwd: dir, env, stdio: "pipe" });
+    git("init", "-q");
+    git("config", "user.email", "probe@example.invalid");
+    git("config", "user.name", "probe");
+    git("config", "commit.gpgsign", "false");
+    writeFileSync(path.join(dir, "README.md"), "probe\n");
+    git("add", "README.md");
+    git("commit", "-q", "-m", "init");
+    return dir;
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
 }
 
 function median(xs) {
