@@ -96,7 +96,7 @@ Effect adds no network path. ADR-0052's non-goal and ADR-0055's single opt-in ex
 
 S3.8 adds the whole-tree `node:` network bans, with these files as owners.
 
-**Allowed subpaths of `@effect/platform-node-shared`:** `NodeFileSystem`, `NodePath`, `NodeChildProcessSpawner`, `NodeRuntime`, `NodeStdio`, `NodeTerminal` (D1). Only `packages/git/src/platform.ts` may import them. None of them imports `ws` or a Node network built-in (checked in the 4.1.5 `dist/`). Through `effect` they may reach the nine pure-data `http` and `net` modules of D1, which open no connection.
+**Allowed subpaths of `@effect/platform-node-shared`:** `NodeFileSystem`, `NodePath`, `NodeChildProcessSpawner`, `NodeRuntime`, `NodeStdio`, `NodeTerminal` (D1). Only `packages/git/src/platform.ts` may import them. None of them imports `ws` or a Node network built-in (checked in the 4.1.5 `dist/`). Through `effect` they may reach the nine pure-data `http` and `net` modules of D1, which open no connection. `NodeChildProcessSpawner` and `NodeStdio` import `NodeSink` and `NodeStream`, which in turn use `internal/*`; these are allowed in a bundle only as dependencies of the six allowed modules, and a direct import still fails (`RULE-NET-EFFECT` and the metafile check).
 
 **Banned modules**, in every production file:
 - `ws`, `undici` and `@effect/platform-node`, each with any subpath;
@@ -125,8 +125,9 @@ The rules are regex pattern and owner rules, because import rules match a specif
 - a method or function definition named `fetch` matches `OWNER-NET-GLOBALS` (a false positive, the safe direction); name such members otherwise;
 - `fetch` used as a value (`{ fetch }`, `const f = fetch`) gets past `OWNER-NET-GLOBALS`;
 - `createRequire(import.meta.url)("…")`, or a `require` function under another name, gets past every import rule.
+- a computed-string `import(x)` and `process.binding(…)` get past every import rule and the metafile check: esbuild cannot resolve a computed specifier, so it stays an unbundled runtime import, and `process.binding` is no import at all (the same holds for `createRequire`).
 
-The main package is not bundled (its `exports` point at `dist/cli/*.js`), so for it these rules are the only guard against a direct import. The slim cage and verify bundles also get the esbuild metafile check (S1.2). It bans `ws`, `undici`, `node:http`, `node:https`, `node:http2`, `node:net`, `node:tls`, `node:dgram`, `node:dns` and the banned `Node*` modules when they are reached through Effect. It names the nine data modules of D1 as allowed, and it scans the output for `globalThis.fetch`, `fetch(` and `WebSocket` outside the named exceptions.
+The main package is not bundled (its `exports` point at `dist/cli/*.js`), so for it these rules are the only guard against a direct import. The slim cage and verify bundles also get the esbuild metafile check (S1.2). `scripts/bundle-net-check.mjs` rebuilds each bundle with `metafile: true` and fails on any bundled `ws`, `undici` or `@effect/platform-node` module, on a `@effect/platform-node-shared` module outside the six (and their dependencies above), and on an import of `node:http`, `node:https`, `node:http2`, `node:net`, `node:tls`, `node:dgram` or `node:dns`, subpaths such as `node:dns/promises` included, outside the named exception files. From effect's network folders (`http`, `http-api`, `net`, `rpc`, `socket`, `cluster`, `devtools`, `observability`, `ai`, `chat`, `eventlog`, `workers`, `workflow`, `graphql`, `jose`) only the nine data modules of D1 and their helper `http/internal/urlParams` may be bundled. The other effect folders that ship (`internal`, `encoding`, `crypto`, `sql`, `persistence`, `reactivity`, `process`, `cli`; besides the nine D1 modules in `http` and `net`) are reached through the barrel, `Schema`, `Random` and the probes' own `effect/cli` and `effect/process` imports, and none opens a connection; the built-in and globals checks still run on every one of them, and both bundle-net tests pin the exact set of top-level effect folders in each probe bundle, so an effect bump that pulls in a new folder fails visibly. Node's internal aliases (`_http_*`, `_tls_*`) count as `node:http` and `node:tls`, and a `process.getBuiltinModule(…)` call naming a network built-in in an input that contributes bytes fails like an import. It does not scan the bundle output: it applies the `OWNER-NET-GLOBALS` pattern (global `fetch`, `WebSocket`) to the source file of every input that contributes bytes to the output, outside that rule's two owners.
 
 ### Dependencies and the reviewed lockfile graph
 
@@ -158,7 +159,37 @@ No other lockfile entry changed. A later version or a new transitive package is 
 
 ### Budgets
 
-Cold start and bundle size budgets: measured in S1.2, signed by the owner before S1.2b.
+Cold start and bundle size budgets: measured in S1.2 (MSN-0411), signed by the owner before S1.2b. **Nothing below is enforced until the owner signs it;** S1.2b then enforces the signed rows in `pack:check` and `scripts/cold-start-check.mjs`.
+
+What `scripts/effect-measure.mjs` measures:
+- **Before** is today's code: the cage and verify bundles rebuilt with the options of their `build.mjs` (the rebuild is byte-identical to the shipped `dist/`, checked by `scripts/bundle-net-check.mjs`), and the unbundled main CLI.
+- **Compilers:** one `-p` project, `test/effect-compat/` on the base config, stands in for the spec's per-package `tsc -b`; TypeScript 7 and 6 must both pass it (`packages/core/tests/effect-compat.test.ts`).
+- **After** for the bundles is a probe build: the same options, with an entry that loads the Effect usage under `test/effect-compat/bundle/` first and then the real entry, with `effect` inlined. For verify it includes the `Effect`, `Exit`, `Layer` and `Cause` re-exports of §5. It approximates the size of the migrated code; it does not yet remove any 4.x code (zod, commander and hand-written helpers that later slices delete).
+- **After for the main CLI is an approximation.** The main package is not bundled, so its "after" is today's CLI started with `node --import test/effect-compat/cli-preload.mjs`, which loads the `effect` barrel, `effect/Schema`, `effect/cli`, `effect/process` and the six platform modules before the CLI runs.
+- Sizes are raw bytes and gzip (zlib level 9). The cage package's `npm pack` unpacked size after is an estimate: the unpacked size minus the old bundle plus the probe bundle, against the existing 2 MiB cap (`packages/opengantry-cage/tests/size-budget.test.mjs`).
+- Cold start is the median wall clock of N runs (default 20), including Node's own startup, interleaving before and after after one warm-up each. The pre-commit row runs in a temp repository with one commit and no mission, the plain hook path.
+- Proposed budgets: sizes `ceil(after × 1.10)` bytes, cold start `ceil(median after × 1.25)` ms. The MSN-0411 gate runs `--check-sizes`, which rebuilds the size rows and fails when they differ from this table. Raw sizes are always compared; gzip sizes depend on Node's bundled zlib, so they are compared only on the Node major recorded in the table. Timings vary by machine and are never checked; every timed run must exit 0 and print its expected output (the version, the no-pinned-mission hook line, the cage help), with `GIT_*` and `GANTRY_*` removed from the environment.
+
+<!-- effect-measure:begin -->
+Measured 2026-11-26 by `node scripts/effect-measure.mjs --write-adr` (Node v24.22.3, linux/x64, median of 20 runs per timing; gzip rows measured on Node major 24). Status: **proposed — the owner signs before S1.2b.**
+
+| Size | Before (bytes) | After (bytes) | Proposed budget (bytes) |
+|---|---:|---:|---:|
+| cage bundle (`opengantry-cage.js`), raw | 307,108 | 1,226,112 | 1,348,724 |
+| cage bundle (`opengantry-cage.js`), gzip -9 | 84,599 | 314,071 | 345,479 |
+| verify bundle (all `.js` outputs: `index.js`, `cli.js`, chunks), raw | 315,449 | 1,210,591 | 1,331,651 |
+| verify bundle (all `.js` outputs: `index.js`, `cli.js`, chunks), gzip -9 | 88,547 | 313,638 | 345,002 |
+| cage package, npm pack unpacked size (after: estimate; cap 2,097,152) | 312,081 | 1,231,085 | 1,354,194 |
+
+| Cold start, wall clock including node startup; every run exits 0 | Before (ms) | After (ms) | Proposed budget (ms) |
+|---|---:|---:|---:|
+| `gantry --version` (after: Effect preload) | 159.6 | 294.9 | 369 |
+| `gantry hook pre-commit`, repo with one commit and no mission (after: Effect preload) | 163.7 | 299.4 | 375 |
+| `gantry-cage --help` (bundle) | 38.6 | 79.4 | 100 |
+| verify library import (`index.js`) | 66.0 | 92.6 | 116 |
+<!-- effect-measure:end -->
+
+Reading the table (MSN-0411): with `effect` inlined, both bundles grow about fourfold; the cage package estimate stays well under its 2 MiB cap. The largest cold-start cost is the main CLI's "after", because the unbundled `effect` barrel and its root modules load file by file. The bundled cage and verify pay far less. Both points are inputs to the owner's signature; the metafile check (`scripts/bundle-net-check.mjs`) found no network module, global `fetch` or `WebSocket` in either bundle, before or after.
 
 ## Consequences
 
