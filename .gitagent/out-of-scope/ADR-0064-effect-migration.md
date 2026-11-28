@@ -191,6 +191,32 @@ Measured 2026-11-26 by `node scripts/effect-measure.mjs --write-adr` (Node v24.2
 
 Reading the table (MSN-0411): with `effect` inlined, both bundles grow about fourfold; the cage package estimate stays well under its 2 MiB cap. The largest cold-start cost is the main CLI's "after", because the unbundled `effect` barrel and its root modules load file by file. The bundled cage and verify pay far less. Both points are inputs to the owner's signature; the metafile check (`scripts/bundle-net-check.mjs`) found no network module, global `fetch` or `WebSocket` in either bundle, before or after.
 
+### Signed budgets
+
+The owner signed the budgets in chat on 2026-11-28 (MSN-0413, #400 S1.2b). The sizes are signed as proposed above. Cold start is signed as a ratio, not in milliseconds: an absolute limit measured on one machine does not carry to a CI runner, and once the 4.x code is gone there is no "before" left to time. So each cold start is timed against the published 4.1.0 packages (`@jeger-ai/opengantry`, `-cage` and `-verify`) in the same run. Its limit is the measured after/before ratio × 1.25.
+
+- `scripts/size-budget-check.mjs` checks the size rows. `scripts/npm-pack-check.sh` (`pack:check`) runs it after the build. It measures what ships: the cage bundle, every `.js` file in the verify package's `dist/` except `types/`, and the cage package's `npm pack` unpacked size.
+- `scripts/cold-start-check.mjs` (`npm run check:cold-start`) checks the cold-start rows. CI runs it in the `npm_pack` job on Node 24. It installs the 4.1.0 packages into a temp directory with `--ignore-scripts`; this is its only network use. It then times both sides interleaved, median of 20, and every run must exit 0 with its expected output.
+- Changing a limit is a new owner signature, recorded here.
+
+<!-- budgets:signed:begin -->
+Signed by the owner in chat on 2026-11-28. The gzip limits apply on Node major 24 (the zlib they were measured with). On other majors the gzip sizes are reported, not checked.
+
+| id | Budget | Limit | Checked by |
+|---|---|---:|---|
+| `size.cage.raw` | cage bundle (`opengantry-cage.js`), raw | 1,348,724 bytes | `pack:check` |
+| `size.cage.gzip` | cage bundle, gzip -9 | 345,479 bytes | `pack:check` |
+| `size.verify.raw` | verify bundle (all `.js` outputs), raw | 1,331,651 bytes | `pack:check` |
+| `size.verify.gzip` | verify bundle, gzip -9 | 345,002 bytes | `pack:check` |
+| `size.cage.unpacked` | cage package, `npm pack` unpacked size | 1,354,194 bytes | `pack:check` |
+| `cold.version` | `gantry --version` | 2.31 × | `check:cold-start` |
+| `cold.hook` | `gantry hook pre-commit`, repo with one commit and no mission | 2.29 × | `check:cold-start` |
+| `cold.cage-help` | `gantry-cage --help` | 2.57 × | `check:cold-start` |
+| `cold.verify-import` | verify library import (`index.js`) | 1.75 × | `check:cold-start` |
+<!-- budgets:signed:end -->
+
+The ratios come from the S1.2 table, each after/before × 1.25 rounded to two decimals: 294.9 / 159.6 × 1.25 = 2.310, 299.4 / 163.7 × 1.25 = 2.286, 79.4 / 38.6 × 1.25 = 2.571 and 92.6 / 66.0 × 1.25 = 1.754. They hold as the migration removes 4.x code, because the reference stays fixed: the three packages at 4.1.0, with their dependency ranges resolved as the registry stood on 2026-11-26 (`npm install --before`). A reference folder whose packages are not 4.1.0 is refused.
+
 ## Consequences
 
 - Adopters install `effect`, `@effect/platform-node-shared`, `ws`, `@types/ws`, `@types/node` and `undici-types` with the main package. None of the network-capable modules is reachable from an entry. This is a deliberate 4.x consequence: phase 1 lands on `main`, so 4.1.x patch releases already ship these packages.

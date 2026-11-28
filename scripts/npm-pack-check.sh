@@ -50,4 +50,7 @@ if [[ ${#orphans[@]} -gt 0 ]]; then
   exit 1
 fi
 
+# The owner-signed size budgets (ADR-0064, Signed budgets; MSN-0413).
+node scripts/size-budget-check.mjs
+
 echo "pack:check OK ($TARBALL)"

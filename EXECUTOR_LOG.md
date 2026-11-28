@@ -1806,3 +1806,24 @@ MSN-0412 review (CodeRabbit, PR #405). The Node ranges apply to the npm each Nod
 MSN-0412 review (CodeRabbit follow-up, PR #405). A newer npm alone does not clear the hold: only a bundled node-tar 7.5.22 does (npm 11.19.1 and 11.20.0 bundle it), with the npm pinned in the policy; the other checks still apply. The guide and CHANGELOG say so.
 
 MSN-0412 review (CodeRabbit, second follow-up). The CHANGELOG no longer says the stock npm installs; it says that npm passes the bundled-tar check, the policy must still pin it, and the other checks still apply.
+
+## MSN-0413 — Enforce the signed budgets (issue #400 S1.2b)
+
+The owner signed the S1.2 budgets in chat on 2026-11-28. Sizes are signed as proposed. Cold start is signed as a ratio to the published 4.1.0 packages timed in the same run, checked in CI on Node 24. ADR-0064 has a "Signed budgets" block that the scripts read: `scripts/signed-budgets.mjs` parses it, and it must carry the signature, the gzip Node major and every row. `scripts/size-budget-check.mjs` runs in `pack:check` after the build. Measured sizes equal S1.2's "before" column: cage 307,108 / 84,599 bytes, verify 315,449 / 88,547 bytes, cage unpacked 312,081 bytes, each under its limit. `scripts/cold-start-check.mjs` (`npm run check:cold-start`, plus a Node 24 step in the `npm_pack` job) installs `@jeger-ai/opengantry`, `-cage` and `-verify` at 4.1.0 with `--ignore-scripts`, then times both sides interleaved. Today every ratio is 0.92 to 1.04×: the build has no Effect yet. `src/cli/tests/cold-start-budget.test.ts` runs both scripts as child processes against fixture ADRs and fake package folders, with no network.
+
+MSN-0413 review round 1 (fresh reviewer, 4.2 REWORK; no correctness bug in the ratio maths or the comparisons, and both checks fail closed). Applied all nine findings:
+- the reference resolves its dependency ranges as of 2026-11-26 (`npm install --before`), so it does not drift;
+- each reference package must be 4.1.0, and an empty COLD_START_REFERENCE counts as unset;
+- `size.*` rows must be written in bytes and `cold.*` rows as a ratio;
+- timed runs time out after 60 s, and a signal fails the run;
+- the install retries once;
+- the temp dirs are removed on every early failure;
+- the side that runs first alternates;
+- the ADR gives the unrounded ratios (2.310, 2.286, 2.571, 1.754), which round to the signed values;
+- new tests cover the unit mismatch and a non-4.1.0 reference.
+
+Test: 9 passed, 0 failed. `cold-start-check` with `--runs 10`: OK, no temp dirs left.
+
+MSN-0413 review round 2 (same reviewer, 4.6 PASS). It judged `npm install --before` an adequate pin: registry versions and their publish times never change, and the 4.1.0 packages were published on 2026-11-20. A lockfile would add integrity hashes, which is supply-chain hardening outside these budgets. Applied the three low findings: a reference package that resolves into this checkout is refused (the checkout still says 4.1.0), with a new test; a half-made hook repo is removed; a comment says the reference version and its `--before` date move together. Test: 10 passed, 0 failed.
+
+MSN-0413 review (CodeRabbit, PR #407). Two findings, both fixed with a test: relative --reference and --current folders are now resolved to absolute paths before timing, because the hook case runs in a temp repository where a relative path points elsewhere; and a table line whose first cell is a size.* or cold.* id must parse as a budget row, so a malformed duplicate (for example a KiB limit) is refused instead of skipped. Test: 11 passed, 0 failed.
