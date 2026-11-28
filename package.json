@@ -47,6 +47,7 @@
     "validate": "./scripts/dev-validate.sh",
     "prepublishOnly": "npm run build && npm test",
     "pack:check": "./scripts/npm-pack-check.sh",
+    "check:cold-start": "node scripts/cold-start-check.mjs",
     "test": "npm run build && node --import ./dist/cli/tests/test-tmpdir-setup.js --test \"dist/cli/tests/**/*.test.js\" && npm run test:packages && npm run test:cage && npm run test:verify",
     "test:cage": "node --test --test-concurrency=1 \"packages/opengantry-cage/tests/*.test.mjs\"",
     "test:verify": "node --test --test-concurrency=1 \"packages/opengantry-verify/tests/*.test.mjs\"",
