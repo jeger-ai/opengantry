@@ -1823,3 +1823,5 @@ MSN-0413 review round 1 (fresh reviewer, 4.2 REWORK; no correctness bug in the r
 - new tests cover the unit mismatch and a non-4.1.0 reference.
 
 Test: 9 passed, 0 failed. `cold-start-check` with `--runs 10`: OK, no temp dirs left.
+
+MSN-0413 review round 2 (same reviewer, 4.6 PASS). It judged `npm install --before` an adequate pin: registry versions and their publish times never change, and the 4.1.0 packages were published on 2026-11-20. A lockfile would add integrity hashes, which is supply-chain hardening outside these budgets. Applied the three low findings: a reference package that resolves into this checkout is refused (the checkout still says 4.1.0), with a new test; a half-made hook repo is removed; a comment says the reference version and its `--before` date move together. Test: 10 passed, 0 failed.
