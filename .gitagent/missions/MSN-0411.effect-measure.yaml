@@ -106,6 +106,19 @@ interrogation:
     adr_refs:
       - ADR-0060
       - ADR-0064
+  - finding_id: d8c7b517ca10
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "packages/core/tests/effect-compat.test.ts is a test in core's
+      test tree, not a layer file: it type-checks the Effect probes and changes
+      no production code. Skill substrate (Tier-3); the package src folders stay
+      forbidden."
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
   - finding_id: f58d41628a52
     kind: missing_test_criteria
     question: Gate command is not on the skill allowlist. Authorize this gate and
@@ -126,7 +139,29 @@ interrogation:
     adr_refs:
       - ADR-0064
       - ADR-0052
-interrogation_sha256: 0b7993110a89199c561eed3ed7173a4f906a942e68aad5c9fec2928ef5a3bc5b
+interrogation_sha256: 8e07680c39ddf1f32e29ece165dec20cda5216d01960fe848c3c7725e82e727e
+declared_paths:
+  - .gitagent/missions/MSN-0411.effect-measure.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0411.json
+  - EXECUTOR_LOG.md
+  - packages/core/tests/effect-compat.test.ts
+  - packages/opengantry-cage/tests/bundle-net.test.mjs
+  - packages/opengantry-verify/tests/bundle-net.test.mjs
+  - scripts/bundle-net-check.mjs
+  - scripts/effect-measure.mjs
+  - test/effect-compat/bundle/cage-effects.ts
+  - test/effect-compat/bundle/verify-cli-effects.ts
+  - test/effect-compat/bundle/verify-index-effects.ts
+  - test/effect-compat/cage.ts
+  - test/effect-compat/cli-preload.mjs
+  - test/effect-compat/cli.ts
+  - test/effect-compat/core.ts
+  - test/effect-compat/git.ts
+  - test/effect-compat/missions.ts
+  - test/effect-compat/plane.ts
+  - test/effect-compat/tsconfig.json
+  - test/effect-compat/verify.ts
 contract:
   tmvc_roots:
     - .gitagent/missions/MSN-0411.effect-measure.yaml
