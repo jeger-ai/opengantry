@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { parseNpmLockfile } from "#core/dependency-graph.js";
+import { nodeTarProblem } from "#core/dependency-tarball.js";
 import { gitChildEnv } from "#git/git.js";
 import { isolatedNpm } from "#missions/npm-ci/npm.js";
 
@@ -99,21 +100,35 @@ export function npmTarball(manifest: Record<string, unknown>, files: Record<stri
 
 export const sri = (b: Buffer): string => `sha512-${createHash("sha512").update(b).digest("base64")}`;
 
-let npmVersionSeen: string | null = null;
+let npmSeen: { version: string; tarProblem: string | null } | null = null;
 
-/** The version of the npm the executor runs: resolved and run by the executor's own rule (`isolatedNpm`). */
-export function npmVersion(): string {
-  if (npmVersionSeen !== null) return npmVersionSeen;
+/** The npm the executor runs, resolved and run by the executor's own rule (`isolatedNpm`). */
+function executorNpm(): { version: string; tarProblem: string | null } {
+  if (npmSeen !== null) return npmSeen;
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "gantry-npm-version-"));
   try {
     const npm = isolatedNpm(work);
     const v = npm.version();
     assert.ok(npm.path !== null && v !== null, `no npm the executor would run (${String(npm.path)})`);
-    npmVersionSeen = v;
-    return v;
+    npmSeen = { version: v, tarProblem: nodeTarProblem(npm.tarVersion()) };
+    return npmSeen;
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
+}
+
+/** The version of the npm the executor runs. */
+export function npmVersion(): string {
+  return executorNpm().version;
+}
+
+/**
+ * Why the executor's npm holds for its bundled node-tar, or null when that node-tar is a checked one (issue #404).
+ * Node 24.15.0 ships npm 11.12.1 with node-tar 7.5.11, which the tarball reader is not checked against, so on that
+ * runtime every `gantry npm ci` that reaches the npm check holds with `npm_tar_unverified`, by design.
+ */
+export function npmTarHold(): string | null {
+  return executorNpm().tarProblem;
 }
 
 /** A different exact 11.x version than the one installed. */

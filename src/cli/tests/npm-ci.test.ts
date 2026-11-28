@@ -17,7 +17,7 @@ import { executeNpmCi } from "#missions/npm-ci/execute.js";
 import { fetchTarball } from "#missions/npm-ci/fetch.js";
 import { isolatedNpm, resolveNpm } from "#missions/npm-ci/npm.js";
 import { planNpmCi } from "#missions/npm-ci/plan.js";
-import { findNamed, git, lockfile, makeCert, makeRepo, manifest, npmTarball, npmVersion, otherNpmVersion, sri, startRegistry, tarballPath, write, type Cert, type Pkg, type Registry } from "./npm-ci-fixtures.js";
+import { findNamed, git, lockfile, makeCert, makeRepo, manifest, npmTarball, npmTarHold, npmVersion, otherNpmVersion, sri, startRegistry, tarballPath, write, type Cert, type Pkg, type Registry } from "./npm-ci-fixtures.js";
 
 /**
  * Issue #355 slice 4 (MSN-0387): `gantry npm ci`, end to end against a local https registry that records every
@@ -92,6 +92,23 @@ async function cli(dir: string, args: string[], env: Record<string, string> = {}
 }
 
 const codes = (r: DependencyInstallReceipt) => r.reasons.map((x) => x.code);
+/**
+ * Issue #404: when the executor's npm bundles a node-tar the tarball reader is not checked against (Node 24.15.0), a
+ * run that reaches the npm check holds there with `npm_tar_unverified`: nothing is fetched and nothing is placed.
+ * Asserts exactly that and returns true; returns false on a checked node-tar, where the test goes on as written.
+ */
+function heldForTar(receipt: DependencyInstallReceipt, dir: string): boolean {
+  const hold = npmTarHold();
+  if (hold === null) return false;
+  assert.equal(receipt.outcome, "refused");
+  assert.deepEqual(receipt.reasons.map((x) => [x.code, x.severity, x.detail]), [["npm_tar_unverified", "hold", hold]]);
+  assert.deepEqual(receipt.npm, { pinned: npmVersion(), found: npmVersion() });
+  assert.deepEqual(receipt.packages, []);
+  assert.deepEqual([...reg.requests, ...evil.requests], []);
+  assert.equal(fs.existsSync(path.join(dir, "node_modules", ".package-lock.json")), false);
+  return true;
+}
+
 const installed = (dir: string, rel: string) => JSON.parse(fs.readFileSync(path.join(dir, rel, "package.json"), "utf8")) as { name: string; version: string };
 
 const A = (): Pkg => ({ location: "node_modules/a", name: "a", version: "1.0.0", tarball: npmTarball({ name: "a", version: "1.0.0", bin: { "a-cli": "cli.js" }, dependencies: { t: "1.0.0" } }, { "cli.js": "#!/usr/bin/env node\n" }), extra: { bin: { "a-cli": "cli.js" }, dependencies: { t: "1.0.0" } } });
@@ -110,6 +127,7 @@ test("an admitted graph without scripts installs from verified tarballs, and nod
   serve(...pkgs);
   const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0", t: "2.0.0" }, pkgs });
   const r = await cli(dir, ["--base", base]);
+  if (heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 0, JSON.stringify(r.receipt.reasons));
   assert.equal(r.receipt.outcome, "installed");
   assert.equal(r.receipt.enforcement, "enforce");
@@ -136,6 +154,7 @@ test("an installed tree that differs from the admitted graph is refused and neve
   serve(a, T1());
   const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
   const r = await cli(dir, ["--base", base]);
+  if (heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["layout_missing"]);
   assert.equal(r.receipt.reasons[0]?.location, "node_modules/a/node_modules/t");
@@ -167,6 +186,7 @@ test("a tarball whose bytes do not match the lockfile integrity is refused befor
   serve(a, T1());
   const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
   const r = await cli(dir, ["--base", base]);
+  if (heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["integrity_mismatch"]);
   assert.equal(r.receipt.packages.find((p) => p.location === "node_modules/a")?.outcome, "refused");
@@ -181,6 +201,7 @@ test("a redirect to an origin outside the policy registries is refused and never
   reg.redirect(tarballPath(a), `${evil.url}${tarballPath(a).slice(1)}`);
   const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
   const r = await cli(dir, ["--base", base]);
+  if (heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["redirect_refused"]);
   assert.deepEqual(evil.requests, []);
@@ -194,6 +215,7 @@ test("a redirect whose path says \"credentials\" is redirect_refused, not url_cr
   reg.redirect(tarballPath(a), `${evil.url}credentials/a.tgz`);
   const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
   const r = await cli(dir, ["--base", base]);
+  if (heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["redirect_refused"]);
   assert.deepEqual(evil.requests, []);
@@ -206,6 +228,7 @@ test("a tarball that adds an install script the lockfile did not declare is refu
   serve(c);
   const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { canary: "1.0.0" }, pkgs: [c] });
   const r = await cli(dir, ["--base", base]);
+  if (heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["install_script_mismatch"]);
   assert.equal(fs.existsSync(marker), false);
@@ -222,6 +245,7 @@ test("an approved install script refuses capability_unproven under enforce, what
   const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { canary: "1.0.0" }, pkgs: [c], lifecycle: "allow-approved", files: { ".npmrc": hostile } });
   const env = { npm_config_ignore_scripts: "false", npm_config_registry: evil.url, NPM_CONFIG_USERCONFIG: path.join(dir, ".npmrc") };
   const r = await cli(dir, ["--base", base], env);
+  if (heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["capability_unproven"]);
   assert.deepEqual(r.receipt.scripts, [{ location: "node_modules/canary", scripts: ["postinstall"], status: "refused" }]);
@@ -262,6 +286,7 @@ test("an optional platform package npm leaves out is skipped, and its install sc
   serve(c, opt);
   const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { canary: "1.0.0" }, optional: { opt: "1.0.0" }, pkgs: [c, opt], lifecycle: "allow-approved" });
   const r = await cli(dir, ["--base", base, "--audit-unconfined-scripts"]);
+  if (heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 0, JSON.stringify(r.receipt.reasons));
   assert.equal(r.receipt.packages.find((p) => p.location === "node_modules/opt")?.outcome, "skipped");
   assert.deepEqual(r.receipt.scripts, [{ location: "node_modules/canary", scripts: ["postinstall"], status: "ran" }]);
@@ -321,6 +346,7 @@ test("inputs changed between check and use are refused before materialization", 
     else fs.appendFileSync(path.join(dir, mutate), "\n");
     const receipt = await executeNpmCi(planned.plan, { ca: cert.cert, limits: SHORT_LIMITS });
     assert.equal(dependencyInstallProblem(receipt), null);
+    if (heldForTar(receipt, dir)) continue;
     assert.equal(receipt.outcome, "refused");
     assert.deepEqual(codes(receipt), ["inputs_changed"], mutate);
     assert.equal(fs.existsSync(path.join(dir, "node_modules")), false);
@@ -357,9 +383,10 @@ test("an npm planted in node_modules/.bin or the repository, first on PATH, neve
   plantNpm(path.join(dir, "tools"), marker);
   const PATH = [path.join(dir, "node_modules", ".bin"), path.join(dir, "tools"), process.env.PATH ?? ""].join(path.delimiter);
   const r = await cli(dir, ["--base", base], { PATH });
+  assert.equal(fs.existsSync(marker), false);
+  if (heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 0, JSON.stringify(r.receipt.reasons));
   assert.equal(r.receipt.npm?.found, npmVersion());
-  assert.equal(fs.existsSync(marker), false);
 });
 
 test("npm resolves beside node first; the PATH fallback skips node_modules/.bin and anything in the repository", T, () => {
@@ -416,7 +443,9 @@ test("npm beside node runs with V8 single-threaded, which avoids its stall in te
 test("npm's bundled node-tar must be one the tarball reader was checked against", T, () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "tar-version-")));
   const real = isolatedNpm(path.join(root, "w0"));
-  assert.equal(nodeTarProblem(real.tarVersion()), null, `the npm beside node bundles node-tar ${String(real.tarVersion())}`);
+  // The runner's own npm may bundle an unchecked node-tar (Node 24.15.0, issue #404); then the executor holds on it.
+  assert.notEqual(real.tarVersion(), null, "the npm beside node has a readable bundled node-tar");
+  assert.equal(nodeTarProblem(real.tarVersion()), npmTarHold(), `the npm beside node bundles node-tar ${String(real.tarVersion())}`);
   const other = isolatedNpm(path.join(root, "w1"), undefined, undefined, fakeNodePrefix(path.join(root, "prefix"), "7.5.21"));
   assert.equal(other.path, path.join(root, "prefix", "lib", "node_modules", "npm", "bin", "npm-cli.js"));
   assert.equal(other.tarVersion(), "7.5.21");
@@ -506,6 +535,7 @@ test("a redirect within the registry origin but outside its base path is refused
   reg.redirect(`/mirror${tarballPath(a)}`, `${reg.url}other-tenant/a.tgz`);
   const { dir, base } = makeRepo(tmp, { registry: scoped, deps: { a: "1.0.0" }, pkgs: [a, t] });
   const r = await cli(dir, ["--base", base]);
+  if (heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["redirect_refused"]);
   assert.equal(reg.requests.includes("/other-tenant/a.tgz"), false);
@@ -556,9 +586,11 @@ test("dependency-only broker publishes the admitted tree and journals refusals a
   // The candidate's working policy is not the operator's pinned policy.
   fs.writeFileSync(path.join(dir, "verify.yaml"), "fixture: changed locally\n");
   const accepted = await dispatch(resource);
-  assert.equal(accepted.state, "confirmed", JSON.stringify(accepted));
-  assert.equal(accepted.result?.verdict, "installed");
-  assert.ok(fs.statSync(path.join(dir, "node_modules")).isDirectory());
+  // An npm bundling an unchecked node-tar (Node 24.15.0, issue #404) holds the install, and the dispatch fails.
+  const tarHold = npmTarHold() !== null;
+  assert.equal(accepted.state, tarHold ? "failed" : "confirmed", JSON.stringify(accepted));
+  assert.deepEqual([accepted.result?.verdict, accepted.result?.reason], tarHold ? ["refused", "npm_tar_unverified"] : ["installed", "installed"]);
+  assert.equal(fs.existsSync(path.join(dir, "node_modules")), !tarHold);
   fs.writeFileSync(path.join(dir, "package-lock.json"), "{}");
   const inadmissible = await dispatch(resource);
   assert.equal(inadmissible.result?.verdict, "refused");

@@ -1,0 +1,123 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated intent: npm ci tests expect the node-tar hold on Node 24.15 (issue 404): the npm ci, tar-list and dependency broker tests assert npm_tar_unverified when the runner's npm bundles a node-tar the tarball reader was not checked against, Node 24.15 goes back on the CI matrix beside the latest 24.x and 26, and the npm ci guide names the Node releases whose npm bundles the checked node-tar
+msn_id: MSN-0412
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test dist/cli/tests/npm-ci.test.js
+  dist/cli/tests/npm-ci-tar-list.test.js && node dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: "ADR-0037 does not apply: only the Node version matrix of an
+      existing CI job changes; no ingestion contract."
+    adr_refs:
+      - ADR-0037
+      - ADR-0064
+  - finding_id: 6260974cc031
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Skill substrate (Tier-3). Roots are the 10 declared paths. No
+      production code: packages/, templates/ and src/cli/commands/ are
+      forbidden. The three src/cli/tests/npm-ci* files are tests in the lib test
+      tree, not layer files."
+    adr_refs:
+      - ADR-0064
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: "ADR-0058 accepted and upheld: no assertion is removed. On a
+      runner whose npm bundles an unchecked node-tar each test asserts the
+      npm_tar_unverified hold instead (nothing fetched, nothing placed);
+      assertion counts only go up."
+    adr_refs:
+      - ADR-0058
+  - finding_id: 876976182e3c
+    kind: adr_conflict
+    question: Intent may relate to ADR-0044. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0044 before
+      legislation proceeds.
+    operator_answer: "ADR-0044 does not apply: no cross-repo mission dependency."
+    adr_refs:
+      - ADR-0044
+  - finding_id: bbbb95bd011b
+    kind: adr_conflict
+    question: Intent may relate to ADR-0063. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0063 before
+      legislation proceeds.
+    operator_answer: "ADR-0063 accepted and unchanged: the broker test still
+      requires a confirmed dispatch on a checked node-tar, and on an unchecked
+      one the failed dispatch with npm_tar_unverified; no contract change."
+    adr_refs:
+      - ADR-0063
+  - finding_id: cb332470a93e
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --import ./dist/cli/tests/test-tmpdir-setup.js --test
+      dist/cli/tests/npm-ci.test.js dist/cli/tests/npm-ci-tar-list.test.js &&
+      node dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: "Gate authorized: lint, build, the npm ci and tar-list tests,
+      whole-tree arch check; success is exit 0 with no substring. The 24.15
+      behaviour is proven by the CI matrix, which goes back to 24.15, 24 and
+      26."
+    adr_refs:
+      - ADR-0064
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "Skill substrate (Tier-3). Roots are the 10 declared paths: the
+      three npm ci test files, the gxt-validate matrix, ADR-0064 (G9 line),
+      CHANGELOG, the npm-ci guide, EXECUTOR_LOG, the mission file and its run
+      record. No production code: packages/, templates/ and src/cli/commands/
+      are forbidden."
+    adr_refs:
+      - ADR-0064
+interrogation_sha256: d104061117e7fe5846cbf929df3934ab8e5d584ea8f6cf30e30a3bd2f677a7e2
+declared_paths:
+  - .gitagent/missions/MSN-0412.npm-ci-tar-hold-tests.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0412.json
+  - .github/workflows/gxt-validate.yml
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/guides/npm-ci.md
+  - src/cli/tests/npm-ci-fixtures.ts
+  - src/cli/tests/npm-ci-tar-list.test.ts
+  - src/cli/tests/npm-ci.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0412.npm-ci-tar-hold-tests.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0412.json
+    - .github/workflows/gxt-validate.yml
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/guides/npm-ci.md
+    - src/cli/tests/npm-ci-fixtures.ts
+    - src/cli/tests/npm-ci-tar-list.test.ts
+    - src/cli/tests/npm-ci.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .gitagent/planner/
+    - packages/
+    - src/cli/commands/
+    - templates/
+contract_sha256: 541a8323fe16a4b0db3a3f0267d7d04d09684af61cb47642ac236b0cebba0c24
