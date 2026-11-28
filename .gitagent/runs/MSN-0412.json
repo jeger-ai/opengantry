@@ -3,18 +3,18 @@
   "kind": "verify",
   "msn_id": "MSN-0412",
   "mission_path": ".gitagent/missions/MSN-0412.npm-ci-tar-hold-tests.yaml",
-  "head": "13c67e3ba5a75fd4219d001631a73bfd1c7f3059",
-  "tree": "3b7c21e8f5ad1e3c3d6561ba402ff1e1e475ab5f",
+  "head": "21df73ea30163b88e24fe02dd73ed78f698f80eb",
+  "tree": "12ae5a76854ce2c70662e9a8fb372ecb12e1a918",
   "law_sha256": "a37f50ac59528e11f7d9ab40b1e52870c4d8e5e38950f57578086fe2b46edbb9",
   "checks": [
     {
       "name": "gate",
       "command": "npm run lint && npm run build && node --import ./dist/cli/tests/test-tmpdir-setup.js --test dist/cli/tests/npm-ci.test.js dist/cli/tests/npm-ci-tar-list.test.js && node dist/cli/index.js arch check",
       "exit": 0,
-      "duration_ms": 15643,
-      "output_sha256": "96b03f5f1d494da1da717aafc63e24da746e7eeb92f0292cccb9290fc9ce0446"
+      "duration_ms": 22786,
+      "output_sha256": "e4f2591c6c2521aefab599d1e576c1510d0dcbd294fe63a8dbe832e6f6f929ec"
     }
   ],
   "status": "PASS",
-  "issued_at": "2026-11-28T21:07:03.215Z"
+  "issued_at": "2026-11-28T21:11:09.806Z"
 }
