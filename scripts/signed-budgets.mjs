@@ -35,9 +35,13 @@ export function readSignedBudgets(required, adr = DEFAULT_ADR) {
     if (!m) continue;
     const [, id, what, num, unit] = m;
     if (rows.has(id)) throw new Error(`signed budget ${id} appears twice in ${path.basename(adr)}`);
+    const kind = unit === "bytes" ? "bytes" : "ratio";
+    const wanted = id.startsWith("size.") ? "bytes" : id.startsWith("cold.") ? "ratio" : null;
+    if (wanted === null) throw new Error(`signed budget ${id} is neither a size.* nor a cold.* row`);
+    if (kind !== wanted) throw new Error(`signed budget ${id} must be written in ${wanted === "bytes" ? "bytes" : "× (a ratio)"}, not ${unit}`);
     const limit = Number(num.replaceAll(",", ""));
     if (!Number.isFinite(limit) || limit <= 0) throw new Error(`signed budget ${id} has no positive limit (${num})`);
-    rows.set(id, { what, limit, unit: unit === "bytes" ? "bytes" : "ratio" });
+    rows.set(id, { what, limit, unit: kind });
   }
   const missing = required.filter((id) => !rows.has(id));
   if (missing.length > 0) throw new Error(`no signed budget for ${missing.join(", ")} in ${path.basename(adr)}; the owner signs each row`);

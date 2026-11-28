@@ -11,7 +11,7 @@
 // run must exit 0 and print its expected output, so a timing never comes from an error path.
 import { execFileSync, spawnSync } from "node:child_process";
 import console from "node:console";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -19,6 +19,12 @@ import { pathToFileURL } from "node:url";
 import { option, readSignedBudgets, repoRoot } from "./signed-budgets.mjs";
 
 export const REFERENCE_VERSION = "4.1.0";
+/**
+ * The registry as it stood when S1.2 measured (ADR-0064): npm resolves the reference's dependency ranges to the newest
+ * versions published before this date, so the reference does not drift as its dependencies publish new releases.
+ */
+const REFERENCE_BEFORE = "2026-11-26";
+const RUN_TIMEOUT_MS = 60_000;
 const COLD_IDS = ["cold.version", "cold.hook", "cold.cage-help", "cold.verify-import"];
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 
@@ -39,12 +45,37 @@ function entries(dir) {
   };
 }
 
+const REFERENCE_PACKAGES = ["opengantry", "opengantry-cage", "opengantry-verify"];
+
+/** Install the reference into a temp dir (one retry, for a registry hiccup); the dir is removed if both attempts fail. */
 function installReference() {
   const dir = mkdtempSync(path.join(os.tmpdir(), `gantry-cold-start-${REFERENCE_VERSION}-`));
-  writeFileSync(path.join(dir, "package.json"), '{"private":true}\n');
-  const pkgs = ["opengantry", "opengantry-cage", "opengantry-verify"].map((p) => `@jeger-ai/${p}@${REFERENCE_VERSION}`);
-  execFileSync(npm, ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...pkgs], { cwd: dir, stdio: ["ignore", "ignore", "inherit"] });
-  return dir;
+  try {
+    writeFileSync(path.join(dir, "package.json"), '{"private":true}\n');
+    const pkgs = REFERENCE_PACKAGES.map((p) => `@jeger-ai/${p}@${REFERENCE_VERSION}`);
+    const args = ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", `--before=${REFERENCE_BEFORE}`, ...pkgs];
+    for (let attempt = 1; ; attempt++) {
+      try {
+        execFileSync(npm, args, { cwd: dir, stdio: ["ignore", "ignore", "inherit"] });
+        return dir;
+      } catch (e) {
+        if (attempt >= 2) throw e;
+        console.error(`cold-start: npm install of the ${REFERENCE_VERSION} reference failed; retrying once`);
+      }
+    }
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+}
+
+/** Refuse a reference whose packages are not the published 4.1.0 ones (a later build would make every ratio ~1). */
+function checkReferenceVersion(dir) {
+  for (const p of REFERENCE_PACKAGES) {
+    const file = path.join(dir, "node_modules", "@jeger-ai", p, "package.json");
+    const version = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).version : null;
+    if (version !== REFERENCE_VERSION) throw new Error(`the reference @jeger-ai/${p} is ${String(version)}, not ${REFERENCE_VERSION} (${file})`);
+  }
 }
 
 function cleanEnv() {
@@ -75,9 +106,10 @@ function median(xs) {
 
 function timeOnce(label, c) {
   const t0 = process.hrtime.bigint();
-  const r = spawnSync(process.execPath, c.argv, { encoding: "utf8", cwd: c.cwd, env: c.env });
+  const r = spawnSync(process.execPath, c.argv, { encoding: "utf8", cwd: c.cwd, env: c.env, timeout: RUN_TIMEOUT_MS, killSignal: "SIGKILL" });
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-  if (r.error) throw r.error;
+  if (r.error) throw new Error(`${label}: node ${c.argv.join(" ")} did not finish (${r.error.message})`);
+  if (r.signal !== null) throw new Error(`${label}: node ${c.argv.join(" ")} was killed by ${r.signal}`);
   if (r.status !== 0) throw new Error(`${label}: node ${c.argv.join(" ")} exited ${String(r.status)}, expected 0\n${r.stderr}`);
   if (c.expect && !c.expect.test(r.stdout + r.stderr)) throw new Error(`${label}: node ${c.argv.join(" ")} output does not match ${c.expect}:\n${r.stdout}${r.stderr}`);
   return ms;
@@ -87,7 +119,9 @@ function timePair(id, reference, current, runs) {
   const sides = { reference, current };
   const samples = { reference: [], current: [] };
   for (const [k, c] of Object.entries(sides)) timeOnce(`${id} (${k})`, c);
-  for (let i = 0; i < runs; i++) for (const [k, c] of Object.entries(sides)) samples[k].push(timeOnce(`${id} (${k})`, c));
+  // Alternate which side goes first, so an order effect does not always land on the same side.
+  const order = [Object.entries(sides), Object.entries(sides).reverse()];
+  for (let i = 0; i < runs; i++) for (const [k, c] of order[i % 2]) samples[k].push(timeOnce(`${id} (${k})`, c));
   return { reference: median(samples.reference), current: median(samples.current) };
 }
 
@@ -108,12 +142,15 @@ function main(argv) {
   const runs = runsArg === undefined ? 20 : Number(runsArg);
   if (!Number.isInteger(runs) || runs < 1) throw new Error("--runs takes a positive integer");
   const signed = readSignedBudgets(COLD_IDS, option(argv, "--adr"));
-  const given = option(argv, "--reference") ?? process.env.COLD_START_REFERENCE;
+  // An empty COLD_START_REFERENCE counts as unset.
+  const given = option(argv, "--reference") ?? (process.env.COLD_START_REFERENCE || undefined);
   const currentDir = option(argv, "--current") ?? null;
   const refDir = given ?? installReference();
   const env = cleanEnv();
-  const repo = hookRepo(env);
+  let repo = null;
   try {
+    checkReferenceVersion(refDir);
+    repo = hookRepo(env);
     const ref = entries(refDir);
     const cur = entries(currentDir);
     for (const f of [...Object.values(ref), ...Object.values(cur)]) if (!existsSync(f)) throw new Error(`missing ${f}${currentDir === null && f.startsWith(repoRoot) ? " (run npm run build)" : ""}`);
@@ -137,7 +174,7 @@ function main(argv) {
     console.log(`cold-start: OK (median of ${runs}, budgets signed ${signed.signedOn})`);
     return 0;
   } finally {
-    rmSync(repo, { recursive: true, force: true });
+    if (repo !== null) rmSync(repo, { recursive: true, force: true });
     if (given === undefined) rmSync(refDir, { recursive: true, force: true });
   }
 }

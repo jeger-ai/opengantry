@@ -215,7 +215,7 @@ Signed by the owner in chat on 2026-11-28. The gzip limits apply on Node major 2
 | `cold.verify-import` | verify library import (`index.js`) | 1.75 × | `check:cold-start` |
 <!-- budgets:signed:end -->
 
-The ratios come from the S1.2 table: 294.9 / 159.6 = 1.85, 299.4 / 163.7 = 1.83, 79.4 / 38.6 = 2.06 and 92.6 / 66.0 = 1.40, each × 1.25. They hold as the migration removes 4.x code, because the reference stays fixed at 4.1.0.
+The ratios come from the S1.2 table, each after/before × 1.25 rounded to two decimals: 294.9 / 159.6 × 1.25 = 2.310, 299.4 / 163.7 × 1.25 = 2.286, 79.4 / 38.6 × 1.25 = 2.571 and 92.6 / 66.0 × 1.25 = 1.754. They hold as the migration removes 4.x code, because the reference stays fixed: the three packages at 4.1.0, with their dependency ranges resolved as the registry stood on 2026-11-26 (`npm install --before`). A reference folder whose packages are not 4.1.0 is refused.
 
 ## Consequences
 

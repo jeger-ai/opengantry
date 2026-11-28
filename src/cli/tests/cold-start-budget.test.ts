@@ -94,6 +94,8 @@ test("an unsigned block, a missing row or a duplicated row refuses instead of pa
       ["missing row", (s) => s.replace(/^\| `size\.verify\.raw` .*\n/m, ""), /no signed budget for size\.verify\.raw/],
       ["duplicate row", (s) => s.replace(/^(\| `size\.cage\.raw` .*\n)/m, "$1$1"), /signed budget size\.cage\.raw appears twice/],
       ["no block", (s) => s.replace("<!-- budgets:signed:begin -->", ""), /has no <!-- budgets:signed:begin -->/],
+      ["size row as a ratio", (s) => s.replace("| 1,348,724 bytes |", "| 1,348,724 × |"), /signed budget size\.cage\.raw must be written in bytes, not ×/],
+      ["cold row in bytes", (s) => s.replace("| 2.31 × |", "| 369 bytes |"), /signed budget cold\.version must be written in × \(a ratio\), not bytes/],
     ];
     for (const [name, edit, expected] of cases) {
       const r = run(SIZE, ["--adr", adrWith(dir, edit), "--measured", measured(dir)]);
@@ -106,7 +108,7 @@ test("an unsigned block, a missing row or a duplicated row refuses instead of pa
 });
 
 /** A folder laid out like the published packages, whose entries wait `ms` before answering as the real ones do. */
-function fakeSide(root: string, ms: number, o: { cageExit?: number; hookLine?: string } = {}): string {
+function fakeSide(root: string, ms: number, o: { cageExit?: number; hookLine?: string; version?: string } = {}): string {
   const scope = path.join(root, "node_modules", "@jeger-ai");
   const write = (rel: string, text: string) => {
     const f = path.join(scope, rel);
@@ -115,11 +117,12 @@ function fakeSide(root: string, ms: number, o: { cageExit?: number; hookLine?: s
   };
   const wait = `await new Promise((r) => setTimeout(r, ${String(ms)}));\n`;
   const hookLine = o.hookLine ?? "pre-commit: no pinned mission — skipping TMVC guard (advisory)";
-  write("opengantry/package.json", '{"type":"module"}\n');
+  const pkg = JSON.stringify({ type: "module", version: o.version ?? "4.1.0" }) + "\n";
+  write("opengantry/package.json", pkg);
   write("opengantry/dist/cli/index.js", `${wait}console.log(process.argv.includes("hook") ? ${JSON.stringify(hookLine)} : "4.1.0");\n`);
-  write("opengantry-cage/package.json", '{"type":"module"}\n');
+  write("opengantry-cage/package.json", pkg);
   write("opengantry-cage/dist/cli/index.js", `${wait}console.log("Usage: gantry-cage [options]");\nprocess.exitCode = ${String(o.cageExit ?? 0)};\n`);
-  write("opengantry-verify/package.json", '{"type":"module"}\n');
+  write("opengantry-verify/package.json", pkg);
   write("opengantry-verify/dist/index.js", `${wait}export const ok = true;\n`);
   return root;
 }
@@ -171,6 +174,17 @@ test("cold-start-check reads the signed ratios and refuses a missing one", T, ()
     const r = run(COLD, ["--runs", "1", "--adr", adr, "--reference", fakeSide(path.join(dir, "ref"), 0), "--current", fakeSide(path.join(dir, "cur"), 0)]);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /no signed budget for cold\.hook/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a reference folder whose packages are not the published 4.1.0 is refused, so a later build never stands in", T, () => {
+  const dir = tmp("cold-start-");
+  try {
+    const r = run(COLD, ["--runs", "1", "--reference", fakeSide(path.join(dir, "ref"), 0, { version: "4.2.0" }), "--current", fakeSide(path.join(dir, "cur"), 0)]);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /the reference @jeger-ai\/opengantry is 4\.2\.0, not 4\.1\.0/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
