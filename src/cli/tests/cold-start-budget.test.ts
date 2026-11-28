@@ -96,6 +96,7 @@ test("an unsigned block, a missing row or a duplicated row refuses instead of pa
       ["no block", (s) => s.replace("<!-- budgets:signed:begin -->", ""), /has no <!-- budgets:signed:begin -->/],
       ["size row as a ratio", (s) => s.replace("| 1,348,724 bytes |", "| 1,348,724 × |"), /signed budget size\.cage\.raw must be written in bytes, not ×/],
       ["cold row in bytes", (s) => s.replace("| 2.31 × |", "| 369 bytes |"), /signed budget cold\.version must be written in × \(a ratio\), not bytes/],
+      ["malformed duplicate", (s) => s.replace(/^(\| `size\.cage\.raw` .*\n)/m, "$1| `size.cage.raw` | cage bundle, raw | 2,000 KiB | `pack:check` |\n"), /signed budget row size\.cage\.raw .* is malformed/],
     ];
     for (const [name, edit, expected] of cases) {
       const r = run(SIZE, ["--adr", adrWith(dir, edit), "--measured", measured(dir)]);
@@ -199,6 +200,19 @@ test("a reference that resolves into this checkout is refused, although the chec
     const r = run(COLD, ["--runs", "1", "--reference", ref, "--current", fakeSide(path.join(dir, "cur"), 0)]);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /the reference @jeger-ai\/opengantry resolves into this checkout/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("relative --reference and --current folders work, also for the hook run in its temp repository", T, () => {
+  const dir = tmp("cold-start-");
+  try {
+    const ref = path.relative(ROOT, fakeSide(path.join(dir, "ref"), 0));
+    const cur = path.relative(ROOT, fakeSide(path.join(dir, "cur"), 0));
+    const r = run(COLD, ["--runs", "1", "--reference", ref, "--current", cur]);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /cold-start: cold\.hook .* <= /);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

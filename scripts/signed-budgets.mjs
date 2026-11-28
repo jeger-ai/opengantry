@@ -14,6 +14,8 @@ const END = "<!-- budgets:signed:end -->";
 const SIGNED_RE = /Signed by the owner .*?on (\d{4}-\d{2}-\d{2})/;
 const GZIP_MAJOR_RE = /gzip limits apply on Node major (\d+)/;
 const ROW_RE = /^\|\s*`?([a-z][a-z0-9.-]*)`?\s*\|\s*(.+?)\s*\|\s*([0-9][0-9,.]*)\s*(bytes|×)\s*\|\s*(.+?)\s*\|$/;
+/** A table line whose first cell is a budget id: it must parse as a row, or the block is refused (never skipped). */
+const ID_CELL_RE = /^\|\s*`?((?:size|cold)\.[^`|\s]*)`?\s*\|/;
 
 /**
  * Parse the signed budgets. Throws with a fix when the block, the signature, the gzip major or a required id is
@@ -32,7 +34,11 @@ export function readSignedBudgets(required, adr = DEFAULT_ADR) {
   const rows = new Map();
   for (const line of block.split("\n")) {
     const m = ROW_RE.exec(line.trim());
-    if (!m) continue;
+    if (!m) {
+      const id = ID_CELL_RE.exec(line.trim())?.[1];
+      if (id !== undefined) throw new Error(`signed budget row ${id} in ${path.basename(adr)} is malformed (want \`| id | budget | N bytes or N × | checked by |\`): ${line.trim()}`);
+      continue;
+    }
     const [, id, what, num, unit] = m;
     if (rows.has(id)) throw new Error(`signed budget ${id} appears twice in ${path.basename(adr)}`);
     const kind = unit === "bytes" ? "bytes" : "ratio";

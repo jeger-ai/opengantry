@@ -156,8 +156,11 @@ function main(argv) {
   if (!Number.isInteger(runs) || runs < 1) throw new Error("--runs takes a positive integer");
   const signed = readSignedBudgets(COLD_IDS, option(argv, "--adr"));
   // An empty COLD_START_REFERENCE counts as unset.
-  const given = option(argv, "--reference") ?? (process.env.COLD_START_REFERENCE || undefined);
-  const currentDir = option(argv, "--current") ?? null;
+  // Resolved to absolute paths here: the hook case runs in a temp repository, where a relative path points elsewhere.
+  const givenRaw = option(argv, "--reference") ?? (process.env.COLD_START_REFERENCE || undefined);
+  const given = givenRaw === undefined ? undefined : path.resolve(givenRaw);
+  const currentRaw = option(argv, "--current");
+  const currentDir = currentRaw === undefined ? null : path.resolve(currentRaw);
   const refDir = given ?? installReference();
   const env = cleanEnv();
   let repo = null;
