@@ -1804,3 +1804,5 @@ MSN-0412 correction. Node 26.8.2 already ships npm 11.19.1 (node-tar 7.5.22), so
 MSN-0412 review (CodeRabbit, PR #405). The Node ranges apply to the npm each Node release ships: an npm 11.19.1 or later installed beside node (and pinned) bundles node-tar 7.5.22 and is accepted on any supported Node. The npm-ci guide and CHANGELOG say so.
 
 MSN-0412 review (CodeRabbit follow-up, PR #405). A newer npm alone does not clear the hold: only a bundled node-tar 7.5.22 does (npm 11.19.1 and 11.20.0 bundle it), with the npm pinned in the policy; the other checks still apply. The guide and CHANGELOG say so.
+
+MSN-0412 review (CodeRabbit, second follow-up). The CHANGELOG no longer says the stock npm installs; it says that npm passes the bundled-tar check, the policy must still pin it, and the other checks still apply.
