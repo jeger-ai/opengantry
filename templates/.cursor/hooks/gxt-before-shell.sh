@@ -177,12 +177,15 @@ command="$(
     let s = "";
     process.stdin.on("data", (c) => (s += c));
     process.stdin.on("end", () => {
+      // Fail closed: input that is not JSON, or has no string "command", is never read as an empty command (allowed).
+      let j;
       try {
-        const j = JSON.parse(s);
-        process.stdout.write(String(j.command ?? ""));
+        j = JSON.parse(s);
       } catch {
-        process.stdout.write("");
+        process.exit(1);
       }
+      if (j === null || typeof j !== "object" || typeof j.command !== "string") process.exit(1);
+      process.stdout.write(j.command);
     });
   '
 )" || refuse "node could not read the command"

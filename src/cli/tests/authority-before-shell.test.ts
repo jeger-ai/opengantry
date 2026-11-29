@@ -74,12 +74,19 @@ function decision(r: Run): { permission: string; user_message?: string; agent_me
 
 const cmd = (command: string): string => JSON.stringify({ command, cwd: "/x", hook_event_name: "beforeShellExecution" });
 
-const ALLOW = [cmd("ls -la"), "", "not json", cmd(""), cmd("gantry legislated --help"), JSON.stringify({ other: 1 })];
+const ALLOW = [cmd("ls -la"), cmd(""), cmd("gantry legislated --help")];
+// MSN-0417: input the hook cannot read is never taken for an empty command: it asks (fail closed), as other failures do.
+const ASK_UNREADABLE = ["", "not json", JSON.stringify({ other: 1 }), JSON.stringify({ command: 7 }), "null", JSON.stringify(["ls"])];
 const ASK_LAW = [cmd("echo x > .gitagent/foreman/MANIFEST.yaml"), cmd("sed -i s/a/b/ .gitagent/planner/RULES.md")];
 const ASK_LEGISLATE = [cmd("gantry legislate --msn MSN-0001 x"), cmd("npx gantry  legislate x"), cmd("cd a &&\ngantry legislate x"), cmd("./node_modules/.bin/gantry legislate x")];
 
 function assertContract(dest: string, PATH: string, opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): void {
   for (const input of ALLOW) assert.deepEqual(decision(hook(dest, input, PATH, opts)), { permission: "allow" }, input);
+  for (const input of ASK_UNREADABLE) {
+    const d = decision(hook(dest, input, PATH, opts));
+    assert.equal(d.permission, "ask", input);
+    assert.match(d.user_message ?? "", /node could not read the command, so this command was not checked/, input);
+  }
   for (const input of ASK_LAW) {
     const d = decision(hook(dest, input, PATH, opts));
     assert.equal(d.permission, "ask", input);
@@ -100,7 +107,7 @@ test("before-shell hook: the hook and its template start on #!/bin/bash and are 
   assert.equal(fs.readFileSync(path.join(OG, "templates", HOOK), "utf8"), text);
 });
 
-test("before-shell hook: the JSON decision Cursor reads on stdout is unchanged (allow, ask on law, ask on legislate)", () => {
+test("before-shell hook: the JSON decision Cursor reads on stdout (allow, ask when unreadable, ask on law, ask on legislate)", () => {
   const dest = checkout();
   assertContract(dest, toolsPath());
 });

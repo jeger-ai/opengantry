@@ -486,7 +486,18 @@ function countFiles(dir: string): number {
   return n;
 }
 
-test("differential: gantry never sees less than npm's tar extracts", () => {
+/**
+ * MSN-0417 (#404, G9): on an npm whose bundled node-tar is readable but not on the verified list (Node 24.15 to 24.21,
+ * 26.0 to 26.8.1), `gantry npm ci` holds with npm_tar_unverified before npm extracts anything, so there is no reader to
+ * check against it: the differential is skipped there, with the reason. An unreadable node-tar still fails the test.
+ */
+function heldTar(): string | null {
+  const version = (JSON.parse(fs.readFileSync(npmTarDir(), "utf8")) as { version?: unknown }).version;
+  return typeof version === "string" ? nodeTarProblem(version) : null;
+}
+const HELD_TAR = heldTar();
+
+test("differential: gantry never sees less than npm's tar extracts", { skip: HELD_TAR === null ? false : `gantry npm ci holds on this npm: ${HELD_TAR}` }, () => {
   const tarDir = npmTarDir();
   // The suite proves the reader against this node-tar; the allowlist names exactly the versions it was run against.
   const tarVersion = (JSON.parse(fs.readFileSync(tarDir, "utf8")) as { version: string }).version;

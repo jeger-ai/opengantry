@@ -71,6 +71,14 @@ jobs:
       - name: gantry unit tests
         run: node --import ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
 
+      # #400 G9 (MSN-0417): the package tests on every Node version too. On 24.15 the npm ci differential skips, with
+      # its reason, because gantry npm ci holds on that npm's node-tar (#404).
+      - name: Package tests (core, git, plane, verify, missions)
+        run: npm run test:packages
+
+      - name: Cage and verify package tests
+        run: npm run test:cage && npm run test:verify
+
       # #400 G9 (MSN-0416): the CLI goldens, invariant cases included, on every Node version of the matrix.
       - name: Conformance (CLI goldens)
         run: npm run test:conformance

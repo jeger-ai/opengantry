@@ -1904,3 +1904,7 @@ MSN-0416 review (CodeRabbit, PR #411). Five findings on this slice's own files, 
 - signal-exit.test.ts asserts the child started before it signals, and bounds the exit wait so the process group is always killed.
 Rerun against the consumer's main: 126 of 126 passed; the handover baseline and round exit 0. Two findings were on files of `test/fixtures/adopter-4.1.0/`, which are the published 4.1.0 as it shipped and stay unchanged; the same code is in `templates/` (outside this mission), so they are follow-ups for the owner.
 
+## MSN-0417 — Follow-ups before release/5.0 (issue #400)
+
+The owner asked for the open follow-ups to be fixed on main before release/5.0 is cut (2026-11-29). The Cursor shell guard (`.cursor/hooks/gxt-before-shell.sh` and its template) now asks when its input is not JSON or has no string `command`, instead of allowing it as an empty command; the hook test moves the three unreadable inputs from allow to ask and adds three more (27 passed). `scripts/gxt-shell-agent.sh` and its template pass trailing arguments to the agent, as the usage line says, and always pass the mission argument to the runtime env, which before read the agent's first argument as the mission when no mission file was given; new `src/cli/tests/shell-agent.test.ts` (3 passed). CI runs the package, cage and verify tests on Node 24.15, 24 and 26 (G9); the core npm-ci differential skips with its reason where npm's node-tar is readable but unverified (24.15: 15 passed, 1 skipped; 24.22: 16 passed).
+
