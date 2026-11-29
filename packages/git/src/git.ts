@@ -47,7 +47,7 @@ const DEFAULT_MAX_BUFFER = 32 * 1024 * 1024;
 export function gitRunBytes(repoRoot: string, args: string[], opts: GitRunOptions = {}): { ok: boolean; stdout: Buffer; stderr: string; status: number | null } {
   try {
     const r = git((g) => g.runBytes(repoRoot, args, opts));
-    return { ok: r.ok, stdout: Buffer.from(r.stdout), stderr: r.stderr, status: r.status };
+    return { ok: r.ok, stdout: Buffer.from(r.stdout.buffer, r.stdout.byteOffset, r.stdout.byteLength), stderr: r.stderr, status: r.status };
   } catch (e) {
     if (e instanceof GitBroken) return { ok: false, stdout: Buffer.alloc(0), stderr: e.message, status: null };
     throw e;

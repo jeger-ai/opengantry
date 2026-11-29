@@ -16,7 +16,9 @@ export const FORCE_KILL_AFTER = "3 seconds";
 const described = (command: string, args: ReadonlyArray<string>): string => [command, ...args].join(" ");
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const text = (b: Uint8Array | Buffer | string | null | undefined): string => (b == null ? "" : typeof b === "string" ? b : Buffer.from(b).toString("utf8"));
-const bytes = (b: Uint8Array | Buffer | string | null | undefined): Uint8Array => (b == null ? new Uint8Array() : typeof b === "string" ? new TextEncoder().encode(b) : new Uint8Array(b));
+// A view over the same memory, not a copy: git output can be tens of MB (MSN-0418 review).
+const bytes = (b: Uint8Array | Buffer | string | null | undefined): Uint8Array =>
+  b == null ? new Uint8Array() : typeof b === "string" ? new TextEncoder().encode(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
 
 /** The spawnSync ProcService uses; tests give a wrapper that rewrites what it returns (MSN-0389 faults). */
 export type SpawnSyncFn = (command: string, args: string[], options: SpawnSyncOptions) => SpawnSyncReturns<Buffer | string>;

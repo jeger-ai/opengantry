@@ -123,7 +123,8 @@ export function PlatformTest(script: ProcScript, files?: Map<string, string>, on
 /**
  * PlatformSyncLive with its spawnSync replaced by `spawn` (MSN-0418): tests wrap the real spawnSync and rewrite what it
  * returns (status 0 with ENOBUFS, exit 128, a tiny maxBuffer), and setBridgePlatformForTests puts the layer under the
- * git.ts bridges. The ProcService code that judges the result is the live one.
+ * git.ts bridges. The ProcService code that judges the result is the live one. Every git call goes through it,
+ * getRepoRoot's `rev-parse --show-toplevel` included, so a broad fault matcher also breaks repository-root lookups.
  */
 export function PlatformSyncWith(spawn: SpawnSyncFn) {
   return Layer.mergeAll(GitServiceLive.pipe(Layer.provideMerge(Layer.succeed(ProcService, makeProcSync(spawn)))), FsSyncLive);
