@@ -25,6 +25,7 @@ afterEach(() => setBridgePlatformForTests(null));
 
 const FS_SERVICE_JS = fileURLToPath(new URL("../src/fs-service.js", import.meta.url));
 const PLATFORM_JS = fileURLToPath(new URL("../src/platform.js", import.meta.url));
+const SERVICES_JS = fileURLToPath(new URL("../src/services.js", import.meta.url));
 
 const LAYERS: ReadonlyArray<{ name: string; layer: Layer.Layer<Platform>; run: <A, E>(e: Effect.Effect<A, E, Platform>) => Promise<Exit.Exit<A, E>> }> = [
   { name: "PlatformSyncLive", layer: PlatformSyncLive, run: (e) => Promise.resolve(Effect.runSyncExit(Effect.provide(e, PlatformSyncLive))) },
@@ -62,24 +63,21 @@ for (const { name, run } of LAYERS) {
       const dir = dirIn(name);
       const target = path.join(dir, "state.json");
       writeFileSync(target, "old\n");
-      // The child kills itself at the rename. platform-node-shared binds fs.rename when it loads, so the patch comes first.
+      // The child kills itself at the rename. platform-node-shared binds fs.rename when it loads, so the patch comes
+      // first and the modules load after it, through require (a dynamic import would be one the contract refuses).
       const script = `
         import fs from "node:fs";
-        import { syncBuiltinESMExports } from "node:module";
+        import { createRequire, syncBuiltinESMExports } from "node:module";
         const die = () => process.kill(process.pid, "SIGKILL");
         fs.renameSync = die;
         fs.rename = die;
         syncBuiltinESMExports();
-        const { Effect } = await import("effect");
-        const { FsService } = await import(${JSON.stringify(fileURLToPath(new URL("../src/services.js", import.meta.url)))});
+        const load = createRequire(${JSON.stringify(import.meta.url)});
+        const { Effect } = load("effect");
+        const { FsService } = load(${JSON.stringify(SERVICES_JS)});
         const write = Effect.flatMap(Effect.service(FsService), (fs) => fs.writeAtomic(${JSON.stringify(target)}, "new\\n".repeat(1000)));
-        if (${JSON.stringify(name)} === "PlatformSyncLive") {
-          const { FsSyncLive } = await import(${JSON.stringify(FS_SERVICE_JS)});
-          Effect.runSync(Effect.provide(write, FsSyncLive));
-        } else {
-          const { PlatformLive } = await import(${JSON.stringify(PLATFORM_JS)});
-          await Effect.runPromise(Effect.provide(write, PlatformLive));
-        }
+        if (${JSON.stringify(name)} === "PlatformSyncLive") Effect.runSync(Effect.provide(write, load(${JSON.stringify(FS_SERVICE_JS)}).FsSyncLive));
+        else await Effect.runPromise(Effect.provide(write, load(${JSON.stringify(PLATFORM_JS)}).PlatformLive));
         process.exit(0);
       `;
       const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" });
