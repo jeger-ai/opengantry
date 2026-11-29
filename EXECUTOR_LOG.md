@@ -1939,3 +1939,16 @@ MSN-0419 review round 1 (fresh Opus reviewer, 4.3 PASS; signing with a real ed25
 - the receipt-signing runs keep spawnSync's 1 MiB maxBuffer instead of ProcService's 32 MiB default;
 - ADR-0064 records what writeAtomic changes for a law file at a symlink or in a read-only directory, that the temp directory is removed when the call ends (no interrupt reaches a runBridgeSync), which FsService errors a file failure throws, and that only git's line budget was raised.
 Tests: fs-service 16 passed.
+
+## MSN-0420 — Clock seam (issue #400 S2.3, on release/5.0)
+
+A2.5 already held: `packages/core/src` and `packages/git/src` read no clock and set no timer. By the owner's choice the slice adds only the seam: `packages/core/src/clock.ts` gives `nowIso` (`2026-11-16T08:30:05.123Z`) and `nowUtcSeconds` (`2026-11-16T08:30:05Z`, which `isUtcTimestamp` accepts), both from effect's `Clock`, so ports replace `new Date()` with them and tests drive them with `TestClock`. Internal; the api-surface distance to 5.0 stays 57. New `packages/core/tests/clock.test.ts`: both forms under `TestClock.setTime` and `adjust` (a second boundary rolls the day), the live clock, and the A2.5 guard, which scans the two source trees with comments dropped and fails with file:line for `Date.now()`, `new Date()` with no argument, `setTimeout`, `setInterval`, `performance.now()` and `process.hrtime` (`new Date(v)` is allowed); a self-test checks that it flags each and allows comments and `new Date(v)`.
+
+Measured: the gate (lint, build, the clock, dependency-approval, dependency-admission, run-bridge and effect-compat tests, 57 passed; the api-surface check; the pack check; arch check) passed. `gantry arch check --ratchet --allow-raise` raised core from 45 files, 6,597 lines and 416 exports to 46, 6,606 and 418.
+
+MSN-0420 review round 1 (fresh Opus reviewer, 3/5 FAIL on two must-fix findings; each mutation of `clock.ts` it tried made tests fail). Applied:
+- the guard blanked comments with a regex, so the `/*` in a `//` comment of `testing/run-test.ts` hid lines 4–15 from the scan (a `Date.now()` added there passed); comment ranges now come from the TypeScript scanner, and the self-test covers a comment marker inside a comment, a string, a template and a regex (the same insertion now fails the guard with file:line);
+- `clock.ts`'s first comment named `Date.now()`, which made it the one core or git hit of the inventory's `Date.now/setTimeout` row; reworded, and the row has no hit in core or git;
+- the guard also flags `Date["now"]`, `new Date` without parentheses, `Date()` called as a function and `setImmediate`; ADR-0064 says Effect.sleep, Effect.timeout and Schedule are allowed (they run on effect's Clock), that a read built by aliasing gets past a per-line match, and that a year outside 0000–9999 gives a form `isUtcTimestamp` rejects;
+- a TestClock case before 1970 pins the floor to whole seconds.
+Tests: clock 6 passed.
