@@ -4,7 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
-import { getRepoRoot, gitBlobAt, gitRun, gitRunOk, setGitSpawnForTests, withoutGitRepoEnv, GIT_REPO_LOCATION_ENV } from "../src/git.js";
+import { setBridgePlatformForTests } from "../src/bridge-platform.js";
+import { PlatformSyncWith } from "../src/testing/platform-test.js";
+import { getRepoRoot, gitBlobAt, gitRun, gitRunOk, withoutGitRepoEnv, GIT_REPO_LOCATION_ENV } from "../src/git.js";
 
 function tempRepo(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-git-pkg-"));
@@ -58,7 +60,7 @@ test("gitRun fails when spawnSync reports status 0 with ENOBUFS, and never retur
     assert.equal(full.ok, true);
 
     const enobufs = Object.assign(new Error("spawnSync git ENOBUFS"), { code: "ENOBUFS" });
-    setGitSpawnForTests(spawnReporting((r) => ({ stdout: cut(r.stdout, 12), status: 0, signal: null, error: enobufs })));
+    setBridgePlatformForTests(PlatformSyncWith(spawnReporting((r) => ({ stdout: cut(r.stdout, 12), status: 0, signal: null, error: enobufs }))));
     const truncated = gitRun(dir, ["ls-files", "--cached"]);
     assert.equal(truncated.ok, false, "status 0 with ENOBUFS is a failure");
     assert.equal(truncated.stdout, "", "no partial stdout");
@@ -67,17 +69,17 @@ test("gitRun fails when spawnSync reports status 0 with ENOBUFS, and never retur
     assert.equal(gitRunOk(dir, ["ls-files", "--cached"]).ok, false);
 
     const enoent = Object.assign(new Error("spawnSync git ENOENT"), { code: "ENOENT" });
-    setGitSpawnForTests(spawnReporting(() => ({ stdout: "", stderr: "", status: null, signal: null, error: enoent })));
+    setBridgePlatformForTests(PlatformSyncWith(spawnReporting(() => ({ stdout: "", stderr: "", status: null, signal: null, error: enoent }))));
     const missing = gitRun(dir, ["rev-parse", "HEAD"]);
     assert.deepEqual([missing.ok, missing.stdout], [false, ""]);
     assert.match(missing.stderr, /ENOENT/);
 
-    setGitSpawnForTests(spawnReporting(() => ({ status: null, signal: "SIGKILL" })));
+    setBridgePlatformForTests(PlatformSyncWith(spawnReporting(() => ({ status: null, signal: "SIGKILL" }))));
     const killed = gitRun(dir, ["ls-files", "--cached"]);
     assert.equal(killed.ok, false);
     assert.match(killed.stderr, /SIGKILL/);
   } finally {
-    setGitSpawnForTests(null);
+    setBridgePlatformForTests(null);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

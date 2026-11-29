@@ -9,7 +9,9 @@ import { runCageCheck } from "#cage/cage-check.js";
 import { APPROVAL_SIGNATURE_NAMESPACE, approvalSignedMessage, parseDependencyApproval, sshSignatureSignedData } from "#core/dependency-approval.js";
 import { parseNpmLockfile, type NpmGraph } from "#core/dependency-graph.js";
 import { dependencyPolicyRevision } from "#core/dependency-policy.js";
-import { gitChildEnv, setGitSpawnForTests } from "#git/git.js";
+import { gitChildEnv } from "#git/git.js";
+import { setBridgePlatformForTests } from "#git/bridge-platform.js";
+import { PlatformSyncWith } from "#git/testing/platform-test.js";
 import { checkMsnRange } from "#missions/ci-checks.js";
 import { loadManifest } from "#missions/manifest.js";
 import { discoverChangedMissions } from "#missions/mission-changed.js";
@@ -39,15 +41,15 @@ const like = (o: Out | null | undefined, b: Buffer): Out => (typeof o === "strin
  * (what Node reports when git exits before the overflow is noticed); "fail" reports exit 128 with no stdout.
  */
 function inject(match: (args: string[]) => boolean, fault: "truncate" | "fail", keep: (out: Buffer) => Buffer = (b) => b.subarray(0, 16)): void {
-  setGitSpawnForTests((command: string, args: string[], options: SpawnSyncOptions) => {
+  setBridgePlatformForTests(PlatformSyncWith((command: string, args: string[], options: SpawnSyncOptions) => {
     const r = spawnSync(command, args, options);
     if (!match(args)) return r;
     if (fault === "fail") return { ...r, stdout: like(r.stdout, Buffer.alloc(0)), stderr: like(r.stderr, Buffer.from("fatal: injected failure (MSN-0389 test)\n")), status: 128, signal: null };
     const error = Object.assign(new Error(`spawnSync ${command} ENOBUFS`), { code: "ENOBUFS" });
     return { ...r, stdout: like(r.stdout, keep(asBuffer(r.stdout))), status: 0, signal: null, error };
-  });
+  }));
 }
-test.afterEach(() => setGitSpawnForTests(null));
+test.afterEach(() => setBridgePlatformForTests(null));
 
 const has = (...parts: string[]) => (args: string[]) => parts.every((p) => args.some((a) => a === p || a.includes(p)));
 
@@ -289,7 +291,7 @@ test("mission discovery: a failed diff or log is an error, not 'no missions chan
 
   inject(has("diff"), "fail");
   assert.throws(() => discoverChangedMissionFiles(dest, base), mentionsGit);
-  setGitSpawnForTests(null);
+  setBridgePlatformForTests(null);
   inject(has("log", "--no-merges"), "fail");
   assert.throws(() => discoverChangedMissions(dest, { baseRef: base, headRef: "HEAD" }), mentionsGit);
 });

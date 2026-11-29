@@ -4,7 +4,7 @@
 // (EPIPE) breaks the run. `spawnScoped` children lead their own process group, as today's long-lived children do
 // (admission dispatch, the sandbox probe), so closing the scope kills the child and its descendants: SIGTERM, then
 // SIGKILL after FORCE_KILL_AFTER.
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
 import { Effect, Fiber, Layer, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, ProcService, SyncUnsupported } from "./services.js";
@@ -15,18 +15,27 @@ export const FORCE_KILL_AFTER = "3 seconds";
 
 const described = (command: string, args: ReadonlyArray<string>): string => [command, ...args].join(" ");
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-const text = (b: Uint8Array | Buffer | null | undefined): string => (b == null ? "" : Buffer.from(b).toString("utf8"));
+const text = (b: Uint8Array | Buffer | string | null | undefined): string => (b == null ? "" : typeof b === "string" ? b : Buffer.from(b).toString("utf8"));
+// A view over the same memory, not a copy: git output can be tens of MB (MSN-0418 review).
+const bytes = (b: Uint8Array | Buffer | string | null | undefined): Uint8Array =>
+  b == null ? new Uint8Array() : typeof b === "string" ? new TextEncoder().encode(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
 
-/** spawnSync: a run is broken when spawnSync throws or reports an error (ENOENT, ENOBUFS, EPIPE) or a signal (MSN-0389). */
-export function makeProcSync(): ProcService["Service"] {
+/** The spawnSync ProcService uses; tests give a wrapper that rewrites what it returns (MSN-0389 faults). */
+export type SpawnSyncFn = (command: string, args: string[], options: SpawnSyncOptions) => SpawnSyncReturns<Buffer | string>;
+
+/**
+ * spawnSync: a run is broken when spawnSync throws or reports an error (ENOENT, ENOBUFS, EPIPE) or a signal (MSN-0389).
+ * `spawn` is spawnSync unless a test layer passes a wrapper (packages/git/src/testing/platform-test.ts).
+ */
+export function makeProcSync(spawn: SpawnSyncFn = spawnSync): ProcService["Service"] {
   const unsupported = (operation: string) => new SyncUnsupported({ operation });
   return {
     run: (command, args, options = {}) =>
       Effect.suspend(() => {
         const what = described(command, args);
-        let r: SpawnSyncReturns<Buffer>;
+        let r: SpawnSyncReturns<Buffer | string>;
         try {
-          r = spawnSync(command, [...args], {
+          r = spawn(command, [...args], {
             cwd: options.cwd,
             env: options.env,
             maxBuffer: options.maxBuffer ?? DEFAULT_MAX_BUFFER,
@@ -35,9 +44,9 @@ export function makeProcSync(): ProcService["Service"] {
         } catch (e) {
           return Effect.fail(new ProcBroken({ command: what, message: messageOf(e), stderr: "" }));
         }
-        const broken = r.error ? r.error.message : r.signal ? `killed by ${r.signal}` : r.status === null ? "no exit status" : null;
+        const broken = r.error ? r.error.message : r.signal ? `${command} killed by ${r.signal}` : r.status === null ? "no exit status" : null;
         if (broken !== null || r.status === null) return Effect.fail(new ProcBroken({ command: what, message: broken ?? "no exit status", stderr: text(r.stderr) }));
-        return Effect.succeed({ status: r.status, stdout: new Uint8Array(r.stdout), stderr: new Uint8Array(r.stderr) });
+        return Effect.succeed({ status: r.status, stdout: bytes(r.stdout), stderr: bytes(r.stderr) });
       }),
     stream: () => Stream.die(unsupported("ProcService.stream")),
     spawnScoped: () => Effect.die(unsupported("ProcService.spawnScoped")),

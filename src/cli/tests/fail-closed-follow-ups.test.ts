@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import type { Manifest } from "#core/manifest.js";
-import { getRepoRoot, gitChildEnv, setGitSpawnForTests } from "#git/git.js";
+import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { setBridgePlatformForTests } from "#git/bridge-platform.js";
+import { PlatformSyncWith } from "#git/testing/platform-test.js";
 import { checkMsnRange } from "#missions/ci-checks.js";
 import { scanContractImports } from "#missions/contract/contract-scan.js";
 import { resolveEffectiveScope } from "#missions/contract/effective-scope.js";
@@ -25,18 +27,18 @@ const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
 
 /** Real git, except for the calls `match` selects: those report exit 128 with no stdout. */
 function failGit(match: (args: string[]) => boolean): void {
-  setGitSpawnForTests((command: string, args: string[], options: SpawnSyncOptions) => {
+  setBridgePlatformForTests(PlatformSyncWith((command: string, args: string[], options: SpawnSyncOptions) => {
     const r = spawnSync(command, args, options);
     if (!match(args)) return r;
     const like = (o: string | Buffer | null | undefined, s: string) => (typeof o === "string" ? s : Buffer.from(s));
     return { ...r, stdout: like(r.stdout, ""), stderr: like(r.stderr, "fatal: injected failure (MSN-0393 test)\n"), status: 128, signal: null };
-  });
+  }));
 }
 /** Real git, except that the calls `match` selects run with a tiny maxBuffer, so Node truly cuts their stdout (ENOBUFS). */
 function cutGit(match: (args: string[]) => boolean, maxBuffer = 16): void {
-  setGitSpawnForTests((command: string, args: string[], options: SpawnSyncOptions) => spawnSync(command, args, match(args) ? { ...options, maxBuffer } : options));
+  setBridgePlatformForTests(PlatformSyncWith((command: string, args: string[], options: SpawnSyncOptions) => spawnSync(command, args, match(args) ? { ...options, maxBuffer } : options)));
 }
-test.afterEach(() => setGitSpawnForTests(null));
+test.afterEach(() => setBridgePlatformForTests(null));
 
 /** git args after `-C <root>`. */
 const gitArgs = (args: string[]) => (args[0] === "-C" ? args.slice(2) : args);
@@ -223,7 +225,7 @@ test("contract scan: with no tmvc_roots, a failed git listing is an error, not a
 
   failGit((args) => ["diff", "ls-files"].includes(gitArgs(args)[0] ?? ""));
   assert.throws(() => scanContractImports(dest, scope), isGitError);
-  setGitSpawnForTests(null);
+  setBridgePlatformForTests(null);
   failGit((args) => has("ls-files", "--others")(gitArgs(args)));
   assert.throws(() => scanContractImports(dest, scope), isGitError);
 });

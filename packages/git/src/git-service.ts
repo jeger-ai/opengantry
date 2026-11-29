@@ -3,7 +3,7 @@
 import path from "node:path";
 import { Effect, Layer } from "effect";
 import { CLI_NAME } from "#core/constants.js";
-import { gitChildEnv } from "./git.js";
+import { gitChildEnv } from "./git-env.js";
 import { DEFAULT_MAX_BUFFER } from "./proc-service.js";
 import { GitBroken, GitFailed, type GitRunOptions, type GitRunResult, GitService, NotARepository, ProcService } from "./services.js";
 

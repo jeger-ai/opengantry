@@ -1,40 +1,14 @@
-import { execSync, spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
-import path from "node:path";
+// MSN-0418 (#400 S2.1): the 4.x git helpers, now bridges over GitService (packages/git/src/git-service.ts) and the
+// bridge platform (PlatformSyncLive unless a test swaps it). Their results and errors are today's, so no caller
+// changes; each goes away with the slice that ports its last caller.
+import { Effect } from "effect";
 import { CLI_NAME } from "#core/constants.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import { GantryUserError } from "#core/user-error.js";
+import { bridgePlatform } from "./bridge-platform.js";
+import { GitBroken, GitFailed, GitService, NotARepository } from "./services.js";
 
-/**
- * Environment variables that tell git which repository to use (MSN-0266). git sets `GIT_DIR` for hooks run in a
- * linked worktree, so a child that inherits it acts on that repository whatever its cwd: the 2026-10-15 incident
- * had pre-push gate fixtures rewrite the real repository's config and push to its origin. Config variables
- * (`GIT_CONFIG_*`, `GIT_CONFIG_PARAMETERS`) are not on the list: the cage session push guard injects
- * `core.hooksPath` through them (ADR-0048 decision 5).
- */
-export const GIT_REPO_LOCATION_ENV = [
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_INDEX_FILE",
-  "GIT_COMMON_DIR",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_NAMESPACE",
-] as const;
-
-/** Copy of `env` without {@link GIT_REPO_LOCATION_ENV}, so git in a child finds its repository from its cwd. */
-export function withoutGitRepoEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const copy: NodeJS.ProcessEnv = { ...env };
-  for (const key of GIT_REPO_LOCATION_ENV) delete copy[key];
-  return copy;
-}
-
-/**
- * Copy of the process env for a git child. The repository-location variables are removed from the
- * copy only (never from `process.env`) so `git -C <root>` is authoritative and cannot resolve
- * into a parent repository.
- */
-export function gitChildEnv(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return withoutGitRepoEnv({ ...process.env, GIT_OPTIONAL_LOCKS: "0", ...extra });
-}
+export { GIT_REPO_LOCATION_ENV, gitChildEnv, withoutGitRepoEnv } from "./git-env.js";
 
 export interface GitRunOptions {
   maxBuffer?: number;
@@ -44,18 +18,14 @@ export interface GitRunOptions {
   indexFile?: string;
 }
 
+const git = <A, E>(f: (g: GitService["Service"]) => Effect.Effect<A, E>): A => runBridgeSync(Effect.flatMap(Effect.service(GitService), f), bridgePlatform());
+
 export function getRepoRoot(cwd = process.cwd()): string {
   try {
-    const out = execSync("git rev-parse --show-toplevel", {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      env: gitChildEnv(),
-    }).trim();
-    if (!out) throw new Error("empty root");
-    return path.resolve(cwd, out);
-  } catch {
-    throw new Error(`${CLI_NAME}: not inside a git repository`);
+    return git((g) => g.repoRoot(cwd));
+  } catch (e) {
+    if (e instanceof NotARepository) throw new Error(e.message, { cause: e });
+    throw e;
   }
 }
 
@@ -68,13 +38,6 @@ export interface GitRunResult {
 
 const DEFAULT_MAX_BUFFER = 32 * 1024 * 1024;
 
-type GitSpawn = (command: string, args: string[], options: SpawnSyncOptions) => SpawnSyncReturns<string | Buffer>;
-let gitSpawn: GitSpawn = spawnSync;
-/** Test seam (MSN-0389): the spawnSync every git run goes through; null restores the real one. */
-export function setGitSpawnForTests(spawn: GitSpawn | null): void {
-  gitSpawn = spawn ?? spawnSync;
-}
-
 /**
  * Run git in repository root (`git -C root ...args`) and keep stdout as bytes. A run is ok only when git exited 0
  * on its own and spawnSync reports no error (MSN-0389): when git exits before Node notices the output overflowed
@@ -82,18 +45,13 @@ export function setGitSpawnForTests(spawn: GitSpawn | null): void {
  * error or a signal returns no stdout and status null, so no caller can read a partial listing as the whole.
  */
 export function gitRunBytes(repoRoot: string, args: string[], opts: GitRunOptions = {}): { ok: boolean; stdout: Buffer; stderr: string; status: number | null } {
-  const env = gitChildEnv(opts.env);
-  if (opts.indexFile) env.GIT_INDEX_FILE = opts.indexFile;
-  const r = gitSpawn("git", ["-C", repoRoot, ...args], {
-    maxBuffer: opts.maxBuffer ?? DEFAULT_MAX_BUFFER,
-    env,
-    ...(opts.input !== undefined ? { input: opts.input } : {}),
-  });
-  const stderr = r.stderr == null ? "" : r.stderr.toString();
-  const broken = r.error ? r.error.message : r.signal ? `git killed by ${r.signal}` : null;
-  if (broken !== null) return { ok: false, stdout: Buffer.alloc(0), stderr: stderr ? `${broken}\n${stderr}` : broken, status: null };
-  const stdout = r.stdout == null ? Buffer.alloc(0) : Buffer.isBuffer(r.stdout) ? r.stdout : Buffer.from(r.stdout);
-  return { ok: r.status === 0, stdout, stderr, status: r.status };
+  try {
+    const r = git((g) => g.runBytes(repoRoot, args, opts));
+    return { ok: r.ok, stdout: Buffer.from(r.stdout.buffer, r.stdout.byteOffset, r.stdout.byteLength), stderr: r.stderr, status: r.status };
+  } catch (e) {
+    if (e instanceof GitBroken) return { ok: false, stdout: Buffer.alloc(0), stderr: e.message, status: null };
+    throw e;
+  }
 }
 
 /** Run git in repository root (`git -C root ...args`); see {@link gitRunBytes}. Third arg is maxBuffer or options. */
@@ -107,10 +65,17 @@ export function gitRun(repoRoot: string, args: string[], maxBufferOrOpts: number
  * as a `GantryUserError` with `code` when one is given.
  */
 export function gitOutput(repoRoot: string, args: string[], opts: { maxBuffer?: number; code?: string } = {}): string {
-  const r = gitRun(repoRoot, args, opts.maxBuffer ?? DEFAULT_MAX_BUFFER);
-  if (r.ok) return r.stdout;
-  const message = `${CLI_NAME}: git ${args.join(" ")} failed: ${r.stderr.trim().split("\n")[0] || `exit ${String(r.status)}`}`;
-  throw opts.code ? new GantryUserError(opts.code, message, undefined, 2) : new Error(message);
+  try {
+    return git((g) => g.output(repoRoot, args, opts));
+  } catch (e) {
+    if (e instanceof GitFailed) throw opts.code ? new GantryUserError(opts.code, e.message, undefined, 2) : new Error(e.message);
+    if (e instanceof GitBroken) {
+      // As a failed read: the broken reason stands where git's first stderr line would.
+      const message = `${CLI_NAME}: git ${args.join(" ")} failed: ${e.message.trim().split("\n")[0] || "exit null"}`;
+      throw opts.code ? new GantryUserError(opts.code, message, undefined, 2) : new Error(message);
+    }
+    throw e;
+  }
 }
 
 /**
@@ -118,14 +83,12 @@ export function gitOutput(repoRoot: string, args: string[], opts: { maxBuffer?: 
  * listing or the read fails or the path is not a file. A failed read is never "absent" (MSN-0389).
  */
 export function gitBlobAt(repoRoot: string, rev: string, rel: string, maxBuffer = DEFAULT_MAX_BUFFER): { ok: true; text: string | null } | { ok: false; stderr: string } {
-  if (rel.split("/").some((c) => c === "" || c === "." || c === "..")) return { ok: false, stderr: `not a normalized repository path: ${JSON.stringify(rel)}` }; // "./a" would list nothing: never "absent"
-  const listed = gitRun(repoRoot, ["ls-tree", "-z", "--full-tree", rev, "--", rel]);
-  if (!listed.ok) return { ok: false, stderr: listed.stderr.trim() || "git ls-tree failed" };
-  const entry = listed.stdout.split("\0").find((e) => e.slice(e.indexOf("\t") + 1) === rel);
-  if (entry === undefined) return { ok: true, text: null };
-  if (entry.split(" ")[1] !== "blob") return { ok: false, stderr: `${rel} at ${rev.slice(0, 12)} is not a file` };
-  const r = gitRun(repoRoot, ["cat-file", "blob", `${rev}:${rel}`], maxBuffer);
-  return r.ok ? { ok: true, text: r.stdout } : { ok: false, stderr: r.stderr.trim() || "git cat-file failed" };
+  try {
+    return { ok: true, text: git((g) => g.blobAt(repoRoot, rev, rel, maxBuffer)) };
+  } catch (e) {
+    if (e instanceof GitFailed || e instanceof GitBroken) return { ok: false, stderr: e.message.trim() || "git ls-tree failed" };
+    throw e;
+  }
 }
 
 export function gitRunOk(

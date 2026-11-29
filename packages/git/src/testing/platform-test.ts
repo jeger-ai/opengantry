@@ -2,7 +2,9 @@
 // (OWNER-TESTING-LAYERS), and no tarball ships it (A1.10). They pass the same contract suite as the live layers
 // (packages/git/tests/platform-contract.test.ts).
 import { Effect, Layer, type Scope, Stream } from "effect";
+import { FsSyncLive } from "../fs-service.js";
 import { GitServiceLive } from "../git-service.js";
+import { makeProcSync, type SpawnSyncFn } from "../proc-service.js";
 import { FsService, Locked, NotFound, ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, type ProcResult, ProcService } from "../services.js";
 
 /** What a scripted child does: exit with output, break, or run until killed. */
@@ -117,3 +119,14 @@ export function FsTest(files: Map<string, string> = new Map()): Layer.Layer<FsSe
 export function PlatformTest(script: ProcScript, files?: Map<string, string>, onKill?: (command: string, signal: string) => void) {
   return Layer.mergeAll(GitServiceLive.pipe(Layer.provideMerge(ProcTest(script, onKill))), FsTest(files));
 }
+
+/**
+ * PlatformSyncLive with its spawnSync replaced by `spawn` (MSN-0418): tests wrap the real spawnSync and rewrite what it
+ * returns (status 0 with ENOBUFS, exit 128, a tiny maxBuffer), and setBridgePlatformForTests puts the layer under the
+ * git.ts bridges. The ProcService code that judges the result is the live one. Every git call goes through it,
+ * getRepoRoot's `rev-parse --show-toplevel` included, so a broad fault matcher also breaks repository-root lookups.
+ */
+export function PlatformSyncWith(spawn: SpawnSyncFn) {
+  return Layer.mergeAll(GitServiceLive.pipe(Layer.provideMerge(Layer.succeed(ProcService, makeProcSync(spawn)))), FsSyncLive);
+}
+
