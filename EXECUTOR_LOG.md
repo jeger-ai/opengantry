@@ -1847,3 +1847,34 @@ MSN-0414 review round 2 (same reviewer, 4.0 REWORK; round 1 confirmed fixed). Ap
 MSN-0414 review round 3 (same reviewer, 4.5 PASS). Applied its one medium finding before the verify re-export lands: F12 members and the Schema decoders are also refused through a module that re-exports them (`lib.Effect.orDie`), and renaming `Effect` or `Schema` is refused from any module, in imports and in destructuring. Four fixtures added. Tests: 19 passed, 0 failed.
 
 MSN-0414 review (CodeRabbit, PR #408). Six findings, all applied with fixtures: a copy of a re-exported `lib.Effect` and a copy of `Effect.all`/`Effect.forEach` are refused; the mode and options checks also cover `lib.Effect.all`/`forEach`; they now look only at the options argument (2nd for `all`, 3rd for `forEach`), so a record of effects such as `Effect.all({ mode: eff })` or `Effect.all({ ...effects })` passes; `expectRefusal` rejects a cause that also holds a defect; and the CHANGELOG, ADR and log say "every code in `GXT_ERROR`". Tests: 19 passed, 0 failed.
+
+## MSN-0415 — Effect platform services and the API surface check (issue #400 S1.4)
+
+The owner chose one mission, the full S2.1/S2.2 operation surface, and Node imports in each `*-service.ts`, and waived the 400-line cap for this slice (2026-11-29). `packages/git/src/services.ts` defines `GitService`, `FsService` and `ProcService` with their errors; `proc-service.ts`, `fs-service.ts` and `git-service.ts` implement them (sync over `spawnSync` and `node:fs`, async over effect's `ChildProcessSpawner` and `FileSystem`; git once, over `ProcService`, with `gitChildEnv`); `platform.ts` composes `PlatformSyncLive` and `PlatformLive` and is the only importer of platform-node-shared. `packages/git/src/testing/platform-test.ts` has `ProcTest`, `FsTest` and `PlatformTest`. `platform-contract.test.ts` runs one suite on the three layers (34 cases: process output, exit codes, stdin, whole env, signal, maxBuffer, missing command, stream and spawnScoped or the SyncUnsupported defect, the FsService round trip, lock contention and temp-dir lifetime, and git's run/output/blobAt/repoRoot semantics and GIT_DIR isolation on the live layers). `platform.test.ts` re-runs the S1.3 bridge cases on the real layers (A1.8) and checks the no-temp-file write, that a closed scope kills its child, that a replaced lock stays, cwd, and A1.9. `testing/` is out of every tarball (`package.json` files, `npm-pack-check.sh`, `OWNER-TESTING-LAYERS`, `layer-live-only.test.ts`). `scripts/api-surface-check.mjs` writes and compares the surface: distance 0 to `api-surface.4x.txt`, 57 to `api-surface.5.0.txt`. Inventory: `testing layer files` 2, `spawn outside platform files` 34 calls in 21 files. `gantry arch check --ratchet --allow-raise` raised git to 11 files, 1,075 lines and 76 exports (after the CodeRabbit round).
+
+MSN-0415 review round 1 (fresh Opus reviewer, 3.5 REWORK; A1.9 to A1.11 met, gitChildEnv, indexFile, blobAt and output semantics confirmed). Applied all thirteen findings, each with a case:
+- PlatformLive children no longer run detached: they stay in this process group as spawnSync's do, so Ctrl-C reaches them (pgid test on both layers);
+- a child that ignores SIGTERM gets SIGKILL after 3 s on scope close and on `kill` (`forceKillAfter`; test with a SIGTERM trap);
+- the async FsService maps the errno of a platform error through the sync table, so EMFILE and the other retryable errnos are TransientIo on both layers and keep their errno text;
+- an interrupted async `writeAtomic` removes its temp file (`onExit` instead of `tapError`; interrupt test);
+- input the child does not read breaks the run on both layers (EPIPE through the handle's stdin sink; contract case);
+- the sync `mkdtempScoped` finalizer and a NUL in an argument no longer raise defects;
+- `GitBroken` keeps git's stderr after the broken reason, as gitRunBytes did;
+- ProcTest enforces maxBuffer from real output and FsTest needs the parent directory, both held to new contract cases;
+- api-surface-check prints one line per meaning (a const and a type of one name), refuses unknown and `=`-style arguments, and `--expect` reads the file it names; the 5.0 target no longer makes `checkVerifyResult`'s result nullable;
+- the spawn inventory row ignores `Effect.fork(`.
+Tests: platform-contract and platform 55 passed, layer-live-only and api-surface 9 passed, 0 failed.
+
+MSN-0415 review round 2 (same reviewer, 4.0 REWORK; all thirteen round-1 fixes confirmed). Applied both new findings: the input is written once when the child spawns (a scoped fiber that `exit` joins), so `stream` and `spawnScoped` with input no longer stall and `exit` can be awaited twice; and `spawnScoped` children lead their own process group again, as today's long-lived children do, so closing the scope kills their descendants (SIGTERM, SIGKILL after 3 s), while `run` and `stream` keep spawnSync's shared group. New cases: input through `stream` and `spawnScoped` on the async layers, and a grandchild that is gone after its scope closes. Tests: 58 passed, 0 failed.
+
+MSN-0415 review round 3 (same reviewer, 4.5 PASS): both round-2 fixes confirmed with its probes (input through stream and spawnScoped, exit awaited twice, the grandchild gone after scope close), and the earlier probes still hold. Nothing open.
+
+MSN-0415 validate fix: `npm run validate` failed one existing test, `effect-import-rules.test.ts`, because OWNER-TESTING-LAYERS also matched `effect/testing/…`, which OWNER-EFFECT-TESTING owns. The rule now matches only our own modules (relative or `#` paths); `layer-live-only.test.ts` checks both sides. 87 tests passed in the three affected files.
+
+MSN-0415 review (CodeRabbit, PR #410). Seven findings and a nitpick, all applied with cases:
+- the ADR waiver states the measured growth (589 lines, counted as ARCH_BASELINE.json counts a layer, testing/ included) and that the owner waived it at 522 before the review rounds;
+- ProcTest kills a long-lived child when its scope closes, and a contract case checks scope-close cleanup on the async layers and the fake;
+- api-surface-check lists a partial runtime re-export by name, keeps whitespace inside string literals, refuses `--expect` together with `--print` or `--write`, and decodes its own file URL before the main-module check;
+- layer-live-only skips only the permitted packages/*/src/testing/ directories and takes its import pattern from the configured OWNER-TESTING-LAYERS rule.
+Tests: 60 and 11 passed, 0 failed; api-surface distance 0 to 4x, 57 to 5.0.
+

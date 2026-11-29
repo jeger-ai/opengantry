@@ -1,0 +1,138 @@
+// MSN-0415 (#400 S1.4): FsService on both layers. The sync constructor runs node:fs; the async one runs over effect's
+// FileSystem, which platform.ts provides from platform-node-shared. Both keep today's write order: a temp file in the
+// same directory (created exclusively), then rename; a failure removes the temp file and leaves the target as it was.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import nodePath from "node:path";
+import { Effect, FileSystem, Layer } from "effect";
+import type { PlatformError } from "effect/PlatformError";
+import { FsFailed, type FsError, FsService, Locked, NotFound, TransientIo } from "./services.js";
+
+const TRANSIENT_ERRNO = new Set(["EAGAIN", "EBUSY", "EMFILE", "ENFILE", "EINTR", "ETIMEDOUT"]);
+const TRANSIENT_TAG = new Set(["Busy", "WouldBlock", "TimedOut"]);
+
+const tempNameFor = (target: string): string => `${target}.${String(process.pid)}-${crypto.randomBytes(4).toString("hex")}.tmp`;
+const ownerToken = (): string => `${JSON.stringify({ token: crypto.randomUUID(), pid: process.pid })}\n`;
+const lockedMessage = (path: string): string => `${path} is held by another process, or one crashed holding it; delete it only if none is running`;
+const bytesOf = (data: string | Uint8Array): Uint8Array => (typeof data === "string" ? new TextEncoder().encode(data) : data);
+
+function fromErrno(path: string, e: unknown): FsError {
+  const code = (e as NodeJS.ErrnoException).code ?? "";
+  const message = e instanceof Error ? e.message : String(e);
+  if (code === "ENOENT") return new NotFound({ path, message });
+  return TRANSIENT_ERRNO.has(code) ? new TransientIo({ path, message }) : new FsFailed({ path, message });
+}
+
+const attempt = <A>(path: string, f: () => A): Effect.Effect<A, FsError> => Effect.try({ try: f, catch: (e) => fromErrno(path, e) });
+
+function writeSync(file: string, data: string | Uint8Array, mode: number | undefined, durable: boolean): void {
+  const fd = fs.openSync(file, "wx", mode);
+  try {
+    fs.writeFileSync(fd, data);
+    if (durable) fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export function makeFsSync(): FsService["Service"] {
+  return {
+    readText: (path) => attempt(path, () => fs.readFileSync(path, "utf8")),
+    writeAtomic: (path, data, options = {}) =>
+      attempt(path, () => {
+        const tmp = tempNameFor(path);
+        try {
+          writeSync(tmp, data, options.mode, options.durable === true);
+          fs.renameSync(tmp, path);
+        } catch (err) {
+          fs.rmSync(tmp, { force: true });
+          throw err;
+        }
+      }),
+    mkdtempScoped: (prefix, directory) =>
+      Effect.acquireRelease(
+        attempt(directory ?? os.tmpdir(), () => fs.mkdtempSync(nodePath.join(directory ?? os.tmpdir(), prefix))),
+        (dir) =>
+          Effect.sync(() => {
+            try {
+              fs.rmSync(dir, { recursive: true, force: true });
+            } catch {
+              // As the async layer: a directory that cannot be removed does not turn the run into a failure.
+            }
+          }),
+      ),
+    lockScoped: (path) => {
+      const owner = ownerToken();
+      const acquire = Effect.try({
+        try: () => fs.writeFileSync(path, owner, { flag: "wx", mode: 0o600 }),
+        catch: (e): Locked | FsError => ((e as NodeJS.ErrnoException).code === "EEXIST" ? new Locked({ path, message: lockedMessage(path) }) : fromErrno(path, e)),
+      });
+      const release = Effect.sync(() => {
+        try {
+          if (fs.readFileSync(path, "utf8") === owner) fs.rmSync(path);
+        } catch {
+          // Gone or unreadable: someone else's now, or nothing to release.
+        }
+      });
+      return Effect.acquireRelease(acquire, () => release);
+    },
+  };
+}
+
+/**
+ * platform-node-shared reports EMFILE, EAGAIN and the rest as reason "Unknown", so the errno of the cause decides first,
+ * through the same table as the sync layer; the message keeps the errno text.
+ */
+export function fromPlatform(path: string, e: PlatformError): FsError {
+  const cause = e.reason._tag === "BadArgument" ? undefined : (e.reason.cause as NodeJS.ErrnoException | undefined);
+  if (cause instanceof Error && typeof cause.code === "string") return fromErrno(path, cause);
+  const tag = e.reason._tag;
+  if (tag === "NotFound") return new NotFound({ path, message: e.message });
+  return TRANSIENT_TAG.has(tag) ? new TransientIo({ path, message: e.message }) : new FsFailed({ path, message: e.message });
+}
+
+export const FsAsyncLive = Layer.effect(
+  FsService,
+  Effect.gen(function* () {
+    const fsys = yield* FileSystem.FileSystem;
+    const write = (tmp: string, data: Uint8Array, mode: number | undefined, durable: boolean) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const file = yield* fsys.open(tmp, { flag: "wx", ...(mode !== undefined ? { mode } : {}) });
+          yield* file.writeAll(data);
+          if (durable) yield* file.sync;
+        }),
+      );
+    return FsService.of({
+      readText: (path) => fsys.readFileString(path).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      writeAtomic: (path, data, options = {}) => {
+        const tmp = tempNameFor(path);
+        return write(tmp, bytesOf(data), options.mode, options.durable === true).pipe(
+          Effect.andThen(fsys.rename(tmp, path)),
+          Effect.mapError((e) => fromPlatform(path, e)),
+          // On failure and on interruption alike, the temp file goes and the target stays as it was.
+          Effect.onExit((exit) => (exit._tag === "Success" ? Effect.void : fsys.remove(tmp, { force: true }).pipe(Effect.ignore))),
+        );
+      },
+      mkdtempScoped: (prefix, directory) =>
+        Effect.acquireRelease(
+          fsys.makeTempDirectory({ prefix, directory: directory ?? os.tmpdir() }).pipe(Effect.mapError((e) => fromPlatform(directory ?? os.tmpdir(), e))),
+          (dir) => fsys.remove(dir, { recursive: true, force: true }).pipe(Effect.ignore),
+        ),
+      lockScoped: (path) => {
+        const owner = ownerToken();
+        const acquire = fsys
+          .writeFileString(path, owner, { flag: "wx", mode: 0o600 })
+          .pipe(Effect.mapError((e): Locked | FsError => (e.reason._tag === "AlreadyExists" ? new Locked({ path, message: lockedMessage(path) }) : fromPlatform(path, e))));
+        const release = fsys.readFileString(path).pipe(
+          Effect.flatMap((held) => (held === owner ? fsys.remove(path) : Effect.void)),
+          Effect.ignore,
+        );
+        return Effect.acquireRelease(acquire, () => release);
+      },
+    });
+  }),
+);
+
+export const FsSyncLive = Layer.succeed(FsService, makeFsSync());

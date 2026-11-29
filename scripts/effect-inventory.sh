@@ -30,5 +30,11 @@ importers "platform-node-shared importers" "@effect/platform-node-shared(/[^\"']
 # S1.3: bridge calls into ported code (0 at S6.8), and the L1 disables that give a refusal-ok reason (reviewers read each).
 row "bridges"             '\brunBridge(Sync|Promise)\('
 row "refusal-ok disables" 'refusal-ok:'
+# S1.4: the *Test layer files (G11), and spawn calls outside the git platform files (0 at S3.8).
+printf '%-30s files=%s\n' "testing layer files" "$(find packages/*/src/testing -name '*.ts' 2>/dev/null | wc -l)"
+PLATFORM_FILES='^packages/git/src/(platform|proc-service|git-service|fs-service)\.ts:'
+printf '%-30s calls=%-4s files=%s\n' "spawn outside platform files" \
+  "$(hits '\b(spawnSync|execSync|execFileSync|spawn|execFile|fork)\(' | grep -Ev "$PLATFORM_FILES" | grep -v 'Effect\.fork(' | wc -l)" \
+  "$(hits '\b(spawnSync|execSync|execFileSync|spawn|execFile|fork)\(' | grep -Ev "$PLATFORM_FILES" | grep -v 'Effect\.fork(' | cut -d: -f1 | sort -u | wc -l)"
 echo "zod importers by package:"
 files 'from "zod(/mini)?"' | cut -d/ -f1-2 | sort | uniq -c

@@ -1,0 +1,119 @@
+// MSN-0415 (#400 S1.4, G11): test layers for ProcService, FsService and GitService. Only tests import from testing/
+// (OWNER-TESTING-LAYERS), and no tarball ships it (A1.10). They pass the same contract suite as the live layers
+// (packages/git/tests/platform-contract.test.ts).
+import { Effect, Layer, type Scope, Stream } from "effect";
+import { GitServiceLive } from "../git-service.js";
+import { FsService, Locked, NotFound, ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, type ProcResult, ProcService } from "../services.js";
+
+/** What a scripted child does: exit with output, break, or run until killed. */
+export type ProcScript = (command: string, args: ReadonlyArray<string>, options: ProcOptions) => ProcResult | { readonly broken: string } | { readonly runsUntilKilled: true };
+
+/**
+ * ProcService answering from `script`; an unscripted command is broken. `onKill` hears every kill of a long-lived child,
+ * explicit or by its scope closing, as the live layers kill one.
+ */
+export function ProcTest(script: ProcScript, onKill: (command: string, signal: string) => void = () => {}): Layer.Layer<ProcService> {
+  const answer = (command: string, args: ReadonlyArray<string>, options: ProcOptions = {}) => script(command, args, options);
+  const brokenOf = (command: string, message: string) => new ProcBroken({ command, message, stderr: "" });
+  const tooBig = (a: ProcResult, options: ProcOptions = {}) => {
+    const max = options.maxBuffer ?? 32 * 1024 * 1024;
+    return a.stdout.length > max || a.stderr.length > max;
+  };
+  return Layer.succeed(
+    ProcService,
+    ProcService.of({
+      run: (command, args, options) =>
+        Effect.suspend(() => {
+          const a = answer(command, args, options);
+          if ("broken" in a) return Effect.fail(brokenOf(command, a.broken));
+          if ("runsUntilKilled" in a) return Effect.fail(brokenOf(command, "a long-lived child cannot be run to completion"));
+          if (tooBig(a, options)) return Effect.fail(brokenOf(command, "output exceeded maxBuffer"));
+          return Effect.succeed(a);
+        }),
+      stream: (command, args, options) =>
+        Stream.suspend(() => {
+          const a = answer(command, args, options);
+          if ("broken" in a) return Stream.fail(brokenOf(command, a.broken));
+          if ("runsUntilKilled" in a) return Stream.never;
+          const chunks: ProcChunk[] = [];
+          if (a.stdout.length > 0) chunks.push({ _tag: "Stdout", bytes: a.stdout });
+          if (a.stderr.length > 0) chunks.push({ _tag: "Stderr", bytes: a.stderr });
+          return Stream.fromIterable([...chunks, { _tag: "Exit", status: a.status }]);
+        }),
+      spawnScoped: (command, args, options) =>
+        Effect.suspend((): Effect.Effect<ProcHandle, ProcBroken, Scope.Scope> => {
+          const a = answer(command, args, options);
+          if ("broken" in a) return Effect.fail(brokenOf(command, a.broken));
+          if (!("runsUntilKilled" in a)) {
+            return Effect.succeed({ pid: 0, stdout: Stream.make(a.stdout), stderr: Stream.make(a.stderr), exit: Effect.succeed(a.status), kill: () => Effect.void });
+          }
+          let killed: string | null = null;
+          const kill = (signal: string) =>
+            Effect.sync(() => {
+              if (killed !== null) return;
+              killed = signal;
+              onKill(command, signal);
+            });
+          const handle = {
+            pid: 0,
+            stdout: Stream.empty,
+            stderr: Stream.empty,
+            exit: Effect.suspend(() => (killed !== null ? Effect.fail(brokenOf(command, `killed by ${killed}`)) : Effect.never)),
+            kill: (signal: NodeJS.Signals = "SIGTERM") => kill(signal),
+          };
+          // As the live layers: closing the scope kills a child that is still running.
+          return Effect.acquireRelease(Effect.succeed(handle), () => kill("SIGTERM"));
+        }),
+    }),
+  );
+}
+
+/**
+ * FsService over an in-memory map of path to text; `files` is the map, so a test can inspect or seed it. As on disk, a
+ * write needs its directory: `/tmp`, a directory from mkdtempScoped, or the directory of a seeded file.
+ */
+export function FsTest(files: Map<string, string> = new Map()): Layer.Layer<FsService> {
+  let next = 0;
+  const dirs = new Set(["/tmp"]);
+  const parent = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf("/")));
+  const hasDir = (d: string) => dirs.has(d) || [...files.keys()].some((k) => parent(k) === d);
+  const text = (data: string | Uint8Array) => (typeof data === "string" ? data : new TextDecoder().decode(data));
+  return Layer.succeed(
+    FsService,
+    FsService.of({
+      readText: (path) => {
+        const t = files.get(path);
+        return t === undefined ? Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` })) : Effect.succeed(t);
+      },
+      writeAtomic: (path, data) =>
+        hasDir(parent(path)) ? Effect.sync(() => void files.set(path, text(data))) : Effect.fail(new NotFound({ path, message: `ENOENT: ${parent(path)}` })),
+      mkdtempScoped: (prefix, directory = "/tmp") =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            const dir = `${directory}/${prefix}${String(next++)}`;
+            dirs.add(dir);
+            return dir;
+          }),
+          (dir) =>
+            Effect.sync(() => {
+              dirs.delete(dir);
+              for (const k of [...files.keys()]) if (k.startsWith(`${dir}/`)) files.delete(k);
+            }),
+        ),
+      lockScoped: (path) => {
+        const owner = `test-owner-${String(next++)}`;
+        const acquire = Effect.suspend((): Effect.Effect<void, Locked | NotFound> => {
+          if (files.has(path)) return Effect.fail(new Locked({ path, message: `${path} is held` }));
+          if (!hasDir(parent(path))) return Effect.fail(new NotFound({ path, message: `ENOENT: ${parent(path)}` }));
+          return Effect.sync(() => void files.set(path, owner));
+        });
+        return Effect.acquireRelease(acquire, () => Effect.sync(() => void (files.get(path) === owner && files.delete(path))));
+      },
+    }),
+  );
+}
+
+/** GitService (the shared implementation) over ProcTest, plus FsTest. */
+export function PlatformTest(script: ProcScript, files?: Map<string, string>, onKill?: (command: string, signal: string) => void) {
+  return Layer.mergeAll(GitServiceLive.pipe(Layer.provideMerge(ProcTest(script, onKill))), FsTest(files));
+}
