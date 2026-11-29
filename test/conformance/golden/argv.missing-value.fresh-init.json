@@ -7,5 +7,9 @@
   ],
   "exit": 1,
   "stdout": "",
-  "stderr_codes": []
+  "stderr_codes": [],
+  "stderr_lines": [
+    "error: option '--mission <path>' argument missing",
+    "gantry: error: option '--mission <path>' argument missing"
+  ]
 }

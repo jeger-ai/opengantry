@@ -6,6 +6,6 @@
     "--version"
   ],
   "exit": 0,
-  "stdout": "<SEMVER>\n",
+  "stdout": "<PKG_VERSION>\n",
   "stderr_codes": []
 }

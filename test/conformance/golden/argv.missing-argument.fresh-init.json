@@ -6,5 +6,9 @@
   ],
   "exit": 1,
   "stdout": "",
-  "stderr_codes": []
+  "stderr_codes": [],
+  "stderr_lines": [
+    "error: required option '--msn <id>' not specified",
+    "gantry: error: required option '--msn <id>' not specified"
+  ]
 }

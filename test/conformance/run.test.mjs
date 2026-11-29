@@ -61,7 +61,14 @@ const GLOBAL_NORMALIZERS = [
   [/(?<=[ (:])\d+\.\d+\.\d+(?=[ ),]|$)/gm, "<SEMVER>"],
 ];
 
-function normalize(text, caseDir, extra) {
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")).version;
+
+/**
+ * `pin_version: true` (I1): only this checkout's exact package.json version becomes `<PKG_VERSION>`, and none of the
+ * global normalizers run, so a `v` prefix, another version or extra text on the line all show in the diff.
+ */
+function normalize(text, caseDir, extra, pinVersion = false) {
+  if (pinVersion) return text.split(PKG_VERSION).join("<PKG_VERSION>");
   let out = text;
   const real = fs.realpathSync(caseDir);
   for (const p of new Set([caseDir, real])) out = out.split(p).join("<ROOT>");
@@ -125,7 +132,7 @@ function runCase(c) {
     ...(c.bin ? { bin: c.bin } : {}),
     args: c.args,
     exit: timedOut ? "timeout" : r.status,
-    stdout: parseMaybeJson(normalize(r.stdout ?? "", caseDir, c.normalize)),
+    stdout: parseMaybeJson(normalize(r.stdout ?? "", caseDir, c.normalize, c.pin_version === true)),
     stderr_codes: stderrCodes(r.stderr ?? ""),
   };
   // The stderr lines matching `stderr_lines`, for contracts that live there (the cage status line, I3).
@@ -165,3 +172,11 @@ for (const c of spec.cases) {
     }
   });
 }
+
+// A golden no case uses is a case that went away (renamed, deleted): the ledger check cannot see that from goldens alone.
+test("every golden belongs to a case", { skip: only ? "CONFORMANCE_ONLY narrows the run" : false }, () => {
+  const ids = new Set(spec.cases.map((c) => c.id));
+  const orphans = fs.readdirSync(goldenDir).filter((f) => f.endsWith(".json") && !ids.has(f.slice(0, -5)));
+  assert.deepEqual(orphans, [], "goldens without a case in cases.yaml");
+});
+

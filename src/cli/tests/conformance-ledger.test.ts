@@ -30,6 +30,7 @@ function repo(): { dir: string; write: (rel: string, body: string) => void; run:
   write("test/conformance/CHANGES-5.0.md", ledger([]));
   write("test/conformance/golden/a.case.json", '{"exit":1}\n');
   write("test/conformance/golden/inv.case.json", '{"exit":0}\n');
+  write("test/conformance/run.test.mjs", "// the harness\n");
   git("add", ".");
   git("commit", "-q", "-m", "base");
   git("checkout", "-q", "-b", "work");
@@ -88,4 +89,50 @@ test("a ledger without its block, or a row without a case id, is a usage failure
   assert.equal(run().status, 2);
   write("test/conformance/CHANGES-5.0.md", ledger([]).replace("|---|---|---|---|---|\n", "|---|---|---|---|---|\n|  | S9.9 | a | b | c |\n"));
   assert.equal(run().status, 2);
+});
+
+test("an invariant case keeps its whole entry: a skip, other args, a new normalizer or removal fails", () => {
+  for (const edit of [
+    (c: string) => c.replace("{ id: inv.case, fixture: x, args: [], invariant: true }", '{ id: inv.case, fixture: x, args: [], invariant: true, skip: "flaky" }'),
+    (c: string) => c.replace("{ id: inv.case, fixture: x, args: [], invariant: true }", "{ id: inv.case, fixture: x, args: [--other], invariant: true }"),
+    (c: string) => c.replace("{ id: inv.case, fixture: x, args: [], invariant: true }", '{ id: inv.case, fixture: x, args: [], invariant: true, normalize: [{ pattern: ".*" }] }'),
+    (c: string) => c.replace("  - { id: inv.case, fixture: x, args: [], invariant: true }\n", ""),
+  ]) {
+    const { write, run } = repo();
+    write("test/conformance/cases.yaml", edit(CASES));
+    const r = run();
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /inv\.case: an invariant case( was removed|'s entry in .* changed)/);
+  }
+  const { write, run } = repo();
+  write("test/conformance/cases.yaml", CASES.replace("{ id: inv.case, fixture: x, args: [], invariant: true }", "{ invariant: true, args: [], fixture: x, id: inv.case }"));
+  assert.equal(run().status, 0, "key order alone is no change");
+});
+
+test("a harness change needs a `harness` row, and a `harness` row needs a harness change", () => {
+  const { write, run } = repo();
+  write("test/conformance/run.test.mjs", "// changed normalizers\n");
+  const without = run();
+  assert.equal(without.status, 1);
+  assert.match(without.out, /the conformance harness changed .* without a `harness` row/);
+  write("test/conformance/CHANGES-5.0.md", ledger(["harness"]));
+  assert.equal(run().status, 0);
+  const other = repo();
+  other.write("test/conformance/CHANGES-5.0.md", ledger(["harness"]));
+  assert.match(other.run().out, /harness: .* gained a row, but the harness did not change/);
+});
+
+test("a case may change again in a later slice: rows count as a multiset", () => {
+  const { dir, write, run } = repo();
+  write("test/conformance/golden/a.case.json", '{"exit":2}\n');
+  write("test/conformance/CHANGES-5.0.md", ledger(["a.case"]));
+  const env = { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined };
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false", ...args], { cwd: dir, stdio: "pipe", env });
+  git("add", ".");
+  git("commit", "-q", "-m", "first slice");
+  git("branch", "-f", "main", "HEAD");
+  write("test/conformance/golden/a.case.json", '{"exit":3}\n');
+  assert.match(run().out, /a\.case: golden changed without a row/);
+  write("test/conformance/CHANGES-5.0.md", ledger(["a.case", "a.case"]));
+  assert.equal(run().status, 0);
 });

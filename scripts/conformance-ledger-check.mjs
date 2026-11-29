@@ -3,10 +3,14 @@
 //
 //   node scripts/conformance-ledger-check.mjs <base-ref>
 //
-// Compares the working tree with the merge-base of <base-ref> and HEAD. A golden the change modifies or deletes needs
-// a row added to test/conformance/CHANGES-5.0.md with its case id; a row added without such a change fails too. A case
-// tagged `invariant: true` in test/conformance/cases.yaml, at the base or now, may not change at all. A new case's
-// golden is not a change. Exit 0: consistent; 1: inconsistent; 2: usage or git failure.
+// Compares the working tree with the merge-base of <base-ref> and HEAD:
+// - a golden the change modifies or deletes needs a row added to test/conformance/CHANGES-5.0.md with its case id, and
+//   a row added without such a change fails (rows count as a multiset: a case may change in two slices);
+// - a case tagged `invariant: true` in test/conformance/cases.yaml, at the base or now, may not change its golden, and a
+//   case invariant at the base keeps its whole entry (no skip, no new normalize, the same args, stdin, env, ...);
+// - a change to the harness (run.test.mjs, build-fixtures.mjs) needs a row whose case is `harness`, since a normalizer
+//   or fixture change can hide a difference.
+// A new case's golden is not a change. Exit 0: consistent; 1: inconsistent; 2: usage or git failure.
 import { execFileSync } from "node:child_process";
 import console from "node:console";
 import { existsSync, readFileSync } from "node:fs";
@@ -17,6 +21,8 @@ import YAML from "yaml";
 
 const GOLDEN_DIR = "test/conformance/golden";
 const CASES = "test/conformance/cases.yaml";
+const HARNESS = ["test/conformance/run.test.mjs", "test/conformance/build-fixtures.mjs"];
+const HARNESS_ROW = "harness";
 const LEDGER = "test/conformance/CHANGES-5.0.md";
 const BEGIN = "<!-- conformance-ledger:begin -->";
 const END = "<!-- conformance-ledger:end -->";
@@ -47,7 +53,22 @@ export function ledgerRows(text) {
   return ids;
 }
 
-const invariantIds = (text) => (text === null ? [] : (YAML.parse(text)?.cases ?? []).filter((c) => c.invariant === true).map((c) => c.id));
+const casesOf = (text) => (text === null ? [] : (YAML.parse(text)?.cases ?? []));
+const invariantIds = (text) => casesOf(text).filter((c) => c.invariant === true).map((c) => c.id);
+/** Stable text of a case entry, key order ignored. */
+const entryText = (c) => JSON.stringify(c, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v));
+
+/** Rows in `now` beyond those in `before`, counted per case id. */
+function addedRows(before, now) {
+  const left = new Map();
+  for (const id of before) left.set(id, (left.get(id) ?? 0) + 1);
+  return now.filter((id) => {
+    const n = left.get(id) ?? 0;
+    if (n === 0) return true;
+    left.set(id, n - 1);
+    return false;
+  });
+}
 
 /** Problems with the change from `base` to the working tree; [] when the goldens and the ledger agree. */
 export function ledgerProblems(root, baseRef) {
@@ -58,16 +79,27 @@ export function ledgerProblems(root, baseRef) {
     .map((l) => l.split("\t"))
     .filter(([status]) => status !== "A")
     .map(([, file]) => path.posix.basename(file, ".json"));
-  const now = readFileSync(path.join(root, LEDGER), "utf8");
-  const before = new Set(ledgerRows(atBase(root, base, LEDGER)));
-  const added = ledgerRows(now).filter((id) => !before.has(id));
-  const invariant = new Set([...invariantIds(atBase(root, base, CASES)), ...invariantIds(readFileSync(path.join(root, CASES), "utf8"))]);
+  const added = addedRows(ledgerRows(atBase(root, base, LEDGER)), ledgerRows(readFileSync(path.join(root, LEDGER), "utf8")));
+  const baseCasesText = atBase(root, base, CASES);
+  const headCasesText = readFileSync(path.join(root, CASES), "utf8");
+  const invariant = new Set([...invariantIds(baseCasesText), ...invariantIds(headCasesText)]);
   const problems = [];
   for (const id of changed) {
     if (invariant.has(id)) problems.push(`${id}: an invariant case's golden changed (G3: never; restore golden/${id}.json)`);
     else if (!added.includes(id)) problems.push(`${id}: golden changed without a row in ${LEDGER}`);
   }
-  for (const id of added) if (!changed.includes(id)) problems.push(`${id}: ${LEDGER} gained a row, but its golden did not change`);
+  // An invariant case keeps its whole entry: a skip, a new normalizer or other args would hide a change its golden cannot show.
+  const head = new Map(casesOf(headCasesText).map((c) => [c.id, c]));
+  for (const c of casesOf(baseCasesText).filter((x) => x.invariant === true)) {
+    const now = head.get(c.id);
+    if (now === undefined) problems.push(`${c.id}: an invariant case was removed from ${CASES}`);
+    else if (entryText(now) !== entryText(c)) problems.push(`${c.id}: an invariant case's entry in ${CASES} changed (G3: never)`);
+  }
+  const harnessChanged = git(root, ["diff", "--name-only", base, "--", ...HARNESS]).trim() !== "";
+  if (harnessChanged && !added.includes(HARNESS_ROW)) problems.push(`the conformance harness changed (${HARNESS.join(", ")}) without a \`${HARNESS_ROW}\` row in ${LEDGER}`);
+  for (const id of added) {
+    if (id === HARNESS_ROW ? !harnessChanged : !changed.includes(id)) problems.push(`${id}: ${LEDGER} gained a row, but ${id === HARNESS_ROW ? "the harness" : "its golden"} did not change`);
+  }
   return problems;
 }
 

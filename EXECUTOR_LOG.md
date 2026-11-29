@@ -1884,3 +1884,14 @@ The owner approved the 46 invariant cases, pinning 4.1 as it is where it differs
 
 First downstream run: `scripts/downstream-check.sh <consumer> origin/main` against the downstream consumer's main (which pins 4.1.0), with ten of its gate, cage and verify test files and one generated handover gate.js run with only node and git on PATH: 126 tests passed, 0 failed; the handover baseline and round both exited 0. A check in the handover gate spawns `sh`, so the isolated case runs the gate with no checks (the vendored bundle and git only).
 
+MSN-0416 review round 1 (fresh Opus reviewer, 3.5 REWORK; everything green, halted case 6/6 under load, the 24.15 leg passes). Invariant goldens freeze at merge, so all nine findings were applied before it:
+- `--version` was normalized by the global `v?X.Y.Z` rule, so `v5.0.0` or `0.0.0` passed: `pin_version` now replaces only the exact package.json version and runs no other normalizer;
+- the ledger check could be bypassed by editing the case instead of its golden: a case invariant at the base now keeps its whole entry, a harness change needs a `harness` row (this slice has one), rows count as a multiset, and the runner fails on a golden no case uses;
+- post-checkout pinned nothing (the fixture tracked EXECUTOR_LOG.md): two cases on `mission-branch-nolog`, flag 1 creates it, flag 0 does nothing;
+- nothing pinned "non-zero blocks": `hook-pre-push.blocked.mission-branch-fail-gate` exits 1, and an up-to-date update says nothing to verify;
+- `gantry-cage --frobnicate` runs the flag as a command, which the golden did not show: every `argv.*` case records its stderr error lines;
+- the halted case now also pins that no `cage: <status> — ` line appears;
+- signal-exit runs each command in its own process group and kills it afterwards, so runtime exec's orphaned children no longer outlive the test;
+- ADR-0064 states G9's CI scope today (CLI unit tests and conformance on all three Node versions; package tests not yet in the matrix because of #404 on 24.15).
+The round-1 fixes add three I2 cases under the approved rule (post-checkout split into flag 1 and flag 0, a blocked push, an up-to-date push): 49 of 112 cases are invariant. Tests: conformance 112 passed and 1 skipped, conformance-ledger 9, signal-exit 14, 0 failed.
+

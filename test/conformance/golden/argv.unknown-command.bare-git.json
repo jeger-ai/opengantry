@@ -6,5 +6,9 @@
   ],
   "exit": 1,
   "stdout": "",
-  "stderr_codes": []
+  "stderr_codes": [],
+  "stderr_lines": [
+    "error: unknown command 'frobnicate'",
+    "gantry: error: unknown command 'frobnicate'"
+  ]
 }

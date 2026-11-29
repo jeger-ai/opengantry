@@ -8,5 +8,8 @@
   ],
   "exit": 1,
   "stdout": "",
-  "stderr_codes": []
+  "stderr_codes": [],
+  "stderr_lines": [
+    "gantry: gantry verify: --format must be text, json, sarif, or junit (got nope)"
+  ]
 }

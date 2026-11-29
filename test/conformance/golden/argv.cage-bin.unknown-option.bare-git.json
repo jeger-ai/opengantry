@@ -7,5 +7,10 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr_codes": []
+  "stderr_codes": [],
+  "stderr_lines": [
+    "cage: command did not run: spawn --frobnicate ENOENT",
+    "cage: runtime_error — 15 protected file(s) unchanged",
+    "cage: exit 2; limits: live restore, not blocking; reads, network calls and writes outside the protected set are not detected"
+  ]
 }

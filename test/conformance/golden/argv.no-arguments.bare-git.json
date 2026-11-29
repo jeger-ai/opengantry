@@ -4,5 +4,9 @@
   "args": [],
   "exit": 1,
   "stdout": "",
-  "stderr_codes": []
+  "stderr_codes": [],
+  "stderr_lines": [
+    "Usage: gantry [options] [command]",
+    "gantry: (outputHelp)"
+  ]
 }

@@ -19,7 +19,7 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 const env: NodeJS.ProcessEnv = { ...process.env, GANTRY_PLANNER_EMAILS: "planner@fixture.test", NO_COLOR: "1" };
 for (const k of Object.keys(env)) if (k.startsWith("GIT_") || (k.startsWith("GANTRY_") && k !== "GANTRY_PLANNER_EMAILS")) delete env[k];
 
-const STARTED = "touch started; exec sleep 30";
+const STARTED = "touch started; exec sleep 20";
 type Ending = { code: number | null; signal: NodeJS.Signals | null };
 
 let plainRepo = "";
@@ -41,13 +41,22 @@ before(() => {
 async function endingOf(repo: string, argv: string[], signal: NodeJS.Signals, waitsForStart: boolean): Promise<Ending> {
   const dir = mkdtempSync(path.join(tmp, "run-"));
   cpSync(repo, dir, { recursive: true });
-  const child = spawn(process.execPath, argv, { cwd: dir, env, stdio: ["pipe", "ignore", "ignore"] });
+  // Its own process group, so whatever 4.1 leaves running (runtime exec dies without its child) is killed afterwards.
+  const child = spawn(process.execPath, argv, { cwd: dir, env, stdio: ["pipe", "ignore", "ignore"], detached: true });
   const ended = new Promise<Ending>((resolve) => child.on("exit", (code, sig) => resolve({ code, signal: sig })));
-  const deadline = Date.now() + 15_000;
-  if (waitsForStart) while (!existsSync(path.join(dir, "started")) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
-  await new Promise((r) => setTimeout(r, waitsForStart ? 200 : 1500));
-  child.kill(signal);
-  return ended;
+  try {
+    const deadline = Date.now() + 15_000;
+    if (waitsForStart) while (!existsSync(path.join(dir, "started")) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, waitsForStart ? 200 : 1500));
+    child.kill(signal);
+    return await ended;
+  } finally {
+    try {
+      process.kill(-(child.pid ?? 0), "SIGKILL");
+    } catch {
+      // The group is already gone.
+    }
+  }
 }
 
 const MISSION = ".gitagent/missions/m-MSN-0101.yaml";
