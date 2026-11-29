@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const TESTING_IMPORT = /\b(?:from|import|require)\s*\(?\s*["'`][^"'`]*\/testing\/[^"'`]*["'`]/;
+const TESTING_IMPORT = /\b(?:from|import|require)\s*\(?\s*["'`](?:\.{1,2}\/|#)(?:[^"'`]*\/)?testing\/[^"'`]*["'`]/;
 
 function sources(rel: string): string[] {
   return readdirSync(path.join(ROOT, rel), { withFileTypes: true }).flatMap((d) => {
@@ -25,6 +25,8 @@ test("no production module imports a testing/ layer", () => {
   assert.deepEqual(offenders, []);
   assert.ok(TESTING_IMPORT.test('import { PlatformTest } from "../testing/platform-test.js";'));
   assert.ok(TESTING_IMPORT.test('import { runTest } from "#core/testing/run-test.js";'));
+  assert.ok(TESTING_IMPORT.test('import { x } from "./testing/x.js";'));
+  assert.equal(TESTING_IMPORT.test('import { TestClock } from "effect/testing/TestClock";'), false, "effect/testing is OWNER-EFFECT-TESTING's");
 });
 
 test("the test layers exist only under packages/*/src/testing/", () => {
