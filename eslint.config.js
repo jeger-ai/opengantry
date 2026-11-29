@@ -11,6 +11,18 @@ const SCHEMA_DROP = "^decode\\w*(Option|Result|Exit)$";
 const L1_FIX = "add `// eslint-disable-next-line no-restricted-syntax -- refusal-ok: <reason>` (ADR-0064, lint L1)";
 const DROP = `This Effect combinator can drop a refusal; ${L1_FIX}.`;
 const NAMES = "Reach Effect and Schema only as `Effect.<name>` and `Schema.<name>`, imported from \"effect\" under their own names (lint L1, ADR-0064).";
+/** Where the names Effect and Schema may appear: `Effect.x`, `x.Effect`, import/export specifiers, types, keys. */
+const VALUE_OK = [
+  "MemberExpression[computed=false] > Identifier.object",
+  "MemberExpression[computed=false] > Identifier.property",
+  "ImportSpecifier > Identifier",
+  "ExportSpecifier > Identifier",
+  "TSQualifiedName > Identifier",
+  "TSTypeReference > Identifier.typeName",
+  "TSTypeQuery > Identifier.exprName",
+  "Property[computed=false][shorthand=false] > Identifier.key",
+  "TSPropertySignature[computed=false] > Identifier.key",
+];
 const ALL = "CallExpression[callee.object.name='Effect'][callee.property.name=/^(all|forEach)$/]";
 const L1 = [
   { selector: `MemberExpression[object.name='Effect'][property.name=/${F12}/]`, message: DROP },
@@ -29,13 +41,14 @@ const L1 = [
   { selector: "ImportDeclaration[source.value='effect'] > ImportNamespaceSpecifier", message: NAMES },
   { selector: "ImportDeclaration[source.value='effect'] > ImportSpecifier[imported.name='Effect'][local.name!='Effect']", message: NAMES },
   { selector: "ImportDeclaration[source.value='effect'] > ImportSpecifier[imported.name='Schema'][local.name!='Schema']", message: NAMES },
-  { selector: "VariableDeclarator[init.name=/^(Effect|Schema)$/]", message: NAMES },
-  { selector: "AssignmentExpression[right.name=/^(Effect|Schema)$/]", message: NAMES },
-  { selector: "MemberExpression[object.name=/^(Effect|Schema)$/][computed=true]", message: NAMES },
+  // `Effect` and `Schema` as values only as the object of `.name`: no copies, calls, casts, defaults or containers.
+  { selector: `Identifier[name=/^(Effect|Schema)$/]${VALUE_OK.map((a) => `:not(${a})`).join("")}`, message: NAMES },
+  { selector: "ImportExpression[source.value=/^effect(\\/|$)/]", message: NAMES },
+  { selector: "TSImportEqualsDeclaration", message: NAMES },
   { selector: "ExportAllDeclaration[source.value=/^effect(\\/|$)/]", message: NAMES },
   { selector: "ExportNamedDeclaration[source.value='effect/Effect'] > ExportSpecifier", message: NAMES },
-  { selector: "ExportNamedDeclaration[source.value=/^effect(\\/|$)/] > ExportSpecifier[local.name='Effect'][exported.name!='Effect']", message: NAMES },
-  { selector: "ExportNamedDeclaration[source.value=/^effect(\\/|$)/] > ExportSpecifier[local.name='Schema'][exported.name!='Schema']", message: NAMES },
+  { selector: "ExportSpecifier[local.name='Effect'][exported.name!='Effect']", message: NAMES },
+  { selector: "ExportSpecifier[local.name='Schema'][exported.name!='Schema']", message: NAMES },
 ];
 
 /** Exempt from L1 as a whole; must equal the list in ADR-0064 (src/cli/tests/lint-refusal-swallow.test.ts). */
@@ -61,10 +74,11 @@ function directiveProblem(text) {
   const [directive, ...description] = text.trim().split(/\s-{2,}\s/);
   const m = /^(eslint-disable(?:-next-line|-line)?|eslint)(?:\s+([^]*))?$/.exec(directive.trim());
   if (!m) return null;
-  const names = (m[2] ?? "").split(",").map((r) => r.trim().split(/[\s:]/)[0]).filter(Boolean);
+  const names = (m[2] ?? "").split(",").map((r) => r.trim().replace(/^["']/, "").split(/["'\s:]/)[0]).filter(Boolean);
   if (m[1] === "eslint") return names.some((n) => L1_RULES.test(n)) ? "An inline eslint config may not change lint L1 rules" : null;
   if (names.some((n) => n.startsWith("gantry/"))) return "The gantry lint rules may not be disabled";
   if (names.length > 0 && !names.includes("no-restricted-syntax")) return null;
+  if (m[1] === "eslint-disable") return "Disable no-restricted-syntax per use (`eslint-disable-next-line`), not for a range";
   return /^refusal-ok:\s*\S/.test(description.join(" -- ").trim()) ? null : "A disable of no-restricted-syntax needs `-- refusal-ok: <reason>`";
 }
 

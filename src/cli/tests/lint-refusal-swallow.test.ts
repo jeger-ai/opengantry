@@ -5,7 +5,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ESLint } from "eslint";
+import { ESLint, Linter } from "eslint";
+import tseslint from "typescript-eslint";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const eslint = new ESLint({ cwd: ROOT });
@@ -58,6 +59,14 @@ test("L1 fails a combinator reached through Effect., a named import and an alias
     ["re-export alias", "export { Effect as Fx } from " + JSON.stringify("effect") + ";\n"],
     ["re-export star", "export * as Fx from " + JSON.stringify("effect/Effect") + ";\n"],
     ["re-export member", "export { orDie } from " + JSON.stringify("effect/Effect") + ";\n"],
+    ["cast copy", EFFECT + "const Fx = Effect as typeof Effect;\nexport const x = Fx.orDie;\n"],
+    ["passed through a call", EFFECT + "const id = <T>(t: T): T => t;\nexport const x = id(Effect).orDie;\n"],
+    ["in an object", EFFECT + "export const x = ({ Effect }).Effect.orDie;\n"],
+    ["in an array", EFFECT + "export const x = [Effect][0].orDie;\n"],
+    ["default parameter", EFFECT + "export const f = (Fx = Effect) => Fx.orDie;\n"],
+    ["import equals", EFFECT + "import Fx = Effect;\nexport const x = Fx.orDie;\n"],
+    ["dynamic import", "export const x = async () => (await im" + "port(" + JSON.stringify("effect/Effect") + ")).orDie;\n"],
+    ["local alias export", EFFECT + "export { Effect as Fx };\n"],
   ];
   for (const [label, code] of cases) await assertL1(code, label);
 });
@@ -87,6 +96,8 @@ test("a disable needs refusal-ok: <reason>; with one, the use passes", async () 
     use.trimEnd() + " // eslint-disable-line no-restricted-syntax\n",
     use.trimEnd() + " // eslint-disable-line no-restricted-syntax, gantry/refusal-ok-reason\n",
     '/* eslint no-restricted-syntax: "off" */\n' + use,
+    '/* eslint "no-restricted-syntax": "off" */\n' + use,
+    "/* eslint-disable no-restricted-syntax -- refusal-ok: everything below */\n" + use,
   ];
   for (const code of weakened) {
     const found = await problems(EFFECT + code);
@@ -117,19 +128,26 @@ function silencesL1(comment: string): boolean {
   const directive = comment.trim().split(/\s-{2,}\s/)[0].trim();
   const m = /^(eslint-disable(?:-next-line|-line)?|eslint)(?:\s+([^]*))?$/.exec(directive);
   if (!m) return false;
-  const names = (m[2] ?? "").split(",").map((r) => r.trim().split(/[\s:]/)[0]).filter(Boolean);
+  const names = (m[2] ?? "").split(",").map((r) => r.trim().replace(/^["']/, "").split(/["'\s:]/)[0]).filter(Boolean);
   if (m[1] === "eslint") return names.some((n) => n === "no-restricted-syntax" || n.startsWith("gantry/"));
   return names.length === 0 || names.some((n) => n.startsWith("gantry/"));
 }
 
-const COMMENT_RE = /\/\/([^\n]*)|\/\*([\s\S]*?)\*\//g;
+/** The comments of a file as the TypeScript parser sees them, so a `/*` inside a string is not a comment. */
+const linter = new Linter({ configType: "flat" });
+function commentsOf(file: string, text: string): string[] {
+  linter.verify(text, [{ files: ["**/*.ts"], languageOptions: { parser: tseslint.parser } }], { filename: file });
+  return linter.getSourceCode().getAllComments().map((c) => c.value);
+}
 
 test("no production file has a directive that silences lint L1's reason rule", () => {
   const roots = ["src/cli", ...readdirSync(path.join(ROOT, "packages")).map((p) => `packages/${p}/src`)];
   const files = roots.flatMap((r) => (existsSync(path.join(ROOT, r)) ? productionFiles(r) : []));
-  const offenders = files.filter((f) => [...readFileSync(path.join(ROOT, f), "utf8").matchAll(COMMENT_RE)].some((m) => silencesL1(m[1] ?? m[2])));
+  const offenders = files.filter((f) => commentsOf(f, readFileSync(path.join(ROOT, f), "utf8")).some(silencesL1));
   assert.deepEqual(offenders, []);
-  for (const bad of [" eslint-disable ", " eslint-disable-line", " eslint-disable-next-line -- x", " eslint-disable gantry/refusal-ok-reason", ' eslint gantry/refusal-ok-reason: "off" ', ' eslint no-restricted-syntax: "off" ']) {
+  const hidden = 'export const s = "/*"; /* eslint-disable */\nexport const t = "*/";\n';
+  assert.ok(commentsOf("hidden.ts", hidden).some(silencesL1), "a blanket disable after a string holding /* is found");
+  for (const bad of [" eslint-disable ", " eslint-disable-line", " eslint-disable-next-line -- x", " eslint-disable gantry/refusal-ok-reason", ' eslint gantry/refusal-ok-reason: "off" ', ' eslint no-restricted-syntax: "off" ', ' eslint "no-restricted-syntax": "off" ', " eslint 'gantry/refusal-ok-reason': 'off', \"no-restricted-syntax\": 'off' "]) {
     assert.ok(silencesL1(bad), bad);
   }
   for (const good of [" eslint-disable-next-line no-control-regex -- intended", " eslint-disable-next-line no-restricted-syntax -- refusal-ok: x", " see eslint docs"]) {
