@@ -81,6 +81,17 @@ moved_to:
 
 The body is at most 20 lines: one sentence and a table that maps the old sections to their new pages, with `<a id="old-heading-slug"></a>` anchors so old `#fragment` links still land on the right row. Every `moved_to` target must exist. The site turns `moved_to` into redirects.
 
+## Effect conventions
+
+Code under `src/cli/` and `packages/*/src/` moves to [Effect](https://effect.website) during the 5.0 migration (issue #400, [ADR-0064](../.gitagent/out-of-scope/ADR-0064-effect-migration.md)). Ported code follows these rules; reviewers check them, and lint L1 enforces the error-channel ones.
+
+- **Refusals are errors, bugs are defects.** An expected "no" fails with a refusal from `packages/core/src/refusal.ts`: `yield* refusal(GXT_ERROR.TRACE_MISSING, message, { hint, exitCode })`. It keeps today's `GXT_*` code, hint and exit code. Never `throw` inside an Effect, and never `Effect.die` a refusal.
+- **Switch on `_tag` or `gxtCode`,** never on the message. `isRefusal(u)` tells a refusal from anything else.
+- **Do not drop a refusal.** The combinators that can (the catch family, `ignore`, `option`, `orDie`, `mapError`, `retry`, `exit`, `run*Exit` and the rest of F12) fail lint L1. A use that is right carries `// eslint-disable-next-line no-restricted-syntax -- refusal-ok: <why the refusal is not lost>`; reviewers read every reason, and `scripts/effect-inventory.sh` counts them.
+- **Services, not I/O.** Ported code reaches git, files and child processes only through the service tags (`GitService`, `FsService`, `ProcService`, from S1.4) and `Clock`. A service is `XService`, its live layer `XLive`, its test layer `XTest` in `packages/*/src/testing/`.
+- **Run Effects only at the edge.** `Effect.runSync`/`runPromise` appear at the entries and in `packages/core/src/run-bridge.ts`. Unported code calls ported code through `runBridgeSync(effect, PlatformSyncLive)` or `runBridgePromise(effect, PlatformLive)`; both rethrow the original refusal, so `gxtCode` and `exitCode` checks keep working. A bridge is deleted in the PR that ports its last caller.
+- **Tests** run Effects with `runTest(effect, layer?)` and assert refusals with `expectRefusal(effect, GXT_ERROR.X)` from `packages/core/src/testing/run-test.ts`, keeping their inputs and expected values.
+
 ## Facts
 
 Docs describe what the code does. When a page names a flag, default, exit code or error code, it matches `src/cli/`. When behaviour changes, the mission that changes it updates the page in the same pull request.

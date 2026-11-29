@@ -151,11 +151,30 @@ No other lockfile entry changed. A later version or a new transitive package is 
 
 - A service is `XService` (the tag), its live layer `XLive`, its test layer `XTest`. Test layers live in `packages/*/src/testing/`.
 - Refusals are `Data.TaggedError` families that carry today's `GXT_*` code (`gxtCode`), `hint` and exit code (`exitCode`).
-- `Effect.runSync` and `Effect.runPromise` appear only at entries and in `packages/core/src/run-bridge.ts`.
+- `Effect.runSync` and `Effect.runPromise` appear only at entries, in `packages/core/src/run-bridge.ts` and in the test kit `packages/core/src/testing/run-test.ts` (`runTest`, `expectRefusal`).
   - It provides `runBridgeSync` and `runBridgePromise`. Both take the layer as an argument and rethrow the original failure.
   - An unported caller reaches ported code through a bridge until it is ported itself.
   - No bridge is left at the release.
 - **Lint L1** bans every error-channel combinator that can drop a failure. An allowed use carries `// eslint-disable-next-line no-restricted-syntax -- refusal-ok: <reason>`. Only these files are exempt as a whole: `src/cli/exit.ts`, `packages/core/src/run-bridge.ts` and `packages/git/src/{platform,services,git-service,fs-service,proc-service}.ts`.
+
+- **Refusal families (S1.3, MSN-0414).** `packages/core/src/refusal.ts` maps every `GXT_*` code to one family; the compiler rejects a code without one. `refusal(code, message, { hint, exitCode })` builds it (exit `FAILURE` by default, as `GantryUserError`), `fromGantryUserError` converts a thrown one with the same code, message, hint and exit code, and `isRefusal` recognises all nine. The package unions of §5 (`VerifyRefusal`, `ContractRefusal`, `AdaptRefusal`) are unions of these families, defined by the slices that port those functions. `packages/core/tests/refusal.test.ts` checks this table against the code:
+
+<!-- refusal-families:begin -->
+| family | codes |
+|---|---|
+| `MissionRefusal` | `GXT_MISSION_UNSTAMPED`, `GXT_MISSION_SCHEMA_INVALID`, `GXT_PLANNER_STAMP_UNSIGNED`, `GXT_INTERROGATION_STUB`, `GXT_INTERROGATION_MISMATCH`, `GXT_INTERROGATION_PATH_DRIFT`, `GXT_INTERROGATION_REQUIRED`, `GXT_INTERROGATION_SHALLOW_HISTORY`, `GXT_FINDINGS_RECURRED` |
+| `TraceRefusal` | `GXT_TRACE_MISSING`, `GXT_TRACE_AMBIGUOUS`, `GXT_TRACE_PENDING`, `GXT_TRACE_STALE`, `GXT_RUN_RECORD_MISSING`, `GXT_RUN_RECORD_STALE`, `GXT_RUN_RECORD_MISMATCH` |
+| `LawRefusal` | `GXT_IMPORT_LAYER_VIOLATION`, `GXT_ARCH_BOUNDARY_VIOLATION`, `GXT_PERIMETER_VIOLATION`, `GXT_PERIMETER_SHALLOW_HISTORY`, `GXT_DEFENSIVE_GUARD_FAILED`, `GXT_LAW_FILE_AMBIGUOUS`, `GXT_FORBIDDEN_ZONE`, `GXT_MCP_WRITE_DENIED` |
+| `GateRefusal` | `GXT_GATE_FAILED`, `GXT_GATE_ADAPTER_MISCONFIG`, `GXT_RUNTIME_EXEC_FAILED`, `GXT_VERIFY_FAILED` |
+| `InputRefusal` | `GXT_PARSE_ERROR`, `GXT_INVALID_ARGUMENT` |
+| `PolicyRefusal` | `GXT_POLICY_UNPINNED`, `GXT_POLICY_DRIFT`, `GXT_POLICY_SIGNATURE_INVALID`, `GXT_POLICY_FLOOR_VIOLATION`, `GXT_LEDGER_CAS_EXHAUSTED`, `GXT_LEDGER_CHAIN_BROKEN`, `GXT_LEDGER_UNSIGNED` |
+| `DependencyRefusal` | `GXT_DEPENDENCY_UNFETCHED`, `GXT_DEPENDENCY_UNSATISFIED`, `GXT_DEPENDENCY_UNSIGNED`, `GXT_DEPENDENCY_STALE` |
+| `ScopeRefusal` | `GXT_CONTRACT_TAMPERED`, `GXT_CONTRACT_SCOPE_ESCAPE`, `GXT_CONTRACT_IMPORT_BANNED`, `GXT_CONTRACT_IMPORT_UNLISTED`, `GXT_CONTRACT_IMPORT_DYNAMIC` |
+| `UpgradeRefusal` | `GXT_UPGRADE_MISSION_REQUIRED`, `GXT_UPGRADE_INVALID_MISSION`, `GXT_UPGRADE_STAGING_MISSING`, `GXT_UPGRADE_STAGING_DRIFT`, `GXT_UPGRADE_HASH_MISMATCH`, `GXT_UPGRADE_EMPTY_MANIFEST` |
+<!-- refusal-families:end -->
+
+- **The CLI boundary until S3.8 (owner, 2026-11-29).** `reportUserFacingError`, `exitCodeFor` and the JSON failure envelope in `src/cli/output/` recognise only `GantryUserError`. The first slice that lets a bridge rethrow a refusal into a CLI caller teaches them `isRefusal` in the same PR, so the `[GXT_…]` line, the hint and the exit code stay as they are (I5). S3.8 then makes `GantryUserError` an alias over `Refusal`.
+- **L1 in practice (S1.3).** `eslint.config.js` applies `no-restricted-syntax` to production code (`src/cli/**` without `src/cli/tests/`, `packages/*/src/**`). It catches `Effect.<member>`, named imports from `effect/Effect` and `effect/Schema`, and `Effect.all`/`forEach` with `mode: "result"` or `"validate"`, and requires `Effect` and `Schema` to be imported under their own names. The local rule `gantry/refusal-ok-reason` fails a disable of the rule (or of every rule) without `-- refusal-ok: <reason>`; a blanket `/* eslint-disable */` silences that rule as well, so `src/cli/tests/lint-refusal-swallow.test.ts` scans production files for it. The test also checks that `REFUSAL_OK_FILES` in `eslint.config.js` equals the list above.
 
 ### Budgets
 
