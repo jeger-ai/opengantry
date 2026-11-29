@@ -67,6 +67,10 @@ test("L1 fails a combinator reached through Effect., a named import and an alias
     ["import equals", EFFECT + "import Fx = Effect;\nexport const x = Fx.orDie;\n"],
     ["dynamic import", "export const x = async () => (await im" + "port(" + JSON.stringify("effect/Effect") + ")).orDie;\n"],
     ["local alias export", EFFECT + "export { Effect as Fx };\n"],
+    ["through a barrel namespace", imp("* as lib", "./barrel.js") + "export const x = lib.Effect.orDie;\n"],
+    ["destructured from a barrel", imp("* as lib", "./barrel.js") + "const { Effect: Fx } = lib;\nexport const x = Fx.orDie;\n"],
+    ["Schema through a barrel", imp("* as lib", "./barrel.js") + "export const x = lib.Schema.decodeUnknownOption;\n"],
+    ["renamed from a barrel", imp("{ Effect as Fx }", "./barrel.js") + "export const x = Fx.orDie;\n"],
   ];
   for (const [label, code] of cases) await assertL1(code, label);
 });

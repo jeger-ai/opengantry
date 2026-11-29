@@ -26,7 +26,10 @@ const VALUE_OK = [
 const ALL = "CallExpression[callee.object.name='Effect'][callee.property.name=/^(all|forEach)$/]";
 const L1 = [
   { selector: `MemberExpression[object.name='Effect'][property.name=/${F12}/]`, message: DROP },
+  // Also through a module that re-exports them (verify's main entry will): `lib.Effect.orDie`.
+  { selector: `MemberExpression[object.property.name='Effect'][property.name=/${F12}/]`, message: DROP },
   { selector: `MemberExpression[object.name='Schema'][property.name=/${SCHEMA_DROP}/]`, message: `This Schema decoder turns a refusal into a value; ${L1_FIX}.` },
+  { selector: `MemberExpression[object.property.name='Schema'][property.name=/${SCHEMA_DROP}/]`, message: `This Schema decoder turns a refusal into a value; ${L1_FIX}.` },
   { selector: `ImportDeclaration[source.value='effect/Schema'] > ImportSpecifier[imported.name=/${SCHEMA_DROP}/]`, message: `This Schema decoder turns a refusal into a value; ${L1_FIX}.` },
   // Effect.all / Effect.forEach: any mode but "default" collects refusals as values; options must be a literal object.
   { selector: `${ALL} > ObjectExpression > Property[key.name='mode']:not([value.value='default'])`, message: `A mode other than "default" collects refusals as values; ${L1_FIX}.` },
@@ -39,8 +42,10 @@ const L1 = [
   { selector: "ImportDeclaration[source.value='effect/Effect'] > ImportNamespaceSpecifier[local.name!='Effect']", message: NAMES },
   { selector: "ImportDeclaration[source.value='effect/Schema'] > ImportNamespaceSpecifier[local.name!='Schema']", message: NAMES },
   { selector: "ImportDeclaration[source.value='effect'] > ImportNamespaceSpecifier", message: NAMES },
-  { selector: "ImportDeclaration[source.value='effect'] > ImportSpecifier[imported.name='Effect'][local.name!='Effect']", message: NAMES },
-  { selector: "ImportDeclaration[source.value='effect'] > ImportSpecifier[imported.name='Schema'][local.name!='Schema']", message: NAMES },
+  { selector: "ImportSpecifier[imported.name='Effect'][local.name!='Effect']", message: NAMES },
+  { selector: "ImportSpecifier[imported.name='Schema'][local.name!='Schema']", message: NAMES },
+  { selector: "ObjectPattern > Property[key.name='Effect'][value.name!='Effect']", message: NAMES },
+  { selector: "ObjectPattern > Property[key.name='Schema'][value.name!='Schema']", message: NAMES },
   // `Effect` and `Schema` as values only as the object of `.name`: no copies, calls, casts, defaults or containers.
   { selector: `Identifier[name=/^(Effect|Schema)$/]${VALUE_OK.map((a) => `:not(${a})`).join("")}`, message: NAMES },
   { selector: "ImportExpression[source.value=/^effect(\\/|$)/]", message: NAMES },
