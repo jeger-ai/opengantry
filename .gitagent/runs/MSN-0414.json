@@ -3,18 +3,18 @@
   "kind": "verify",
   "msn_id": "MSN-0414",
   "mission_path": ".gitagent/missions/MSN-0414.effect-refusals.yaml",
-  "head": "c96b8039d5d23d50c1a857faf7a4877a48384e71",
-  "tree": "2862735ce60190346c8f199afc876df8ef2b5533",
+  "head": "29864d254a74838f5b2c473796bd88a0f17cacae",
+  "tree": "ecbbc841ad179d656dea3dbafc736590b2443403",
   "law_sha256": "fe9d8f1c88c65f71b602e2fc2e9af74de3c310901b4b5b2eccbf199f7f5b22fc",
   "checks": [
     {
       "name": "gate",
       "command": "npm run lint && npm run build && node --import ./dist/cli/tests/test-tmpdir-setup.js --test dist/packages/core/tests/refusal.test.js dist/packages/core/tests/run-bridge.test.js dist/cli/tests/lint-refusal-swallow.test.js && node dist/cli/index.js arch check && bash scripts/effect-inventory.sh",
       "exit": 0,
-      "duration_ms": 5966,
-      "output_sha256": "5d288006c68714dc7e1369cbb3743ed856190e499b6291048d064602bccb2e88"
+      "duration_ms": 7141,
+      "output_sha256": "b7bc0ccf8833e046fe2461b56e3fad288588f757c217d59e3bfb7db8394567f7"
     }
   ],
   "status": "PASS",
-  "issued_at": "2026-11-29T07:01:06.128Z"
+  "issued_at": "2026-11-29T07:16:51.049Z"
 }
