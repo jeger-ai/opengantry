@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Cause, Effect, Layer } from "effect";
+import { Cause, Effect, Layer, Stream } from "effect";
 import { systemError } from "effect/PlatformError";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal } from "#core/refusal.js";
@@ -161,5 +161,30 @@ test("both layers: a temp directory that cannot be removed does not fail the run
     );
     chmodSync(path.join(kept, "ro"), 0o700);
   }
+});
+
+test("PlatformLive: closing a spawnScoped scope also kills the child's descendants (its process group)", async () => {
+  const grandchild = await runBridgePromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const h = yield* (yield* ProcService).spawnScoped("sh", ["-c", "sleep 41 & echo $!; wait"]);
+        const first = yield* Stream.runHead(h.stdout);
+        return Number(new TextDecoder().decode(first._tag === "Some" ? first.value : new Uint8Array()).trim());
+      }),
+    ),
+    PlatformLive,
+  );
+  assert.ok(grandchild > 0);
+  const deadline = Date.now() + 5000;
+  const alive = () => {
+    try {
+      process.kill(grandchild, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  while (alive() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+  assert.equal(alive(), false, `grandchild ${String(grandchild)} still runs after the scope closed`);
 });
 

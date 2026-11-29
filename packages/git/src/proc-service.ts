@@ -1,9 +1,11 @@
 // MSN-0415 (#400 S1.4): ProcService on both layers. The sync constructor runs spawnSync (run only); the async one runs
-// over effect's ChildProcessSpawner, which platform.ts provides from platform-node-shared. Both keep spawnSync's
-// behaviour: the child stays in this process's group (Ctrl-C reaches it), input the child does not read (EPIPE) breaks
-// the run, and a child that ignores SIGTERM is killed with SIGKILL after FORCE_KILL_AFTER.
+// over effect's ChildProcessSpawner, which platform.ts provides from platform-node-shared. `run` and `stream` keep
+// spawnSync's behaviour: the child stays in this process's group (Ctrl-C reaches it) and input the child does not read
+// (EPIPE) breaks the run. `spawnScoped` children lead their own process group, as today's long-lived children do
+// (admission dispatch, the sandbox probe), so closing the scope kills the child and its descendants: SIGTERM, then
+// SIGKILL after FORCE_KILL_AFTER.
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { Effect, Layer, Stream } from "effect";
+import { Effect, Fiber, Layer, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, ProcService, SyncUnsupported } from "./services.js";
 
@@ -42,12 +44,13 @@ export function makeProcSync(): ProcService["Service"] {
   };
 }
 
-function command(cmd: string, args: ReadonlyArray<string>, options: ProcOptions): ChildProcess.Command {
+function command(cmd: string, args: ReadonlyArray<string>, options: ProcOptions, group: boolean): ChildProcess.Command {
   return ChildProcess.make(cmd, [...args], {
     cwd: options.cwd,
     ...(options.env !== undefined ? { env: options.env, extendEnv: false } : {}),
-    // spawnSync keeps the child in this process group; platform-node-shared detaches by default on POSIX.
-    detached: false,
+    // `group`: the child leads its own process group, which the spawner kills as a whole. Otherwise it stays in this
+    // process's group, as spawnSync's children do.
+    detached: group,
     forceKillAfter: FORCE_KILL_AFTER,
     stdin: options.input === undefined ? "ignore" : "pipe",
   });
@@ -70,32 +73,33 @@ export const ProcAsyncLive = Layer.effect(
   ProcService,
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const spawnScoped = (cmd: string, args: ReadonlyArray<string>, options: ProcOptions = {}) => {
+    const spawnIn = (cmd: string, args: ReadonlyArray<string>, options: ProcOptions, group: boolean) => {
       const what = described(cmd, args);
       const broken = (e: unknown) => new ProcBroken({ command: what, message: messageOf(e), stderr: "" });
-      return spawner.spawn(command(cmd, args, options)).pipe(
-        Effect.mapError(broken),
-        Effect.map((h) => {
-          // The input goes through the handle's sink, so a child that stops reading (EPIPE) fails the run, as with spawnSync.
-          const fed = options.input === undefined ? Effect.void : Stream.run(Stream.make(new TextEncoder().encode(options.input)), h.stdin).pipe(Effect.mapError(broken));
-          const exit = h.exitCode.pipe(Effect.map(Number), Effect.mapError(broken));
-          const handle: ProcHandle = {
-            pid: h.pid,
-            stdout: h.stdout.pipe(Stream.mapError(broken)),
-            stderr: h.stderr.pipe(Stream.mapError(broken)),
-            exit: Effect.all([fed, exit], { concurrency: "unbounded" }).pipe(Effect.map(([, status]) => status)),
-            kill: (signal) => h.kill({ killSignal: signal ?? "SIGTERM", forceKillAfter: FORCE_KILL_AFTER }).pipe(Effect.mapError(broken)),
-          };
-          return handle;
-        }),
-      );
+      return Effect.gen(function* () {
+        const h = yield* spawner.spawn(command(cmd, args, options, group)).pipe(Effect.mapError(broken));
+        // The input is written once, as soon as the child runs, through the handle's sink: a child that stops reading
+        // (EPIPE) fails `exit`, as with spawnSync, and reading stdout first cannot stall it.
+        const feed = options.input === undefined ? Effect.void : Stream.run(Stream.make(new TextEncoder().encode(options.input)), h.stdin).pipe(Effect.mapError(broken));
+        const fed = yield* Effect.forkScoped(feed);
+        const exitCode = h.exitCode.pipe(Effect.map(Number), Effect.mapError(broken));
+        const handle: ProcHandle = {
+          pid: h.pid,
+          stdout: h.stdout.pipe(Stream.mapError(broken)),
+          stderr: h.stderr.pipe(Stream.mapError(broken)),
+          exit: Effect.all([Fiber.join(fed), exitCode], { concurrency: "unbounded" }).pipe(Effect.map(([, status]) => status)),
+          kill: (signal) => h.kill({ killSignal: signal ?? "SIGTERM", forceKillAfter: FORCE_KILL_AFTER }).pipe(Effect.mapError(broken)),
+        };
+        return handle;
+      });
     };
+    const spawnScoped = (cmd: string, args: ReadonlyArray<string>, options: ProcOptions = {}) => spawnIn(cmd, args, options, true);
     return ProcService.of({
       spawnScoped,
       run: (cmd, args, options = {}) =>
         Effect.scoped(
           Effect.gen(function* () {
-            const h = yield* spawnScoped(cmd, args, options);
+            const h = yield* spawnIn(cmd, args, options, false);
             const max = options.maxBuffer ?? DEFAULT_MAX_BUFFER;
             const what = described(cmd, args);
             const [stdout, stderr, status] = yield* Effect.all([collect(h.stdout, max, what), collect(h.stderr, max, what), h.exit], { concurrency: "unbounded" });
@@ -104,7 +108,7 @@ export const ProcAsyncLive = Layer.effect(
         ),
       stream: (cmd, args, options = {}) =>
         Stream.unwrap(
-          spawnScoped(cmd, args, options).pipe(
+          spawnIn(cmd, args, options, false).pipe(
             Effect.map((h) =>
               Stream.merge(
                 h.stdout.pipe(Stream.map((bytes): ProcChunk => ({ _tag: "Stdout", bytes }))),

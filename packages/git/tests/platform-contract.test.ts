@@ -91,6 +91,23 @@ for (const { name, layer, async, live } of LAYERS) {
       assert.equal(chunks.filter((x) => x._tag === "Stderr").map((x) => ("bytes" in x ? dec(x.bytes) : "")).join(""), "e");
     });
 
+    if (async) {
+      test("ProcService.stream and spawnScoped: input reaches the child without awaiting the exit first", async () => {
+        const stdin = CASES[2];
+        const streamed = await value(layer, Effect.flatMap(Effect.service(ProcService), (p) => Stream.runCollect(p.stream(NODE, stdin.args, stdin.options))));
+        assert.equal([...streamed].map((x) => (x._tag === "Stdout" ? dec(x.bytes) : "")).join(""), "in\n");
+        const spawned = await value(
+          layer,
+          Effect.gen(function* () {
+            const h = yield* (yield* ProcService).spawnScoped(NODE, stdin.args, stdin.options);
+            const out = dec(new Uint8Array(Buffer.concat([...(yield* Stream.runCollect(h.stdout))])));
+            return [out, yield* h.exit, yield* h.exit] as const;
+          }),
+        );
+        assert.deepEqual(spawned, ["in\n", 0, 0]);
+      });
+    }
+
     test(`ProcService.spawnScoped: ${async ? "kill ends a long-lived child" : "SyncUnsupported"}`, async () => {
       const killed = Effect.gen(function* () {
         const h = yield* (yield* ProcService).spawnScoped(NODE, LONG);
