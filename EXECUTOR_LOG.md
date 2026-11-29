@@ -1895,3 +1895,4 @@ MSN-0416 review round 1 (fresh Opus reviewer, 3.5 REWORK; everything green, halt
 - ADR-0064 states G9's CI scope today (CLI unit tests and conformance on all three Node versions; package tests not yet in the matrix because of #404 on 24.15).
 The round-1 fixes add three I2 cases under the approved rule (post-checkout split into flag 1 and flag 0, a blocked push, an up-to-date push): 49 of 112 cases are invariant. Tests: conformance 112 passed and 1 skipped, conformance-ledger 9, signal-exit 14, 0 failed.
 
+MSN-0416 review round 2 (same reviewer, 4.7 PASS; all nine fixes confirmed with probes, including renames and duplicate entries). Applied its one low finding in part: the runner refuses `CONFORMANCE_ONLY` when `CI` is set, so CI cannot run a narrowed suite. A change to the `test:conformance` script line or the workflow step stays a plain review matter (the workflow is a guarded governance path).

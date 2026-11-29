@@ -30,6 +30,12 @@ const goldenDir = path.join(here, "golden");
 const record = process.env.CONFORMANCE_RECORD === "1";
 const only = process.env.CONFORMANCE_ONLY ?? "";
 
+// In CI every case runs: a narrowing filter there would pass without checking anything (MSN-0416 review).
+if (only && process.env.CI) {
+  console.error("conformance: CONFORMANCE_ONLY is for local runs; CI runs every case");
+  process.exit(2);
+}
+
 if (!fs.existsSync(cli)) {
   console.error(`conformance: ${path.relative(repoRoot, cli)} missing; run npm run build first`);
   process.exit(2);
