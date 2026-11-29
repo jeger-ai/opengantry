@@ -1896,3 +1896,11 @@ MSN-0416 review round 1 (fresh Opus reviewer, 3.5 REWORK; everything green, halt
 The round-1 fixes add three I2 cases under the approved rule (post-checkout split into flag 1 and flag 0, a blocked push, an up-to-date push): 49 of 112 cases are invariant. Tests: conformance 112 passed and 1 skipped, conformance-ledger 9, signal-exit 14, 0 failed.
 
 MSN-0416 review round 2 (same reviewer, 4.7 PASS; all nine fixes confirmed with probes, including renames and duplicate entries). Applied its one low finding in part: the runner refuses `CONFORMANCE_ONLY` when `CI` is set, so CI cannot run a narrowed suite. A change to the `test:conformance` script line or the workflow step stays a plain review matter (the workflow is a guarded governance path).
+
+MSN-0416 review (CodeRabbit, PR #411). Five findings on this slice's own files, all applied:
+- downstream-check.sh rewrites the built `CLI_VERSION` constant in the staged copies as well as package.json, and fails unless every bin of a stood-in package prints the pinned version (checked against a consumer commit that pins 4.0.3: all bins print 4.0.3 and its build passes);
+- `--isolated` commands run from an empty directory outside the consumer, with `CONSUMER_DIR` set, so a vendored bundle copied elsewhere cannot reach the consumer's node_modules;
+- make-adopter-fixture.sh makes a relative OUT absolute before it changes directory (a relative run gives the committed files);
+- signal-exit.test.ts asserts the child started before it signals, and bounds the exit wait so the process group is always killed.
+Rerun against the consumer's main: 126 of 126 passed; the handover baseline and round exit 0. Two findings were on files of `test/fixtures/adopter-4.1.0/`, which are the published 4.1.0 as it shipped and stay unchanged; the same code is in `templates/` (outside this mission), so they are follow-ups for the owner.
+

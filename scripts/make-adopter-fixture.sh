@@ -11,6 +11,8 @@ set -euo pipefail
 VERSION="${1:-4.1.0}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${2:-$ROOT/test/fixtures/adopter-$VERSION}"
+# Absolute before any cd, so a relative OUT lands where the caller meant.
+[[ "$OUT" = /* ]] || OUT="$PWD/$OUT"
 # The registry as it stood when 4.1.0 was current (as scripts/cold-start-check.mjs pins its reference).
 BEFORE="${ADOPTER_FIXTURE_BEFORE:-2026-11-26}"
 

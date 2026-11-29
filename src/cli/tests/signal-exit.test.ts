@@ -44,13 +44,23 @@ async function endingOf(repo: string, argv: string[], signal: NodeJS.Signals, wa
   // Its own process group, so whatever 4.1 leaves running (runtime exec dies without its child) is killed afterwards.
   const child = spawn(process.execPath, argv, { cwd: dir, env, stdio: ["pipe", "ignore", "ignore"], detached: true });
   const ended = new Promise<Ending>((resolve) => child.on("exit", (code, sig) => resolve({ code, signal: sig })));
+  let timer: NodeJS.Timeout | undefined;
   try {
     const deadline = Date.now() + 15_000;
-    if (waitsForStart) while (!existsSync(path.join(dir, "started")) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+    if (waitsForStart) {
+      while (!existsSync(path.join(dir, "started")) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+      // Otherwise the signal would end a command that never reached its child, which proves nothing.
+      assert.ok(existsSync(path.join(dir, "started")), `${argv.slice(1, 3).join(" ")} did not start its child within 15 s`);
+    }
     await new Promise((r) => setTimeout(r, waitsForStart ? 200 : 1500));
     child.kill(signal);
-    return await ended;
+    // Bounded, so the finally below always runs and kills the group.
+    const stuck = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${argv.slice(1, 3).join(" ")} did not exit within 15 s of ${signal}`)), 15_000);
+    });
+    return await Promise.race([ended, stuck]);
   } finally {
+    clearTimeout(timer);
     try {
       process.kill(-(child.pid ?? 0), "SIGKILL");
     } catch {
