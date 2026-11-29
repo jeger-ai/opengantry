@@ -196,7 +196,7 @@ test("before-shell hook: with no grep on PATH, a command on a law path or runnin
 test("before-shell hook: a node outside the checkout that fails still yields one ask decision and exit 0", () => {
   const dest = checkout();
   // MSN-0417 review: a node that reads the input, writes nothing (or a bare command) and exits 0 must not allow either.
-  for (const body of ["exit 1", "echo partial; exit 3", "kill -9 $$", "cat >/dev/null; exit 0", "cat >/dev/null; printf ls; exit 0"]) {
+  for (const body of ["exit 1", "echo partial; exit 3", "kill -9 $$", "cat >/dev/null; exit 0", "cat >/dev/null; printf ls; exit 0", "cat >/dev/null; printf 'cls -la.'; exit 0", "cat >/dev/null; printf 'c2:ls -la.'; exit 0"]) {
     const tools = toolsPath({ withNode: false });
     fs.writeFileSync(path.join(tools, "node"), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     for (const input of [cmd("ls"), ...ASK_LAW, ...ASK_LEGISLATE]) {
@@ -224,6 +224,9 @@ test("before-shell hook: input holding a NUL byte asks; a command keeps its trai
   assert.equal(d.permission, "ask");
   assert.match(d.user_message ?? "", /the input holds a NUL byte/);
   assert.deepEqual(decision(hook(dest, cmd("ls -la\n\n"), toolsPath())), { permission: "allow" });
+  // The byte count is of the UTF-8 bytes, so a command with multibyte characters passes the check.
+  assert.deepEqual(decision(hook(dest, cmd("echo é ✓ 🙂"), toolsPath())), { permission: "allow" });
+  assert.equal(decision(hook(dest, cmd("echo é > .gitagent/foreman/MANIFEST.yaml"), toolsPath())).permission, "ask");
   assert.equal(decision(hook(dest, cmd("sed -i s/a/b/ .gitagent/planner/RULES.md\n"), toolsPath())).permission, "ask");
 });
 

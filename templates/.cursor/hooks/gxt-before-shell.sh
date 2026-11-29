@@ -188,15 +188,17 @@ command="$(
         process.exit(1);
       }
       if (j === null || typeof j !== "object" || typeof j.command !== "string") process.exit(1);
-      // A leading "c" and a trailing "." prove node ran this script to its end: an empty or cut output is never a
-      // command, and the command keeps its trailing newlines through the substitution.
-      process.stdout.write("c" + j.command + ".");
+      // "c<bytes>:" + command + "." proves node ran this script to its end and wrote the whole command: an empty, cut
+      // or partial output is never a command, and the command keeps its trailing newlines through the substitution.
+      process.stdout.write("c" + Buffer.byteLength(j.command) + ":" + j.command + ".");
     });
   '
 )" || refuse "node could not read the command"
-[[ "$command" == c*. ]] || refuse "node could not read the command"
-command="${command#c}"
+[[ "$command" =~ ^c([0-9]+): && "$command" == *. ]] || refuse "node could not read the command"
+_gxt_bytes="${BASH_REMATCH[1]}"
+command="${command#c*:}"
 command="${command%.}"
+[[ "$(LC_ALL=C; printf '%s' "${#command}")" == "$_gxt_bytes" ]] || refuse "node could not read the command"
 
 ask() {
   local out

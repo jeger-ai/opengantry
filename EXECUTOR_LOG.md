@@ -1916,3 +1916,5 @@ MSN-0417 review round 1 (fresh Opus reviewer, 4.0 REWORK; the three changes work
 - the held-tar check is wrapped, so an npm that cannot be found fails the differential alone, not the test file.
 Tests: hook, launcher and shell-agent 31 passed; core dependency-install 17 passed on Node 24.22, 16 passed and 1 skipped on 24.15.
 
+MSN-0417 review (CodeRabbit, PR #412). One finding, applied: the "c" + command + "." markers did not prove node wrote the whole command (`cls -la.` from a cut output passed). Node now writes `c<bytes>:` + command + `.`, and the hook asks unless the command's byte length (LC_ALL=C) equals that count. Tests add a partial output and a wrong count (both ask) and multibyte commands (allowed, or asked on a law path); 28 passed.
+
