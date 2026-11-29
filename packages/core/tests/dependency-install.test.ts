@@ -486,7 +486,32 @@ function countFiles(dir: string): number {
   return n;
 }
 
-test("differential: gantry never sees less than npm's tar extracts", () => {
+/**
+ * MSN-0417 (#404, G9): on an npm whose bundled node-tar is older than the verified one (Node 24.15 to 24.21, 26.0 to
+ * 26.8.1), `gantry npm ci` holds with npm_tar_unverified before npm extracts anything, so there is no reader to check
+ * against it: the differential is skipped there, with the reason. A newer unverified node-tar, or one that cannot be
+ * read, still fails the test, so a new npm is noticed and the reader re-verified.
+ */
+/** The oldest node-tar on the verified list; the last test below keeps it in step with nodeTarProblem. */
+const OLDEST_VERIFIED_TAR = "7.5.22";
+const semverLess = (a: string, b: string): boolean => {
+  const [x, y] = [a, b].map((v) => v.split(/[.+-]/).slice(0, 3).map(Number));
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
+  return false;
+};
+/** Why npm's node-tar is held, only when it is readable and older than the verified one; a newer one must fail, not skip. */
+function heldTar(): string | null {
+  try {
+    const version = (JSON.parse(fs.readFileSync(npmTarDir(), "utf8")) as { version?: unknown }).version;
+    if (typeof version !== "string" || !/^\d+\.\d+\.\d+/.test(version) || !semverLess(version, OLDEST_VERIFIED_TAR)) return null;
+    return nodeTarProblem(version);
+  } catch {
+    return null; // npm or its node-tar cannot be found: the differential itself reports it
+  }
+}
+const HELD_TAR = heldTar();
+
+test("differential: gantry never sees less than npm's tar extracts", { skip: HELD_TAR === null ? false : `gantry npm ci holds on this npm: ${HELD_TAR}` }, () => {
   const tarDir = npmTarDir();
   // The suite proves the reader against this node-tar; the allowlist names exactly the versions it was run against.
   const tarVersion = (JSON.parse(fs.readFileSync(tarDir, "utf8")) as { version: string }).version;
@@ -543,3 +568,11 @@ test("a redirect stays under a policy registry's base path, not just its origin"
   assert.match(redirectProblem(from, "/mirror/../admin/a.tgz", [mirror])!.detail, /outside the policy registries/);
   assert.match(redirectProblem(from, "/mirror/%2e%2e/admin/a.tgz", [mirror])!.detail, /outside the policy registries/);
 });
+
+test("the differential's held-tar skip: only versions older than the oldest verified node-tar are held", () => {
+  assert.equal(nodeTarProblem(OLDEST_VERIFIED_TAR), null, "OLDEST_VERIFIED_TAR is on the verified list");
+  assert.ok(semverLess("7.5.11", OLDEST_VERIFIED_TAR) && semverLess("6.2.1", OLDEST_VERIFIED_TAR));
+  assert.equal(semverLess("7.5.23", OLDEST_VERIFIED_TAR), false, "a newer node-tar is not held: the differential must fail on it");
+  assert.equal(semverLess(OLDEST_VERIFIED_TAR, OLDEST_VERIFIED_TAR), false);
+});
+

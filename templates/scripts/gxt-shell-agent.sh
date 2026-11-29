@@ -8,7 +8,9 @@ if [ -z "$AGENT" ]; then
   cat >&2 <<'EOF'
 Usage: scripts/gxt-shell-agent.sh <claude|codex|opencode> [mission.yaml] [--] [agent args...]
 
-Loads GXT mission runtime env, then execs the agent CLI. Prefer over phantom hook files.
+Loads GXT mission runtime env, then execs the agent CLI with the agent args. Prefer over phantom hook files.
+The first argument after the agent is the mission when it ends in .yaml, .yml or .md: put an agent argument that
+ends so after --.
 EOF
   exit 2
 fi
@@ -37,7 +39,9 @@ cd "$ROOT"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/gxt-runtime-env.sh
-source "$SCRIPT_DIR/gxt-runtime-env.sh" ${MISSION_ARG:+"$MISSION_ARG"}
+# Always one argument (empty: no mission): a source with none would hand the runtime env this script's own arguments,
+# the agent's, and it would read the first as the mission.
+source "$SCRIPT_DIR/gxt-runtime-env.sh" "$MISSION_ARG"
 
 case "$AGENT" in
   claude)
@@ -55,8 +59,6 @@ case "$AGENT" in
     ;;
 esac
 
-if [ $# -eq 0 ]; then
-  exec "${DEFAULT_CMD[@]}"
-else
-  exec "$@"
-fi
+# Trailing arguments go to the agent, as the usage line says: `gxt-shell-agent.sh codex <mission> -- --model x`
+# runs `codex --model x`.
+exec "${DEFAULT_CMD[@]}" "$@"

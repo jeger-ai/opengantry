@@ -171,21 +171,34 @@ if [[ -z "$node" ]] || ! _gxt_outside_file "$node"; then
 fi
 
 input=""
-IFS= read -r -d '' input || true
+# read finds a NUL delimiter only when the input holds one: JSON never does, and the rest after it would go unchecked.
+if IFS= read -r -d '' input; then
+  refuse "the input holds a NUL byte"
+fi
 command="$(
   printf '%s' "$input" | "$node" -e '
     let s = "";
     process.stdin.on("data", (c) => (s += c));
     process.stdin.on("end", () => {
+      // Fail closed: input that is not JSON, or has no string "command", is never read as an empty command (allowed).
+      let j;
       try {
-        const j = JSON.parse(s);
-        process.stdout.write(String(j.command ?? ""));
+        j = JSON.parse(s);
       } catch {
-        process.stdout.write("");
+        process.exit(1);
       }
+      if (j === null || typeof j !== "object" || typeof j.command !== "string") process.exit(1);
+      // "c<bytes>:" + command + "." proves node ran this script to its end and wrote the whole command: an empty, cut
+      // or partial output is never a command, and the command keeps its trailing newlines through the substitution.
+      process.stdout.write("c" + Buffer.byteLength(j.command) + ":" + j.command + ".");
     });
   '
 )" || refuse "node could not read the command"
+[[ "$command" =~ ^c([0-9]+): && "$command" == *. ]] || refuse "node could not read the command"
+_gxt_bytes="${BASH_REMATCH[1]}"
+command="${command#c*:}"
+command="${command%.}"
+[[ "$(LC_ALL=C; printf '%s' "${#command}")" == "$_gxt_bytes" ]] || refuse "node could not read the command"
 
 ask() {
   local out

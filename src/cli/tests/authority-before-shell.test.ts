@@ -74,12 +74,19 @@ function decision(r: Run): { permission: string; user_message?: string; agent_me
 
 const cmd = (command: string): string => JSON.stringify({ command, cwd: "/x", hook_event_name: "beforeShellExecution" });
 
-const ALLOW = [cmd("ls -la"), "", "not json", cmd(""), cmd("gantry legislated --help"), JSON.stringify({ other: 1 })];
+const ALLOW = [cmd("ls -la"), cmd(""), cmd("gantry legislated --help")];
+// MSN-0417: input the hook cannot read is never taken for an empty command: it asks (fail closed), as other failures do.
+const ASK_UNREADABLE = ["", "not json", JSON.stringify({ other: 1 }), JSON.stringify({ command: 7 }), "null", JSON.stringify(["ls"])];
 const ASK_LAW = [cmd("echo x > .gitagent/foreman/MANIFEST.yaml"), cmd("sed -i s/a/b/ .gitagent/planner/RULES.md")];
 const ASK_LEGISLATE = [cmd("gantry legislate --msn MSN-0001 x"), cmd("npx gantry  legislate x"), cmd("cd a &&\ngantry legislate x"), cmd("./node_modules/.bin/gantry legislate x")];
 
 function assertContract(dest: string, PATH: string, opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): void {
   for (const input of ALLOW) assert.deepEqual(decision(hook(dest, input, PATH, opts)), { permission: "allow" }, input);
+  for (const input of ASK_UNREADABLE) {
+    const d = decision(hook(dest, input, PATH, opts));
+    assert.equal(d.permission, "ask", input);
+    assert.match(d.user_message ?? "", /node could not read the command, so this command was not checked/, input);
+  }
   for (const input of ASK_LAW) {
     const d = decision(hook(dest, input, PATH, opts));
     assert.equal(d.permission, "ask", input);
@@ -100,7 +107,7 @@ test("before-shell hook: the hook and its template start on #!/bin/bash and are 
   assert.equal(fs.readFileSync(path.join(OG, "templates", HOOK), "utf8"), text);
 });
 
-test("before-shell hook: the JSON decision Cursor reads on stdout is unchanged (allow, ask on law, ask on legislate)", () => {
+test("before-shell hook: the JSON decision Cursor reads on stdout (allow, ask when unreadable, ask on law, ask on legislate)", () => {
   const dest = checkout();
   assertContract(dest, toolsPath());
 });
@@ -188,7 +195,8 @@ test("before-shell hook: with no grep on PATH, a command on a law path or runnin
 
 test("before-shell hook: a node outside the checkout that fails still yields one ask decision and exit 0", () => {
   const dest = checkout();
-  for (const body of ["exit 1", "echo partial; exit 3", "kill -9 $$"]) {
+  // MSN-0417 review: a node that reads the input, writes nothing (or a bare command) and exits 0 must not allow either.
+  for (const body of ["exit 1", "echo partial; exit 3", "kill -9 $$", "cat >/dev/null; exit 0", "cat >/dev/null; printf ls; exit 0", "cat >/dev/null; printf 'cls -la.'; exit 0", "cat >/dev/null; printf 'c2:ls -la.'; exit 0"]) {
     const tools = toolsPath({ withNode: false });
     fs.writeFileSync(path.join(tools, "node"), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     for (const input of [cmd("ls"), ...ASK_LAW, ...ASK_LEGISLATE]) {
@@ -209,3 +217,16 @@ test("before-shell hook: node runs from /, so a node shim outside the checkout n
   const dirs = new Set(fs.readFileSync(marker, "utf8").trim().split("\n"));
   assert.deepEqual([...dirs], ["/"]);
 });
+
+test("before-shell hook: input holding a NUL byte asks; a command keeps its trailing newline", () => {
+  const dest = checkout();
+  const d = decision(hook(dest, `${cmd("ls")}\0${cmd("echo x > .gitagent/foreman/MANIFEST.yaml")}`, toolsPath()));
+  assert.equal(d.permission, "ask");
+  assert.match(d.user_message ?? "", /the input holds a NUL byte/);
+  assert.deepEqual(decision(hook(dest, cmd("ls -la\n\n"), toolsPath())), { permission: "allow" });
+  // The byte count is of the UTF-8 bytes, so a command with multibyte characters passes the check.
+  assert.deepEqual(decision(hook(dest, cmd("echo é ✓ 🙂"), toolsPath())), { permission: "allow" });
+  assert.equal(decision(hook(dest, cmd("echo é > .gitagent/foreman/MANIFEST.yaml"), toolsPath())).permission, "ask");
+  assert.equal(decision(hook(dest, cmd("sed -i s/a/b/ .gitagent/planner/RULES.md\n"), toolsPath())).permission, "ask");
+});
+
