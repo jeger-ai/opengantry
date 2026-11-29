@@ -1,0 +1,11 @@
+{
+  "id": "argv.unknown-option.fresh-init",
+  "fixture": "fresh-init",
+  "args": [
+    "verify",
+    "--frobnicate"
+  ],
+  "exit": 1,
+  "stdout": "",
+  "stderr_codes": []
+}

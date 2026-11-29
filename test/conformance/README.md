@@ -12,6 +12,13 @@ For each entry in [`cases.yaml`](cases.yaml), the runner copies the named fixtur
 | `stdout` | the normalized stdout, parsed as JSON when it is JSON |
 | `stderr_codes` | the sorted set of `GXT_*` codes present on stderr |
 | `tree` | with `record_tree: true`, the working-tree changes the command made (`git status --porcelain`) |
+| `stderr_lines` | with `stderr_lines: <regex>`, the stderr lines that match it (the cage status line, I3) |
+
+A case may also name the bin it runs (`bin: gantry-cage` or `gantry-verify`; default `gantry`) and the text on its stdin (`stdin:`). In args and stdin, `<HEAD>`, `<HEAD~1>` and `<ZERO>` become the case repository's commits.
+
+## Invariant cases and the 5.0 ledger
+
+A case tagged `invariant: true` pins an invariant of the 5.0 migration (issue #400, spec v5.3 I1 to I7, MSN-0416): the bins' `--version`, hook argument and stdin passthrough, cage exits and status lines, `--` passthrough with the child's exit code, `GXT_*` codes and the `--json` failure envelope, the machine outputs of I6 and every schema-id payload. Its golden never changes. Any other golden changes only with a row in [`CHANGES-5.0.md`](CHANGES-5.0.md); `node scripts/conformance-ledger-check.mjs <base>` (in `dev-validate-core.sh` and CI) refuses a change that differs from the rows it adds, and any change to an invariant golden. The `argv.*` cases record how 4.1 answers argv errors; S5.7 moves them to exit 2 (I8) with a row each.
 
 Normalizers replace what legitimately differs between runs: the fixture path (`<ROOT>`), this repository's path (`<CLI_ROOT>`), the temp directory (`<TMP>`), ISO timestamps (`<TS>`), 64-hex digests (`<SHA256>`), 40-hex and short commit shas (`<SHA>`, `<SHORT_SHA>`), durations, pids and ports (`<N>`) and `vX.Y.Z` version strings (`<SEMVER>`). A case may add its own under `normalize:`. Everything else must match byte for byte.
 
@@ -31,6 +38,8 @@ Normalizers replace what legitimately differs between runs: the fixture path (`<
 | `mission-record-stale` | `mission-record` plus a later commit under the skill's TMVC root |
 | `cage-tamper` | commits that change `.env`, a workflow, a lockfile and a source file |
 | `contract-standalone` | `verify.yaml` and `gate.json` without `.gitagent/`; its cases are skipped until MSN-0277 lands |
+| `mission-branch` | `mission-pass` with the mission commit on branch `feature` and `main` one commit behind (a real push range) |
+| `cage-config` | a committed `.cage.yaml` in the `protect: - path:` format, protecting `db/migrations` |
 | `contract-dependencies` | `verify.yaml` with an audit-mode `dependencies` policy, then a change that adds one unapproved npm package (MSN-0383: the `opengantry.verify-result.v2` shape) |
 
 ## Running

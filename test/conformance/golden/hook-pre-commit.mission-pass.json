@@ -1,0 +1,11 @@
+{
+  "id": "hook-pre-commit.mission-pass",
+  "fixture": "mission-pass",
+  "args": [
+    "hook",
+    "pre-commit"
+  ],
+  "exit": 0,
+  "stdout": "pre-commit: no pinned mission — skipping TMVC guard (advisory)\n",
+  "stderr_codes": []
+}

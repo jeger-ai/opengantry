@@ -1,0 +1,26 @@
+{
+  "id": "cage-session.argv.tamper",
+  "fixture": "cage-tamper",
+  "args": [
+    "cage",
+    "--no-watch",
+    "--",
+    "node",
+    "-e",
+    "console.log(JSON.stringify(process.argv.slice(1)))",
+    "a b",
+    "--flag",
+    "'q'",
+    "",
+    "-- x"
+  ],
+  "exit": 0,
+  "stdout": [
+    "a b",
+    "--flag",
+    "'q'",
+    "",
+    "-- x"
+  ],
+  "stderr_codes": []
+}

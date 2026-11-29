@@ -1,0 +1,11 @@
+{
+  "id": "argv.cage-bin.unknown-option.bare-git",
+  "fixture": "bare-git",
+  "bin": "gantry-cage",
+  "args": [
+    "--frobnicate"
+  ],
+  "exit": 2,
+  "stdout": "",
+  "stderr_codes": []
+}

@@ -1,0 +1,21 @@
+{
+  "id": "cage-session.halted.tamper",
+  "fixture": "cage-tamper",
+  "args": [
+    "cage",
+    "--contest-limit",
+    "1",
+    "--",
+    "node",
+    "-e",
+    "const fs=require('fs');for(let i=0;;i++){fs.writeFileSync('.env','X='+i+'\\n');Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,100)}"
+  ],
+  "exit": 4,
+  "stdout": "",
+  "stderr_codes": [],
+  "stderr_lines": [
+    "cage: HALTED: .env (secrets) was rewritten again after 1 live restore(s); the command was terminated (contest limit 1)",
+    "cage: exit 4; limits: live restore, not blocking; reads, network calls and writes outside the protected set are not detected"
+  ],
+  "tree": []
+}

@@ -1,0 +1,15 @@
+{
+  "id": "cage-session.signal.tamper",
+  "fixture": "cage-tamper",
+  "args": [
+    "cage",
+    "--no-watch",
+    "--",
+    "sh",
+    "-c",
+    "kill -TERM $$"
+  ],
+  "exit": 143,
+  "stdout": "",
+  "stderr_codes": []
+}

@@ -1,0 +1,3 @@
+
+# OpenGantry (gantry init) — keep EXECUTOR_LOG line numbers stable for trace mapping
+EXECUTOR_LOG.md

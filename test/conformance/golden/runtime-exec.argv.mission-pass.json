@@ -1,0 +1,23 @@
+{
+  "id": "runtime-exec.argv.mission-pass",
+  "fixture": "mission-pass",
+  "args": [
+    "runtime",
+    "exec",
+    "--mission",
+    ".gitagent/missions/m-MSN-0101.yaml",
+    "--json",
+    "--",
+    "node",
+    "-e",
+    "console.log(JSON.stringify(process.argv.slice(1)))",
+    "a b",
+    "--flag",
+    "'q'",
+    "",
+    "-- x"
+  ],
+  "exit": 0,
+  "stdout": "[\"a b\",\"--flag\",\"'q'\",\"\",\"-- x\"]\n{\n  \"status\": \"success\",\n  \"exit_code\": 0,\n  \"worker_exit_code\": 0,\n  \"worker_signal\": null,\n  \"violation_count\": 0,\n  \"violations\": [],\n  \"executor_log\": \"<ROOT>/EXECUTOR_LOG.md\",\n  \"flight_id\": \"<UUID>\",\n  \"agent_error_path\": \"\",\n  \"agent_error\": null\n}\n",
+  "stderr_codes": []
+}

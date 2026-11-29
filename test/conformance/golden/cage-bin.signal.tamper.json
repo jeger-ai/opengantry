@@ -1,0 +1,15 @@
+{
+  "id": "cage-bin.signal.tamper",
+  "fixture": "cage-tamper",
+  "bin": "gantry-cage",
+  "args": [
+    "--no-watch",
+    "--",
+    "sh",
+    "-c",
+    "kill -TERM $$"
+  ],
+  "exit": 143,
+  "stdout": "",
+  "stderr_codes": []
+}

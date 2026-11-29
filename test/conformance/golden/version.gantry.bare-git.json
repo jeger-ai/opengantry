@@ -1,0 +1,10 @@
+{
+  "id": "version.gantry.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "--version"
+  ],
+  "exit": 0,
+  "stdout": "<SEMVER>\n",
+  "stderr_codes": []
+}

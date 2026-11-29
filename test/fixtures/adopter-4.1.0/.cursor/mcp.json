@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "opengantry-gxt": {
+      "command": "./scripts/mcp-launcher.sh"
+    }
+  }
+}

@@ -16,7 +16,9 @@ export const FIXTURE_NAMES = [
   "mission-record",
   "mission-record-stale",
   "mission-norows",
+  "mission-branch",
   "cage-tamper",
+  "cage-config",
   "contract-standalone",
   "contract-dependencies",
 ];
@@ -225,6 +227,23 @@ export function buildCageTamper(root) {
   commitAll(root, "agent: edit workflow, lockfile and app", "agent@fixture.test");
 }
 
+/** `mission-pass` with its mission commit on branch `feature` and `main` one commit behind: a real push range (I2). */
+export function buildMissionBranch(root, cli) {
+  buildMissionPass(root, cli);
+  git(root, ["checkout", "-q", "-b", "feature"]);
+  git(root, ["branch", "-f", "main", "HEAD~1"]);
+}
+
+/** A committed `.cage.yaml` in the 4.1 `protect: - path:` format (I3) protecting db/migrations. */
+export function buildCageConfig(root) {
+  gitInit(root);
+  write(root, "README.md", "# cage config fixture\n");
+  write(root, ".cage.yaml", "protect:\n  - path: db/migrations\n");
+  write(root, "db/migrations/001.sql", "create table t (id int);\n");
+  write(root, "src/app.ts", "export const app = 1;\n");
+  commitAll(root, "initial");
+}
+
 /** A repository with a standalone verify contract and no .gitagent/. Cases are skipped until MSN-0277 lands. */
 export function buildContractStandalone(root) {
   gitInit(root);
@@ -334,6 +353,10 @@ export function buildFixture(name, root, cli) {
       return buildMissionNoRows(root, cli);
     case "cage-tamper":
       return buildCageTamper(root);
+    case "mission-branch":
+      return buildMissionBranch(root, cli);
+    case "cage-config":
+      return buildCageConfig(root);
     case "contract-standalone":
       return buildContractStandalone(root);
     case "contract-dependencies":

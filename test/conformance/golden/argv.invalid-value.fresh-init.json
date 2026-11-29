@@ -1,0 +1,12 @@
+{
+  "id": "argv.invalid-value.fresh-init",
+  "fixture": "fresh-init",
+  "args": [
+    "verify",
+    "--format",
+    "nope"
+  ],
+  "exit": 1,
+  "stdout": "",
+  "stderr_codes": []
+}

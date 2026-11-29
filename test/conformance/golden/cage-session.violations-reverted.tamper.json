@@ -1,0 +1,19 @@
+{
+  "id": "cage-session.violations-reverted.tamper",
+  "fixture": "cage-tamper",
+  "args": [
+    "cage",
+    "--no-watch",
+    "--",
+    "sh",
+    "-c",
+    "echo SECRET=agent > .env"
+  ],
+  "exit": 3,
+  "stdout": "",
+  "stderr_codes": [],
+  "stderr_lines": [
+    "cage: violations_reverted — 1 protected change(s)"
+  ],
+  "tree": []
+}

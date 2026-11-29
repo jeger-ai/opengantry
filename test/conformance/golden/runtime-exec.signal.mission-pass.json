@@ -1,0 +1,46 @@
+{
+  "id": "runtime-exec.signal.mission-pass",
+  "fixture": "mission-pass",
+  "args": [
+    "runtime",
+    "exec",
+    "--mission",
+    ".gitagent/missions/m-MSN-0101.yaml",
+    "--json",
+    "--no-stream",
+    "--",
+    "sh",
+    "-c",
+    "kill -TERM $$"
+  ],
+  "exit": 1,
+  "stdout": {
+    "status": "worker_failed",
+    "exit_code": 1,
+    "worker_exit_code": null,
+    "worker_signal": "SIGTERM",
+    "violation_count": 0,
+    "violations": [],
+    "executor_log": "<ROOT>/EXECUTOR_LOG.md",
+    "flight_id": "<UUID>",
+    "agent_error_path": "<ROOT>/.gitagent/history/.ignored-last-error.json",
+    "agent_error": {
+      "v": 1,
+      "ts": "<TS>",
+      "error_file": "<ROOT>/.gitagent/history/.ignored-last-error.json",
+      "status": "worker_failed",
+      "exit_code": 1,
+      "flight_id": "<UUID>",
+      "msn_id": "MSN-0101",
+      "mission_file": ".gitagent/missions/m-MSN-0101.yaml",
+      "skill_key": "ui",
+      "violations": [],
+      "summary": "Executor exited with code unknown.",
+      "remediation": [
+        "Inspect executor stderr in EXECUTOR_LOG.md flight JSONL and fix the failing command",
+        "Mission: .gitagent/missions/m-MSN-0101.yaml; skill: ui"
+      ]
+    }
+  },
+  "stderr_codes": []
+}

@@ -1,0 +1,13 @@
+{
+  "id": "hook-pre-push.no-refs.mission-pass",
+  "fixture": "mission-pass",
+  "args": [
+    "hook",
+    "pre-push",
+    "origin",
+    "https://example.invalid/repo.git"
+  ],
+  "exit": 0,
+  "stdout": "pre-push: origin (https://example.invalid/repo.git)\n",
+  "stderr_codes": []
+}

@@ -1,0 +1,11 @@
+{
+  "id": "argv.verify-bin.unknown-option.bare-git",
+  "fixture": "bare-git",
+  "bin": "gantry-verify",
+  "args": [
+    "--frobnicate"
+  ],
+  "exit": 1,
+  "stdout": "",
+  "stderr_codes": []
+}

@@ -1,0 +1,10 @@
+{
+  "id": "argv.unknown-command.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "frobnicate"
+  ],
+  "exit": 1,
+  "stdout": "",
+  "stderr_codes": []
+}

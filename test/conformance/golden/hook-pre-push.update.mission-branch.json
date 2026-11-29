@@ -1,0 +1,13 @@
+{
+  "id": "hook-pre-push.update.mission-branch",
+  "fixture": "mission-branch",
+  "args": [
+    "hook",
+    "pre-push",
+    "origin",
+    "https://example.invalid/repo.git"
+  ],
+  "exit": 0,
+  "stdout": "pre-push: origin (https://example.invalid/repo.git)\npre-push: gantry verify --mission .gitagent/missions/m-MSN-0101.yaml (--pre-push)\ngantry verify: git-proof OK (Planner legislation for MSN-0101)\ngantry verify: gate passed\ngantry verify: trace mapping OK (<ROOT>/EXECUTOR_LOG.md)\npre-push: gantry perimeter (advisory)\npre-push: manifest + skills/ Rule 4.4 sync (manifest / skills changed)\n",
+  "stderr_codes": []
+}

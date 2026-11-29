@@ -56,6 +56,9 @@ echo "dev-validate-core: structural law (ADR-0052 B2-B5: gantry arch check over 
 echo "dev-validate-core: conformance suite (ADR-0052 step 1, golden CLI output)"
 npm run test:conformance
 
+echo "dev-validate-core: changed-goldens ledger (#400 G3, test/conformance/CHANGES-5.0.md)"
+node scripts/conformance-ledger-check.mjs "${BASE_REF}"
+
 echo "dev-validate-core: MCP dogfood flow"
 ./scripts/validate-mcp-dogfood.sh
 
