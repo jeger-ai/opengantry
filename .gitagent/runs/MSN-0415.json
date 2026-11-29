@@ -3,18 +3,18 @@
   "kind": "verify",
   "msn_id": "MSN-0415",
   "mission_path": ".gitagent/missions/MSN-0415.effect-platform.yaml",
-  "head": "4ad7215c4903743fb892a2a42b901646d41d7e62",
-  "tree": "cd636eed8b87315dc177a8ea50b83607bfd4174c",
+  "head": "ac00ceecc57d3dd4f33968b4e81e036922e05f5f",
+  "tree": "fc4614d85401961e07d7b39432874c899bca2755",
   "law_sha256": "0d8ced4c2ff4464376b7051accadf5c407d729655012485002151f9b03d45547",
   "checks": [
     {
       "name": "gate",
       "command": "npm run lint && npm run build && node --test dist/packages/git/tests/platform-contract.test.js dist/packages/git/tests/platform.test.js && node --import ./dist/cli/tests/test-tmpdir-setup.js --test dist/cli/tests/layer-live-only.test.js dist/cli/tests/api-surface.test.js && node dist/cli/index.js arch check && node scripts/api-surface-check.mjs --expect api-surface.4x.txt && PACK_CHECK_SKIP_BUILD=1 ./scripts/npm-pack-check.sh && bash scripts/effect-inventory.sh",
       "exit": 0,
-      "duration_ms": 15424,
-      "output_sha256": "aea1eecd53ec3f442eed8be1e5fba31ef01f51fe2d8398d1dd8414c6e92996e9"
+      "duration_ms": 14387,
+      "output_sha256": "642cff9de76cb47b3e87beff1d935cd556c1e697bdf1fee3198f8e26d9327ad4"
     }
   ],
   "status": "PASS",
-  "issued_at": "2026-11-29T08:37:44.251Z"
+  "issued_at": "2026-11-29T08:38:58.586Z"
 }
