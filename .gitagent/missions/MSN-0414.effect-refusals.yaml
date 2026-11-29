@@ -1,0 +1,121 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated intent: Add the Effect refusal and bridge foundations (issue 400 slice S1.3): packages/core/src/refusal.ts with Data.TaggedError refusal families that carry gxtCode, message, hint and exitCode, plus isRefusal and fromGantryUserError; packages/core/src/run-bridge.ts with runBridgeSync and runBridgePromise, which take the layer as an argument and rethrow the original failure; packages/core/src/testing/run-test.ts with runTest and expectRefusal; lint L1 against the error-channel combinators that can drop a failure; the bridges and refusal-ok inventory rows; and the Effect conventions section in docs/STYLE.md
+msn_id: MSN-0414
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test
+  dist/packages/core/tests/refusal.test.js
+  dist/packages/core/tests/run-bridge.test.js
+  dist/cli/tests/lint-refusal-swallow.test.js && node dist/cli/index.js arch
+  check && bash scripts/effect-inventory.sh
+trace_rows: []
+interrogation:
+  - finding_id: 1fafc9354123
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: packages/core/tests/refusal.test.ts and run-bridge.test.ts are
+      core tests, which the layer budgets do not count (exclude **/tests/**);
+      they test only the new core files.
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "ADR-0064 accepted: this is slice S1.3. Core gains refusal.ts,
+      run-bridge.ts and testing/run-test.ts. They import only effect and do no
+      I/O, so RULE-CORE-EFFECT-PURE and RULE-CORE-NO-GIT-LAYER hold; the bridges
+      take the layer as an argument. The core layer rises and is ratcheted with
+      --ratchet --allow-raise; the running sum against v4.1.0 is printed in the
+      PR body (G2). ADR-0064 records the refusal families. A1.8 is proved
+      against test-local sync and async layers; S1.4 re-runs it on
+      PlatformSyncLive and PlatformLive. No caller is ported: bridges=0."
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+  - finding_id: 5ee7638b3505
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --import ./dist/cli/tests/test-tmpdir-setup.js --test
+      dist/packages/core/tests/refusal.test.js
+      dist/packages/core/tests/run-bridge.test.js
+      dist/cli/tests/lint-refusal-swallow.test.js && node dist/cli/index.js arch
+      check && bash scripts/effect-inventory.sh" with documented success
+      substring for verify.
+    operator_answer: "Gate authorized: lint with L1, build, the refusal, run-bridge
+      and lint-refusal-swallow tests, arch check and the effect inventory;
+      success is exit 0 with no substring."
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+  - finding_id: a6f78ff71409
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "src/cli/tests/lint-refusal-swallow.test.ts is a test in the
+      lib test tree, not a layer file: it lints fixture strings through the
+      ESLint API and checks the config allowlist against ADR-0064. Skill
+      substrate (Tier-3); the other packages, src/cli/commands/, src/cli/lib/,
+      src/cli/output/ and templates/ are forbidden."
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+interrogation_sha256: 994f78e1a3edc016a095fe850b27b0c9c395810954aa3ace7c94a1cdc41dd09b
+declared_paths:
+  - .gitagent/missions/MSN-0414.effect-refusals.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0414.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/STYLE.md
+  - eslint.config.js
+  - packages/core/src/refusal.ts
+  - packages/core/src/run-bridge.ts
+  - packages/core/src/testing/run-test.ts
+  - packages/core/tests/refusal.test.ts
+  - packages/core/tests/run-bridge.test.ts
+  - scripts/effect-inventory.sh
+  - src/cli/tests/lint-refusal-swallow.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0414.effect-refusals.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0414.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/STYLE.md
+    - eslint.config.js
+    - packages/core/src/refusal.ts
+    - packages/core/src/run-bridge.ts
+    - packages/core/src/testing/run-test.ts
+    - packages/core/tests/refusal.test.ts
+    - packages/core/tests/run-bridge.test.ts
+    - scripts/effect-inventory.sh
+    - src/cli/tests/lint-refusal-swallow.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .gitagent/planner/
+    - packages/cage/
+    - packages/git/
+    - packages/missions/
+    - packages/opengantry-cage/
+    - packages/opengantry-verify/
+    - packages/plane/
+    - packages/verify/
+    - src/cli/commands/
+    - src/cli/lib/
+    - src/cli/output/
+    - templates/
+contract_sha256: ef4f38b20ff44bb904655a5119e7d187af5b0f22d1ddea88b91eb8e33218f0e7
