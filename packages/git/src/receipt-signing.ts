@@ -1,11 +1,15 @@
-import { spawnSync } from "node:child_process";
-import crypto from "node:crypto";
-import fs from "node:fs";
+// MSN-0419 (#400 S2.2): ssh-keygen and gpg run through ProcService, and each signing or verification call keeps its
+// temp files in one mkdtempScoped directory (0700) that the scope removes, on failure too. The scope and the runs
+// that use it sit in one runBridgeSync (ADR-0064 §4a: a scoped resource may not span a bridge).
 import os from "node:os";
 import path from "node:path";
+import { Effect } from "effect";
 
 import { canonicalJson } from "#core/canonical-json.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "./bridge-platform.js";
 import { gitConfigGet } from "./git.js";
+import { FsService, type FsError, type ProcBroken, type ProcOptions, type ProcResult, ProcService } from "./services.js";
 
 export type ReceiptSignatureKind = "ssh" | "gpg" | "none";
 export type ReceiptSignatureVerifyStatus = "good" | "bad" | "unknown";
@@ -22,8 +26,35 @@ export interface ReceiptSignature {
 
 const RECEIPT_SIGN_NAMESPACE = "gxt";
 
-function randomTempSuffix(): string {
-  return crypto.randomBytes(8).toString("hex");
+const utf8 = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString("utf8");
+
+type Platformed<A> = Effect.Effect<A, ProcBroken | FsError, FsService | ProcService>;
+
+/**
+ * Run `f` with a fresh temp directory, removed when it ends. A run that did not reach an exit code is `fallback`, as a
+ * failed spawnSync was; a file error throws, as fs did.
+ */
+function withTempDir<A>(prefix: string, fallback: A, f: (dir: string, fs: FsService["Service"], proc: ProcService["Service"]) => Platformed<A>): A {
+  const program = Effect.scoped(
+    Effect.gen(function* () {
+      const fs = yield* Effect.service(FsService);
+      const proc = yield* Effect.service(ProcService);
+      const dir = yield* fs.mkdtempScoped(prefix);
+      return yield* f(dir, fs, proc);
+    }),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: ProcBroken is a service failure, not a refusal; a failed spawnSync was the fallback in 4.x
+  ).pipe(Effect.catchTag("ProcBroken", () => Effect.succeed(fallback)));
+  return runBridgeSync(program, bridgePlatform());
+}
+
+/** One run outside a temp directory; a broken run is `fallback`. */
+function runOnce<A>(command: string, args: string[], options: ProcOptions, fallback: A, f: (r: ProcResult) => A): A {
+  const program = Effect.flatMap(Effect.service(ProcService), (proc) => proc.run(command, args, options)).pipe(
+    Effect.map(f),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: ProcBroken is a service failure, not a refusal; a failed spawnSync was the fallback in 4.x
+    Effect.catchTag("ProcBroken", () => Effect.succeed(fallback)),
+  );
+  return runBridgeSync(program, bridgePlatform());
 }
 
 function expandHome(value: string): string {
@@ -59,24 +90,31 @@ function sshPublicKeyPath(repoRoot: string, signingKey: string): string {
 }
 
 function sshKeyFingerprint(pubPath: string): string | undefined {
-  const result = spawnSync("ssh-keygen", ["-l", "-f", pubPath], { encoding: "utf8" });
-  if (result.status !== 0) return undefined;
-  const line = typeof result.stdout === "string" ? result.stdout.trim() : "";
-  const match = /SHA256:([A-Za-z0-9+/=]+)/.exec(line);
-  return match ? `SHA256:${match[1]}` : undefined;
+  return runOnce("ssh-keygen", ["-l", "-f", pubPath], {}, undefined, (r) => {
+    if (r.status !== 0) return undefined;
+    const match = /SHA256:([A-Za-z0-9+/=]+)/.exec(utf8(r.stdout).trim());
+    return match ? `SHA256:${match[1]}` : undefined;
+  });
 }
 
-/** `ssh-keygen -Y sign` over `message` with the key file `keyFile` (a public key signs through ssh-agent), or null. */
+/** `ssh-keygen -Y sign` over `message` in `dir`, with the key file `keyFile` (a public key signs through ssh-agent), or null. */
+function sshSignIn(dir: string, fs: FsService["Service"], proc: ProcService["Service"], keyFile: string, namespace: string, message: string): Platformed<Buffer | null> {
+  const messagePath = path.join(dir, "message.txt");
+  return Effect.gen(function* () {
+    yield* fs.writeAtomic(messagePath, message);
+    const result = yield* proc.run("ssh-keygen", ["-Y", "sign", "-f", keyFile, "-n", namespace, messagePath]);
+    if (result.status !== 0) return null;
+    // The armored signature is ASCII, so reading it as text loses nothing; no file means no signature.
+    return yield* fs.readText(`${messagePath}.sig`).pipe(
+      Effect.map((sig) => Buffer.from(sig, "utf8")),
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: NotFound is a service failure, not a refusal; no signature file meant null in 4.x
+      Effect.catchTag("NotFound", () => Effect.succeed(null)),
+    );
+  });
+}
+
 function sshSign(keyFile: string, namespace: string, message: string): Buffer | null {
-  const messagePath = path.join(os.tmpdir(), `gxt-sign-${randomTempSuffix()}.txt`);
-  const sigPath = `${messagePath}.sig`;
-  try {
-    fs.writeFileSync(messagePath, message, "utf8");
-    const result = spawnSync("ssh-keygen", ["-Y", "sign", "-f", keyFile, "-n", namespace, messagePath], { encoding: "utf8" });
-    return result.status === 0 && fs.existsSync(sigPath) ? fs.readFileSync(sigPath) : null;
-  } finally {
-    for (const p of [messagePath, sigPath]) fs.rmSync(p, { force: true });
-  }
+  return withTempDir("gxt-sign-", null, (dir, fs, proc) => sshSignIn(dir, fs, proc, keyFile, namespace, message));
 }
 
 /**
@@ -88,13 +126,13 @@ export function sshSignWithGitKey(repoRoot: string, message: string, namespace: 
   const signingKey = resolveSigningKey(repoRoot);
   if (!signingKey || resolveSigningFormat(repoRoot) !== "ssh") return null;
   if (!signingKey.startsWith("key::")) return sshSign(signingKeyFile(repoRoot, signingKey), namespace, message)?.toString("utf8") ?? null;
-  const keyFile = path.join(os.tmpdir(), `gxt-signing-key-${randomTempSuffix()}.pub`);
-  try {
-    fs.writeFileSync(keyFile, `${signingKey.slice("key::".length)}\n`, { mode: 0o600 });
-    return sshSign(keyFile, namespace, message)?.toString("utf8") ?? null;
-  } finally {
-    fs.rmSync(keyFile, { force: true });
-  }
+  return withTempDir("gxt-signing-key-", null, (dir, fs, proc) => {
+    const keyFile = path.join(dir, "signing-key.pub");
+    return fs.writeAtomic(keyFile, `${signingKey.slice("key::".length)}\n`, { mode: 0o600 }).pipe(
+      Effect.andThen(sshSignIn(dir, fs, proc, keyFile, namespace, message)),
+      Effect.map((sig) => sig?.toString("utf8") ?? null),
+    );
+  });
 }
 
 /** Canonical UTF-8 JSON of a body without its signature: what `verify --sign` and the export envelope sign. */
@@ -124,13 +162,10 @@ export function signReceiptMessage(
     };
   }
 
-  const result = spawnSync(
-    "gpg",
-    ["--detach-sign", "--armor", "--local-user", signingKey, "--output", "-"],
-    { input: message, encoding: "utf8" },
+  const stdout = runOnce("gpg", ["--detach-sign", "--armor", "--local-user", signingKey, "--output", "-"], { input: message }, null, (r) =>
+    r.status === 0 ? utf8(r.stdout).trim() : null,
   );
-  const stdout = typeof result.stdout === "string" ? result.stdout.trim() : "";
-  if (result.status !== 0 || !stdout) return null;
+  if (!stdout) return null;
   return {
     kind: "gpg",
     signature_b64: Buffer.from(stdout, "utf8").toString("base64"),
@@ -150,25 +185,18 @@ export function verifySignatureWithAllowedSigners(
   allowedSignersFile: string,
 ): { status: ReceiptSignatureVerifyStatus; principal: string | null } {
   if (signature.kind !== "ssh") return { status: "unknown", principal: null };
-  const sigPath = path.join(os.tmpdir(), `gxt-receipt-verify-${randomTempSuffix()}.sig`);
-  try {
-    fs.writeFileSync(sigPath, Buffer.from(signature.signature_b64, "base64"));
-    const found = spawnSync("ssh-keygen", ["-Y", "find-principals", "-s", sigPath, "-f", allowedSignersFile], { encoding: "utf8" });
-    const principals = found.status === 0 ? found.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : [];
-    for (const principal of principals) {
-      const result = spawnSync(
-        "ssh-keygen",
-        ["-Y", "verify", "-f", allowedSignersFile, "-I", principal, "-n", RECEIPT_SIGN_NAMESPACE, "-s", sigPath],
-        { input: message, encoding: "utf8" },
-      );
-      if (result.status === 0) return { status: "good", principal };
-    }
-    return { status: "bad", principal: null };
-  } finally {
-    try {
-      fs.unlinkSync(sigPath);
-    } catch {
-      /* best effort */
-    }
-  }
+  const bad = { status: "bad", principal: null } as const;
+  return withTempDir<{ status: ReceiptSignatureVerifyStatus; principal: string | null }>("gxt-receipt-verify-", bad, (dir, fs, proc) =>
+    Effect.gen(function* () {
+      const sigPath = path.join(dir, "receipt.sig");
+      yield* fs.writeAtomic(sigPath, Buffer.from(signature.signature_b64, "base64"));
+      const found = yield* proc.run("ssh-keygen", ["-Y", "find-principals", "-s", sigPath, "-f", allowedSignersFile]);
+      const principals = found.status === 0 ? utf8(found.stdout).split("\n").map((l) => l.trim()).filter(Boolean) : [];
+      for (const principal of principals) {
+        const result = yield* proc.run("ssh-keygen", ["-Y", "verify", "-f", allowedSignersFile, "-I", principal, "-n", RECEIPT_SIGN_NAMESPACE, "-s", sigPath], { input: message });
+        if (result.status === 0) return { status: "good", principal } as const;
+      }
+      return bad;
+    }),
+  );
 }

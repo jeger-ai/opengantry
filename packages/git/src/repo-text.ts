@@ -1,6 +1,14 @@
+// MSN-0419 (#400 S2.2): law files are read with FsService.readText and written with writeAtomic (a temp file in the
+// same directory, then rename), so a crash never leaves a half-written one.
 import fs from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
 import { LAW_FILES, lawFileToYaml, readLawFile, type LawFileId, type LawFileSource } from "#core/law-file.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "./bridge-platform.js";
+import { FsService } from "./services.js";
+
+const withFs = <A, E>(f: (fs: FsService["Service"]) => Effect.Effect<A, E>): A => runBridgeSync(Effect.flatMap(Effect.service(FsService), f), bridgePlatform());
 
 /** Absolute path of a repository-relative (posix) path under root. */
 export function repoAbs(root: string, rel: string): string {
@@ -11,7 +19,8 @@ export function repoAbs(root: string, rel: string): string {
 export function workingTreeReader(root: string): (rel: string) => string | null {
   return (rel) => {
     const abs = repoAbs(root, rel);
-    return fs.existsSync(abs) ? fs.readFileSync(abs, "utf8") : null;
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: NotFound is a service failure, not a refusal; an absent file reads as null, as existsSync gave
+    return withFs((f) => f.readText(abs).pipe(Effect.catchTag("NotFound", () => Effect.succeed(null))));
   };
 }
 
@@ -25,10 +34,10 @@ export function lawFileRelAt(root: string, id: LawFileId): string {
   return readLawFileAt(root, id)?.rel ?? LAW_FILES[id].yaml;
 }
 
-/** Write the YAML form; returns its absolute path. */
+/** Write the YAML form atomically (a replaced file gets the default mode); returns its absolute path. */
 export function writeLawFileYaml(root: string, id: LawFileId, doc: unknown): string {
   const abs = repoAbs(root, LAW_FILES[id].yaml);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, lawFileToYaml(LAW_FILES[id], doc), "utf8");
+  withFs((f) => f.writeAtomic(abs, lawFileToYaml(LAW_FILES[id], doc)));
   return abs;
 }

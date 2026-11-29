@@ -73,6 +73,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 - **Cursor shell guard fails closed (MSN-0417):** `.cursor/hooks/gxt-before-shell.sh` now asks ("node could not read the command") when the input is not JSON or has no string `command`; before, it allowed such input as an empty command. A string command, including an empty one, is judged as before. `gantry upgrade` brings the new hook (it is a managed asset).
 - **`scripts/gxt-shell-agent.sh` passes agent arguments (MSN-0417):** `gxt-shell-agent.sh codex <mission> -- --model x` now runs `codex --model x`, as the usage line says; before, the arguments replaced the agent, and the first ran as a program. The runtime env no longer reads an agent argument as the mission when no mission file is given.
 - **5.0 work begins on `release/5.0` (ADR-0064, MSN-0418):** the git helpers run over the new `GitService`; behaviour, results and errors are unchanged. The verify and cage bundles now include the `effect` runtime.
+- **Law files are written atomically (ADR-0064, MSN-0419):** `gantry migrate` writes each law file to a temp file beside it, then renames it, so a crash never leaves a half-written law file; a replaced file gets the default mode instead of keeping its own. Receipt and note signing keep their temp files in one private (0700) directory per call, removed afterwards; signatures and results are unchanged.
 
 ### From v4.0.x to v4.1.0
 
