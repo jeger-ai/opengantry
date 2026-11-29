@@ -1,0 +1,95 @@
+# The 5.0 public API target (issue #400 spec v5.3 §5), written by MSN-0415. One line per export: <entry> <name> <kind> <type>.
+# scripts/api-surface-check.mjs reports the distance from the generated surface; it is 0 at the release (G5). A type of `…`
+# is a union or environment whose members the slice that ports its functions fixes (from the S1.3 refusal families).
+@jeger-ai/opengantry-verify AdaptOptions interface { allowNew?: string[] | undefined; checks?: string[] | undefined; from: string; source: string; step?: string | null | undefined }
+@jeger-ai/opengantry-verify AdaptRefusal type …
+@jeger-ai/opengantry-verify COMMITLY_GATE_SCHEMA const "commitly.gate.v1"
+@jeger-ai/opengantry-verify CheckRun interface { output: string; result: VerifyCheckResult }
+@jeger-ai/opengantry-verify ContractRefusal type …
+@jeger-ai/opengantry-verify CriticalityLevel type "low" | "medium" | "high" | "critical" | "unknown"
+@jeger-ai/opengantry-verify CriticalityVerdict interface { classes: { name: string; level: Ranked; never_auto: boolean; files: string[]; }[]; classifier: { level: CriticalityLevel; confidence: number | null; rationale: string | null; error: string | null; } | null; level: CriticalityLevel; paths_level: Ranked | null; source: "none" | "paths" | "classifier"; unclassified: string[] }
+@jeger-ai/opengantry-verify DEFAULT_VERIFY_BASELINE const "verify-baseline.json"
+@jeger-ai/opengantry-verify DEFAULT_VERIFY_CONTRACT const "verify.yaml"
+@jeger-ai/opengantry-verify DependencyRefusal class typeof DependencyRefusal
+@jeger-ai/opengantry-verify FsService class typeof FsService
+@jeger-ai/opengantry-verify GATE_SCHEMA const "opengantry.gate.v1"
+@jeger-ai/opengantry-verify GITHUB_ACTIONS_ISSUER const "https://token.actions.githubusercontent.com"
+@jeger-ai/opengantry-verify GateRefusal class typeof GateRefusal
+@jeger-ai/opengantry-verify GitRefusal type …
+@jeger-ai/opengantry-verify GitService class typeof GitService
+@jeger-ai/opengantry-verify InputRefusal class typeof InputRefusal
+@jeger-ai/opengantry-verify KeylessCheck interface { identity: string; issuer: string }
+@jeger-ai/opengantry-verify KeylessRefusal type …
+@jeger-ai/opengantry-verify KeylessSignature interface { bundle: SigstoreBundle; kind: "sigstore"; payload_encoding: "canonical_json_utf8" }
+@jeger-ai/opengantry-verify LawRefusal class typeof LawRefusal
+@jeger-ai/opengantry-verify LoadedVerifyContract interface { contract: VerifyContract; path: string; sha256: string; source: "base" | "disk" }
+@jeger-ai/opengantry-verify MissionRefusal class typeof MissionRefusal
+@jeger-ai/opengantry-verify PlanScope interface { files: string[]; step: string | null }
+@jeger-ai/opengantry-verify PolicyRefusal class typeof PolicyRefusal
+@jeger-ai/opengantry-verify ProcService class typeof ProcService
+@jeger-ai/opengantry-verify Refusal type MissionRefusal | TraceRefusal | LawRefusal | GateRefusal | InputRefusal | PolicyRefusal | DependencyRefusal | ScopeRefusal | UpgradeRefusal
+@jeger-ai/opengantry-verify ScopeRefusal class typeof ScopeRefusal
+@jeger-ai/opengantry-verify SigstoreApi class typeof SigstoreApi
+@jeger-ai/opengantry-verify SigstoreBundle interface { mediaType: string; verificationMaterial: { tlogEntries: { logIndex: string; }[]; } & Record<string, unknown> }
+@jeger-ai/opengantry-verify SigstoreLive const Layer.Layer<SigstoreApi, never, never>
+@jeger-ai/opengantry-verify TestFileCounts interface { base: Record<TestMetric, number>; file: string; head: Record<TestMetric, number> }
+@jeger-ai/opengantry-verify TestMetric type "assertions" | "markers" | "tautologies" | "empty_catches"
+@jeger-ai/opengantry-verify TraceRefusal class typeof TraceRefusal
+@jeger-ai/opengantry-verify UpgradeRefusal class typeof UpgradeRefusal
+@jeger-ai/opengantry-verify VERIFY_BASELINE_SCHEMA const "opengantry.verify-baseline.v1"
+@jeger-ai/opengantry-verify VERIFY_CONTRACT_SCHEMA const "opengantry.verify.v1"
+@jeger-ai/opengantry-verify VERIFY_DEPENDENCIES_SCHEMA const "opengantry.verify-dependencies.v1"
+@jeger-ai/opengantry-verify VERIFY_RESULT_SCHEMA const "opengantry.verify-result.v1"
+@jeger-ai/opengantry-verify VERIFY_RESULT_SCHEMA_V2 const "opengantry.verify-result.v2"
+@jeger-ai/opengantry-verify VerifyBaselineReport interface { base: string; checks: Record<string, { exit: number | null; failures: string[]; }>; contract_sha256: string; file: string; schema: "opengantry.verify-baseline.v1"; written: string }
+@jeger-ai/opengantry-verify VerifyCheck interface { expect: VerifyCheckExpect; failures: string | null; heavy: boolean; name: string; quickRun: string | null; run: string }
+@jeger-ai/opengantry-verify VerifyCheckResult interface { exit: number | null; expect: import("./contract.js").VerifyCheckExpect; failures?: string[] | undefined; name: string; new_failures?: string[] | undefined; ok: boolean; reason: string; seconds: number | null; skipped?: string | undefined }
+@jeger-ai/opengantry-verify VerifyContract interface { allowedPaths: string[] | null; base: string | null; checks: VerifyCheck[]; criticality: CriticalityRule | null; dependencies: DependencyPolicy | null; forbiddenPaths: string[]; format: "gate" | "verify_yaml" | "commitly_gate"; ignored: string[]; imports: VerifyImportRule[]; layers: VerifyLayer[]; maxAddedLines: number | null; pathAliases: Record<string, string>; pythonPaths: string[]; rules: VerifyRule[]; sizeExclude: string[]; tests: VerifyTestsRule | null }
+@jeger-ai/opengantry-verify VerifyContractOptions interface { base?: string | undefined; baselineFile?: string | undefined; contract?: string | undefined; cwd?: string | undefined; mode?: VerifyMode | undefined; now?: string | undefined; onCheck?: ((run: CheckRun) => void) | undefined; recordDir?: string | undefined; sign?: boolean | undefined }
+@jeger-ai/opengantry-verify VerifyContractResult interface { base: string; checks: VerifyCheckResult[]; contract: { path: string; sha256: string; source: LoadedVerifyContract["source"]; format: VerifyContract["format"]; ignored: string[]; }; criticality: CriticalityVerdict; dependencies?: VerifyDependencies | undefined; head: string; imports: { name: string; why: string | null; violations: import("./imports.js").ImportViolation[]; }[]; inherited: { path: string; sha256: string; } | null; layers: { name: string; violations: import("./imports.js").LayerViolation[]; }[]; mode: VerifyMode; paths: { changed: string[]; outside: string[]; forbidden: string[]; }; problems: string[]; rules: { name: string; why: string | null; violations: { file: string; line: number; }[]; }[]; schema: "opengantry.verify-result.v1" | "opengantry.verify-result.v2"; signature?: ReceiptSignature | KeylessSignature | undefined; size: { added: number; max: number | null; files: number; }; skipped: string[]; status: "pass" | "fail"; tests: { allow_reduction: string[]; files: TestFileCounts[]; skipped: string[]; worse: TestMetric[]; } | null; written: string }
+@jeger-ai/opengantry-verify VerifyDependencies interface { approvals_used: string[]; base: string; ecosystems: "npm"[]; enforcement: "audit"; files: string[]; head: string; lockfiles: Lockfile[]; mode: "audit" | "enforce"; outcome: Outcome; policy_revision: string; reasons: Reason[]; schema: "opengantry.verify-dependencies.v1" }
+@jeger-ai/opengantry-verify VerifyEnv type GitService | FsService | ProcService | SigstoreApi
+@jeger-ai/opengantry-verify VerifyImportRule interface { files: string[]; forbid: string[]; name: string; why: string | null }
+@jeger-ai/opengantry-verify VerifyInput type { schema: "opengantry.factory.verify.v1"; job: { repository: string; workItem: string; attempt: string; record: string; base: string; }; authorization: { repository: string; workItem: string; attempt: string; record: string; base: string; allowed: string[]; gates: string[]; }; candidate: string; policy: { base: string; forbidden: string[]; tier2: string[]; tier3: string[]; protectedChecks: string[]; executableChanges: string[]; }; inventory: { candidate: string; dirty: string[]; }; evidence: { gate: string; candidate: string; record: string; passed: boolean; }[]; amendments: { record: string; approver: string; path: string; baseBlob: string; offset: number; oldLiteral: string; newLiteral: string; }[]; }
+@jeger-ai/opengantry-verify VerifyInputRefusal type …
+@jeger-ai/opengantry-verify VerifyLayer interface { mayNotImport: string[]; name: string; paths: string[] }
+@jeger-ai/opengantry-verify VerifyLive const Layer.Layer<VerifyEnv, never, never>
+@jeger-ai/opengantry-verify VerifyMode type "full" | "worktree" | "quick"
+@jeger-ai/opengantry-verify VerifyRefusal type …
+@jeger-ai/opengantry-verify VerifyRule interface { files: string[]; forbid: string; name: string; why: string | null }
+@jeger-ai/opengantry-verify VerifyTestsRule interface { allowReduction: string[]; files: string[] }
+@jeger-ai/opengantry-verify adaptPlan function (text: string, opts: AdaptOptions) => Effect.Effect<{ scope: PlanScope; verifyYaml: string; cageAllowOnly: string[]; }, AdaptRefusal, VerifyEnv>
+@jeger-ai/opengantry-verify checkKeylessSignature function (result: Partial<VerifyContractResult>, check: KeylessCheck) => Effect.Effect<{ problem: string | null; signer: string | null; }, KeylessRefusal, SigstoreApi>
+@jeger-ai/opengantry-verify checkVerifyResult function (resultFile: string, opts?: VerifyContractOptions & { allowedSigners?: string; }) => Effect.Effect<{ ok: boolean; problems: string[]; signer: string | null; result: Partial<VerifyContractResult> | null; }, VerifyRefusal, VerifyEnv>
+@jeger-ai/opengantry-verify contentDigestAt function (root: string, rev: string, rel: string) => Effect.Effect<string | null, GitRefusal, GitService>
+@jeger-ai/opengantry-verify isRefusal function (u: unknown) => u is Refusal
+@jeger-ai/opengantry-verify parseVerifyContract function (text: string, file: string) => Effect.Effect<LoadedVerifyContract, ContractRefusal, never>
+@jeger-ai/opengantry-verify reexport effect@4.1.5
+@jeger-ai/opengantry-verify runVerifyContract function (opts?: VerifyContractOptions) => Effect.Effect<VerifyContractResult, VerifyRefusal, VerifyEnv>
+@jeger-ai/opengantry-verify signVerifyResultKeyless function (result: VerifyContractResult, env?: NodeJS.ProcessEnv) => Effect.Effect<VerifyContractResult, KeylessRefusal, SigstoreApi>
+@jeger-ai/opengantry-verify verifyDependenciesProblem function (value: unknown) => string | null
+@jeger-ai/opengantry-verify verifyFactoryCandidate function (root: string, raw: unknown) => Effect.Effect<{ candidate: string; eligible: boolean; findings: { code: string; subject: string; }[]; }, VerifyInputRefusal | VerifyRefusal, VerifyEnv>
+@jeger-ai/opengantry-verify verifyInput const Schema.Struct<{ schema: Schema.Literal<"opengantry.factory.verify.v1">; … }>
+@jeger-ai/opengantry-verify verifyResultJUnit function (result: VerifyContractResult) => string
+@jeger-ai/opengantry-verify verifyResultSarif function (result: VerifyContractResult, cliVersion: string) => Record<string, unknown>
+@jeger-ai/opengantry-verify writeVerifyBaseline function (opts?: VerifyContractOptions) => Effect.Effect<VerifyBaselineReport, VerifyRefusal, VerifyEnv>
+@jeger-ai/opengantry/kernel EvaluateScopeInput interface { manifest: Manifest; mission: ParsedMission; repoRelPath: string }
+@jeger-ai/opengantry/kernel GateExecAdapter type (ctx: GateExecContext) => Effect.Effect<GateExecutionResult, GateExecError, never>
+@jeger-ai/opengantry/kernel GateExecContext interface { cwd: string; gateLogPath: string; repoRoot?: string | undefined; successSubstring: string | null }
+@jeger-ai/opengantry/kernel GateExecError type …
+@jeger-ai/opengantry/kernel GateExecutionResult interface { adapter_id: string; exitCode: number | null; findings: VerifyFinding[] }
+@jeger-ai/opengantry/kernel KernelEnv type …
+@jeger-ai/opengantry/kernel KernelLive const Layer.Layer<KernelEnv, never, never>
+@jeger-ai/opengantry/kernel Manifest interface { path_risks: Record<string, string>; perimeter_protected?: string[] | undefined; risk_keywords: string[]; schema_version: string; skills: Record<string, SkillEntry> }
+@jeger-ai/opengantry/kernel ParsedMission interface { contract: MissionContract | null; contractSha256: string | null; declaredPaths: string[]; dependsOn: MissionDependencySpec[]; gate: GateSpec | null; interrogation: InterrogationRow[]; interrogationSha256: string | null; msnId: string | null; rawPath: string; skillKey: string | null; traceRows: TraceRow[]; virtualCapture: boolean }
+@jeger-ai/opengantry/kernel ScopeEvaluationKind type "allowed" | "forbidden_zone" | "outside_tmvc"
+@jeger-ai/opengantry/kernel ScopeEvaluationResult interface { kind: ScopeEvaluationKind; message?: string | undefined; ok: boolean; repo_rel_path: string; skill_key: string }
+@jeger-ai/opengantry/kernel VerifyMissionInput interface { missionRelPath: string; options?: VerifyOptions | undefined; repoRoot: string }
+@jeger-ai/opengantry/kernel VerifyOptions interface { audience?: OutputAudience | undefined; auditCommit?: boolean | undefined; baseRef?: string | undefined; breakGlass?: boolean | undefined; breakGlassCommit?: string | undefined; breakGlassReason?: string | undefined; changedMissions?: boolean | undefined; ci?: boolean | undefined; cwd?: string | undefined; executorLog?: string | undefined; exportPath?: string | undefined; fix?: boolean | undefined; fixNonInteractive?: boolean | undefined; format?: "json" | "sarif" | "junit" | undefined; fuzzyTrace?: boolean | undefined; gateExecAdapter?: import("../kernel.js").GateExecAdapter | undefined; json?: boolean | undefined; jsonOut?: string | undefined; mission?: string | undefined; prePush?: boolean | undefined; record?: boolean | undefined; requireInterrogation?: boolean | undefined; scanDepth?: number | undefined; sign?: string | boolean | undefined; skipStaleEvidence?: boolean | undefined; strictTrace?: boolean | undefined }
+@jeger-ai/opengantry/kernel VerifyResultPayload type VerifyPassedPayload | VerifyFailedPayload
+@jeger-ai/opengantry/kernel buildVerifyResultPayload function (root: string, manifest: Manifest, mission: ParsedMission, options: VerifyEvaluation) => Effect.Effect<VerifyResultPayload, MissionRefusal, KernelEnv>
+@jeger-ai/opengantry/kernel evaluateFunctionScope function (manifest: Manifest, mission: ParsedMission, functionId: string) => ScopeEvaluationResult
+@jeger-ai/opengantry/kernel evaluateScope function (input: EvaluateScopeInput) => ScopeEvaluationResult
+@jeger-ai/opengantry/kernel isPromoteClassFunctionId function (functionId: string) => boolean
+@jeger-ai/opengantry/kernel loadGovernanceBundle function (repoRoot: string, missionRelPath: string) => Effect.Effect<{ manifest: Manifest; mission: ParsedMission; }, MissionRefusal, KernelEnv>
+@jeger-ai/opengantry/kernel verifyMission function (input: VerifyMissionInput) => Effect.Effect<VerifyResultPayload, MissionRefusal, KernelEnv>

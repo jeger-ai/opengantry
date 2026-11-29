@@ -25,6 +25,7 @@
     "dist",
     "!dist/cli/tests",
     "!dist/packages/*/tests",
+    "!dist/packages/*/src/testing",
     "templates",
     "README.md",
     "LICENSE",

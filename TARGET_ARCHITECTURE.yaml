@@ -254,6 +254,12 @@ rules:
     kind: owner
     pattern: '\b(?:from|import|require)\s*\(?\s*["''`]effect/testing[/"''`]'
     owners: ["packages/*/src/testing/**"]
+  # ADR-0064 (MSN-0415, G11): the *Test layers in packages/*/src/testing/ are for tests only; no production module imports
+  # them (tests are outside the scan), and no tarball ships them (scripts/npm-pack-check.sh).
+  - id: OWNER-TESTING-LAYERS
+    kind: owner
+    pattern: '\b(?:from|import|require)\s*\(?\s*["''`][^"''`]*/testing/[^"''`]*["''`]'
+    owners: ["packages/*/src/testing/**"]
   # ADR-0064 (spec v5.3 G7): global fetch and WebSocket need no import, so the import rules cannot see them. Only the
   # named network files may use them (the GitHub host broker and the architecture fetch, ADR-0055 upheld).
   - id: OWNER-NET-GLOBALS

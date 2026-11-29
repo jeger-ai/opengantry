@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+// MSN-0415 (#400 S1.4, G5): the public API surface, one sorted line per export, generated from the built .d.ts files.
+// A line is `<entry> <name> <kind> <type>`, the type printed by the TypeScript checker. Distance to a surface file is
+// the number of lines in the symmetric difference.
+//
+//   node scripts/api-surface-check.mjs                 print the distance to api-surface.4x.txt and api-surface.5.0.txt
+//   node scripts/api-surface-check.mjs --expect <file> also fail (exit 1) unless the distance to <file> is 0
+//   node scripts/api-surface-check.mjs --print         print the current surface
+//   node scripts/api-surface-check.mjs --write <file>  write the current surface to <file>
+//   --root <dir> reads the entries and surface files below <dir> instead of this checkout (tests).
+//
+// api-surface.4x.txt is the 4.x surface (frozen by MSN-0415); api-surface.5.0.txt is the §5 target, at distance 0 at the
+// release. The Effect runtime re-exported by verify (`Effect`, `Exit`, `Layer`, `Cause`) counts as the single line
+// `reexport effect@<version>`. Run after npm run build.
+import console from "node:console";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import ts from "typescript";
+import { option, repoRoot } from "./signed-budgets.mjs";
+
+/** The public entries: package export path and the .d.ts behind it. `.` and opengantry-cage export no JS. */
+export const ENTRIES = [
+  { entry: "@jeger-ai/opengantry", dts: "dist/cli/index.d.ts" },
+  { entry: "@jeger-ai/opengantry/kernel", dts: "dist/cli/kernel.d.ts" },
+  { entry: "@jeger-ai/opengantry-verify", dts: "packages/opengantry-verify/dist/index.d.ts" },
+];
+const RUNTIME_REEXPORTS = new Set(["Effect", "Exit", "Layer", "Cause"]);
+const FLAGS = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseFullyQualifiedType | ts.TypeFormatFlags.WriteArrowStyleSignature;
+
+function kindOf(sym) {
+  const f = sym.flags;
+  if (f & ts.SymbolFlags.Class) return "class";
+  if (f & ts.SymbolFlags.Function) return "function";
+  if (f & ts.SymbolFlags.Enum) return "enum";
+  if (f & ts.SymbolFlags.Interface) return "interface";
+  if (f & ts.SymbolFlags.TypeAlias) return "type";
+  if (f & ts.SymbolFlags.Variable) return "const";
+  if (f & ts.SymbolFlags.Module) return "namespace";
+  return "other";
+}
+
+function printed(checker, sym, decl, kind) {
+  const type = kind === "interface" || kind === "type" ? checker.getDeclaredTypeOfSymbol(sym) : checker.getTypeOfSymbolAtLocation(sym, decl);
+  if (kind === "interface") {
+    const props = checker.getPropertiesOfType(type).map((p) => `${p.name}${p.flags & ts.SymbolFlags.Optional ? "?" : ""}: ${checker.typeToString(checker.getTypeOfSymbolAtLocation(p, decl), decl, FLAGS)}`);
+    return `{ ${props.sort().join("; ")} }`;
+  }
+  return checker.typeToString(type, decl, FLAGS | ts.TypeFormatFlags.InTypeAlias);
+}
+
+/** The surface lines of every entry, sorted. */
+export function currentSurface(root = repoRoot) {
+  const files = ENTRIES.map((e) => path.join(root, e.dts));
+  for (const f of files) if (!existsSync(f)) throw new Error(`missing ${path.relative(root, f)} (run npm run build)`);
+  const program = ts.createProgram(files, { noEmit: true, skipLibCheck: true, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, target: ts.ScriptTarget.ES2022 });
+  const checker = program.getTypeChecker();
+  const effectVersion = JSON.parse(readFileSync(path.join(root, "node_modules", "effect", "package.json"), "utf8")).version;
+  const lines = new Set();
+  ENTRIES.forEach((e, i) => {
+    const moduleSym = checker.getSymbolAtLocation(program.getSourceFile(files[i]));
+    if (!moduleSym) return;
+    for (const exported of checker.getExportsOfModule(moduleSym)) {
+      if (RUNTIME_REEXPORTS.has(exported.name) && e.entry.endsWith("-verify")) {
+        lines.add(`${e.entry} reexport effect@${effectVersion}`);
+        continue;
+      }
+      const sym = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+      const decl = sym.declarations?.[0] ?? exported.declarations?.[0];
+      const kind = kindOf(sym);
+      lines.add(`${e.entry} ${exported.name} ${kind} ${decl ? printed(checker, sym, decl, kind).replace(/\s+/g, " ") : "?"}`);
+    }
+  });
+  return [...lines].sort();
+}
+
+export function readSurface(file) {
+  return readFileSync(file, "utf8").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
+}
+
+export function distance(a, b) {
+  const A = new Set(a);
+  const B = new Set(b);
+  const onlyA = a.filter((l) => !B.has(l));
+  const onlyB = b.filter((l) => !A.has(l));
+  return { distance: onlyA.length + onlyB.length, onlyCurrent: onlyA, onlyTarget: onlyB };
+}
+
+function main(argv) {
+  const rootArg = option(argv, "--root");
+  const root = rootArg === undefined ? repoRoot : path.resolve(rootArg);
+  const surface = currentSurface(root);
+  if (argv.includes("--print")) {
+    console.log(surface.join("\n"));
+    return 0;
+  }
+  const write = option(argv, "--write");
+  if (write !== undefined) {
+    writeFileSync(path.resolve(write), `${surface.join("\n")}\n`);
+    console.log(`api-surface: wrote ${surface.length} lines to ${write}`);
+    return 0;
+  }
+  const expect = option(argv, "--expect");
+  let failed = false;
+  for (const name of ["api-surface.4x.txt", "api-surface.5.0.txt"]) {
+    const d = distance(surface, readSurface(path.join(root, name)));
+    console.log(`api-surface: distance to ${name}: ${d.distance} (${d.onlyCurrent.length} only now, ${d.onlyTarget.length} only in the file)`);
+    if (expect !== undefined && path.basename(expect) === name && d.distance > 0) {
+      failed = true;
+      for (const l of d.onlyCurrent) console.error(`  + ${l}`);
+      for (const l of d.onlyTarget) console.error(`  - ${l}`);
+    }
+  }
+  if (expect !== undefined && !["api-surface.4x.txt", "api-surface.5.0.txt"].includes(path.basename(expect))) throw new Error(`--expect takes api-surface.4x.txt or api-surface.5.0.txt`);
+  return failed ? 1 : 0;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (e) {
+    console.error(`api-surface: ${e instanceof Error ? e.message : String(e)}`);
+    process.exitCode = 1;
+  }
+}

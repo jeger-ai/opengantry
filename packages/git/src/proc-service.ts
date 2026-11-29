@@ -1,0 +1,104 @@
+// MSN-0415 (#400 S1.4): ProcService on both layers. The sync constructor runs spawnSync (run only); the async one runs
+// over effect's ChildProcessSpawner, which platform.ts provides from platform-node-shared.
+import { spawnSync } from "node:child_process";
+import { Effect, Layer, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, ProcService, SyncUnsupported } from "./services.js";
+
+export const DEFAULT_MAX_BUFFER = 32 * 1024 * 1024;
+
+const described = (command: string, args: ReadonlyArray<string>): string => [command, ...args].join(" ");
+const brokenMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** spawnSync: a run is broken when spawnSync reports an error (ENOENT, ENOBUFS) or a signal (MSN-0389). */
+export function makeProcSync(): ProcService["Service"] {
+  const unsupported = (operation: string) => new SyncUnsupported({ operation });
+  return {
+    run: (command, args, options = {}) =>
+      Effect.suspend(() => {
+        const r = spawnSync(command, [...args], {
+          cwd: options.cwd,
+          env: options.env,
+          maxBuffer: options.maxBuffer ?? DEFAULT_MAX_BUFFER,
+          ...(options.input !== undefined ? { input: options.input } : {}),
+        });
+        const broken = r.error ? r.error.message : r.signal ? `killed by ${r.signal}` : null;
+        if (broken !== null || r.status === null) {
+          return Effect.fail(new ProcBroken({ command: described(command, args), message: broken ?? "no exit status" }));
+        }
+        return Effect.succeed({ status: r.status, stdout: new Uint8Array(r.stdout), stderr: new Uint8Array(r.stderr) });
+      }),
+    stream: () => Stream.die(unsupported("ProcService.stream")),
+    spawnScoped: () => Effect.die(unsupported("ProcService.spawnScoped")),
+  };
+}
+
+function command(cmd: string, args: ReadonlyArray<string>, options: ProcOptions): ChildProcess.Command {
+  return ChildProcess.make(cmd, [...args], {
+    cwd: options.cwd,
+    ...(options.env !== undefined ? { env: options.env, extendEnv: false } : {}),
+    stdin: options.input === undefined ? "ignore" : Stream.make(new TextEncoder().encode(options.input)),
+  });
+}
+
+/** Collect a stream, failing as soon as it passes `max` bytes. */
+function collect(stream: Stream.Stream<Uint8Array, ProcBroken>, max: number, what: string): Effect.Effect<Uint8Array, ProcBroken> {
+  return Stream.runFoldEffect(
+    stream,
+    () => ({ size: 0, parts: [] as Uint8Array[] }),
+    (acc, part) =>
+      acc.size + part.length > max
+        ? Effect.fail(new ProcBroken({ command: what, message: `output exceeded maxBuffer (${String(max)} bytes)` }))
+        : Effect.succeed({ size: acc.size + part.length, parts: [...acc.parts, part] }),
+  ).pipe(Effect.map(({ parts }) => Buffer.concat(parts)), Effect.map((b) => new Uint8Array(b)));
+}
+
+/** effect's ChildProcessSpawner; every PlatformError becomes ProcBroken, including a signal at exit. */
+export const ProcAsyncLive = Layer.effect(
+  ProcService,
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const spawnScoped = (cmd: string, args: ReadonlyArray<string>, options: ProcOptions = {}) => {
+      const what = described(cmd, args);
+      const broken = (e: unknown) => new ProcBroken({ command: what, message: brokenMessage(e) });
+      return spawner.spawn(command(cmd, args, options)).pipe(
+        Effect.mapError(broken),
+        Effect.map(
+          (h): ProcHandle => ({
+            pid: h.pid,
+            stdout: h.stdout.pipe(Stream.mapError(broken)),
+            stderr: h.stderr.pipe(Stream.mapError(broken)),
+            exit: h.exitCode.pipe(Effect.map(Number), Effect.mapError(broken)),
+            kill: (signal) => h.kill(signal === undefined ? undefined : { killSignal: signal }).pipe(Effect.mapError(broken)),
+          }),
+        ),
+      );
+    };
+    return ProcService.of({
+      spawnScoped,
+      run: (cmd, args, options = {}) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const h = yield* spawnScoped(cmd, args, options);
+            const max = options.maxBuffer ?? DEFAULT_MAX_BUFFER;
+            const what = described(cmd, args);
+            const [stdout, stderr, status] = yield* Effect.all([collect(h.stdout, max, what), collect(h.stderr, max, what), h.exit], { concurrency: "unbounded" });
+            return { status, stdout, stderr };
+          }),
+        ),
+      stream: (cmd, args, options = {}) =>
+        Stream.unwrap(
+          spawnScoped(cmd, args, options).pipe(
+            Effect.map((h) =>
+              Stream.merge(
+                h.stdout.pipe(Stream.map((bytes): ProcChunk => ({ _tag: "Stdout", bytes }))),
+                h.stderr.pipe(Stream.map((bytes): ProcChunk => ({ _tag: "Stderr", bytes }))),
+              ).pipe(Stream.concat(Stream.fromEffect(h.exit.pipe(Effect.map((status): ProcChunk => ({ _tag: "Exit", status })))))),
+            ),
+          ),
+        ),
+    });
+  }),
+);
+
+export const ProcSyncLive = Layer.succeed(ProcService, makeProcSync());

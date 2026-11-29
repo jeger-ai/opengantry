@@ -1,0 +1,120 @@
+// MSN-0415 (#400 S1.4, ADR-0064 §4a): the service tags ported code depends on for git, files and child processes.
+// Two live layers implement them (packages/git/src/platform.ts): PlatformSyncLive while sync callers remain,
+// PlatformLive on platform-node-shared. Test layers live in packages/git/src/testing/. The errors are service
+// failures, not refusals: the porting slice maps them to its GXT_* refusal (S2.1, S2.2).
+import { Context, Data, type Effect, type Scope, type Stream } from "effect";
+
+/** A child process that did not run to an exit code: spawn failed, output overflowed maxBuffer, or a signal killed it. */
+export class ProcBroken extends Data.TaggedError("ProcBroken")<{ readonly command: string; readonly message: string }> {}
+/** A streaming or long-lived child asked of PlatformSyncLive; raised as a defect (use runBridgePromise and PlatformLive). */
+export class SyncUnsupported extends Data.TaggedError("SyncUnsupported")<{ readonly operation: string }> {}
+/** git did not run to an exit code (the `broken` run of gitRunBytes, MSN-0389). */
+export class GitBroken extends Data.TaggedError("GitBroken")<{ readonly args: ReadonlyArray<string>; readonly message: string }> {}
+/** A git read that must succeed did not; `code` is the GantryUserError code gitOutput was given (exit 2), if any. */
+export class GitFailed extends Data.TaggedError("GitFailed")<{
+  readonly args: ReadonlyArray<string>;
+  readonly message: string;
+  readonly code?: string;
+}> {}
+/** `cwd` is not inside a git work tree. */
+export class NotARepository extends Data.TaggedError("NotARepository")<{ readonly cwd: string; readonly message: string }> {}
+/** The path does not exist (never retried). */
+export class NotFound extends Data.TaggedError("NotFound")<{ readonly path: string; readonly message: string }> {}
+/** A failure worth retrying at today's retry sites (busy, would block, too many open files, timed out). */
+export class TransientIo extends Data.TaggedError("TransientIo")<{ readonly path: string; readonly message: string }> {}
+/** Any other file-system failure. */
+export class FsFailed extends Data.TaggedError("FsFailed")<{ readonly path: string; readonly message: string }> {}
+/** Another holder has the lock file. */
+export class Locked extends Data.TaggedError("Locked")<{ readonly path: string; readonly message: string }> {}
+
+export interface ProcOptions {
+  readonly cwd?: string;
+  /** The child's whole environment; omitted, it inherits this process's. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly input?: string;
+  /** Bytes per output stream before the run counts as broken (default 32 MiB, as git's). */
+  readonly maxBuffer?: number;
+}
+
+export interface ProcResult {
+  readonly status: number;
+  readonly stdout: Uint8Array;
+  readonly stderr: Uint8Array;
+}
+
+export type ProcChunk =
+  | { readonly _tag: "Stdout" | "Stderr"; readonly bytes: Uint8Array }
+  | { readonly _tag: "Exit"; readonly status: number };
+
+export interface ProcHandle {
+  readonly pid: number;
+  readonly stdout: Stream.Stream<Uint8Array, ProcBroken>;
+  readonly stderr: Stream.Stream<Uint8Array, ProcBroken>;
+  /** The exit code; a child killed by a signal fails with ProcBroken. */
+  readonly exit: Effect.Effect<number, ProcBroken>;
+  readonly kill: (signal?: NodeJS.Signals) => Effect.Effect<void, ProcBroken>;
+}
+
+/** Every child process. `stream` and `spawnScoped` exist on PlatformLive only; PlatformSyncLive dies with SyncUnsupported. */
+export class ProcService extends Context.Service<
+  ProcService,
+  {
+    readonly run: (command: string, args: ReadonlyArray<string>, options?: ProcOptions) => Effect.Effect<ProcResult, ProcBroken>;
+    /** stdout and stderr chunks as they come, then one Exit chunk. */
+    readonly stream: (command: string, args: ReadonlyArray<string>, options?: ProcOptions) => Stream.Stream<ProcChunk, ProcBroken>;
+    /** A running child; closing the scope kills it if it is still running. */
+    readonly spawnScoped: (command: string, args: ReadonlyArray<string>, options?: ProcOptions) => Effect.Effect<ProcHandle, ProcBroken, Scope.Scope>;
+  }
+>()("@jeger-ai/opengantry/ProcService") {}
+
+export interface GitRunOptions {
+  readonly maxBuffer?: number;
+  readonly input?: string;
+  /** Extra variables over gitChildEnv(); the repository-location variables are still removed. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  /** `GIT_INDEX_FILE` for this run only. */
+  readonly indexFile?: string;
+}
+
+/** A git run that reached an exit code; `ok` is exit 0. */
+export interface GitRunResult<Out> {
+  readonly ok: boolean;
+  readonly status: number;
+  readonly stdout: Out;
+  readonly stderr: string;
+}
+
+/** git, always as `git -C <root>` with gitChildEnv() (MSN-0266), over ProcService. */
+export class GitService extends Context.Service<
+  GitService,
+  {
+    readonly runBytes: (root: string, args: ReadonlyArray<string>, options?: GitRunOptions) => Effect.Effect<GitRunResult<Uint8Array>, GitBroken>;
+    readonly run: (root: string, args: ReadonlyArray<string>, options?: GitRunOptions) => Effect.Effect<GitRunResult<string>, GitBroken>;
+    /** stdout of a read that must succeed; a non-zero exit is GitFailed, never an empty listing (MSN-0389). */
+    readonly output: (root: string, args: ReadonlyArray<string>, options?: { readonly maxBuffer?: number; readonly code?: string }) => Effect.Effect<string, GitBroken | GitFailed>;
+    /** A file at a commit; null only when git lists nothing at that path. */
+    readonly blobAt: (root: string, rev: string, rel: string, maxBuffer?: number) => Effect.Effect<string | null, GitBroken | GitFailed>;
+    readonly repoRoot: (cwd: string) => Effect.Effect<string, NotARepository>;
+  }
+>()("@jeger-ai/opengantry/GitService") {}
+
+export type FsError = NotFound | TransientIo | FsFailed;
+
+export class FsService extends Context.Service<
+  FsService,
+  {
+    readonly readText: (path: string) => Effect.Effect<string, FsError>;
+    /** Temp file in the same directory, then rename; `durable` fsyncs before the rename. */
+    readonly writeAtomic: (path: string, data: string | Uint8Array, options?: { readonly mode?: number; readonly durable?: boolean }) => Effect.Effect<void, FsError>;
+    /** A new directory under `directory` (default: the OS temp dir), removed with its contents when the scope closes. */
+    readonly mkdtempScoped: (prefix: string, directory?: string) => Effect.Effect<string, FsError, Scope.Scope>;
+    /**
+     * A lock file created exclusively (0600) with a unique owner token. Held by another: Locked, no takeover. Released
+     * when the scope closes, and only while it still holds this owner's token.
+     */
+    readonly lockScoped: (path: string) => Effect.Effect<void, Locked | FsError, Scope.Scope>;
+  }
+>()("@jeger-ai/opengantry/FsService") {}
+
+/** Every service a ported module may need from the platform. */
+export type Platform = GitService | FsService | ProcService;

@@ -29,6 +29,13 @@ if grep -qE 'package/dist/(cli|packages/[^/]+)/tests/' <<<"$listing"; then
   exit 1
 fi
 
+# Test layers live in packages/*/src/testing/ and never ship (ADR-0064, MSN-0415 A1.10).
+if grep -qE '/testing/' <<<"$listing"; then
+  echo "npm-pack-check: unexpected testing/ files in tarball" >&2
+  grep -E '/testing/' <<<"$listing" >&2
+  exit 1
+fi
+
 # Every compiled module must still have its source (MSN-0273): tsc never deletes outputs, so a renamed or deleted
 # src/<path>.ts leaves dist/<path>.js behind, and npm publishes all of dist/.
 orphans=()
