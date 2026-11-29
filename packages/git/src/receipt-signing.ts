@@ -26,6 +26,9 @@ export interface ReceiptSignature {
 
 const RECEIPT_SIGN_NAMESPACE = "gxt";
 
+/** spawnSync's own default, which these runs had in 4.x (ProcService's default is git's 32 MiB). */
+const MAX_BUFFER = 1024 * 1024;
+
 const utf8 = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString("utf8");
 
 type Platformed<A> = Effect.Effect<A, ProcBroken | FsError, FsService | ProcService>;
@@ -90,7 +93,7 @@ function sshPublicKeyPath(repoRoot: string, signingKey: string): string {
 }
 
 function sshKeyFingerprint(pubPath: string): string | undefined {
-  return runOnce("ssh-keygen", ["-l", "-f", pubPath], {}, undefined, (r) => {
+  return runOnce("ssh-keygen", ["-l", "-f", pubPath], { maxBuffer: MAX_BUFFER }, undefined, (r) => {
     if (r.status !== 0) return undefined;
     const match = /SHA256:([A-Za-z0-9+/=]+)/.exec(utf8(r.stdout).trim());
     return match ? `SHA256:${match[1]}` : undefined;
@@ -102,7 +105,7 @@ function sshSignIn(dir: string, fs: FsService["Service"], proc: ProcService["Ser
   const messagePath = path.join(dir, "message.txt");
   return Effect.gen(function* () {
     yield* fs.writeAtomic(messagePath, message);
-    const result = yield* proc.run("ssh-keygen", ["-Y", "sign", "-f", keyFile, "-n", namespace, messagePath]);
+    const result = yield* proc.run("ssh-keygen", ["-Y", "sign", "-f", keyFile, "-n", namespace, messagePath], { maxBuffer: MAX_BUFFER });
     if (result.status !== 0) return null;
     // The armored signature is ASCII, so reading it as text loses nothing; no file means no signature.
     return yield* fs.readText(`${messagePath}.sig`).pipe(
@@ -162,7 +165,7 @@ export function signReceiptMessage(
     };
   }
 
-  const stdout = runOnce("gpg", ["--detach-sign", "--armor", "--local-user", signingKey, "--output", "-"], { input: message }, null, (r) =>
+  const stdout = runOnce("gpg", ["--detach-sign", "--armor", "--local-user", signingKey, "--output", "-"], { input: message, maxBuffer: MAX_BUFFER }, null, (r) =>
     r.status === 0 ? utf8(r.stdout).trim() : null,
   );
   if (!stdout) return null;
@@ -190,11 +193,14 @@ export function verifySignatureWithAllowedSigners(
     Effect.gen(function* () {
       const sigPath = path.join(dir, "receipt.sig");
       yield* fs.writeAtomic(sigPath, Buffer.from(signature.signature_b64, "base64"));
-      const found = yield* proc.run("ssh-keygen", ["-Y", "find-principals", "-s", sigPath, "-f", allowedSignersFile]);
+      const found = yield* proc.run("ssh-keygen", ["-Y", "find-principals", "-s", sigPath, "-f", allowedSignersFile], { maxBuffer: MAX_BUFFER });
       const principals = found.status === 0 ? utf8(found.stdout).split("\n").map((l) => l.trim()).filter(Boolean) : [];
       for (const principal of principals) {
-        const result = yield* proc.run("ssh-keygen", ["-Y", "verify", "-f", allowedSignersFile, "-I", principal, "-n", RECEIPT_SIGN_NAMESPACE, "-s", sigPath], { input: message });
-        if (result.status === 0) return { status: "good", principal } as const;
+        const verify = proc.run("ssh-keygen", ["-Y", "verify", "-f", allowedSignersFile, "-I", principal, "-n", RECEIPT_SIGN_NAMESPACE, "-s", sigPath], { input: message, maxBuffer: MAX_BUFFER });
+        // As in 4.x, a run that did not reach an exit code fails this principal only; the next one is tried.
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: ProcBroken is a service failure, not a refusal; 4.x read it as a non-zero status
+        const status = yield* verify.pipe(Effect.map((r) => r.status), Effect.catchTag("ProcBroken", () => Effect.succeed(null)));
+        if (status === 0) return { status: "good", principal } as const;
       }
       return bad;
     }),

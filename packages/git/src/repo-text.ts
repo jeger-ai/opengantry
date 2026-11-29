@@ -19,8 +19,14 @@ export function repoAbs(root: string, rel: string): string {
 export function workingTreeReader(root: string): (rel: string) => string | null {
   return (rel) => {
     const abs = repoAbs(root, rel);
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: NotFound is a service failure, not a refusal; an absent file reads as null, as existsSync gave
-    return withFs((f) => f.readText(abs).pipe(Effect.catchTag("NotFound", () => Effect.succeed(null))));
+    try {
+      return withFs((f) => f.readText(abs));
+    } catch (e) {
+      // As 4.x judged it: a path existsSync cannot see (missing, under a file, an unsearchable directory, a link loop)
+      // is absent; a file that exists and cannot be read throws.
+      if (!fs.existsSync(abs)) return null;
+      throw e;
+    }
   };
 }
 

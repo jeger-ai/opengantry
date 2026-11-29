@@ -6,7 +6,7 @@
 // under a file as absent, as existsSync did.
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, afterEach, describe, test } from "node:test";
@@ -190,11 +190,43 @@ test("receipt-signing: a run that cannot start is 'bad', as a failed spawnSync w
   assert.ok(dir !== "" && !existsSync(dir));
 });
 
-test("repo-text: workingTreeReader reads a file, and a missing path or one under a file as null", () => {
+test("receipt-signing: a verify run that breaks fails that principal only; the next one is tried, as in 4.x", () => {
+  const verified: string[] = [];
+  setBridgePlatformForTests(
+    PlatformSyncWith((command: string, args: string[]) => {
+      const done = (status: number | null, stdout = "", signal: NodeJS.Signals | null = null) => ({ pid: 0, output: [], stdout, stderr: "", status, signal });
+      if (args.includes("find-principals")) return done(0, "first@x\nsecond@x\n");
+      const principal = args[args.indexOf("-I") + 1] ?? "";
+      verified.push(principal);
+      return principal === "first@x" ? done(null, "", "SIGKILL") : done(0);
+    }),
+  );
+  assert.deepEqual(verifySignatureWithAllowedSigners("m", { kind: "ssh", signature_b64: "c2ln" }, path.join(tmp, "signers")), { status: "good", principal: "second@x" });
+  assert.deepEqual(verified, ["first@x", "second@x"]);
+});
+
+test("repo-text: workingTreeReader reads a file, and a path existsSync cannot see as null", () => {
   const root = dirIn("repo-text");
   writeFileSync(path.join(root, "a.yaml"), "a: 1\n");
   const read = workingTreeReader(root);
   assert.equal(read("a.yaml"), "a: 1\n");
   assert.equal(read("missing.yaml"), null);
   assert.equal(read("a.yaml/child"), null);
+  symlinkSync("loop", path.join(root, "loop"));
+  assert.equal(read("loop/x"), null);
+  // A directory that exists but is read: that throws, as readFileSync did.
+  mkdirSync(path.join(root, "dir.yaml"));
+  assert.throws(() => read("dir.yaml"), /EISDIR/);
+});
+
+test("repo-text: a path in an unsearchable directory is absent, as existsSync gave", { skip: process.getuid?.() === 0 ? "root can search any directory" : false }, () => {
+  const root = dirIn("repo-text-locked");
+  mkdirSync(path.join(root, "locked"));
+  writeFileSync(path.join(root, "locked", "f.yaml"), "x");
+  chmodSync(path.join(root, "locked"), 0o000);
+  try {
+    assert.equal(workingTreeReader(root)("locked/f.yaml"), null);
+  } finally {
+    chmodSync(path.join(root, "locked"), 0o700);
+  }
 });
