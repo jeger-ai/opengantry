@@ -171,7 +171,10 @@ if [[ -z "$node" ]] || ! _gxt_outside_file "$node"; then
 fi
 
 input=""
-IFS= read -r -d '' input || true
+# read finds a NUL delimiter only when the input holds one: JSON never does, and the rest after it would go unchecked.
+if IFS= read -r -d '' input; then
+  refuse "the input holds a NUL byte"
+fi
 command="$(
   printf '%s' "$input" | "$node" -e '
     let s = "";
@@ -185,10 +188,15 @@ command="$(
         process.exit(1);
       }
       if (j === null || typeof j !== "object" || typeof j.command !== "string") process.exit(1);
-      process.stdout.write(j.command);
+      // A leading "c" and a trailing "." prove node ran this script to its end: an empty or cut output is never a
+      // command, and the command keeps its trailing newlines through the substitution.
+      process.stdout.write("c" + j.command + ".");
     });
   '
 )" || refuse "node could not read the command"
+[[ "$command" == c*. ]] || refuse "node could not read the command"
+command="${command#c}"
+command="${command%.}"
 
 ask() {
   local out

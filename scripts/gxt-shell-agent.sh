@@ -8,7 +8,9 @@ if [ -z "$AGENT" ]; then
   cat >&2 <<'EOF'
 Usage: scripts/gxt-shell-agent.sh <claude|codex|opencode> [mission.yaml] [--] [agent args...]
 
-Loads GXT mission runtime env, then execs the agent CLI. Prefer over phantom hook files.
+Loads GXT mission runtime env, then execs the agent CLI with the agent args. Prefer over phantom hook files.
+The first argument after the agent is the mission when it ends in .yaml, .yml or .md: put an agent argument that
+ends so after --.
 EOF
   exit 2
 fi

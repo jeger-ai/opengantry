@@ -1908,3 +1908,11 @@ Rerun against the consumer's main: 126 of 126 passed; the handover baseline and 
 
 The owner asked for the open follow-ups to be fixed on main before release/5.0 is cut (2026-11-29). The Cursor shell guard (`.cursor/hooks/gxt-before-shell.sh` and its template) now asks when its input is not JSON or has no string `command`, instead of allowing it as an empty command; the hook test moves the three unreadable inputs from allow to ask and adds three more (27 passed). `scripts/gxt-shell-agent.sh` and its template pass trailing arguments to the agent, as the usage line says, and always pass the mission argument to the runtime env, which before read the agent's first argument as the mission when no mission file was given; new `src/cli/tests/shell-agent.test.ts` (3 passed). CI runs the package, cage and verify tests on Node 24.15, 24 and 26 (G9); the core npm-ci differential skips with its reason where npm's node-tar is readable but unverified (24.15: 15 passed, 1 skipped; 24.22: 16 passed).
 
+MSN-0417 review round 1 (fresh Opus reviewer, 4.0 REWORK; the three changes work, and the hook and shell-agent tests fail if either fix is reverted). Applied all five findings:
+- the differential skipped for any unverified node-tar, so a newer npm would have gone unnoticed: it now skips only for a node-tar older than the oldest verified one (7.5.22), and a newer one fails as before; a test keeps that version in step with nodeTarProblem;
+- a node that wrote nothing and exited 0 still got allow: the hook's read step now needs a "c" prefix and a "." suffix from node, so an empty or cut output asks, and a command keeps its trailing newlines;
+- input holding a NUL byte, which `read -d ''` would cut, now asks;
+- the shell-agent usage line says an agent argument ending in .yaml, .yml or .md goes after `--` (`.md` missions are still read);
+- the held-tar check is wrapped, so an npm that cannot be found fails the differential alone, not the test file.
+Tests: hook, launcher and shell-agent 31 passed; core dependency-install 17 passed on Node 24.22, 16 passed and 1 skipped on 24.15.
+

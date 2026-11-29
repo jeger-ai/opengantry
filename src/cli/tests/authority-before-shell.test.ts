@@ -195,7 +195,8 @@ test("before-shell hook: with no grep on PATH, a command on a law path or runnin
 
 test("before-shell hook: a node outside the checkout that fails still yields one ask decision and exit 0", () => {
   const dest = checkout();
-  for (const body of ["exit 1", "echo partial; exit 3", "kill -9 $$"]) {
+  // MSN-0417 review: a node that reads the input, writes nothing (or a bare command) and exits 0 must not allow either.
+  for (const body of ["exit 1", "echo partial; exit 3", "kill -9 $$", "cat >/dev/null; exit 0", "cat >/dev/null; printf ls; exit 0"]) {
     const tools = toolsPath({ withNode: false });
     fs.writeFileSync(path.join(tools, "node"), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     for (const input of [cmd("ls"), ...ASK_LAW, ...ASK_LEGISLATE]) {
@@ -216,3 +217,13 @@ test("before-shell hook: node runs from /, so a node shim outside the checkout n
   const dirs = new Set(fs.readFileSync(marker, "utf8").trim().split("\n"));
   assert.deepEqual([...dirs], ["/"]);
 });
+
+test("before-shell hook: input holding a NUL byte asks; a command keeps its trailing newline", () => {
+  const dest = checkout();
+  const d = decision(hook(dest, `${cmd("ls")}\0${cmd("echo x > .gitagent/foreman/MANIFEST.yaml")}`, toolsPath()));
+  assert.equal(d.permission, "ask");
+  assert.match(d.user_message ?? "", /the input holds a NUL byte/);
+  assert.deepEqual(decision(hook(dest, cmd("ls -la\n\n"), toolsPath())), { permission: "allow" });
+  assert.equal(decision(hook(dest, cmd("sed -i s/a/b/ .gitagent/planner/RULES.md\n"), toolsPath())).permission, "ask");
+});
+
