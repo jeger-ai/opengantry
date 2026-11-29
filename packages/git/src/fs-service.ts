@@ -20,7 +20,8 @@ const bytesOf = (data: string | Uint8Array): Uint8Array => (typeof data === "str
 function fromErrno(path: string, e: unknown): FsError {
   const code = (e as NodeJS.ErrnoException).code ?? "";
   const message = e instanceof Error ? e.message : String(e);
-  if (code === "ENOENT") return new NotFound({ path, message });
+  // ENOTDIR: a parent is a file, so the path cannot exist.
+  if (code === "ENOENT" || code === "ENOTDIR") return new NotFound({ path, message });
   return TRANSIENT_ERRNO.has(code) ? new TransientIo({ path, message }) : new FsFailed({ path, message });
 }
 
