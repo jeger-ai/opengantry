@@ -111,9 +111,22 @@ export function refusal<C extends GxtErrorCode>(code: C, message: string, opts: 
   return new Class(opts.hint === undefined ? fields : { ...fields, hint: opts.hint });
 }
 
-/** The refusal with the same GXT code, message, hint and exit code as a thrown GantryUserError (for porting slices). */
+/** True when `code` is a GXT_ERROR code, and so has a refusal family. */
+export function hasRefusalFamily(code: string): code is GxtErrorCode {
+  return Object.hasOwn(REFUSAL_FAMILY, code);
+}
+
+/**
+ * The refusal with the same GXT code, message, hint and exit code as a thrown GantryUserError (for porting slices).
+ * Some thrown codes are not in GXT_ERROR yet (GXT_VERIFY_*, GXT_CAGE_*, GXT_ADMISSION_*, …); the slice that ports
+ * their thrower adds them to GXT_ERROR and REFUSAL_FAMILY (ADR-0064). Until then this throws, naming the code.
+ */
 export function fromGantryUserError(e: GantryUserError): Refusal {
-  return refusal(e.gxtCode as GxtErrorCode, e.message, { hint: e.hint, exitCode: e.exitCode });
+  const code = e.gxtCode;
+  if (!hasRefusalFamily(code)) {
+    throw new Error(`${code} has no refusal family: add it to GXT_ERROR and REFUSAL_FAMILY in the slice that ports its thrower (ADR-0064)`);
+  }
+  return refusal(code, e.message, { hint: e.hint, exitCode: e.exitCode });
 }
 
 const CLASS_LIST: ReadonlyArray<Classes[RefusalTag]> = Object.values(CLASSES);

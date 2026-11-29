@@ -14,8 +14,10 @@ async function exitOf<A, E, R, RE>(effect: Effect.Effect<A, E, R>, layer?: Layer
   return Effect.runPromiseExit(provided(effect, layer));
 }
 
-/** Run `effect` (with `layer`, if it needs services) and resolve to its value; reject with the original failure. */
-export async function runTest<A, E, R = never, RE = never>(effect: Effect.Effect<A, E, R>, layer?: Layer.Layer<R, RE>): Promise<A> {
+/** Run `effect` (with `layer` when it needs services) and resolve to its value; reject with the original failure. */
+export function runTest<A, E>(effect: Effect.Effect<A, E, never>): Promise<A>;
+export function runTest<A, E, R, RE>(effect: Effect.Effect<A, E, R>, layer: Layer.Layer<R, RE>): Promise<A>;
+export async function runTest<A, E, R, RE>(effect: Effect.Effect<A, E, R>, layer?: Layer.Layer<R, RE>): Promise<A> {
   const exit = await exitOf(effect, layer);
   if (Exit.isSuccess(exit)) return exit.value;
   const failure = Cause.findErrorOption(exit.cause);
@@ -23,7 +25,9 @@ export async function runTest<A, E, R = never, RE = never>(effect: Effect.Effect
 }
 
 /** Resolve to the refusal `effect` fails with; throw when it succeeds, dies, or refuses with another code. */
-export async function expectRefusal<C extends GxtErrorCode, A, E, R = never, RE = never>(
+export function expectRefusal<C extends GxtErrorCode, A, E>(effect: Effect.Effect<A, E, never>, gxtCode: C): Promise<RefusalOf<C>>;
+export function expectRefusal<C extends GxtErrorCode, A, E, R, RE>(effect: Effect.Effect<A, E, R>, gxtCode: C, layer: Layer.Layer<R, RE>): Promise<RefusalOf<C>>;
+export async function expectRefusal<C extends GxtErrorCode, A, E, R, RE>(
   effect: Effect.Effect<A, E, R>,
   gxtCode: C,
   layer?: Layer.Layer<R, RE>,

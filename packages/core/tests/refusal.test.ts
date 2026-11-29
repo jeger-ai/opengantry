@@ -57,6 +57,11 @@ test("fromGantryUserError keeps the GXT code, message, hint and exit code of eve
   }
 });
 
+test("fromGantryUserError names a thrown GXT code that has no family yet instead of failing obscurely", () => {
+  assert.throws(() => fromGantryUserError(new GantryUserError("GXT_VERIFY_NOT_GIT", "x", undefined, 2)), /GXT_VERIFY_NOT_GIT has no refusal family/);
+  assert.throws(() => fromGantryUserError(new GantryUserError("GXT_toString", "x")), /has no refusal family/);
+});
+
 test("isRefusal is false for a GantryUserError, a plain Error, another tagged error and a look-alike object", () => {
   class Other extends Data.TaggedError("MissionRefusal")<{ gxtCode: string }> {}
   for (const u of [new GantryUserError("X", "x"), new Error("x"), new Other({ gxtCode: "GXT_VERIFY_FAILED" }), { _tag: "MissionRefusal", gxtCode: "GXT_MISSION_UNSTAMPED" }, null]) {

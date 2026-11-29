@@ -8,6 +8,7 @@ import { GXT_ERROR } from "../src/error-codes.js";
 import { EXIT_CODE } from "../src/exit-codes.js";
 import { refusal } from "../src/refusal.js";
 import { runBridgePromise, runBridgeSync } from "../src/run-bridge.js";
+import { runTest } from "../src/testing/run-test.js";
 
 class Probe extends Context.Service<Probe, { readonly read: (n: number) => Effect.Effect<number> }>()("test/Probe") {}
 
@@ -53,4 +54,11 @@ test("runBridgePromise over the async layer resolves, and rejects with the origi
   await assert.rejects(runBridgePromise(refuses, AsyncLayer), (e: unknown) => e === refused);
   const bug = new RangeError("bug");
   await assert.rejects(runBridgePromise(Effect.die(bug), Layer.empty), (e: unknown) => e === bug);
+});
+
+test("runTest needs the layer when the effect needs services (a compile-time check)", async () => {
+  // @ts-expect-error readTwice needs Probe, so runTest without a layer must not compile.
+  const missing = () => runTest(readTwice);
+  assert.equal(typeof missing, "function");
+  assert.equal(await runTest(readTwice, SyncLayer), 13);
 });
