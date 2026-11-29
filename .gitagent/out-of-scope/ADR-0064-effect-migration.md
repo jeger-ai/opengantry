@@ -189,6 +189,12 @@ No other lockfile entry changed. A later version or a new transitive package is 
     - I4: `runtime exec` does not return the child's exit code: a worker that fails exits 1 (`worker_failed`), and `--json` reports the child's `worker_exit_code` and `worker_signal`. `gantry cage -- …` and `gantry-cage -- …` do return the child's code and 128+N.
     - Signals: `gantry cage` and `gantry-cage` exit 143 on SIGINT as on SIGTERM; `mcp serve`, `hook pre-push` and `runtime exec` die by the signal.
 
+- **First port: git (S2.1, MSN-0418, on `release/5.0`).** `release/5.0` was cut from `main` after phase 1 and the follow-ups (MSN-0417), at ba5feeab on 2026-11-29. The 4.x git helpers in `packages/git/src/git.ts` (`gitRunBytes`, `gitRun`, `gitOutput`, `gitBlobAt`, `getRepoRoot`, and those built on them) are now bridges: `runBridgeSync` over `GitService` and `bridgePlatform()`, returning today's shapes and throwing today's errors (a `GantryUserError` with the given code and exit 2, or an `Error`), so no caller changes. `setGitSpawnForTests` and the `execSync` in `getRepoRoot` are gone.
+  - **The test seam is a layer now (owner, 2026-11-29).** `setBridgePlatformForTests(layer)` in `packages/git/src/bridge-platform.ts` swaps the platform the bridges run over; `PlatformSyncWith(spawn)` (`packages/git/src/testing/`) builds PlatformSyncLive over a wrapped spawnSync, so the MSN-0389 and MSN-0393 tests keep their faults and expected values and run through the live ProcService code. The seam goes with the last `runBridgeSync` (S6.3).
+  - `gitChildEnv` and the repository-location list moved to `packages/git/src/git-env.ts`, so `git.ts` and `git-service.ts` do not import each other.
+  - **Cost:** the cage and verify bundles now inline `effect` (cage 702,721 bytes raw, verify 711,669, both under the signed limits), and every `gantry` start loads it through `git.ts`: `gantry --version` and the pre-commit hook take about 95 ms more (1.67× and 1.75× of 4.1.0, against signed 2.31× and 2.29×).
+  - CI's base-branch check accepts `release/5.0` besides the default branch, and `cage-macos` runs on it (owner, 2026-11-29).
+
 ### Budgets
 
 Cold start and bundle size budgets: measured in S1.2 (MSN-0411), signed by the owner before S1.2b. **Nothing below is enforced until the owner signs it;** S1.2b then enforces the signed rows in `pack:check` and `scripts/cold-start-check.mjs`.

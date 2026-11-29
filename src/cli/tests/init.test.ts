@@ -106,7 +106,8 @@ test("distribution: packed gantry init works outside workspace", () => {
     fs.cpSync(path.join(ogRoot, "node_modules", "yaml"), path.join(pkgNodeModules, "yaml"), {
       recursive: true,
     });
-    for (const dep of ["zod", "yaml"]) {
+    // The git helpers run over GitService (MSN-0418), so the packed CLI also needs effect and its platform package.
+    for (const dep of ["zod", "yaml", "effect", "@effect/platform-node-shared"]) {
       const src = path.join(ogRoot, "node_modules", dep);
       if (fs.existsSync(src)) {
         fs.cpSync(src, path.join(pkgNodeModules, dep), { recursive: true });

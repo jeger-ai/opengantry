@@ -29,8 +29,9 @@ jobs:
         run: |
           base="${{ github.event.pull_request.base.ref }}"
           expected="${{ vars.GXT_INTEGRATION_BRANCH || github.event.repository.default_branch }}"
-          if [ "$base" != "$expected" ]; then
-            echo "::error::Governance Violation: Mission PR targets '$base' instead of '$expected'. Stacking missions violates blast-radius isolation. Re-target the PR to '$expected'."
+          # #400 (MSN-0418): release/5.0 is the long-lived 5.0 branch; its slice PRs target it until the release merges.
+          if [ "$base" != "$expected" ] && [ "$base" != "release/5.0" ]; then
+            echo "::error::Governance Violation: Mission PR targets '$base' instead of '$expected' (or release/5.0). Stacking missions violates blast-radius isolation. Re-target the PR to '$expected'."
             exit 1
           fi
 
