@@ -1,0 +1,212 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated intent: Port the git package's file work to FsService (issue 400 slice S2.2, on release/5.0): receipt-signing.ts holds its signing and verification temp files in one mkdtempScoped directory per call, and runs ssh-keygen and gpg through ProcService in the same runBridgeSync, so the hand-written try/finally cleanup goes; repo-text.ts reads law files with readText and writes them with writeAtomic; fs-service.test.ts checks the atomic write order on both layers, a kill between the temp write and the rename that leaves the target as it was, and that temp directories, locks and temp files are gone after an interrupt; the exported functions keep their signatures and results
+msn_id: MSN-0419
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  dist/packages/git/tests/fs-service.test.js
+  dist/packages/git/tests/platform-contract.test.js
+  dist/packages/git/tests/platform.test.js dist/packages/git/tests/git.test.js
+  dist/packages/git/tests/git-service.test.js && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test
+  dist/cli/tests/authority-bypass-note.test.js
+  dist/cli/tests/verify-standalone-sign.test.js
+  dist/cli/tests/law-files-dual-read.test.js dist/cli/tests/break-glass.test.js
+  dist/cli/tests/verify-break-glass.test.js && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 &&
+  PACK_CHECK_SKIP_BUILD=1 ./scripts/npm-pack-check.sh && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 18377d44c5d2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0055. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0055 before
+      legislation proceeds.
+    operator_answer: "Accepted and unchanged: keyless signing is not touched, and
+      canonicalReceiptUtf8 is unchanged."
+    adr_refs:
+      - ADR-0055
+  - finding_id: 1fabdeffaa6e
+    kind: adr_conflict
+    question: Intent may relate to ADR-0056. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0056 before
+      legislation proceeds.
+    operator_answer: "Does not apply: the read guard is not touched."
+    adr_refs:
+      - ADR-0056
+  - finding_id: 2a5e7955df77
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: packages/git/tests/fs-service.test.ts is a test, not a layer file.
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accepted: slice S2.2 on release/5.0. receipt-signing's temp
+      files live in one mkdtempScoped directory per call, and by the owner's
+      choice its ssh-keygen and gpg runs move to ProcService.run in the same
+      bridge (a scoped resource may not span a bridge); the try/finally cleanup
+      is deleted. By the owner's choice writeLawFileYaml uses writeAtomic: a
+      replaced law file gets the default mode, recorded in the ADR and the
+      CHANGELOG. packages/git holds no lock, so lockScoped is tested here and
+      gains callers in phases 3 and 4. The kill test accepts an orphaned temp
+      file and requires the target unchanged."
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: "Does not apply: Planner stamp signatures are read through git
+      log and are not touched; receipt-signing keeps its payloads and
+      signatures."
+    adr_refs:
+      - ADR-0023
+  - finding_id: 95083290c452
+    kind: adr_conflict
+    question: Intent may relate to ADR-0034. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0034 before
+      legislation proceeds.
+    operator_answer: "Accepted and unchanged: local verify stays the fail-closed
+      enforcer; signing and verification give the same results."
+    adr_refs:
+      - ADR-0034
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: "Does not apply: verify's output formats are unchanged, and the
+      --sign envelope keeps its fields."
+    adr_refs:
+      - ADR-0027
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: "Does not apply: no path law changes; repo-text reads and
+      writes law files, not path rules."
+    adr_refs:
+      - ADR-0053
+  - finding_id: b2df9dcbdaa5
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test dist/packages/git/tests/fs-service.test.js
+      dist/packages/git/tests/platform-contract.test.js
+      dist/packages/git/tests/platform.test.js
+      dist/packages/git/tests/git.test.js
+      dist/packages/git/tests/git-service.test.js && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test
+      dist/cli/tests/authority-bypass-note.test.js
+      dist/cli/tests/verify-standalone-sign.test.js
+      dist/cli/tests/law-files-dual-read.test.js
+      dist/cli/tests/break-glass.test.js
+      dist/cli/tests/verify-break-glass.test.js && npm run test:conformance &&
+      node scripts/conformance-ledger-check.mjs origin/release/5.0 &&
+      PACK_CHECK_SKIP_BUILD=1 ./scripts/npm-pack-check.sh && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: "Gate authorized: lint, build, the fs-service,
+      platform-contract, platform, git and git-service tests, the bypass-note,
+      verify --sign, law-files dual-read and both break-glass tests,
+      conformance, the ledger check against origin/release/5.0, the pack check
+      (size budgets) and arch check; success is exit 0 with no substring."
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: "Applied as ADR-0064 G2 amends it: any raise belongs to the
+      Effect port, and its deletions follow when callers are ported. No new
+      command, model or record."
+    adr_refs:
+      - ADR-0061
+      - ADR-0064
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "Skill substrate (Tier-3): packages/git is substrate. The roots
+      are the 11 declared paths, and .gitagent/foreman, .gitagent/planner and
+      templates/ are forbidden."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: df92f9563ab9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0051. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0051 before
+      legislation proceeds.
+    operator_answer: "Accepted and unchanged: verify --sign and the allowed-signers
+      check give the same results; only where their temp files live changes (one
+      0700 scoped directory per call)."
+    adr_refs:
+      - ADR-0051
+      - ADR-0064
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: "Accepted: the mission carries its inline contract (the 11
+      roots and three forbidden zones)."
+    adr_refs:
+      - ADR-0045
+interrogation_sha256: 2323d25405bcf760d0d05a0ecac9e7667fd4a99ebf1a36a59484554ce9b75183
+declared_paths:
+  - .gitagent/missions/MSN-0419.fs-service.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0419.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - packages/git/src/fs-service.ts
+  - packages/git/src/receipt-signing.ts
+  - packages/git/src/repo-text.ts
+  - packages/git/src/testing/platform-test.ts
+  - packages/git/tests/fs-service.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0419.fs-service.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0419.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - packages/git/src/fs-service.ts
+    - packages/git/src/receipt-signing.ts
+    - packages/git/src/repo-text.ts
+    - packages/git/src/testing/platform-test.ts
+    - packages/git/tests/fs-service.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .gitagent/planner/
+    - templates/
+contract_sha256: 5d26b0bb0409fcf9bf4f1793025ad775f0c7e09a8d5d547c7bbe445a10f02acb
