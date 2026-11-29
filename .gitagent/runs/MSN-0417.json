@@ -3,18 +3,18 @@
   "kind": "verify",
   "msn_id": "MSN-0417",
   "mission_path": ".gitagent/missions/MSN-0417.follow-ups.yaml",
-  "head": "d9b1981f1de3e324e03baa4b0f466e74b8843cd5",
-  "tree": "f407bb1004044830c38989cb26047e68f02dd975",
+  "head": "013e94144c3329c8df27737a85f6140b658f59b1",
+  "tree": "b1f43b3f2d366ccd427f7f690a2f950fbd8bac8a",
   "law_sha256": "9b89d1f2b11a0282585b2e535e0374eca9de53971944ce5ac03839f417d3464b",
   "checks": [
     {
       "name": "gate",
       "command": "npm run lint && npm run build && node --import ./dist/cli/tests/test-tmpdir-setup.js --test dist/cli/tests/authority-before-shell.test.js dist/cli/tests/authority-launchers.test.js dist/cli/tests/shell-agent.test.js && node --test dist/packages/core/tests/dependency-install.test.js && node dist/cli/index.js arch check",
       "exit": 0,
-      "duration_ms": 13583,
-      "output_sha256": "eb50e2a97dd533a1a3bd559fb79bdac400aa22b87d8ff06e5efa4b6bf9c71434"
+      "duration_ms": 14361,
+      "output_sha256": "6b1a78b577731db50e0661765d48252cba2153cd09dfca5bb34dce07cbe3b369"
     }
   ],
   "status": "PASS",
-  "issued_at": "2026-11-29T13:35:37.133Z"
+  "issued_at": "2026-11-29T13:45:30.138Z"
 }
