@@ -96,3 +96,18 @@ test("unknown or `=`-style arguments are refused, and --expect reads the file it
   assert.equal(named.status, 1);
   assert.match(named.stdout, /distance to elsewhere\/api-surface\.4x\.txt: 2 /);
 });
+
+test("a partial runtime re-export is listed by name, whitespace inside a literal is kept, and output modes refuse --expect", () => {
+  const partial = fixture('export declare const LABEL: "a  b";\n', 'export { Effect } from "effect";\n');
+  const r = run("--print", "--root", partial);
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.trim().split("\n");
+  assert.ok(lines.includes('@jeger-ai/opengantry/kernel LABEL const "a  b"'), JSON.stringify(lines));
+  assert.ok(lines.some((l) => / reexport-partial effect@\S+ Effect$/.test(l)) && !lines.some((l) => / reexport effect@/.test(l)), JSON.stringify(lines));
+  for (const combo of [["--print", "--expect", "api-surface.4x.txt"], ["--write", "x.txt", "--expect", "api-surface.4x.txt"]]) {
+    const c = run("--root", partial, ...combo);
+    assert.equal(c.status, 1, combo.join(" "));
+    assert.match(c.stderr, /cannot be combined/);
+  }
+});
+

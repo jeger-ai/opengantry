@@ -6,15 +6,22 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { loadTargetArchitecture } from "#missions/arch/target-architecture.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const TESTING_IMPORT = /\b(?:from|import|require)\s*\(?\s*["'`](?:\.{1,2}\/|#)(?:[^"'`]*\/)?testing\/[^"'`]*["'`]/;
+// The configured owner rule itself, so this test checks the law that `gantry arch check` enforces.
+const OWNER_RULE = loadTargetArchitecture(ROOT).rules.find((r) => r.id === "OWNER-TESTING-LAYERS");
+assert.ok(OWNER_RULE?.kind === "owner", "TARGET_ARCHITECTURE.yaml has the OWNER-TESTING-LAYERS owner rule");
+assert.deepEqual(OWNER_RULE.owners, ["packages/*/src/testing/**"]);
+const TESTING_IMPORT = new RegExp(OWNER_RULE.pattern);
+const PERMITTED = /^packages\/[^/]+\/src\/testing$/;
 
+/** Production sources: tests are skipped, and of the testing/ directories only the permitted ones. */
 function sources(rel: string): string[] {
   return readdirSync(path.join(ROOT, rel), { withFileTypes: true }).flatMap((d) => {
     const child = path.posix.join(rel, d.name);
-    if (d.isDirectory()) return d.name === "tests" || d.name === "testing" ? [] : sources(child);
+    if (d.isDirectory()) return d.name === "tests" || PERMITTED.test(child) ? [] : sources(child);
     return d.name.endsWith(".ts") ? [child] : [];
   });
 }
@@ -49,3 +56,10 @@ test("no package tarball lists a testing/ file (A1.10)", () => {
     assert.deepEqual(files.filter((f) => f.includes("/testing/")), [], dir);
   }
 });
+
+test("a testing/ directory outside packages/*/src/ is walked, so a layer placed there is found", () => {
+  assert.equal(PERMITTED.test("src/cli/testing"), false);
+  assert.equal(PERMITTED.test("packages/git/src/sub/testing"), false);
+  assert.ok(PERMITTED.test("packages/git/src/testing"));
+});
+

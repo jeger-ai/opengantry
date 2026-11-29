@@ -46,10 +46,12 @@ const script: ProcScript = (command, args) => {
   return { status: c.expect.status, stdout: enc(c.expect.stdout), stderr: enc(c.expect.stderr) } satisfies ProcResult;
 };
 
+/** Kills of the fake's long-lived children, so the contract can check scope-close cleanup on the test layer too. */
+const fakeKills: string[] = [];
 const LAYERS: ReadonlyArray<{ name: string; layer: Layer.Layer<Platform>; async: boolean; live: boolean }> = [
   { name: "PlatformSyncLive", layer: PlatformSyncLive, async: false, live: true },
   { name: "PlatformLive", layer: PlatformLive, async: true, live: true },
-  { name: "PlatformTest", layer: PlatformTest(script), async: true, live: false },
+  { name: "PlatformTest", layer: PlatformTest(script, undefined, (_command, signal) => fakeKills.push(signal)), async: true, live: false },
 ];
 
 type Env = Platform | Scope.Scope;
@@ -105,6 +107,25 @@ for (const { name, layer, async, live } of LAYERS) {
           }),
         );
         assert.deepEqual(spawned, ["in\n", 0, 0]);
+      });
+    }
+
+    if (async) {
+      test("ProcService.spawnScoped: closing the scope kills a long-lived child", async () => {
+        const before = fakeKills.length;
+        const pid = await value(layer, Effect.scoped(Effect.map((Effect.flatMap(Effect.service(ProcService), (p) => p.spawnScoped(NODE, LONG))), (h) => h.pid)));
+        if (!live) return assert.deepEqual(fakeKills.slice(before), ["SIGTERM"]);
+        const deadline = Date.now() + 5000;
+        const alive = () => {
+          try {
+            process.kill(pid, 0);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+        while (alive() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+        assert.equal(alive(), false, `child ${String(pid)} still runs after its scope closed`);
       });
     }
 

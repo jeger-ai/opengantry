@@ -16,6 +16,7 @@ import console from "node:console";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { option, repoRoot } from "./signed-budgets.mjs";
 
@@ -53,6 +54,14 @@ function printed(checker, sym, decl, kind) {
   return checker.typeToString(type, decl, FLAGS | ts.TypeFormatFlags.InTypeAlias);
 }
 
+/** Collapse whitespace outside string literals only, so `"a  b"` and `"a b"` stay different types. */
+export function oneLine(type) {
+  return type
+    .split(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/)
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(/\s+/g, " ")))
+    .join("");
+}
+
 /** The surface lines of every entry, sorted. */
 export function currentSurface(root = repoRoot) {
   const files = ENTRIES.map((e) => path.join(root, e.dts));
@@ -64,14 +73,16 @@ export function currentSurface(root = repoRoot) {
   ENTRIES.forEach((e, i) => {
     const moduleSym = checker.getSymbolAtLocation(program.getSourceFile(files[i]));
     if (!moduleSym) return;
-    for (const exported of checker.getExportsOfModule(moduleSym)) {
-      if (RUNTIME_REEXPORTS.has(exported.name) && e.entry.endsWith("-verify")) {
-        lines.add(`${e.entry} reexport effect@${effectVersion}`);
-        continue;
-      }
+    const exports = checker.getExportsOfModule(moduleSym);
+    // The runtime collapses to one line only when all four are re-exported; a partial set is listed by name.
+    const runtime = e.entry.endsWith("-verify") ? exports.filter((x) => RUNTIME_REEXPORTS.has(x.name)).map((x) => x.name) : [];
+    if (runtime.length === RUNTIME_REEXPORTS.size) lines.add(`${e.entry} reexport effect@${effectVersion}`);
+    else for (const name of runtime) lines.add(`${e.entry} reexport-partial effect@${effectVersion} ${name}`);
+    for (const exported of exports) {
+      if (runtime.includes(exported.name)) continue;
       const sym = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
       const decl = sym.declarations?.[0] ?? exported.declarations?.[0];
-      for (const kind of kindsOf(sym)) lines.add(`${e.entry} ${exported.name} ${kind} ${decl ? printed(checker, sym, decl, kind).replace(/\s+/g, " ") : "?"}`);
+      for (const kind of kindsOf(sym)) lines.add(`${e.entry} ${exported.name} ${kind} ${decl ? oneLine(printed(checker, sym, decl, kind)) : "?"}`);
     }
   });
   return [...lines].sort();
@@ -102,6 +113,8 @@ function checkArgs(argv) {
 
 function main(argv) {
   checkArgs(argv);
+  const modes = ["--print", "--write", "--expect"].filter((f) => argv.includes(f));
+  if (modes.length > 1) throw new Error(`${modes.join(" and ")} cannot be combined: --expect would not be checked`);
   const rootArg = option(argv, "--root");
   const root = rootArg === undefined ? repoRoot : path.resolve(rootArg);
   const surface = currentSurface(root);
@@ -133,7 +146,7 @@ function main(argv) {
   return failed ? 1 : 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (e) {
