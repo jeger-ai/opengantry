@@ -60,7 +60,7 @@
 @jeger-ai/opengantry-verify VerifyTestsRule interface { allowReduction: string[]; files: string[] }
 @jeger-ai/opengantry-verify adaptPlan function (text: string, opts: AdaptOptions) => Effect.Effect<{ scope: PlanScope; verifyYaml: string; cageAllowOnly: string[]; }, AdaptRefusal, VerifyEnv>
 @jeger-ai/opengantry-verify checkKeylessSignature function (result: Partial<VerifyContractResult>, check: KeylessCheck) => Effect.Effect<{ problem: string | null; signer: string | null; }, KeylessRefusal, SigstoreApi>
-@jeger-ai/opengantry-verify checkVerifyResult function (resultFile: string, opts?: VerifyContractOptions & { allowedSigners?: string; }) => Effect.Effect<{ ok: boolean; problems: string[]; signer: string | null; result: Partial<VerifyContractResult> | null; }, VerifyRefusal, VerifyEnv>
+@jeger-ai/opengantry-verify checkVerifyResult function (resultFile: string, opts?: VerifyContractOptions & { allowedSigners?: string; }) => Effect.Effect<{ ok: boolean; problems: string[]; signer: string | null; result: Partial<VerifyContractResult>; }, VerifyRefusal, VerifyEnv>
 @jeger-ai/opengantry-verify contentDigestAt function (root: string, rev: string, rel: string) => Effect.Effect<string | null, GitRefusal, GitService>
 @jeger-ai/opengantry-verify isRefusal function (u: unknown) => u is Refusal
 @jeger-ai/opengantry-verify parseVerifyContract function (text: string, file: string) => Effect.Effect<LoadedVerifyContract, ContractRefusal, never>

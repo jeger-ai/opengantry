@@ -11,7 +11,11 @@ export type ProcScript = (command: string, args: ReadonlyArray<string>, options:
 /** ProcService answering from `script`; an unscripted command is broken. */
 export function ProcTest(script: ProcScript): Layer.Layer<ProcService> {
   const answer = (command: string, args: ReadonlyArray<string>, options: ProcOptions = {}) => script(command, args, options);
-  const brokenOf = (command: string, message: string) => new ProcBroken({ command, message });
+  const brokenOf = (command: string, message: string) => new ProcBroken({ command, message, stderr: "" });
+  const tooBig = (a: ProcResult, options: ProcOptions = {}) => {
+    const max = options.maxBuffer ?? 32 * 1024 * 1024;
+    return a.stdout.length > max || a.stderr.length > max;
+  };
   return Layer.succeed(
     ProcService,
     ProcService.of({
@@ -20,6 +24,7 @@ export function ProcTest(script: ProcScript): Layer.Layer<ProcService> {
           const a = answer(command, args, options);
           if ("broken" in a) return Effect.fail(brokenOf(command, a.broken));
           if ("runsUntilKilled" in a) return Effect.fail(brokenOf(command, "a long-lived child cannot be run to completion"));
+          if (tooBig(a, options)) return Effect.fail(brokenOf(command, "output exceeded maxBuffer"));
           return Effect.succeed(a);
         }),
       stream: (command, args, options) =>
@@ -52,9 +57,15 @@ export function ProcTest(script: ProcScript): Layer.Layer<ProcService> {
   );
 }
 
-/** FsService over an in-memory map of path to text; `files` is the map, so a test can inspect or seed it. */
+/**
+ * FsService over an in-memory map of path to text; `files` is the map, so a test can inspect or seed it. As on disk, a
+ * write needs its directory: `/tmp`, a directory from mkdtempScoped, or the directory of a seeded file.
+ */
 export function FsTest(files: Map<string, string> = new Map()): Layer.Layer<FsService> {
   let next = 0;
+  const dirs = new Set(["/tmp"]);
+  const parent = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf("/")));
+  const hasDir = (d: string) => dirs.has(d) || [...files.keys()].some((k) => parent(k) === d);
   const text = (data: string | Uint8Array) => (typeof data === "string" ? data : new TextDecoder().decode(data));
   return Layer.succeed(
     FsService,
@@ -63,18 +74,28 @@ export function FsTest(files: Map<string, string> = new Map()): Layer.Layer<FsSe
         const t = files.get(path);
         return t === undefined ? Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` })) : Effect.succeed(t);
       },
-      writeAtomic: (path, data) => Effect.sync(() => void files.set(path, text(data))),
+      writeAtomic: (path, data) =>
+        hasDir(parent(path)) ? Effect.sync(() => void files.set(path, text(data))) : Effect.fail(new NotFound({ path, message: `ENOENT: ${parent(path)}` })),
       mkdtempScoped: (prefix, directory = "/tmp") =>
-        Effect.acquireRelease(Effect.sync(() => `${directory}/${prefix}${String(next++)}`), (dir) =>
+        Effect.acquireRelease(
           Effect.sync(() => {
-            for (const k of [...files.keys()]) if (k.startsWith(`${dir}/`)) files.delete(k);
+            const dir = `${directory}/${prefix}${String(next++)}`;
+            dirs.add(dir);
+            return dir;
           }),
+          (dir) =>
+            Effect.sync(() => {
+              dirs.delete(dir);
+              for (const k of [...files.keys()]) if (k.startsWith(`${dir}/`)) files.delete(k);
+            }),
         ),
       lockScoped: (path) => {
         const owner = `test-owner-${String(next++)}`;
-        const acquire = Effect.suspend(() =>
-          files.has(path) ? Effect.fail(new Locked({ path, message: `${path} is held` })) : Effect.sync(() => void files.set(path, owner)),
-        );
+        const acquire = Effect.suspend((): Effect.Effect<void, Locked | NotFound> => {
+          if (files.has(path)) return Effect.fail(new Locked({ path, message: `${path} is held` }));
+          if (!hasDir(parent(path))) return Effect.fail(new NotFound({ path, message: `ENOENT: ${parent(path)}` }));
+          return Effect.sync(() => void files.set(path, owner));
+        });
         return Effect.acquireRelease(acquire, () => Effect.sync(() => void (files.get(path) === owner && files.delete(path))));
       },
     }),

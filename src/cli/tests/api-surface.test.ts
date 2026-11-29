@@ -77,3 +77,22 @@ test("api-surface.5.0.txt follows §5: the S1.3 refusal families, isRefusal, the
   assert.ok(target.every((l) => !/Promise</.test(l)), "no public export returns a Promise in 5.0");
   assert.ok(target.some((l) => l.startsWith("@jeger-ai/opengantry/kernel KernelLive const")));
 });
+
+test("a name exported as both a const and a type gives one line per meaning (the Effect Schema pattern)", () => {
+  const root = fixture('export declare const Mode: { readonly a: 1 };\nexport type Mode = "a" | "b";\n', "export {};\n");
+  const r = run("--print", "--root", root);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n"), ["@jeger-ai/opengantry/kernel Mode const { readonly a: 1; }", '@jeger-ai/opengantry/kernel Mode type "a" | "b"']);
+});
+
+test("unknown or `=`-style arguments are refused, and --expect reads the file it names", () => {
+  const root = fixture("export declare function a(): void;\n", "export {};\n");
+  for (const bad of [["--expect=api-surface.5.0.txt"], ["--frobnicate"], ["--expect"]]) assert.equal(run("--root", root, ...bad).status, 1, bad.join(" "));
+  mkdirSync(path.join(root, "elsewhere"));
+  writeFileSync(path.join(root, "elsewhere", "api-surface.4x.txt"), "@jeger-ai/opengantry/kernel b function () => void\n");
+  writeFileSync(path.join(root, "api-surface.4x.txt"), "@jeger-ai/opengantry/kernel a function () => void\n");
+  assert.equal(run("--root", root, "--expect", "api-surface.4x.txt").status, 0);
+  const named = run("--root", root, "--expect", "elsewhere/api-surface.4x.txt");
+  assert.equal(named.status, 1);
+  assert.match(named.stdout, /distance to elsewhere\/api-surface\.4x\.txt: 2 /);
+});

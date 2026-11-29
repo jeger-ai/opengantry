@@ -5,7 +5,7 @@
 import { Context, Data, type Effect, type Scope, type Stream } from "effect";
 
 /** A child process that did not run to an exit code: spawn failed, output overflowed maxBuffer, or a signal killed it. */
-export class ProcBroken extends Data.TaggedError("ProcBroken")<{ readonly command: string; readonly message: string }> {}
+export class ProcBroken extends Data.TaggedError("ProcBroken")<{ readonly command: string; readonly message: string; readonly stderr: string }> {}
 /** A streaming or long-lived child asked of PlatformSyncLive; raised as a defect (use runBridgePromise and PlatformLive). */
 export class SyncUnsupported extends Data.TaggedError("SyncUnsupported")<{ readonly operation: string }> {}
 /** git did not run to an exit code (the `broken` run of gitRunBytes, MSN-0389). */

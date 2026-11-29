@@ -53,7 +53,14 @@ export function makeFsSync(): FsService["Service"] {
     mkdtempScoped: (prefix, directory) =>
       Effect.acquireRelease(
         attempt(directory ?? os.tmpdir(), () => fs.mkdtempSync(nodePath.join(directory ?? os.tmpdir(), prefix))),
-        (dir) => Effect.sync(() => fs.rmSync(dir, { recursive: true, force: true })),
+        (dir) =>
+          Effect.sync(() => {
+            try {
+              fs.rmSync(dir, { recursive: true, force: true });
+            } catch {
+              // As the async layer: a directory that cannot be removed does not turn the run into a failure.
+            }
+          }),
       ),
     lockScoped: (path) => {
       const owner = ownerToken();
@@ -73,7 +80,13 @@ export function makeFsSync(): FsService["Service"] {
   };
 }
 
-function fromPlatform(path: string, e: PlatformError): FsError {
+/**
+ * platform-node-shared reports EMFILE, EAGAIN and the rest as reason "Unknown", so the errno of the cause decides first,
+ * through the same table as the sync layer; the message keeps the errno text.
+ */
+export function fromPlatform(path: string, e: PlatformError): FsError {
+  const cause = e.reason._tag === "BadArgument" ? undefined : (e.reason.cause as NodeJS.ErrnoException | undefined);
+  if (cause instanceof Error && typeof cause.code === "string") return fromErrno(path, cause);
   const tag = e.reason._tag;
   if (tag === "NotFound") return new NotFound({ path, message: e.message });
   return TRANSIENT_TAG.has(tag) ? new TransientIo({ path, message: e.message }) : new FsFailed({ path, message: e.message });
@@ -98,7 +111,8 @@ export const FsAsyncLive = Layer.effect(
         return write(tmp, bytesOf(data), options.mode, options.durable === true).pipe(
           Effect.andThen(fsys.rename(tmp, path)),
           Effect.mapError((e) => fromPlatform(path, e)),
-          Effect.tapError(() => fsys.remove(tmp, { force: true }).pipe(Effect.ignore)),
+          // On failure and on interruption alike, the temp file goes and the target stays as it was.
+          Effect.onExit((exit) => (exit._tag === "Success" ? Effect.void : fsys.remove(tmp, { force: true }).pipe(Effect.ignore))),
         );
       },
       mkdtempScoped: (prefix, directory) =>

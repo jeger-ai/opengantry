@@ -34,7 +34,7 @@ row "refusal-ok disables" 'refusal-ok:'
 printf '%-30s files=%s\n' "testing layer files" "$(find packages/*/src/testing -name '*.ts' 2>/dev/null | wc -l)"
 PLATFORM_FILES='^packages/git/src/(platform|proc-service|git-service|fs-service)\.ts:'
 printf '%-30s calls=%-4s files=%s\n' "spawn outside platform files" \
-  "$(hits '\b(spawnSync|execSync|execFileSync|spawn|execFile|fork)\(' | grep -Ev "$PLATFORM_FILES" | wc -l)" \
-  "$(files '\b(spawnSync|execSync|execFileSync|spawn|execFile|fork)\(' | grep -Ev "${PLATFORM_FILES%:}" | wc -l)"
+  "$(hits '\b(spawnSync|execSync|execFileSync|spawn|execFile|fork)\(' | grep -Ev "$PLATFORM_FILES" | grep -v 'Effect\.fork(' | wc -l)" \
+  "$(hits '\b(spawnSync|execSync|execFileSync|spawn|execFile|fork)\(' | grep -Ev "$PLATFORM_FILES" | grep -v 'Effect\.fork(' | cut -d: -f1 | sort -u | wc -l)"
 echo "zod importers by package:"
 files 'from "zod(/mini)?"' | cut -d/ -f1-2 | sort | uniq -c

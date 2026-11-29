@@ -31,6 +31,8 @@ const CASES: ReadonlyArray<ProcCase> = [
   { name: "whole env", args: ["-e", "process.stdout.write(String(process.env.PROBE)+':'+String(process.env.HOME))"], options: { env: { PROBE: "x" } }, expect: { status: 0, stdout: "x:undefined", stderr: "" } },
   { name: "killed by a signal", args: ["-e", "process.kill(process.pid,'SIGKILL')"], expect: "broken" },
   { name: "output over maxBuffer", args: ["-e", "process.stdout.write('x'.repeat(100))"], options: { maxBuffer: 10 }, expect: "broken" },
+  { name: "input the child does not read (EPIPE)", args: ["-e", "process.exit(0)"], options: { input: "x".repeat(8 * 1024 * 1024) }, expect: "broken" },
+  { name: "a NUL in an argument", args: ["-e", "0", "a\0b"], expect: "broken" },
 ];
 const LONG = ["-e", "setInterval(() => {}, 1000)"];
 
@@ -38,6 +40,8 @@ const LONG = ["-e", "setInterval(() => {}, 1000)"];
 const script: ProcScript = (command, args) => {
   if (command === NODE && JSON.stringify(args) === JSON.stringify(LONG)) return { runsUntilKilled: true };
   const c = CASES.find((x) => command === NODE && JSON.stringify(x.args) === JSON.stringify(args));
+  // The fake must find the overflow itself, from real output, as the live layers do.
+  if (c?.name === "output over maxBuffer") return { status: 0, stdout: enc("x".repeat(100)), stderr: enc("") };
   if (c === undefined || c.expect === "broken") return { broken: c === undefined ? "ENOENT" : c.name };
   return { status: c.expect.status, stdout: enc(c.expect.stdout), stderr: enc(c.expect.stderr) } satisfies ProcResult;
 };
@@ -108,6 +112,7 @@ for (const { name, layer, async, live } of LAYERS) {
           assert.equal(yield* fsys.readText(f), "one");
           yield* fsys.writeAtomic(f, enc("two"), { durable: true, mode: 0o600 });
           assert.equal(yield* fsys.readText(f), "two");
+          assert.equal((yield* Effect.flip(fsys.writeAtomic(`${dir}/missing/x.txt`, "x")))._tag, "NotFound");
           const lock = `${dir}/l.lock`;
           yield* Effect.scoped(
             Effect.gen(function* () {

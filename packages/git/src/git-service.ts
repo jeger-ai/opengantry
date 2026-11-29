@@ -20,7 +20,8 @@ export const GitServiceLive = Layer.effect(
       return proc
         .run("git", ["-C", root, ...args], { env, maxBuffer: options.maxBuffer ?? DEFAULT_MAX_BUFFER, ...(options.input !== undefined ? { input: options.input } : {}) })
         .pipe(
-          Effect.mapError((e) => new GitBroken({ args, message: e.message })),
+          // As gitRunBytes: the broken reason, then whatever git wrote to stderr.
+          Effect.mapError((e) => new GitBroken({ args, message: e.stderr ? `${e.message}\n${e.stderr}` : e.message })),
           Effect.map((r) => ({ ok: r.status === 0, status: r.status, stdout: r.stdout, stderr: text(r.stderr) })),
         );
     };

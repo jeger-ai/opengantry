@@ -28,16 +28,20 @@ export const ENTRIES = [
 const RUNTIME_REEXPORTS = new Set(["Effect", "Exit", "Layer", "Cause"]);
 const FLAGS = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseFullyQualifiedType | ts.TypeFormatFlags.WriteArrowStyleSignature;
 
-function kindOf(sym) {
+/** Every meaning of a symbol: a name exported as both a const and a type (the Effect Schema pattern) gives two lines. */
+function kindsOf(sym) {
   const f = sym.flags;
-  if (f & ts.SymbolFlags.Class) return "class";
-  if (f & ts.SymbolFlags.Function) return "function";
-  if (f & ts.SymbolFlags.Enum) return "enum";
-  if (f & ts.SymbolFlags.Interface) return "interface";
-  if (f & ts.SymbolFlags.TypeAlias) return "type";
-  if (f & ts.SymbolFlags.Variable) return "const";
-  if (f & ts.SymbolFlags.Module) return "namespace";
-  return "other";
+  const kinds = [];
+  if (f & ts.SymbolFlags.Class) kinds.push("class");
+  else if (f & ts.SymbolFlags.Enum) kinds.push("enum");
+  else {
+    if (f & ts.SymbolFlags.Function) kinds.push("function");
+    if (f & ts.SymbolFlags.Variable) kinds.push("const");
+    if (f & ts.SymbolFlags.Interface) kinds.push("interface");
+    if (f & ts.SymbolFlags.TypeAlias) kinds.push("type");
+  }
+  if (kinds.length === 0) kinds.push(f & ts.SymbolFlags.Module ? "namespace" : "other");
+  return kinds;
 }
 
 function printed(checker, sym, decl, kind) {
@@ -67,8 +71,7 @@ export function currentSurface(root = repoRoot) {
       }
       const sym = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
       const decl = sym.declarations?.[0] ?? exported.declarations?.[0];
-      const kind = kindOf(sym);
-      lines.add(`${e.entry} ${exported.name} ${kind} ${decl ? printed(checker, sym, decl, kind).replace(/\s+/g, " ") : "?"}`);
+      for (const kind of kindsOf(sym)) lines.add(`${e.entry} ${exported.name} ${kind} ${decl ? printed(checker, sym, decl, kind).replace(/\s+/g, " ") : "?"}`);
     }
   });
   return [...lines].sort();
@@ -86,7 +89,19 @@ export function distance(a, b) {
   return { distance: onlyA.length + onlyB.length, onlyCurrent: onlyA, onlyTarget: onlyB };
 }
 
+const VALUE_FLAGS = new Set(["--root", "--write", "--expect"]);
+const SURFACE_FILES = ["api-surface.4x.txt", "api-surface.5.0.txt"];
+
+/** Refuse anything but the documented flags, so a mistyped `--expect=…` cannot pass without checking. */
+function checkArgs(argv) {
+  for (let i = 0; i < argv.length; i++) {
+    if (VALUE_FLAGS.has(argv[i])) i++;
+    else if (argv[i] !== "--print") throw new Error(`unknown argument ${JSON.stringify(argv[i])} (use --print, --write <file>, --expect <file>, --root <dir>)`);
+  }
+}
+
 function main(argv) {
+  checkArgs(argv);
   const rootArg = option(argv, "--root");
   const root = rootArg === undefined ? repoRoot : path.resolve(rootArg);
   const surface = currentSurface(root);
@@ -96,22 +111,25 @@ function main(argv) {
   }
   const write = option(argv, "--write");
   if (write !== undefined) {
-    writeFileSync(path.resolve(write), `${surface.join("\n")}\n`);
+    writeFileSync(path.resolve(root, write), `${surface.join("\n")}\n`);
     console.log(`api-surface: wrote ${surface.length} lines to ${write}`);
     return 0;
   }
-  const expect = option(argv, "--expect");
+  // A relative --expect path is read below the root; the file read is the one named.
+  const expectArg = option(argv, "--expect");
+  const expected = expectArg === undefined ? undefined : path.resolve(root, expectArg);
+  if (expected !== undefined && !existsSync(expected)) throw new Error(`--expect: no file ${expectArg}`);
+  const files = SURFACE_FILES.map((n) => path.join(root, n)).filter((f) => existsSync(f) && f !== expected);
   let failed = false;
-  for (const name of ["api-surface.4x.txt", "api-surface.5.0.txt"]) {
-    const d = distance(surface, readSurface(path.join(root, name)));
-    console.log(`api-surface: distance to ${name}: ${d.distance} (${d.onlyCurrent.length} only now, ${d.onlyTarget.length} only in the file)`);
-    if (expect !== undefined && path.basename(expect) === name && d.distance > 0) {
+  for (const file of expected === undefined ? files : [...files, expected]) {
+    const d = distance(surface, readSurface(file));
+    console.log(`api-surface: distance to ${path.relative(root, file)}: ${d.distance} (${d.onlyCurrent.length} only now, ${d.onlyTarget.length} only in the file)`);
+    if (file === expected && d.distance > 0) {
       failed = true;
       for (const l of d.onlyCurrent) console.error(`  + ${l}`);
       for (const l of d.onlyTarget) console.error(`  - ${l}`);
     }
   }
-  if (expect !== undefined && !["api-surface.4x.txt", "api-surface.5.0.txt"].includes(path.basename(expect))) throw new Error(`--expect takes api-surface.4x.txt or api-surface.5.0.txt`);
   return failed ? 1 : 0;
 }
 

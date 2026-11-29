@@ -1,31 +1,40 @@
 // MSN-0415 (#400 S1.4): ProcService on both layers. The sync constructor runs spawnSync (run only); the async one runs
-// over effect's ChildProcessSpawner, which platform.ts provides from platform-node-shared.
-import { spawnSync } from "node:child_process";
+// over effect's ChildProcessSpawner, which platform.ts provides from platform-node-shared. Both keep spawnSync's
+// behaviour: the child stays in this process's group (Ctrl-C reaches it), input the child does not read (EPIPE) breaks
+// the run, and a child that ignores SIGTERM is killed with SIGKILL after FORCE_KILL_AFTER.
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { Effect, Layer, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, ProcService, SyncUnsupported } from "./services.js";
 
 export const DEFAULT_MAX_BUFFER = 32 * 1024 * 1024;
+/** How long a child may ignore SIGTERM before it gets SIGKILL (scope close and ProcHandle.kill). */
+export const FORCE_KILL_AFTER = "3 seconds";
 
 const described = (command: string, args: ReadonlyArray<string>): string => [command, ...args].join(" ");
-const brokenMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const text = (b: Uint8Array | Buffer | null | undefined): string => (b == null ? "" : Buffer.from(b).toString("utf8"));
 
-/** spawnSync: a run is broken when spawnSync reports an error (ENOENT, ENOBUFS) or a signal (MSN-0389). */
+/** spawnSync: a run is broken when spawnSync throws or reports an error (ENOENT, ENOBUFS, EPIPE) or a signal (MSN-0389). */
 export function makeProcSync(): ProcService["Service"] {
   const unsupported = (operation: string) => new SyncUnsupported({ operation });
   return {
     run: (command, args, options = {}) =>
       Effect.suspend(() => {
-        const r = spawnSync(command, [...args], {
-          cwd: options.cwd,
-          env: options.env,
-          maxBuffer: options.maxBuffer ?? DEFAULT_MAX_BUFFER,
-          ...(options.input !== undefined ? { input: options.input } : {}),
-        });
-        const broken = r.error ? r.error.message : r.signal ? `killed by ${r.signal}` : null;
-        if (broken !== null || r.status === null) {
-          return Effect.fail(new ProcBroken({ command: described(command, args), message: broken ?? "no exit status" }));
+        const what = described(command, args);
+        let r: SpawnSyncReturns<Buffer>;
+        try {
+          r = spawnSync(command, [...args], {
+            cwd: options.cwd,
+            env: options.env,
+            maxBuffer: options.maxBuffer ?? DEFAULT_MAX_BUFFER,
+            ...(options.input !== undefined ? { input: options.input } : {}),
+          });
+        } catch (e) {
+          return Effect.fail(new ProcBroken({ command: what, message: messageOf(e), stderr: "" }));
         }
+        const broken = r.error ? r.error.message : r.signal ? `killed by ${r.signal}` : r.status === null ? "no exit status" : null;
+        if (broken !== null || r.status === null) return Effect.fail(new ProcBroken({ command: what, message: broken ?? "no exit status", stderr: text(r.stderr) }));
         return Effect.succeed({ status: r.status, stdout: new Uint8Array(r.stdout), stderr: new Uint8Array(r.stderr) });
       }),
     stream: () => Stream.die(unsupported("ProcService.stream")),
@@ -37,7 +46,10 @@ function command(cmd: string, args: ReadonlyArray<string>, options: ProcOptions)
   return ChildProcess.make(cmd, [...args], {
     cwd: options.cwd,
     ...(options.env !== undefined ? { env: options.env, extendEnv: false } : {}),
-    stdin: options.input === undefined ? "ignore" : Stream.make(new TextEncoder().encode(options.input)),
+    // spawnSync keeps the child in this process group; platform-node-shared detaches by default on POSIX.
+    detached: false,
+    forceKillAfter: FORCE_KILL_AFTER,
+    stdin: options.input === undefined ? "ignore" : "pipe",
   });
 }
 
@@ -48,9 +60,9 @@ function collect(stream: Stream.Stream<Uint8Array, ProcBroken>, max: number, wha
     () => ({ size: 0, parts: [] as Uint8Array[] }),
     (acc, part) =>
       acc.size + part.length > max
-        ? Effect.fail(new ProcBroken({ command: what, message: `output exceeded maxBuffer (${String(max)} bytes)` }))
+        ? Effect.fail(new ProcBroken({ command: what, message: `output exceeded maxBuffer (${String(max)} bytes)`, stderr: "" }))
         : Effect.succeed({ size: acc.size + part.length, parts: [...acc.parts, part] }),
-  ).pipe(Effect.map(({ parts }) => Buffer.concat(parts)), Effect.map((b) => new Uint8Array(b)));
+  ).pipe(Effect.map(({ parts }) => new Uint8Array(Buffer.concat(parts))));
 }
 
 /** effect's ChildProcessSpawner; every PlatformError becomes ProcBroken, including a signal at exit. */
@@ -60,18 +72,22 @@ export const ProcAsyncLive = Layer.effect(
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const spawnScoped = (cmd: string, args: ReadonlyArray<string>, options: ProcOptions = {}) => {
       const what = described(cmd, args);
-      const broken = (e: unknown) => new ProcBroken({ command: what, message: brokenMessage(e) });
+      const broken = (e: unknown) => new ProcBroken({ command: what, message: messageOf(e), stderr: "" });
       return spawner.spawn(command(cmd, args, options)).pipe(
         Effect.mapError(broken),
-        Effect.map(
-          (h): ProcHandle => ({
+        Effect.map((h) => {
+          // The input goes through the handle's sink, so a child that stops reading (EPIPE) fails the run, as with spawnSync.
+          const fed = options.input === undefined ? Effect.void : Stream.run(Stream.make(new TextEncoder().encode(options.input)), h.stdin).pipe(Effect.mapError(broken));
+          const exit = h.exitCode.pipe(Effect.map(Number), Effect.mapError(broken));
+          const handle: ProcHandle = {
             pid: h.pid,
             stdout: h.stdout.pipe(Stream.mapError(broken)),
             stderr: h.stderr.pipe(Stream.mapError(broken)),
-            exit: h.exitCode.pipe(Effect.map(Number), Effect.mapError(broken)),
-            kill: (signal) => h.kill(signal === undefined ? undefined : { killSignal: signal }).pipe(Effect.mapError(broken)),
-          }),
-        ),
+            exit: Effect.all([fed, exit], { concurrency: "unbounded" }).pipe(Effect.map(([, status]) => status)),
+            kill: (signal) => h.kill({ killSignal: signal ?? "SIGTERM", forceKillAfter: FORCE_KILL_AFTER }).pipe(Effect.mapError(broken)),
+          };
+          return handle;
+        }),
       );
     };
     return ProcService.of({

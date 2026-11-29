@@ -1,17 +1,21 @@
 // MSN-0415 (#400 S1.4): the bridge cases of S1.3 on the real layers (A1.8), what only the live layers can show
 // (no temp file left behind, a closed scope kills its child, a replaced lock is left alone), and A1.9.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Cause, Effect } from "effect";
+import { Cause, Effect, Layer } from "effect";
+import { systemError } from "effect/PlatformError";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal } from "#core/refusal.js";
 import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
 import { PlatformLive, PlatformSyncLive } from "../src/platform.js";
-import { FsService, GitService, ProcService } from "../src/services.js";
+import { fromPlatform } from "../src/fs-service.js";
+import { GitServiceLive } from "../src/git-service.js";
+import { FsService, GitService, ProcBroken, ProcService } from "../src/services.js";
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "gantry-platform-")));
@@ -91,3 +95,71 @@ test("A1.9: only packages/git/src/platform.ts imports @effect/platform-node-shar
   for (const rel of ["src/cli", ...readdirSync(path.join(ROOT, "packages")).map((p) => `packages/${p}/src`)]) if (existsSync(path.join(ROOT, rel))) walk(rel);
   assert.deepEqual(offenders, ["packages/git/src/platform.ts"]);
 });
+
+const pgidOf = (pid: number) => execFileSync("ps", ["-o", "pgid=", "-p", String(pid)], { encoding: "utf8" }).trim();
+
+test("both layers keep the child in this process group, so Ctrl-C reaches it (as spawnSync)", async () => {
+  const own = pgidOf(process.pid);
+  const probe = Effect.flatMap(Effect.service(ProcService), (p) => p.run("sh", ["-c", "ps -o pgid= -p $$"]));
+  assert.equal(new TextDecoder().decode(runBridgeSync(probe, PlatformSyncLive).stdout).trim(), own);
+  assert.equal(new TextDecoder().decode((await runBridgePromise(probe, PlatformLive)).stdout).trim(), own);
+});
+
+test("PlatformLive: closing the scope SIGKILLs a child that ignores SIGTERM, within the force-kill delay", async () => {
+  const started = Date.now();
+  const trap = "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)";
+  const pid = await runBridgePromise(
+    Effect.scoped(Effect.flatMap(Effect.service(ProcService), (p) => Effect.flatMap(p.spawnScoped(process.execPath, ["-e", trap]), (h) => Effect.as(Effect.sleep("200 millis"), h.pid)))),
+    PlatformLive,
+  );
+  assert.ok(Date.now() - started < 8000, `the scope took ${String(Date.now() - started)} ms to close`);
+  assert.throws(() => process.kill(pid, 0));
+});
+
+test("PlatformLive: an interrupted writeAtomic leaves no temp file and the target as it was", async () => {
+  const dir = mkdtempSync(path.join(tmp, "interrupt-"));
+  const target = path.join(dir, "big.bin");
+  writeFileSync(target, "before");
+  const write = Effect.flatMap(Effect.service(FsService), (f) => f.writeAtomic(target, new Uint8Array(64 * 1024 * 1024), { durable: true }));
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the test interrupts the write on purpose
+  await runBridgePromise(Effect.timeoutOption(write, "5 millis"), PlatformLive);
+  assert.deepEqual(readdirSync(dir), ["big.bin"]);
+});
+
+test("PlatformLive maps EMFILE and the other retryable errnos to TransientIo, as the sync layer does", () => {
+  const e = systemError({ _tag: "Unknown", module: "FileSystem", method: "readFile", cause: Object.assign(new Error("EMFILE: too many open files"), { code: "EMFILE" }) });
+  const mapped = fromPlatform("/x", e);
+  assert.equal(mapped._tag, "TransientIo");
+  assert.match(mapped.message, /EMFILE/);
+  assert.equal(fromPlatform("/x", systemError({ _tag: "NotFound", module: "FileSystem", method: "readFile" }))._tag, "NotFound");
+});
+
+test("GitBroken keeps git's stderr after the broken reason, as gitRunBytes did", () => {
+  const broken = Layer.succeed(ProcService, ProcService.of({
+    run: (command) => Effect.fail(new ProcBroken({ command, message: "killed by SIGKILL", stderr: "fatal: partial" })),
+    stream: () => Effect.die("unused") as never,
+    spawnScoped: () => Effect.die("unused"),
+  }));
+  const layer = GitServiceLive.pipe(Layer.provide(broken));
+  assert.throws(() => runBridgeSync(Effect.flatMap(Effect.service(GitService), (g) => g.run(tmp, ["status"])), layer), (e: unknown) => (e as { message: string }).message === "killed by SIGKILL\nfatal: partial");
+});
+
+test("both layers: a temp directory that cannot be removed does not fail the run", async () => {
+  if (process.getuid?.() === 0) return; // root can remove it anyway
+  for (const bridge of [(e: Effect.Effect<string, unknown, FsService>) => Promise.resolve(runBridgeSync(e, PlatformSyncLive)), (e: Effect.Effect<string, unknown, FsService>) => runBridgePromise(e, PlatformLive)]) {
+    const kept = await bridge(
+      Effect.scoped(
+        Effect.flatMap(Effect.service(FsService), (f) =>
+          Effect.map(f.mkdtempScoped("stuck-", tmp), (dir) => {
+            mkdirSync(path.join(dir, "ro"));
+            writeFileSync(path.join(dir, "ro", "f"), "x");
+            chmodSync(path.join(dir, "ro"), 0o500);
+            return dir;
+          }),
+        ),
+      ),
+    );
+    chmodSync(path.join(kept, "ro"), 0o700);
+  }
+});
+
