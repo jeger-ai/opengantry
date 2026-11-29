@@ -134,7 +134,6 @@ contract:
     - .gitagent/foreman/
     - .gitagent/planner/
     - packages/cage/
-    - packages/core/src/
     - packages/git/
     - packages/missions/
     - packages/plane/
@@ -142,4 +141,4 @@ contract:
     - src/cli/commands/
     - src/cli/lib/
     - src/cli/output/
-contract_sha256: 0ff871c3a013d704c072a345eaf63434b2579f11ca388e3fe93a770ed9528c35
+contract_sha256: a4dbeb1a431d1f1604f6d07e67c81ba44fa075c12140c07d346a6d5251e35a9d
