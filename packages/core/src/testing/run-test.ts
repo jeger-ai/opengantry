@@ -35,7 +35,7 @@ export async function expectRefusal<C extends GxtErrorCode, A, E, R, RE>(
   const exit = await exitOf(effect, layer);
   if (Exit.isSuccess(exit)) throw new Error(`expected a ${gxtCode} refusal, but the effect succeeded`);
   const failure = Cause.findErrorOption(exit.cause);
-  if (failure._tag !== "Some" || !isRefusal(failure.value)) {
+  if (failure._tag !== "Some" || !isRefusal(failure.value) || Cause.hasDies(exit.cause)) {
     throw new Error(`expected a ${gxtCode} refusal, got ${Cause.pretty(exit.cause)}`);
   }
   if (failure.value.gxtCode !== gxtCode) throw new Error(`expected a ${gxtCode} refusal, got ${failure.value.gxtCode}: ${failure.value.message}`);

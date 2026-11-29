@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Data, Effect } from "effect";
+import { Cause, Data, Effect } from "effect";
 import { GXT_ERROR, type GxtErrorCode } from "../src/error-codes.js";
 import { EXIT_CODE } from "../src/exit-codes.js";
 import { fromGantryUserError, isRefusal, MissionRefusal, refusal, REFUSAL_FAMILY } from "../src/refusal.js";
@@ -82,6 +82,8 @@ test("expectRefusal returns the refusal and fails on success, another code, a no
   await assert.rejects(expectRefusal(Effect.fail(r), GXT_ERROR.POLICY_UNPINNED), /got GXT_POLICY_DRIFT/);
   await assert.rejects(expectRefusal(Effect.fail(new Error("plain")), GXT_ERROR.POLICY_DRIFT), /expected a GXT_POLICY_DRIFT refusal/);
   await assert.rejects(expectRefusal(Effect.die(r), GXT_ERROR.POLICY_DRIFT), /expected a GXT_POLICY_DRIFT refusal/);
+  const withDefect = Effect.failCause(Cause.combine(Cause.fail(r), Cause.die(new Error("bug"))));
+  await assert.rejects(expectRefusal(withDefect, GXT_ERROR.POLICY_DRIFT), /expected a GXT_POLICY_DRIFT refusal/);
 });
 
 test("ADR-0064 lists the same refusal family for every code", () => {

@@ -23,7 +23,14 @@ const VALUE_OK = [
   "Property[computed=false][shorthand=false] > Identifier.key",
   "TSPropertySignature[computed=false] > Identifier.key",
 ];
-const ALL = "CallExpression[callee.object.name='Effect'][callee.property.name=/^(all|forEach)$/]";
+// Effect, directly or through a module that re-exports it (`lib.Effect`).
+const EFFECT_OBJ = "[object.name='Effect'], [object.property.name='Effect']";
+const CALLEE_EFFECT = "[callee.object.name='Effect'], [callee.object.property.name='Effect']";
+/** The options argument of Effect.all (2nd) and Effect.forEach (3rd); a record of effects as the 1st stays allowed. */
+const OPTS = [
+  `CallExpression:matches(${CALLEE_EFFECT})[callee.property.name='all'] > ObjectExpression:nth-child(2)`,
+  `CallExpression:matches(${CALLEE_EFFECT})[callee.property.name='forEach'] > ObjectExpression:nth-child(3)`,
+];
 const L1 = [
   { selector: `MemberExpression[object.name='Effect'][property.name=/${F12}/]`, message: DROP },
   // Also through a module that re-exports them (verify's main entry will): `lib.Effect.orDie`.
@@ -32,11 +39,17 @@ const L1 = [
   { selector: `MemberExpression[object.property.name='Schema'][property.name=/${SCHEMA_DROP}/]`, message: `This Schema decoder turns a refusal into a value; ${L1_FIX}.` },
   { selector: `ImportDeclaration[source.value='effect/Schema'] > ImportSpecifier[imported.name=/${SCHEMA_DROP}/]`, message: `This Schema decoder turns a refusal into a value; ${L1_FIX}.` },
   // Effect.all / Effect.forEach: any mode but "default" collects refusals as values; options must be a literal object.
-  { selector: `${ALL} > ObjectExpression > Property[key.name='mode']:not([value.value='default'])`, message: `A mode other than "default" collects refusals as values; ${L1_FIX}.` },
-  { selector: `${ALL} > ObjectExpression > Property[key.value='mode']:not([value.value='default'])`, message: `A mode other than "default" collects refusals as values; ${L1_FIX}.` },
-  { selector: `${ALL} > ObjectExpression > SpreadElement`, message: `Write the options of Effect.all and Effect.forEach out, so lint L1 can read their mode; ${L1_FIX}.` },
-  { selector: "CallExpression[callee.object.name='Effect'][callee.property.name='all'][arguments.length>1][arguments.1.type!='ObjectExpression']", message: `Write the options of Effect.all out, so lint L1 can read their mode; ${L1_FIX}.` },
-  { selector: "CallExpression[callee.object.name='Effect'][callee.property.name='forEach'][arguments.length>2][arguments.2.type!='ObjectExpression']", message: `Write the options of Effect.forEach out, so lint L1 can read their mode; ${L1_FIX}.` },
+  ...OPTS.flatMap((opts) => [
+    { selector: `${opts} > Property[key.name='mode']:not([value.value='default'])`, message: `A mode other than "default" collects refusals as values; ${L1_FIX}.` },
+    { selector: `${opts} > Property[key.value='mode']:not([value.value='default'])`, message: `A mode other than "default" collects refusals as values; ${L1_FIX}.` },
+    { selector: `${opts} > SpreadElement`, message: `Write the options of Effect.all and Effect.forEach out, so lint L1 can read their mode; ${L1_FIX}.` },
+  ]),
+  { selector: `CallExpression:matches(${CALLEE_EFFECT})[callee.property.name='all'][arguments.length>1][arguments.1.type!='ObjectExpression']`, message: `Write the options of Effect.all out, so lint L1 can read their mode; ${L1_FIX}.` },
+  { selector: `CallExpression:matches(${CALLEE_EFFECT})[callee.property.name='forEach'][arguments.length>2][arguments.2.type!='ObjectExpression']`, message: `Write the options of Effect.forEach out, so lint L1 can read their mode; ${L1_FIX}.` },
+  // Effect.all and Effect.forEach only as calls, so a copy cannot skip the mode checks.
+  { selector: `MemberExpression:matches(${EFFECT_OBJ})[property.name=/^(all|forEach)$/]:not(CallExpression > MemberExpression.callee)`, message: NAMES },
+  // `lib.Effect` / `lib.Schema` only as the object of a further `.name`, so a copy cannot skip the member checks.
+  { selector: "MemberExpression[property.name=/^(Effect|Schema)$/]:not(MemberExpression[computed=false] > MemberExpression.object)", message: NAMES },
   // Everything that would hide the member checks above: named imports, aliases, copies, computed access, re-exports.
   { selector: "ImportDeclaration[source.value='effect/Effect'] > ImportSpecifier", message: NAMES },
   { selector: "ImportDeclaration[source.value='effect/Effect'] > ImportNamespaceSpecifier[local.name!='Effect']", message: NAMES },

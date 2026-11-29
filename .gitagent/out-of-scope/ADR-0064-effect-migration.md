@@ -157,7 +157,7 @@ No other lockfile entry changed. A later version or a new transitive package is 
   - No bridge is left at the release.
 - **Lint L1** bans every error-channel combinator that can drop a failure. An allowed use carries `// eslint-disable-next-line no-restricted-syntax -- refusal-ok: <reason>`. Only these files are exempt as a whole: `src/cli/exit.ts`, `packages/core/src/run-bridge.ts` and `packages/git/src/{platform,services,git-service,fs-service,proc-service}.ts`.
 
-- **Refusal families (S1.3, MSN-0414).** `packages/core/src/refusal.ts` maps every `GXT_*` code to one family; the compiler rejects a code without one. `refusal(code, message, { hint, exitCode })` builds it (exit `FAILURE` by default, as `GantryUserError`), `fromGantryUserError` converts a thrown one with the same code, message, hint and exit code, and `isRefusal` recognises all nine. The package unions of §5 (`VerifyRefusal`, `ContractRefusal`, `AdaptRefusal`) are unions of these families, defined by the slices that port those functions. `packages/core/tests/refusal.test.ts` checks this table against the code:
+- **Refusal families (S1.3, MSN-0414).** `packages/core/src/refusal.ts` maps every code in `GXT_ERROR` to one family; the compiler rejects a code without one. `refusal(code, message, { hint, exitCode })` builds it (exit `FAILURE` by default, as `GantryUserError`), `fromGantryUserError` converts a thrown one with the same code, message, hint and exit code, and `isRefusal` recognises all nine. The package unions of §5 (`VerifyRefusal`, `ContractRefusal`, `AdaptRefusal`) are unions of these families, defined by the slices that port those functions. `packages/core/tests/refusal.test.ts` checks this table against the code:
 
 <!-- refusal-families:begin -->
 | family | codes |

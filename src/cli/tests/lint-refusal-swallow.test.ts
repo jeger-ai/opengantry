@@ -71,6 +71,10 @@ test("L1 fails a combinator reached through Effect., a named import and an alias
     ["destructured from a barrel", imp("* as lib", "./barrel.js") + "const { Effect: Fx } = lib;\nexport const x = Fx.orDie;\n"],
     ["Schema through a barrel", imp("* as lib", "./barrel.js") + "export const x = lib.Schema.decodeUnknownOption;\n"],
     ["renamed from a barrel", imp("{ Effect as Fx }", "./barrel.js") + "export const x = Fx.orDie;\n"],
+    ["copy of lib.Effect", imp("* as lib", "./barrel.js") + "const Fx = lib.Effect;\nexport const x = Fx.orDie;\n"],
+    ["lib.Effect.all mode result", imp("* as lib", "./barrel.js") + 'export const x = lib.Effect.all([], { mode: "result" });\n'],
+    ["copy of Effect.all", EFFECT + 'const collect = Effect.all;\nexport const x = collect([], { mode: "result" });\n'],
+    ["copy of Effect.forEach", EFFECT + "export const each = Effect.forEach;\n"],
   ];
   for (const [label, code] of cases) await assertL1(code, label);
 });
@@ -81,6 +85,9 @@ test("L1 passes ordinary Effect code and look-alike names outside Effect", async
     "export const a = Effect.gen(function* () { return yield* Effect.succeed(1).pipe(Effect.map((n) => n + 1)); });\n" +
     'export const b = Effect.all([Effect.succeed(1)], { concurrency: 2, mode: "default" });\n' +
     "export const e = Effect.forEach([1], (n) => Effect.succeed(n));\n" +
+    "export const r = Effect.all({ mode: Effect.succeed(1), other: Effect.succeed(2) });\n" +
+    "const effects = { a: Effect.succeed(1) };\nexport const r2 = Effect.all({ ...effects });\n" +
+    imp("* as lib", "./barrel.js") + "export const l = lib.Effect.succeed(1).pipe(lib.Effect.map((n: number) => n));\n" +
     "export { Effect, Exit, Layer, Cause } from " + JSON.stringify("effect") + ";\n" +
     'export const c = (p: Promise<number>) => p.catch(() => 0);\n' +
     'export const d = "abc".match(/b/);\n';
