@@ -1,0 +1,15 @@
+{
+  "id": "cage-session.child-exit.tamper",
+  "fixture": "cage-tamper",
+  "args": [
+    "cage",
+    "--no-watch",
+    "--",
+    "sh",
+    "-c",
+    "exit 7"
+  ],
+  "exit": 7,
+  "stdout": "",
+  "stderr_codes": []
+}

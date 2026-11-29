@@ -3,18 +3,24 @@
 # args: the gantry arguments. env: extra environment. normalize: extra per-case regexes.
 # record_tree: also record the working-tree changes the command made (git status --porcelain).
 # skip: the case is listed as contract but not recorded yet, with the reason.
+# invariant: true (#400 S1.5, spec v5.3 G3): the golden pins an invariant (I1 to I7: the bins' versions, hook passthrough,
+#   cage exits and status lines, `--` passthrough, GXT codes and the --json failure envelope, the machine outputs of I6,
+#   schema-id payloads). It never changes; scripts/conformance-ledger-check.mjs refuses a change to it. Any other golden
+#   changes only with a row in CHANGES-5.0.md.
+# bin: gantry (default), gantry-cage or gantry-verify. stdin: text on the command's stdin; <HEAD>, <HEAD~1> and <ZERO> in
+#   args and stdin become the case repository's commits. stderr_lines: also record the stderr lines matching this regex.
 # Every public subcommand is listed; the hidden `cage-guard pre-push` folds into `gantry hook` (ADR-0052 A8).
 schema: opengantry.conformance-cases.v1
 mission_file: .gitagent/missions/m-MSN-0101.yaml
 cases:
   # --- substrate state ---
-  - { id: doctor.fresh-init, fixture: fresh-init, args: [doctor, --json] }
-  - { id: doctor.mission-pass, fixture: mission-pass, args: [doctor, --json] }
-  - { id: doctor.bare-git, fixture: bare-git, args: [doctor, --json] }
+  - { id: doctor.fresh-init, fixture: fresh-init, args: [doctor, --json], invariant: true }
+  - { id: doctor.mission-pass, fixture: mission-pass, args: [doctor, --json], invariant: true }
+  - { id: doctor.bare-git, fixture: bare-git, args: [doctor, --json], invariant: true }
   - { id: planner-show.fresh-init, fixture: fresh-init, args: [planner, show, --json] }
   - { id: planner-set.bare-git, fixture: bare-git, args: [planner, set, planner@fixture.test], record_tree: true }
-  - { id: deps-check-since.fresh-init, fixture: fresh-init, args: [deps, check, --since, HEAD, --json] }
-  - { id: admission-capabilities.fresh-init, fixture: fresh-init, args: [admission, capabilities, --json] }
+  - { id: deps-check-since.fresh-init, fixture: fresh-init, args: [deps, check, --since, HEAD, --json], invariant: true }
+  - { id: admission-capabilities.fresh-init, fixture: fresh-init, args: [admission, capabilities, --json], invariant: true }
 
   # --- init, upgrade, blueprint ---
   - { id: init.bare-git, fixture: bare-git, args: [init, --yes, --no-hooks, --no-ci, --skills, minimal, --ides, cursor], record_tree: true }
@@ -27,7 +33,7 @@ cases:
   - { id: migrate-architecture-pointer.fresh-init, fixture: fresh-init, args: [migrate, architecture-pointer, --json] }
   - { id: migrate-policy-pointer.fresh-init, fixture: fresh-init, args: [migrate, policy-pointer, --json] }
   - { id: upgrade-plan.fresh-init, fixture: fresh-init, args: [upgrade, plan, --json] }
-  - { id: upgrade-apply.no-mission.fresh-init, fixture: fresh-init, args: [upgrade, apply, --json] }
+  - { id: upgrade-apply.no-mission.fresh-init, fixture: fresh-init, args: [upgrade, apply, --json], invariant: true }
   - { id: hook-status.fresh-init, fixture: fresh-init, args: [hook, status] }
   - { id: hook-install.fresh-init, fixture: fresh-init, args: [hook, install], record_tree: true }
   - { id: hook-uninstall.fresh-init, fixture: fresh-init, args: [hook, uninstall], record_tree: true }
@@ -41,11 +47,11 @@ cases:
 
   # --- mission lifecycle ---
   - { id: mission-validate.mission-pass, fixture: mission-pass, args: [mission, validate, --file, .gitagent/missions/m-MSN-0101.yaml] }
-  - { id: mission-changed.mission-pass, fixture: mission-pass, args: [mission, changed, --base-ref, HEAD~1, --json] }
+  - { id: mission-changed.mission-pass, fixture: mission-pass, args: [mission, changed, --base-ref, HEAD~1, --json], invariant: true }
   - { id: mission-pin.mission-pass, fixture: mission-pass, args: [mission, pin, .gitagent/missions/m-MSN-0101.yaml], record_tree: true }
   - { id: mission-unpin.mission-pass, fixture: mission-pass, args: [mission, unpin] }
-  - { id: runtime-env.json.mission-pass, fixture: mission-pass, args: [runtime, env, --mission, .gitagent/missions/m-MSN-0101.yaml, --json] }
-  - { id: runtime-env.text.mission-pass, fixture: mission-pass, args: [runtime, env, --mission, .gitagent/missions/m-MSN-0101.yaml, --format, text] }
+  - { id: runtime-env.json.mission-pass, fixture: mission-pass, args: [runtime, env, --mission, .gitagent/missions/m-MSN-0101.yaml, --json], invariant: true }
+  - { id: runtime-env.text.mission-pass, fixture: mission-pass, args: [runtime, env, --mission, .gitagent/missions/m-MSN-0101.yaml, --format, text], invariant: true }
   - { id: runtime-exec.mission-pass, fixture: mission-pass, args: [runtime, exec, --mission, .gitagent/missions/m-MSN-0101.yaml, --json, --no-stream, --, echo, executor-ran] }
   - { id: context-request.mission-pass, fixture: mission-pass, args: [context-request, --mission, .gitagent/missions/m-MSN-0101.yaml, --reason, need the docs folder, --path, docs/, --json], record_tree: true }
 
@@ -54,13 +60,13 @@ cases:
   - { id: verify.pre-push.mission-pass, fixture: mission-pass, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --pre-push, --json] }
   - { id: verify.sarif.mission-pass, fixture: mission-pass, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --format, sarif] }
   - { id: verify.junit.mission-pass, fixture: mission-pass, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --format, junit] }
-  - { id: verify.mission-fail-gate, fixture: mission-fail-gate, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --json] }
-  - { id: verify.ci.mission-stale, fixture: mission-stale, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --ci, --json] }
-  - { id: verify.no-mission.fresh-init, fixture: fresh-init, args: [verify, --json] }
+  - { id: verify.mission-fail-gate, fixture: mission-fail-gate, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --json], invariant: true }
+  - { id: verify.ci.mission-stale, fixture: mission-stale, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --ci, --json], invariant: true }
+  - { id: verify.no-mission.fresh-init, fixture: fresh-init, args: [verify, --json], invariant: true }
   - { id: verify.mission-record, fixture: mission-record, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --json] }
   - { id: verify.pre-push.mission-record, fixture: mission-record, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --pre-push, --json] }
-  - { id: verify.mission-record-stale, fixture: mission-record-stale, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --json] }
-  - { id: verify.mission-norows, fixture: mission-norows, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --json] }
+  - { id: verify.mission-record-stale, fixture: mission-record-stale, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --json], invariant: true }
+  - { id: verify.mission-norows, fixture: mission-norows, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --json], invariant: true }
   - { id: verify.pre-push.mission-norows, fixture: mission-norows, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --pre-push, --json] }
   - { id: verify.record.mission-norows, fixture: mission-norows, args: [verify, --mission, .gitagent/missions/m-MSN-0101.yaml, --record, --json], record_tree: true }
 
@@ -76,7 +82,7 @@ cases:
   - { id: arch-cred-unset.fresh-init, fixture: fresh-init, args: [arch, cred, unset, --slot, docs] }
 
   # --- organization plane ---
-  - { id: policy-pull.no-pointer.fresh-init, fixture: fresh-init, args: [policy, pull, --json] }
+  - { id: policy-pull.no-pointer.fresh-init, fixture: fresh-init, args: [policy, pull, --json], invariant: true }
   - { id: policy-status.fresh-init, fixture: fresh-init, args: [policy, status, --json] }
   - { id: policy-diff.fresh-init, fixture: fresh-init, args: [policy, diff, --json] }
   - { id: ledger-append.mission-pass, fixture: mission-pass, args: [ledger, append, --mission, .gitagent/missions/m-MSN-0101.yaml, --json] }
@@ -86,19 +92,62 @@ cases:
   - { id: ledger-push.mission-pass, fixture: mission-pass, args: [ledger, push, --json] }
   - { id: ledger-fetch.mission-pass, fixture: mission-pass, args: [ledger, fetch, --json] }
   - { id: deps-fetch.mission-pass, fixture: mission-pass, args: [deps, fetch, --mission, .gitagent/missions/m-MSN-0101.yaml, --json] }
-  - { id: deps-check.mission-pass, fixture: mission-pass, args: [deps, check, --mission, .gitagent/missions/m-MSN-0101.yaml, --json] }
+  - { id: deps-check.mission-pass, fixture: mission-pass, args: [deps, check, --mission, .gitagent/missions/m-MSN-0101.yaml, --json], invariant: true }
 
   # --- cage ---
-  - { id: cage-check.tamper, fixture: cage-tamper, args: [cage, check, --base, HEAD~2, --json] }
-  - { id: cage-check.clean.bare-git, fixture: bare-git, args: [cage, check, --base, HEAD, --json] }
+  - { id: cage-check.tamper, fixture: cage-tamper, args: [cage, check, --base, HEAD~2, --json], invariant: true }
+  - { id: cage-check.clean.bare-git, fixture: bare-git, args: [cage, check, --base, HEAD, --json], invariant: true }
   - { id: cage-suggest.tamper, fixture: cage-tamper, args: [cage, suggest, --json] }
   - { id: cage-policy.contract-standalone, fixture: contract-standalone, args: [cage, policy, --agent, claude-code, --contract, verify.yaml, --json] }
-  - { id: cage-watch.no-tty.tamper, fixture: cage-tamper, args: [cage, watch, --json] }
-  - { id: cage-session.true.tamper, fixture: cage-tamper, args: [cage, --json, --no-watch, --, "true"], normalize: [{ pattern: "gantry-cage-\\d+-(?:[0-9a-f]+|<SHORT_SHA>)\\.log", replace: "gantry-cage-<PID>-<SHORT_SHA>.log" }] }
+  - { id: cage-watch.no-tty.tamper, fixture: cage-tamper, args: [cage, watch, --json], invariant: true }
+  - { id: cage-session.true.tamper, fixture: cage-tamper, args: [cage, --json, --no-watch, --, "true"], normalize: [{ pattern: "gantry-cage-\\d+-(?:[0-9a-f]+|<SHORT_SHA>)\\.log", replace: "gantry-cage-<PID>-<SHORT_SHA>.log" }], invariant: true }
+
+  # --- invariants (#400 S1.5, spec v5.3 I1 to I4): pinned before 5.0 changes anything ---
+  # I1: every bin prints the bare semver as its first stdout line and exits 0.
+  - { id: version.gantry.bare-git, fixture: bare-git, args: [--version], pin_version: true, invariant: true }
+  - { id: version.gantry-cage.bare-git, fixture: bare-git, bin: gantry-cage, args: [--version], pin_version: true, invariant: true }
+  - { id: version.gantry-verify.bare-git, fixture: bare-git, bin: gantry-verify, args: [--version], pin_version: true, invariant: true }
+  # I2: the hooks get git's arguments and stdin unchanged; exit 0 allows, non-zero blocks.
+  - { id: hook-pre-commit.mission-pass, fixture: mission-pass, args: [hook, pre-commit], invariant: true }
+  - { id: hook-pre-push.deletion.mission-pass, fixture: mission-pass, args: [hook, pre-push, origin, "https://example.invalid/repo.git"], stdin: "(delete) <ZERO> refs/heads/gone <HEAD>\n", invariant: true }
+  - { id: hook-pre-push.new-branch.mission-branch, fixture: mission-branch, args: [hook, pre-push, origin, "https://example.invalid/repo.git"], stdin: "refs/heads/feature <HEAD> refs/heads/feature <ZERO>\n", invariant: true }
+  - { id: hook-pre-push.blocked.mission-branch-fail-gate, fixture: mission-branch-fail-gate, args: [hook, pre-push, origin, "https://example.invalid/repo.git"], stdin: "refs/heads/feature <HEAD> refs/heads/feature <HEAD~1>\n", invariant: true }
+  - { id: hook-pre-push.up-to-date.mission-branch, fixture: mission-branch, args: [hook, pre-push, origin, "https://example.invalid/repo.git"], stdin: "refs/heads/feature <HEAD> refs/heads/feature <HEAD>\n", invariant: true }
+  - { id: hook-pre-push.update.mission-branch, fixture: mission-branch, args: [hook, pre-push, origin, "https://example.invalid/repo.git"], stdin: "refs/heads/feature <HEAD> refs/heads/feature <HEAD~1>\n", invariant: true }
+  - { id: hook-pre-push.no-refs.mission-pass, fixture: mission-pass, args: [hook, pre-push, origin, "https://example.invalid/repo.git"], stdin: "", invariant: true }
+  - { id: hook-post-checkout.branch.mission-branch-nolog, fixture: mission-branch-nolog, args: [hook, post-checkout, "<HEAD~1>", "<HEAD>", "1"], record_tree: true, invariant: true }
+  - { id: hook-post-checkout.file.mission-branch-nolog, fixture: mission-branch-nolog, args: [hook, post-checkout, "<HEAD~1>", "<HEAD>", "0"], record_tree: true, invariant: true }
+  # I3: exit 3 when violations were restored or left (the `cage: <status> — ` line), exit 4 when halted (4.1 prints
+  # `cage: HALTED: …` and no status line then); stderr_lines pins those lines. .cage.yaml keeps `protect: - path:`.
+  - { id: cage-session.violations-reverted.tamper, fixture: cage-tamper, args: [cage, --no-watch, --, sh, -c, "echo SECRET=agent > .env"], stderr_lines: "^cage: \\w+ \u2014 ", record_tree: true, invariant: true }
+  - { id: cage-session.violations-unresolved.tamper, fixture: cage-tamper, args: [cage, --no-watch, --report-only, --, sh, -c, "echo SECRET=agent > .env"], stderr_lines: "^cage: \\w+ \u2014 ", record_tree: true, invariant: true }
+  - { id: cage-session.halted.tamper, fixture: cage-tamper, args: [cage, --contest-limit, "1", --, node, -e, "const fs=require('fs');for(let i=0;;i++){fs.writeFileSync('.env','X='+i+'\\n');Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,100)}"], stderr_lines: "^cage: (HALTED: |exit \\d+;|\\w+ \u2014 )", record_tree: true, invariant: true }
+  - { id: cage-session.protect-path.cage-config, fixture: cage-config, args: [cage, --no-watch, --, sh, -c, "echo drop > db/migrations/001.sql"], stderr_lines: "^cage: \\w+ \u2014 ", record_tree: true, invariant: true }
+  # I4: the argv after `--` reaches the child verbatim; the child's exit code, or 128+N for signal N, is returned.
+  - { id: cage-session.argv.tamper, fixture: cage-tamper, args: [cage, --no-watch, --, "node", "-e", "console.log(JSON.stringify(process.argv.slice(1)))", "a b", "--flag", "'q'", "", "-- x"], invariant: true }
+  - { id: cage-session.child-exit.tamper, fixture: cage-tamper, args: [cage, --no-watch, --, sh, -c, "exit 7"], invariant: true }
+  - { id: cage-session.signal.tamper, fixture: cage-tamper, args: [cage, --no-watch, --, sh, -c, "kill -TERM $$"], invariant: true }
+  - { id: cage-bin.argv.tamper, fixture: cage-tamper, bin: gantry-cage, args: [--no-watch, --, "node", "-e", "console.log(JSON.stringify(process.argv.slice(1)))", "a b", "--flag", "'q'", "", "-- x"], invariant: true }
+  - { id: cage-bin.child-exit.tamper, fixture: cage-tamper, bin: gantry-cage, args: [--no-watch, --, sh, -c, "exit 7"], invariant: true }
+  - { id: cage-bin.signal.tamper, fixture: cage-tamper, bin: gantry-cage, args: [--no-watch, --, sh, -c, "kill -TERM $$"], invariant: true }
+  - { id: runtime-exec.argv.mission-pass, fixture: mission-pass, args: [runtime, exec, --mission, .gitagent/missions/m-MSN-0101.yaml, --json, --, "node", "-e", "console.log(JSON.stringify(process.argv.slice(1)))", "a b", "--flag", "'q'", "", "-- x"], invariant: true }
+  - { id: runtime-exec.child-exit.mission-pass, fixture: mission-pass, args: [runtime, exec, --mission, .gitagent/missions/m-MSN-0101.yaml, --json, --no-stream, --, sh, -c, "exit 7"], invariant: true }
+  - { id: runtime-exec.signal.mission-pass, fixture: mission-pass, args: [runtime, exec, --mission, .gitagent/missions/m-MSN-0101.yaml, --json, --no-stream, --, sh, -c, "kill -TERM $$"], invariant: true }
+
+  # --- argv errors as 4.1 answers them (#400 S1.5): S5.7 re-goldens them to exit 2 (I8), with a ledger row each ---
+  - { id: argv.no-arguments.bare-git, fixture: bare-git, args: [], stderr_lines: "^(error|Error|Usage|usage|\\[GXT_|gantry: |gantry-verify: )" }
+  - { id: argv.unknown-command.bare-git, fixture: bare-git, args: [frobnicate], stderr_lines: "^(error|Error|Usage|usage|\\[GXT_|gantry: |gantry-verify: )" }
+  - { id: argv.unknown-subcommand.fresh-init, fixture: fresh-init, args: [mission, frobnicate], stderr_lines: "^(error|Error|Usage|usage|\\[GXT_|gantry: |gantry-verify: )" }
+  - { id: argv.unknown-option.fresh-init, fixture: fresh-init, args: [verify, --frobnicate], stderr_lines: "^(error|Error|Usage|usage|\\[GXT_|gantry: |gantry-verify: )" }
+  - { id: argv.missing-value.fresh-init, fixture: fresh-init, args: [verify, --mission], stderr_lines: "^(error|Error|Usage|usage|\\[GXT_|gantry: |gantry-verify: )" }
+  - { id: argv.missing-argument.fresh-init, fixture: fresh-init, args: [legislate], stderr_lines: "^(error|Error|Usage|usage|\\[GXT_|gantry: |gantry-verify: )" }
+  - { id: argv.invalid-value.fresh-init, fixture: fresh-init, args: [verify, --format, nope], stderr_lines: "^(error|Error|Usage|usage|\\[GXT_|gantry: |gantry-verify: )" }
+  - { id: argv.cage-bin.unknown-option.bare-git, fixture: bare-git, bin: gantry-cage, args: [--frobnicate], stderr_lines: "^cage: (command did not run|exit \\d+;|\\w+ \u2014 )" }
+  - { id: argv.verify-bin.unknown-option.bare-git, fixture: bare-git, bin: gantry-verify, args: [--frobnicate], stderr_lines: "^(error|Error|Usage|usage|\\[GXT_|gantry: |gantry-verify: )" }
 
   # --- not recorded ---
   - { id: mcp-serve, fixture: fresh-init, args: [mcp, serve], skip: "long-running stdio server; covered by src/cli/tests/mcp-legislation.test.ts" }
-  - { id: verify.contract.contract-standalone, fixture: contract-standalone, args: [verify, --contract, verify.yaml, --base, HEAD~1, --json] }
-  - { id: verify.contract.gate-json.contract-standalone, fixture: contract-standalone, args: [verify, --contract, gate.json, --base, HEAD~1, --json] }
-  - { id: verify.contract.contract-dependencies, fixture: contract-dependencies, args: [verify, --contract, verify.yaml, --base, HEAD~1, --json] }
-  - { id: npm-ci.contract-dependencies, fixture: contract-dependencies, args: [npm, ci, --base, HEAD~1, --json] }
+  - { id: verify.contract.contract-standalone, fixture: contract-standalone, args: [verify, --contract, verify.yaml, --base, HEAD~1, --json], invariant: true }
+  - { id: verify.contract.gate-json.contract-standalone, fixture: contract-standalone, args: [verify, --contract, gate.json, --base, HEAD~1, --json], invariant: true }
+  - { id: verify.contract.contract-dependencies, fixture: contract-dependencies, args: [verify, --contract, verify.yaml, --base, HEAD~1, --json], invariant: true }
+  - { id: npm-ci.contract-dependencies, fixture: contract-dependencies, args: [npm, ci, --base, HEAD~1, --json], invariant: true }

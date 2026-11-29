@@ -1,0 +1,17 @@
+{
+  "id": "hook-post-checkout.branch.mission-branch-nolog",
+  "fixture": "mission-branch-nolog",
+  "args": [
+    "hook",
+    "post-checkout",
+    "<HEAD~1>",
+    "<HEAD>",
+    "1"
+  ],
+  "exit": 0,
+  "stdout": "post-checkout: created EXECUTOR_LOG.md for feature\n",
+  "stderr_codes": [],
+  "tree": [
+    "?? EXECUTOR_LOG.md"
+  ]
+}

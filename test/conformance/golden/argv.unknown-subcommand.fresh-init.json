@@ -1,0 +1,15 @@
+{
+  "id": "argv.unknown-subcommand.fresh-init",
+  "fixture": "fresh-init",
+  "args": [
+    "mission",
+    "frobnicate"
+  ],
+  "exit": 1,
+  "stdout": "",
+  "stderr_codes": [],
+  "stderr_lines": [
+    "error: unknown command 'frobnicate'",
+    "gantry: error: unknown command 'frobnicate'"
+  ]
+}

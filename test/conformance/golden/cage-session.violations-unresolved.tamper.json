@@ -1,0 +1,22 @@
+{
+  "id": "cage-session.violations-unresolved.tamper",
+  "fixture": "cage-tamper",
+  "args": [
+    "cage",
+    "--no-watch",
+    "--report-only",
+    "--",
+    "sh",
+    "-c",
+    "echo SECRET=agent > .env"
+  ],
+  "exit": 3,
+  "stdout": "",
+  "stderr_codes": [],
+  "stderr_lines": [
+    "cage: violations_unresolved — 1 protected change(s)"
+  ],
+  "tree": [
+    "M .env"
+  ]
+}

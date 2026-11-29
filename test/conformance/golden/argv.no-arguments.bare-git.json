@@ -1,0 +1,12 @@
+{
+  "id": "argv.no-arguments.bare-git",
+  "fixture": "bare-git",
+  "args": [],
+  "exit": 1,
+  "stdout": "",
+  "stderr_codes": [],
+  "stderr_lines": [
+    "Usage: gantry [options] [command]",
+    "gantry: (outputHelp)"
+  ]
+}

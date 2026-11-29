@@ -1,0 +1,9 @@
+# OpenGantry architecture pointer: where agents find the code layout (kind: file | directory | external | unset).
+# Humans write YAML (ADR-0047). The CLI reads this file; the 3.x ARCHITECTURE.pointer.json is read only when this file is absent.
+
+schema_version: 0.1.0
+kind: unset
+location: ""
+read_hint: Architecture source not selected. Do NOT invent layer layout, module boundaries, or dependency rules. Read .gitagent/planner/ARCHITECTURE-DISCOVERY.md and ask the user structured questions before any application code changes.
+discovery:
+  skill: .gitagent/planner/ARCHITECTURE-DISCOVERY.md

@@ -1,0 +1,15 @@
+{
+  "id": "argv.unknown-option.fresh-init",
+  "fixture": "fresh-init",
+  "args": [
+    "verify",
+    "--frobnicate"
+  ],
+  "exit": 1,
+  "stdout": "",
+  "stderr_codes": [],
+  "stderr_lines": [
+    "error: unknown option '--frobnicate'",
+    "gantry: error: unknown option '--frobnicate'"
+  ]
+}

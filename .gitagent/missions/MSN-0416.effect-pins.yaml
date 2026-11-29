@@ -1,0 +1,242 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated intent: Pin the 4.1 behaviour before 5.0 changes anything (issue 400 slice S1.5): tag the invariant conformance cases, add cases for the three bins' --version, the hook argv and stdin, cage exits 3 and 4 and their lines, -- passthrough on gantry cage, gantry-cage and runtime exec, and nine argv-error goldens captured from 4.1; src/cli/tests/signal-exit.test.ts; the changed-goldens ledger test/conformance/CHANGES-5.0.md with scripts/conformance-ledger-check.mjs in dev-validate-core and CI; test/fixtures/adopter-4.1.0 made by scripts/make-adopter-fixture.sh from the published 4.1.0; scripts/downstream-check.sh, first run against the downstream consumer's main; and conformance in CI on Node 24.15, 24 and 26
+msn_id: MSN-0416
+skill_key: substrate
+gate_command: npm run lint && npm run build && npm run test:conformance && node
+  --import ./dist/cli/tests/test-tmpdir-setup.js --test
+  dist/cli/tests/conformance-ledger.test.js dist/cli/tests/signal-exit.test.js
+  && node scripts/conformance-ledger-check.mjs origin/main && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 02e7d6b1f235
+    kind: adr_conflict
+    question: Intent may relate to ADR-0043. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0043 before
+      legislation proceeds.
+    operator_answer: "Does not apply: the changed-goldens ledger is a markdown table
+      of conformance changes, unrelated to the refs/gxt/ledger compliance
+      ledger."
+    adr_refs:
+      - ADR-0043
+      - ADR-0064
+  - finding_id: 18377d44c5d2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0055. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0055 before
+      legislation proceeds.
+    operator_answer: "Accepted and upheld: no shipped code gains a network path. Two
+      repository scripts use the npm registry, as cold-start-check.mjs does:
+      make-adopter-fixture.sh installs the published 4.1.0, and
+      downstream-check.sh runs npm ci in a consumer copy."
+    adr_refs:
+      - ADR-0055
+      - ADR-0064
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: "Does not apply: two steps are added to an existing CI job; no
+      ingestion contract."
+    adr_refs:
+      - ADR-0037
+  - finding_id: 35779038ca04
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && npm
+      run test:conformance && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test
+      dist/cli/tests/conformance-ledger.test.js
+      dist/cli/tests/signal-exit.test.js && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: "Gate authorized: lint, build, test:conformance, the
+      conformance-ledger and signal-exit tests, conformance-ledger-check against
+      origin/main, and arch check; success is exit 0 with no substring."
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: "Accepted and unchanged: new conformance cases pin cage exits 3
+      and 4, their stderr lines and the .cage.yaml protect format; nothing in
+      cage changes."
+    adr_refs:
+      - ADR-0048
+      - ADR-0064
+  - finding_id: 4ebd9f67f396
+    kind: adr_conflict
+    question: Intent may relate to ADR-0050. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0050 before
+      legislation proceeds.
+    operator_answer: "Does not apply: cage check is unchanged; its existing goldens
+      are tagged invariant."
+    adr_refs:
+      - ADR-0050
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: "Accepted: tests are only added; no assertion is removed or
+      weakened, and no existing golden changes (the ledger check proves it)."
+    adr_refs:
+      - ADR-0058
+      - ADR-0064
+  - finding_id: a0e045ae06af
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "src/cli/tests/conformance-ledger.test.ts and
+      signal-exit.test.ts are tests in the lib test tree, not layer files: they
+      run scripts/conformance-ledger-check.mjs and the built bins as child
+      processes."
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+  - finding_id: c381e0aea4c3
+    kind: risk_escalation
+    question: "Triage escalated: Intent references path under path_risks: src/cli/.
+      Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "Skill substrate (Tier-3). Roots are the 20 declared roots (87
+      files). No production code changes: packages/, src/cli/commands/,
+      src/cli/lib/, src/cli/output/ and templates/ are forbidden. src/cli/tests/
+      gains two tests."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+interrogation_sha256: 7aaea35cbc442c071e3e1cf87939ceea1d3064bfceab93ebfa5f0e4a5f8c46e1
+declared_paths:
+  - .gitagent/missions/MSN-0416.effect-pins.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0416.json
+  - .github/workflows/gxt-validate.yml
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - scripts/conformance-ledger-check.mjs
+  - scripts/dev-validate-core.sh
+  - scripts/downstream-check.sh
+  - scripts/make-adopter-fixture.sh
+  - src/cli/tests/conformance-ledger.test.ts
+  - src/cli/tests/signal-exit.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/README.md
+  - test/conformance/build-fixtures.mjs
+  - test/conformance/cases.yaml
+  - test/conformance/golden/argv.cage-bin.unknown-option.bare-git.json
+  - test/conformance/golden/argv.invalid-value.fresh-init.json
+  - test/conformance/golden/argv.missing-argument.fresh-init.json
+  - test/conformance/golden/argv.missing-value.fresh-init.json
+  - test/conformance/golden/argv.no-arguments.bare-git.json
+  - test/conformance/golden/argv.unknown-command.bare-git.json
+  - test/conformance/golden/argv.unknown-option.fresh-init.json
+  - test/conformance/golden/argv.unknown-subcommand.fresh-init.json
+  - test/conformance/golden/argv.verify-bin.unknown-option.bare-git.json
+  - test/conformance/golden/cage-bin.argv.tamper.json
+  - test/conformance/golden/cage-bin.child-exit.tamper.json
+  - test/conformance/golden/cage-bin.signal.tamper.json
+  - test/conformance/golden/cage-session.argv.tamper.json
+  - test/conformance/golden/cage-session.child-exit.tamper.json
+  - test/conformance/golden/cage-session.halted.tamper.json
+  - test/conformance/golden/cage-session.protect-path.cage-config.json
+  - test/conformance/golden/cage-session.signal.tamper.json
+  - test/conformance/golden/cage-session.violations-reverted.tamper.json
+  - test/conformance/golden/cage-session.violations-unresolved.tamper.json
+  - test/conformance/golden/hook-post-checkout.mission-branch.json
+  - test/conformance/golden/hook-pre-commit.mission-pass.json
+  - test/conformance/golden/hook-pre-push.deletion.mission-pass.json
+  - test/conformance/golden/hook-pre-push.new-branch.mission-branch.json
+  - test/conformance/golden/hook-pre-push.no-refs.mission-pass.json
+  - test/conformance/golden/hook-pre-push.update.mission-branch.json
+  - test/conformance/golden/runtime-exec.argv.mission-pass.json
+  - test/conformance/golden/runtime-exec.child-exit.mission-pass.json
+  - test/conformance/golden/runtime-exec.signal.mission-pass.json
+  - test/conformance/golden/version.gantry-cage.bare-git.json
+  - test/conformance/golden/version.gantry-verify.bare-git.json
+  - test/conformance/golden/version.gantry.bare-git.json
+  - test/conformance/run.test.mjs
+  - test/fixtures/README.md
+  - test/fixtures/adopter-4.1.0/.cursor/hooks.json
+  - test/fixtures/adopter-4.1.0/.cursor/hooks/gxt-before-shell.sh
+  - test/fixtures/adopter-4.1.0/.cursor/hooks/gxt-session-start.sh
+  - test/fixtures/adopter-4.1.0/.cursor/mcp.json
+  - test/fixtures/adopter-4.1.0/.cursor/rules/opengantry-gxt-substrate.mdc
+  - test/fixtures/adopter-4.1.0/.cursor/skills/setup-opengantry/SKILL.md
+  - test/fixtures/adopter-4.1.0/.gitagent/ARCHITECTURE.pointer.yaml
+  - test/fixtures/adopter-4.1.0/.gitagent/config.yaml
+  - test/fixtures/adopter-4.1.0/.gitagent/foreman/BYPASS.sha256
+  - test/fixtures/adopter-4.1.0/.gitagent/foreman/MANIFEST.yaml
+  - test/fixtures/adopter-4.1.0/.gitagent/foreman/POLICY.pointer.yaml
+  - test/fixtures/adopter-4.1.0/.gitagent/foreman/SUBSTRATE.version.json
+  - test/fixtures/adopter-4.1.0/.gitagent/missions/README.md
+  - test/fixtures/adopter-4.1.0/.gitagent/planner/ARCHITECTURE-ACCESS.md
+  - test/fixtures/adopter-4.1.0/.gitagent/planner/ARCHITECTURE-DISCOVERY.md
+  - test/fixtures/adopter-4.1.0/.gitagent/planner/EXECUTOR_LOG.template.md
+  - test/fixtures/adopter-4.1.0/.gitagent/planner/MISSION-ARCHITECT.md
+  - test/fixtures/adopter-4.1.0/.gitagent/planner/MISSION.schema.yaml
+  - test/fixtures/adopter-4.1.0/.gitagent/planner/ORG-POLICY.schema.yaml
+  - test/fixtures/adopter-4.1.0/.gitagent/planner/RULES.md
+  - test/fixtures/adopter-4.1.0/.githooks/post-checkout
+  - test/fixtures/adopter-4.1.0/.githooks/pre-commit
+  - test/fixtures/adopter-4.1.0/.githooks/pre-push
+  - test/fixtures/adopter-4.1.0/.github/workflows/gxt-validate.yml
+  - test/fixtures/adopter-4.1.0/.gitignore
+  - test/fixtures/adopter-4.1.0/.prettierignore
+  - test/fixtures/adopter-4.1.0/AGENTS.md
+  - test/fixtures/adopter-4.1.0/README.md
+  - test/fixtures/adopter-4.1.0/TARGET_ARCHITECTURE.yaml
+  - test/fixtures/adopter-4.1.0/docs/ARCHITECTURE.md
+  - test/fixtures/adopter-4.1.0/docs/INTEGRATIONS.md
+  - test/fixtures/adopter-4.1.0/scripts/gxt-runtime-env.sh
+  - test/fixtures/adopter-4.1.0/scripts/gxt-shell-agent.sh
+  - test/fixtures/adopter-4.1.0/scripts/mcp-launcher.sh
+  - test/fixtures/adopter-4.1.0/skills/gantry.md
+  - test/fixtures/adopter-4.1.0/skills/logic.md
+  - test/fixtures/adopter-4.1.0/skills/substrate.md
+  - test/fixtures/adopter-4.1.0/skills/ui.md
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0416.effect-pins.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0416.json
+    - .github/workflows/gxt-validate.yml
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - scripts/conformance-ledger-check.mjs
+    - scripts/dev-validate-core.sh
+    - scripts/downstream-check.sh
+    - scripts/make-adopter-fixture.sh
+    - src/cli/tests/conformance-ledger.test.ts
+    - src/cli/tests/signal-exit.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/README.md
+    - test/conformance/build-fixtures.mjs
+    - test/conformance/cases.yaml
+    - test/conformance/golden/
+    - test/conformance/run.test.mjs
+    - test/fixtures/README.md
+    - test/fixtures/adopter-4.1.0
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .gitagent/planner/
+    - packages/
+    - src/cli/commands/
+    - src/cli/lib/
+    - src/cli/output/
+    - templates/
+contract_sha256: 4270f3253982dad40df3ac01800ea1e25165d222345b0441ac1e2d17d73374c5

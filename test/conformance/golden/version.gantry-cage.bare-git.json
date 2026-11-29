@@ -1,0 +1,11 @@
+{
+  "id": "version.gantry-cage.bare-git",
+  "fixture": "bare-git",
+  "bin": "gantry-cage",
+  "args": [
+    "--version"
+  ],
+  "exit": 0,
+  "stdout": "<PKG_VERSION>\n",
+  "stderr_codes": []
+}

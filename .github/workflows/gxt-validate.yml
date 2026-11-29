@@ -71,6 +71,16 @@ jobs:
       - name: gantry unit tests
         run: node --import ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
 
+      # #400 G9 (MSN-0416): the CLI goldens, invariant cases included, on every Node version of the matrix.
+      - name: Conformance (CLI goldens)
+        run: npm run test:conformance
+
+      - name: Changed-goldens ledger
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/conformance-ledger-check.mjs "$BASE_SHA"
+
       - name: gantry doctor (readiness)
         run: node dist/cli/index.js doctor
 

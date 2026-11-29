@@ -1,0 +1,15 @@
+{
+  "id": "hook-post-checkout.file.mission-branch-nolog",
+  "fixture": "mission-branch-nolog",
+  "args": [
+    "hook",
+    "post-checkout",
+    "<HEAD~1>",
+    "<HEAD>",
+    "0"
+  ],
+  "exit": 0,
+  "stdout": "",
+  "stderr_codes": [],
+  "tree": []
+}

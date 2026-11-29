@@ -1,0 +1,11 @@
+{
+  "id": "version.gantry-verify.bare-git",
+  "fixture": "bare-git",
+  "bin": "gantry-verify",
+  "args": [
+    "--version"
+  ],
+  "exit": 0,
+  "stdout": "<PKG_VERSION>\n",
+  "stderr_codes": []
+}

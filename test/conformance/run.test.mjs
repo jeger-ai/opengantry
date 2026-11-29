@@ -20,9 +20,21 @@ import { buildAll, gitEnv, PLANNER_EMAIL } from "./build-fixtures.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..");
 const cli = path.join(repoRoot, "dist", "cli", "index.js");
+/** The three bins (I1); a case names one with `bin:`, default gantry. */
+const BINS = {
+  gantry: cli,
+  "gantry-cage": path.join(repoRoot, "dist", "cli", "cage-bin.js"),
+  "gantry-verify": path.join(repoRoot, "dist", "cli", "verify-bin.js"),
+};
 const goldenDir = path.join(here, "golden");
 const record = process.env.CONFORMANCE_RECORD === "1";
 const only = process.env.CONFORMANCE_ONLY ?? "";
+
+// In CI every case runs: a narrowing filter there would pass without checking anything (MSN-0416 review).
+if (only && process.env.CI) {
+  console.error("conformance: CONFORMANCE_ONLY is for local runs; CI runs every case");
+  process.exit(2);
+}
 
 if (!fs.existsSync(cli)) {
   console.error(`conformance: ${path.relative(repoRoot, cli)} missing; run npm run build first`);
@@ -55,7 +67,14 @@ const GLOBAL_NORMALIZERS = [
   [/(?<=[ (:])\d+\.\d+\.\d+(?=[ ),]|$)/gm, "<SEMVER>"],
 ];
 
-function normalize(text, caseDir, extra) {
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf8")).version;
+
+/**
+ * `pin_version: true` (I1): only this checkout's exact package.json version becomes `<PKG_VERSION>`, and none of the
+ * global normalizers run, so a `v` prefix, another version or extra text on the line all show in the diff.
+ */
+function normalize(text, caseDir, extra, pinVersion = false) {
+  if (pinVersion) return text.split(PKG_VERSION).join("<PKG_VERSION>");
   let out = text;
   const real = fs.realpathSync(caseDir);
   for (const p of new Set([caseDir, real])) out = out.split(p).join("<ROOT>");
@@ -91,26 +110,42 @@ function treeAfter(caseDir) {
     .sort();
 }
 
+/** `<HEAD>`, `<HEAD~1>` and `<ZERO>` in args and stdin become the case repository's commits (hook arguments, I2). */
+function expandRefs(text, caseDir) {
+  if (!/<(HEAD(~1)?|ZERO)>/.test(text)) return text;
+  const rev = (ref) => spawnSync("git", ["rev-parse", ref], { cwd: caseDir, encoding: "utf8", env: gitEnv() }).stdout.trim();
+  return text.replaceAll("<HEAD~1>", rev("HEAD~1")).replaceAll("<HEAD>", rev("HEAD")).replaceAll("<ZERO>", "0".repeat(40));
+}
+
 function runCase(c) {
   const caseDir = path.join(runDir, "cases", c.id);
   fs.cpSync(path.join(fixturesDir, c.fixture), caseDir, { recursive: true });
   const env = gitEnv({ TMPDIR: os.tmpdir(), HOME: homeDir, XDG_CONFIG_HOME: path.join(homeDir, ".config"), GANTRY_PLANNER_EMAILS: PLANNER_EMAIL, NO_COLOR: "1", ...(c.env ?? {}) });
-  const r = spawnSync(process.execPath, [cli, ...c.args], {
+  const bin = BINS[c.bin ?? "gantry"];
+  assert.ok(bin, `${c.id}: unknown bin ${c.bin}`);
+  const r = spawnSync(process.execPath, [bin, ...c.args.map((a) => expandRefs(String(a), caseDir))], {
     cwd: caseDir,
     encoding: "utf8",
     env,
-    stdio: ["ignore", "pipe", "pipe"],
+    ...(c.stdin !== undefined ? { input: expandRefs(c.stdin, caseDir) } : {}),
+    stdio: [c.stdin !== undefined ? "pipe" : "ignore", "pipe", "pipe"],
     timeout: 60_000,
   });
   const timedOut = r.error?.code === "ETIMEDOUT";
   const observed = {
     id: c.id,
     fixture: c.fixture,
+    ...(c.bin ? { bin: c.bin } : {}),
     args: c.args,
     exit: timedOut ? "timeout" : r.status,
-    stdout: parseMaybeJson(normalize(r.stdout ?? "", caseDir, c.normalize)),
+    stdout: parseMaybeJson(normalize(r.stdout ?? "", caseDir, c.normalize, c.pin_version === true)),
     stderr_codes: stderrCodes(r.stderr ?? ""),
   };
+  // The stderr lines matching `stderr_lines`, for contracts that live there (the cage status line, I3).
+  if (c.stderr_lines) {
+    const re = new RegExp(c.stderr_lines);
+    observed.stderr_lines = normalize(r.stderr ?? "", caseDir, c.normalize).split("\n").filter((l) => re.test(l));
+  }
   if (c.record_tree) observed.tree = treeAfter(caseDir);
   return observed;
 }
@@ -143,3 +178,11 @@ for (const c of spec.cases) {
     }
   });
 }
+
+// A golden no case uses is a case that went away (renamed, deleted): the ledger check cannot see that from goldens alone.
+test("every golden belongs to a case", { skip: only ? "CONFORMANCE_ONLY narrows the run" : false }, () => {
+  const ids = new Set(spec.cases.map((c) => c.id));
+  const orphans = fs.readdirSync(goldenDir).filter((f) => f.endsWith(".json") && !ids.has(f.slice(0, -5)));
+  assert.deepEqual(orphans, [], "goldens without a case in cases.yaml");
+});
+

@@ -1878,3 +1878,29 @@ MSN-0415 review (CodeRabbit, PR #410). Seven findings and a nitpick, all applied
 - layer-live-only skips only the permitted packages/*/src/testing/ directories and takes its import pattern from the configured OWNER-TESTING-LAYERS rule.
 Tests: 60 and 11 passed, 0 failed; api-surface distance 0 to 4x, 57 to 5.0.
 
+## MSN-0416 — Pins before 5.0 changes anything (issue #400 S1.5)
+
+The owner approved the 46 invariant cases, pinning 4.1 as it is where it differs from the spec's I3/I4 wording, and keeping the consumer-specific handover helper out of this repository (2026-11-29). The conformance harness gains `bin:`, `stdin:` (with `<HEAD>`, `<HEAD~1>` and `<ZERO>`) and `stderr_lines:`, and two fixtures (`mission-branch`, `cage-config`). 31 new cases: I1 (`--version` on three bins, normalized to `<SEMVER>`), I2 (pre-commit, pre-push deletion, new branch, update and no refs, post-checkout), I3 (cage exits 3 reverted, unresolved and from a `.cage.yaml` path; exit 4 halted, with their stderr lines), I4 (argv, child exit 7 and SIGTERM on `gantry cage`, `gantry-cage` and `runtime exec`), and nine `argv.*` errors as 4.1 answers them. None of the 77 existing goldens changed; 46 of 109 cases are tagged `invariant: true`. `test/conformance/CHANGES-5.0.md` and `scripts/conformance-ledger-check.mjs` (in dev-validate-core and CI) enforce G3. `src/cli/tests/signal-exit.test.ts` pins how SIGINT and SIGTERM end cage, gantry-cage, mcp serve, hook pre-push and runtime exec. `test/fixtures/adopter-4.1.0/` (38 files) comes from the published 4.1.0 by `scripts/make-adopter-fixture.sh`; a second run gives the same files. CI runs conformance on Node 24.15, 24 and 26; locally it passes on 24.22 and 24.15. Where 4.1 differs from the spec's wording, ADR-0064 records it: the cage status line is the last *matching* stderr line, a halted session prints no status line, and `runtime exec` exits 1 with the child's code and signal in `--json`.
+
+First downstream run: `scripts/downstream-check.sh <consumer> origin/main` against the downstream consumer's main (which pins 4.1.0), with ten of its gate, cage and verify test files and one generated handover gate.js run with only node and git on PATH: 126 tests passed, 0 failed; the handover baseline and round both exited 0. A check in the handover gate spawns `sh`, so the isolated case runs the gate with no checks (the vendored bundle and git only).
+
+MSN-0416 review round 1 (fresh Opus reviewer, 3.5 REWORK; everything green, halted case 6/6 under load, the 24.15 leg passes). Invariant goldens freeze at merge, so all nine findings were applied before it:
+- `--version` was normalized by the global `v?X.Y.Z` rule, so `v5.0.0` or `0.0.0` passed: `pin_version` now replaces only the exact package.json version and runs no other normalizer;
+- the ledger check could be bypassed by editing the case instead of its golden: a case invariant at the base now keeps its whole entry, a harness change needs a `harness` row (this slice has one), rows count as a multiset, and the runner fails on a golden no case uses;
+- post-checkout pinned nothing (the fixture tracked EXECUTOR_LOG.md): two cases on `mission-branch-nolog`, flag 1 creates it, flag 0 does nothing;
+- nothing pinned "non-zero blocks": `hook-pre-push.blocked.mission-branch-fail-gate` exits 1, and an up-to-date update says nothing to verify;
+- `gantry-cage --frobnicate` runs the flag as a command, which the golden did not show: every `argv.*` case records its stderr error lines;
+- the halted case now also pins that no `cage: <status> — ` line appears;
+- signal-exit runs each command in its own process group and kills it afterwards, so runtime exec's orphaned children no longer outlive the test;
+- ADR-0064 states G9's CI scope today (CLI unit tests and conformance on all three Node versions; package tests not yet in the matrix because of #404 on 24.15).
+The round-1 fixes add three I2 cases under the approved rule (post-checkout split into flag 1 and flag 0, a blocked push, an up-to-date push): 49 of 112 cases are invariant. Tests: conformance 112 passed and 1 skipped, conformance-ledger 9, signal-exit 14, 0 failed.
+
+MSN-0416 review round 2 (same reviewer, 4.7 PASS; all nine fixes confirmed with probes, including renames and duplicate entries). Applied its one low finding in part: the runner refuses `CONFORMANCE_ONLY` when `CI` is set, so CI cannot run a narrowed suite. A change to the `test:conformance` script line or the workflow step stays a plain review matter (the workflow is a guarded governance path).
+
+MSN-0416 review (CodeRabbit, PR #411). Five findings on this slice's own files, all applied:
+- downstream-check.sh rewrites the built `CLI_VERSION` constant in the staged copies as well as package.json, and fails unless every bin of a stood-in package prints the pinned version (checked against a consumer commit that pins 4.0.3: all bins print 4.0.3 and its build passes);
+- `--isolated` commands run from an empty directory outside the consumer, with `CONSUMER_DIR` set, so a vendored bundle copied elsewhere cannot reach the consumer's node_modules;
+- make-adopter-fixture.sh makes a relative OUT absolute before it changes directory (a relative run gives the committed files);
+- signal-exit.test.ts asserts the child started before it signals, and bounds the exit wait so the process group is always killed.
+Rerun against the consumer's main: 126 of 126 passed; the handover baseline and round exit 0. Two findings were on files of `test/fixtures/adopter-4.1.0/`, which are the published 4.1.0 as it shipped and stay unchanged; the same code is in `templates/` (outside this mission), so they are follow-ups for the owner.
+

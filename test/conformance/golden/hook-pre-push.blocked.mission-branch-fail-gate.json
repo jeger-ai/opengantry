@@ -1,0 +1,15 @@
+{
+  "id": "hook-pre-push.blocked.mission-branch-fail-gate",
+  "fixture": "mission-branch-fail-gate",
+  "args": [
+    "hook",
+    "pre-push",
+    "origin",
+    "https://example.invalid/repo.git"
+  ],
+  "exit": 1,
+  "stdout": "pre-push: origin (https://example.invalid/repo.git)\npre-push: gantry verify --mission .gitagent/missions/m-MSN-0101.yaml (--pre-push)\nFix: re-run gate: sh -c 'echo NOPE; exit 1'  # then gantry verify --mission .gitagent/missions/m-MSN-0101.yaml\nnext actions:\n  re-run gate: sh -c 'echo NOPE; exit 1'\n  gantry verify --mission .gitagent/missions/m-MSN-0101.yaml\n",
+  "stderr_codes": [
+    "GXT_GATE_FAILED"
+  ]
+}

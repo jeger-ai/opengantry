@@ -1,0 +1,15 @@
+{
+  "id": "argv.invalid-value.fresh-init",
+  "fixture": "fresh-init",
+  "args": [
+    "verify",
+    "--format",
+    "nope"
+  ],
+  "exit": 1,
+  "stdout": "",
+  "stderr_codes": [],
+  "stderr_lines": [
+    "gantry: gantry verify: --format must be text, json, sarif, or junit (got nope)"
+  ]
+}
