@@ -27,6 +27,8 @@ importers "zod importers"                  "zod(/mini)?"
 importers "commander importers"            "commander"
 importers "effect importers"               "effect(/[^\"']*)?"
 importers "platform-node-shared importers" "@effect/platform-node-shared(/[^\"']*)?"
-importers "run-bridge callers"             "[^\"']*/run-bridge\\.js"
+# S1.3: bridge calls into ported code (0 at S6.8), and the L1 disables that give a refusal-ok reason (reviewers read each).
+row "bridges"             '\brunBridge(Sync|Promise)\('
+row "refusal-ok disables" 'refusal-ok:'
 echo "zod importers by package:"
 files 'from "zod(/mini)?"' | cut -d/ -f1-2 | sort | uniq -c
