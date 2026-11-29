@@ -3,18 +3,18 @@
   "kind": "verify",
   "msn_id": "MSN-0416",
   "mission_path": ".gitagent/missions/MSN-0416.effect-pins.yaml",
-  "head": "c8a803b9b97f7923625adb664feb82992684daf9",
-  "tree": "b295f7f88cee002afe4b180c81f0b0e25f8adcb6",
+  "head": "68363271dd02aca1ca6b77bb0c9d454fba26e048",
+  "tree": "8cc172fab920f4be6e2f2ea1725c40ee9da251a6",
   "law_sha256": "b412c604f8f4c16e6fddb57fa1f14977da9a2d257e494e22a290105249f955f3",
   "checks": [
     {
       "name": "gate",
       "command": "npm run lint && npm run build && npm run test:conformance && node --import ./dist/cli/tests/test-tmpdir-setup.js --test dist/cli/tests/conformance-ledger.test.js dist/cli/tests/signal-exit.test.js && node scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js arch check",
       "exit": 0,
-      "duration_ms": 40471,
-      "output_sha256": "8ccb70371e55011596a45e59d8a1501d83d75512b259f7b1a06519351012a91b"
+      "duration_ms": 40711,
+      "output_sha256": "da3749107c93298f42cfb6e15523844bb56869f18eb80c2bd07f61b3e7c59bc7"
     }
   ],
   "status": "PASS",
-  "issued_at": "2026-11-29T10:57:27.799Z"
+  "issued_at": "2026-11-29T11:01:41.611Z"
 }
