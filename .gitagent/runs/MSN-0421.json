@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0421",
+  "mission_path": ".gitagent/missions/MSN-0421.equivalence-harness.yaml",
+  "head": "85a0fb0799a6b3e4562a4a646f0758661cb6b766",
+  "tree": "1fbf126a28ab10139ffc3d4677e2d6be96a28460",
+  "law_sha256": "e8a72cc1eeec6a5f650efc3f67f4ef76d9cdd0264fa31151ed51f382e7966dc1",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "npm run lint && npm run build && node --test dist/packages/core/tests/schema-equivalence.test.js dist/packages/core/tests/json-schema-equivalence.test.js dist/packages/core/tests/schemas.test.js dist/packages/core/tests/admission-schema.test.js dist/packages/core/tests/dependency-install.test.js && node dist/cli/index.js arch check",
+      "exit": 0,
+      "duration_ms": 6607,
+      "output_sha256": "88523395a6f7d4964ad19cbe9d250393666eedec068ce48dfa3f4f5469aceabc"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-11-30T07:38:39.739Z"
+}
