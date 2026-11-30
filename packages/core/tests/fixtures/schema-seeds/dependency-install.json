@@ -1,0 +1,93 @@
+{
+  "schema": "opengantry.dependency-install.v1",
+  "outcome": "installed",
+  "enforcement": "enforce",
+  "prevention": false,
+  "preventive_capability": null,
+  "direct_installers_blocked": false,
+  "base": "cccccccccccccccccccccccccccccccccccccccc",
+  "head": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "directory": ".",
+  "lockfile": "package-lock.json",
+  "inputs": {
+    "verify_yaml": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "policy_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "lockfile": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "manifest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "approvals": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "allowed_signers": null
+  },
+  "npm": {
+    "pinned": "11.6.2",
+    "found": "11.6.2"
+  },
+  "admission": {
+    "schema": "opengantry.verify-dependencies.v1",
+    "outcome": "hold",
+    "mode": "enforce",
+    "enforcement": "audit",
+    "base": "cccccccccccccccccccccccccccccccccccccccc",
+    "head": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "policy_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "ecosystems": [
+      "npm"
+    ],
+    "files": [
+      "package-lock.json",
+      "package.json"
+    ],
+    "lockfiles": [
+      {
+        "path": "package-lock.json",
+        "outcome": "hold",
+        "base_graph": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "head_graph": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "graph_diff": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "approvals_used": [
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        ]
+      }
+    ],
+    "approvals_used": [
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ],
+    "reasons": [
+      {
+        "code": "unapproved_package",
+        "severity": "hold",
+        "file": "package-lock.json",
+        "location": "node_modules/x",
+        "detail": "x@1.0.0 is not approved"
+      }
+    ]
+  },
+  "packages": [
+    {
+      "location": "node_modules/x",
+      "name": "x",
+      "version": "1.0.0",
+      "integrity": "sha512-xyz",
+      "outcome": "verified",
+      "install_scripts": [
+        "postinstall"
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "location": "node_modules/x",
+      "scripts": [
+        "postinstall"
+      ],
+      "status": "refused"
+    }
+  ],
+  "reasons": [
+    {
+      "code": "script_refused",
+      "severity": "info",
+      "location": "node_modules/x",
+      "detail": "postinstall refused"
+    }
+  ]
+}

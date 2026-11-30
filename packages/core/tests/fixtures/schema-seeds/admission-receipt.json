@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.admission-receipt.v1",
+  "receiptKind": "effect",
+  "operationId": "op-1",
+  "attemptId": "att-1",
+  "requestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "actorIdentity": {
+    "harness": "claude-code",
+    "sessionId": "s",
+    "taskId": "t"
+  },
+  "capabilityId": "ubuntu-26.04-x64/claude-code/git.publish",
+  "observedLevel": "unproven",
+  "state": "unknown",
+  "ambiguity": "crash",
+  "provenance": {
+    "observer": "broker-1",
+    "evidenceDigest": null
+  }
+}

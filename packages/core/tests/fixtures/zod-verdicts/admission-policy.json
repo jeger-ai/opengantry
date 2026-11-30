@@ -1,0 +1,232 @@
+{
+ "bases": {
+  "admission-policy:test/conformance/admission/policy.json": "7ec7c088dd6b273a4d925d98936d327e042135e89e4b98cd9db61c06d1387f15"
+ },
+ "verdicts": {
+  "admission-policy:test/conformance/admission/policy.json": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/requirements": {
+   "ok": false,
+   "paths": [
+    "/requirements"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/requirements": {
+   "ok": false,
+   "paths": [
+    "/requirements"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/rules": {
+   "ok": false,
+   "paths": [
+    "/rules"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/rules": {
+   "ok": false,
+   "paths": [
+    "/rules"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/rules/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/rules/0": {
+   "ok": false,
+   "paths": [
+    "/rules/0"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/rules/0/id": {
+   "ok": false,
+   "paths": [
+    "/rules/0"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/rules/0/id": {
+   "ok": false,
+   "paths": [
+    "/rules/0"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/rules/0/kind": {
+   "ok": false,
+   "paths": [
+    "/rules/0"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/rules/0/kind": {
+   "ok": false,
+   "paths": [
+    "/rules/0"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/rules/0/effect": {
+   "ok": false,
+   "paths": [
+    "/rules/0"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/rules/0/effect": {
+   "ok": false,
+   "paths": [
+    "/rules/0"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/rules/0/requireApproval": {
+   "ok": false,
+   "paths": [
+    "/rules/0"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/rules/0/requireApproval": {
+   "ok": false,
+   "paths": [
+    "/rules/0"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/advisoryRules": {
+   "ok": false,
+   "paths": [
+    "/advisoryRules"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/advisoryRules": {
+   "ok": false,
+   "paths": [
+    "/advisoryRules"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/advisoryRules/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/advisoryRules/0": {
+   "ok": false,
+   "paths": [
+    "/advisoryRules/0"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/advisoryRules/0/id": {
+   "ok": false,
+   "paths": [
+    "/advisoryRules/0/id"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/advisoryRules/0/id": {
+   "ok": false,
+   "paths": [
+    "/advisoryRules/0/id"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/advisoryRules/0/signal": {
+   "ok": false,
+   "paths": [
+    "/advisoryRules/0/signal"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/advisoryRules/0/signal": {
+   "ok": false,
+   "paths": [
+    "/advisoryRules/0/signal"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/advisoryRules/0/atLeast": {
+   "ok": false,
+   "paths": [
+    "/advisoryRules/0/atLeast"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/advisoryRules/0/atLeast": {
+   "ok": false,
+   "paths": [
+    "/advisoryRules/0/atLeast"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#drop:/advisoryRules/0/effect": {
+   "ok": false,
+   "paths": [
+    "/advisoryRules/0/effect"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#retype:/advisoryRules/0/effect": {
+   "ok": false,
+   "paths": [
+    "/advisoryRules/0/effect"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#unknown:/requirements": {
+   "ok": false,
+   "paths": [
+    "/requirements"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#unknown:/rules/0": {
+   "ok": false,
+   "paths": [
+    "/rules/0"
+   ],
+   "json": false
+  },
+  "admission-policy:test/conformance/admission/policy.json#unknown:/advisoryRules/0": {
+   "ok": false,
+   "paths": [
+    "/advisoryRules/0"
+   ],
+   "json": false
+  }
+ }
+}

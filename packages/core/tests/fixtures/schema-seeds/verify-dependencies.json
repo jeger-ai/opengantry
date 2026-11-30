@@ -1,0 +1,16 @@
+{
+  "schema": "opengantry.verify-dependencies.v1",
+  "outcome": "hold",
+  "mode": "enforce",
+  "enforcement": "audit",
+  "base": "cccccccccccccccccccccccccccccccccccccccc",
+  "head": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "policy_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "ecosystems": ["npm"],
+  "files": ["package-lock.json", "package.json"],
+  "lockfiles": [
+    { "path": "package-lock.json", "outcome": "hold", "base_graph": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "head_graph": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "graph_diff": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "approvals_used": ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"] }
+  ],
+  "approvals_used": ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
+  "reasons": [{ "code": "unapproved_package", "severity": "hold", "file": "package-lock.json", "location": "node_modules/x", "detail": "x@1.0.0 is not approved" }]
+}

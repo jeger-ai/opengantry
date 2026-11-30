@@ -1,0 +1,4937 @@
+{
+ "bases": {
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml": "5d2403e0901de3ec228c97930c79f2dafed209753ca3719a4c3ac9c7232366d3",
+  "mission:.gitagent/missions/MSN-0015.v0-9-0-ux-orchestration-implement-gapman-start-o.yaml": "0935e1eca2b58fff35a724b1d1fa845dbf290017b61d3140568900ff249c6e11",
+  "mission:.gitagent/missions/MSN-0020.v1-0-meaningful-self-dogfood-enforcement.yaml": "374883337931093a8aec9c3cba8ca3df9fa32120f82feba06f4032a3f9dc2f17",
+  "mission:.gitagent/missions/MSN-0021.mission-a-pure-cli-refactors-split-architecture-.yaml": "0f399017278a990d667b5fe4ebb7deef89f79da7c7a264548af9c40135d18216",
+  "mission:.gitagent/missions/MSN-0022.mission-b-cli-resolution-unification-msn-allocat.yaml": "be298714daba4af30c3c7dc15f1367bb69fee48d43eb50e53e32b98486f97454",
+  "mission:.gitagent/missions/MSN-0023.mission-c-cli-system-touches-doctor-status-parit.yaml": "68ee0d3014995f5b3817b1afa8dacdd4fb221296e2d1f288cf3dbe4df1a2064c",
+  "mission:.gitagent/missions/MSN-0024.v1-1-mission-isolation-stacked-pr-defense.yaml": "42701d8b3d18287344f061fa80d53a38d9f44a4c57da981a061d8be6a8ed42a1",
+  "mission:.gitagent/missions/MSN-0025.v1-1-trace-stale-evidence-git-blame-attestation-.yaml": "170c7d000dff67ecb50921e100507f5a778bc03b72f49df1977eb639b3f9f092",
+  "mission:.gitagent/missions/MSN-0026.v1-1-ci-target-lock-default-branch-pr-governance.yaml": "b9b1b3158af74c604558b302770a36a34b033f6725581764ade2d78eaffcffc6",
+  "mission:.gitagent/missions/MSN-0027.v1-1-worker-log-formatter-guard-prettierignore.yaml": "5f265a2dad04de72da0dce52aadeb9849a8447b91d69b29e10291b5b51257b88",
+  "mission:.gitagent/missions/MSN-0028.v1-1-verify-json-structured-gapman-verify-json-w.yaml": "b4b8735a65dd97e75bc6ee648b3d2db3f9bba7c492564aefd725811cb3ef948c",
+  "mission:.gitagent/missions/MSN-0029.v1-1-doctor-substrate-drift-compare-substrate-ve.yaml": "be9e85e6155532b99be7a9f5721b83c9d245b7f03be995496cf593090a937422",
+  "mission:.gitagent/missions/MSN-0030.v1-1-doc-semver-sync-readme-and-gitagent-readme-.yaml": "41842ff986264b79c662ad33c8322a323583920af8473eee3400822df018ce8e",
+  "mission:.gitagent/missions/MSN-0031.v1-1-thermo-nuclear-review-remediation-fail-clos.yaml": "d621e0e4b5060eddaff5f321b499bef19de2c740b0e07a87b6a83a0a7a84b653",
+  "mission:.gitagent/missions/MSN-0032.fix-import-layer-ci-path-normalization-42.yaml": "bd4418dd01a1825bc25eb7534f1e66625ede5794a24d7ae93352b40e4caf2979",
+  "mission:.gitagent/missions/MSN-0033.v1-1-1-maintainability-hardening-legislate-core-.yaml": "401776902a7e0c6a050f8580263d1ef236c9efe2dcce6bf728f9668603536d00",
+  "mission:.gitagent/missions/MSN-0034.thermo-review-fix-verify-pipeline-unification-co.yaml": "bebfff5878846ed7483225dd6c576ed7de1b449c9e46622ebcdfb96d7af4c860",
+  "mission:.gitagent/missions/MSN-0035.thermo-review-fix-trace-status-enum-engine-discr.yaml": "518b67f447c0c6bfbba20586b6897a79bfb73acf0680aa20784583bceaf0b293",
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml": "ca483866b093b1d6a024fac32aabef08ec223a7e2bfa296766b4de75e4a8b8de",
+  "mission:.gitagent/missions/MSN-0046.opengantry-2-0-0-release.yaml": "2d16326752f907b98f1909b725a632b387a31bac44bfadc25ab472fea37f1892",
+  "mission:.gitagent/missions/MSN-0047.self-healing-surgeon-foundation.yaml": "2f0e81c4097c55814bcda81c64770f708c5889cc48074d93d40425ce7ea5f5af",
+  "mission:.gitagent/missions/MSN-0048.import-layer-surgeon.yaml": "97c64106156f17ffb6ad314153c7aaa590d858439698f3cb54dbabdaaf483ec1",
+  "mission:.gitagent/missions/MSN-0050.configurable-git-proof-scan-depth-scan-depth-fla.yaml": "490f3118b6527e4153d2782b29ea1b4405ee54fe6685401f88ff7c99c724b3e7",
+  "mission:.gitagent/missions/MSN-0051.v2-1-stop-commander-option-bag-copy-through-in-p.yaml": "63bfbf6b6759608cf2a82337b95c41738b99a431200f3822aad3f55cc6299575",
+  "mission:.gitagent/missions/MSN-0052.wave-1-thermo-cleanup-n8-n10-58-56-57.yaml": "5b214ef00adb2bff3d5a350fb9b775b9e3a37d4797cc0aca8ae09f8836669c41",
+  "mission:.gitagent/missions/MSN-0053.wave-2-lib-consolidation-54.yaml": "4eca65dc625fe9151cdaa796676c903df485bb074f8a17f4ff3fb556547dc2ad",
+  "mission:.gitagent/missions/MSN-0054.wave-3-governance-enforcement-surfaces-25-26.yaml": "7b75d6e03f8c1421424a036e65226f3b06673a4e278a489f95baa4fba6fdfe31",
+  "mission:.gitagent/missions/MSN-0055.wave-4-metrics-fidelity-29.yaml": "ea760d6d41343c39365b3af28b32d709f432a6c0b69f7cdfd748c05c876d5a3f",
+  "mission:.gitagent/missions/MSN-0056.opengantry-2-1-0-release-version-parity-docs-syn.yaml": "ae97dbb4b7f41a136aeeff5909691fec4862ce13379b6dec666c4b5c60d8ef57",
+  "mission:.gitagent/missions/MSN-0057.issue-68-runtime-virtualization-with-post-flight.yaml": "da1c482d5de103c737a079fa69129031ade73c5d821c601caccfdec120b7ef1b",
+  "mission:.gitagent/missions/MSN-0058.opengantry-2-2-0-release-prep-with-source-parity.yaml": "c91bca5d2eda913a4262caaf7d400e3091ff5a2351e4af4545fbc6edad8fd71e",
+  "mission:.gitagent/missions/MSN-0059.v2-2-adoption-engineering-adoption-positioning-t.yaml": "8b44f3f51d7d963a9104e996eb32a11dec7029956ae56950c9a6041e8cbf7765",
+  "mission:.gitagent/missions/MSN-0060.v2-2-1-thermo-remediation-unified-verify-failure.yaml": "dd44616fe4f3120b9a4a7fa6adfeed3bc2780aaa3658f6ed3b2262038e20be1e",
+  "mission:.gitagent/missions/MSN-0061.v2-2-2-time-to-scaffold-public-benchmark.yaml": "197d23cce66d1f99cc42da53c141d7fe2b795465005002e23fd1c8a0785c3820",
+  "mission:.gitagent/missions/MSN-0062.compliance-fix-for-dependabot-workflow-bump-unde.yaml": "28e6e55193e8c0eeb50bb13436d50b7e3010cc510ae2a4c9bfb40fffb883da58",
+  "mission:.gitagent/missions/MSN-0063.v2-2-3-trusted-automation-policy.yaml": "eeb6851e0c87605f475f298fe0b3c9ba5551ee0434fa897c0f04c5774d04e0e5",
+  "mission:.gitagent/missions/MSN-0064.v2-2-4-release-parity-and-publish-prep.yaml": "3489ac33685a13f50f6a40bfb7900851d35790415a79367ee57ffb35c4afb2c8",
+  "mission:.gitagent/missions/MSN-0065.v2-2-5-quality-remediation-fix-recursive-test-gl.yaml": "0eb72149ee56d5874153b09f5a461387ae0642284825c63760dcd5183c9ca82b",
+  "mission:.gitagent/missions/MSN-0066.v2-2-5-release-version-parity-2-2-5-compatibilit.yaml": "9bff3faf69c3994e24f78cf6a51e7d9bcd6d8276f88dd0257a9c56224985c65a",
+  "mission:.gitagent/missions/MSN-0067.v2-3-0-105-gen-dogfood-generator-copies-template.yaml": "4982a4567a2dcdd86be9ac0b7a79364912cb1e0facdf36ec422c1fec0991cd7d",
+  "mission:.gitagent/missions/MSN-0068.v2-3-0-103-typed-kpikind-discriminant-on-verifyp.yaml": "3c059729f7d3776c59ef084c04c62d7a1941655c61ffe87a9a2a686db9729fae",
+  "mission:.gitagent/missions/MSN-0069.v2-3-0-104-start-orchestration-emits-tagged-audi.yaml": "3ec4cded3117dcb148c04d68c3a3b4f27de28b747ce0e5c954f539fe60a49a05",
+  "mission:.gitagent/missions/MSN-0070.v2-3-0-38-worker-log-integrity-checks-in-doctor.yaml": "7dce9abe055d22a12eea450f92d331cd78703b8ed7633750c91353c85da039df",
+  "mission:.gitagent/missions/MSN-0071.v2-3-0-106-manifest-glob-parity-trusted-automati.yaml": "f8af485b8b2ef5c577aa538d287e9f67a4a648be5f5901e38737000a73c6975d",
+  "mission:.gitagent/missions/MSN-0072.v2-3-0-102-collapse-verify-failure-pipeline-onto.yaml": "9dc53a651a914a9fe9967540076433a72fd50b3a0178cdc19c7c7b6a46bc9838",
+  "mission:.gitagent/missions/MSN-0073.v2-3-0-35-forbidden-zone-warn-at-legislate-time.yaml": "df4604d0a08a16e579880efd21e4f89528daa3b392e81d97e9791a3e43170883",
+  "mission:.gitagent/missions/MSN-0074.v2-3-0-release-version-bump-docs-remove-deprecat.yaml": "f32f4c795f567f654dd44690a1de39b2001db363991d65a4c22599544fb10e40",
+  "mission:.gitagent/missions/MSN-0075.v2-3-1-110-hard-rename-teacher-planner-worker-ex.yaml": "704d43bb73999efc42c48a27f375f2bcec42bfbe9be53c2d1069046da2d77ff1",
+  "mission:.gitagent/missions/MSN-0076.v2-3-1-17-adr-0021-break-glass-protocol-reconcil.yaml": "5eb13dc251a9981129d44e7758cdba452f926f836f09982a104a3ea458689ba8",
+  "mission:.gitagent/missions/MSN-0077.v2-3-1-14-mcp-write-containment-at-gxt-tool-boun.yaml": "c3d9c8ee36442283c46c6e39e618fae30c593796b529c5b090601dec6b6f3595",
+  "mission:.gitagent/missions/MSN-0078.v2-3-1-37-optional-planner-stamp-signing-tier.yaml": "c0ae5b064740ca2802939ec79eb29c9d036a30f3cff30c8f7e6dbbd062423d14",
+  "mission:.gitagent/missions/MSN-0079.v2-3-1-release-version-bump-docs-validate-tag-np.yaml": "f0573e192d947222c1fa6a3630d14be4144f690b23b5ac982e661bb64f44bfce",
+  "mission:.gitagent/missions/MSN-0080.v2-4-0-34-external-architecture-pointer-http-fet.yaml": "68db144c8a2978509765de29084907240852e15eee6194f6221211f3887f1cf1",
+  "mission:.gitagent/missions/MSN-0081.v2-4-0-36-verify-sarif-and-junit-export.yaml": "f179bc0eb060bcaf736d813493146276b1fe08125109d64ac57da316d555fd12",
+  "mission:.gitagent/missions/MSN-0082.v2-4-0-15-target-architecture-yaml-deterministic.yaml": "40943825033a8fb64085128a21c34b39c38d1cea58e06b2735683e1850a5cae9",
+  "mission:.gitagent/missions/MSN-0083.v2-4-0-16-architecture-rubric-advisory-llm-judge.yaml": "83b3c2592e75eb85c9328f5365d5786ead6af34bfb3f023d719f3f374e1d97f8",
+  "mission:.gitagent/missions/MSN-0084.v2-4-0-release-version-bump-docs-validate-tag-np.yaml": "29e464dcb43d224d8b2e99b81823ebeaa3a47570cb14675bcc37b2a8f116049c",
+  "mission:.gitagent/missions/MSN-0097.v2-5-0-122-v2-5-0-release.yaml": "81975fa2e20f9216b91e7f15d296a38dec159e273830ed949d90096d4d02d57f",
+  "mission:.gitagent/missions/MSN-0098.v2-6-0-defensive-profile-completion.yaml": "f41912496f2a0326e7f461d93665dee00d467e44ab8bc33a0c2a8f8b180718a1",
+  "mission:.gitagent/missions/MSN-0100.fix-audit-severity-net-loc-verify-failure-and-re.yaml": "8679d05cd14574615d7759729365efd6f456c776d5e1b4c05eb246c4f37a96e0",
+  "mission:.gitagent/missions/MSN-0101.typed-trace-failure-kinds-at-construction-sites-.yaml": "706020df9b208beab73a0d1876ca011e8aaeb5a6cbf49b1246d012c992cad97f",
+  "mission:.gitagent/missions/MSN-0102.discriminated-verifyphasefailure-union-delete-ve.yaml": "8f06cc0cbdb5715ce6bac6e39788796fcd93e8eb1f70c4e5b3bee410964933e2",
+  "mission:.gitagent/missions/MSN-0103.collapse-verify-presentation-pipeline-single-gat.yaml": "383d9688a81b072866d3d0b2097fd1eec0ae63a35a2891525688173c2caf346a",
+  "mission:.gitagent/missions/MSN-0104.shared-command-boundary-error-helpers-across-com.yaml": "5dd793e09eed0ddba815b17c7c115be45d464755623c00e99f5922614de46762",
+  "mission:.gitagent/missions/MSN-0105.rename-gapmanusererror-to-gantryusererror-with-d.yaml": "c818b52e89b2a91ecf93d5f661e373788f3521f00da3f85332200bba4773b2c0",
+  "mission:.gitagent/missions/MSN-0106.cli-tests-for-verify-export-formats-arch-check-c.yaml": "29f8439572cabccf37e58c2a92aa83099c8da8175bfdfdeacb92dfa9f4e96ef3",
+  "mission:.gitagent/missions/MSN-0107.v2-7-0-release-version-bump-docs-sync-validate-t.yaml": "449218b2ea05bc48ea0c70ddb2254dbec48f2ffc603f38b12f818ba974d5fa71",
+  "mission:.gitagent/missions/MSN-0108.v3-0-0-adr-0030-fast-path-discovery-scanner.yaml": "ee50f6d50cab0c45dd9b6385eb8cc9168c5ab318a5870943315d85e0845eb60d",
+  "mission:.gitagent/missions/MSN-0109.v3-0-0-discovery-scanner-init-discover.yaml": "d8c2767c908a26cd4e3e0a97df2bde03b8c0b48193b84298f827f3ec98690615",
+  "mission:.gitagent/missions/MSN-0110.v3-0-0-adr-0031-blueprint-agent-contract.yaml": "cace0a9c2708498ebc2a5d1bc20f6b953e2dea08f35dd9fa2c4424e2e1b59580",
+  "mission:.gitagent/missions/MSN-0111.v3-0-0-gantry-blueprint-agent-contract.yaml": "3b1ca26cf7d8658f87e8a3f7a8fbc821da76827626e44b28b962b0fdc63850be",
+  "mission:.gitagent/missions/MSN-0112.v3-0-0-adr-0032-failure-envelope.yaml": "b72a333c243a155a031355266f259c5dbada972e13d3c6c5d792e0829e39e329",
+  "mission:.gitagent/missions/MSN-0113.v3-0-0-verify-failure-envelope.yaml": "ed01c53f94c0e3aaf566728374a87bddc26d8221d061a3b191716b0e937698d2",
+  "mission:.gitagent/missions/MSN-0114.v3-0-0-release-version-bump-docs-sync.yaml": "80297b24dcdf1f0e9e06de154299baa596f74530b1778c835952164f7c82049f",
+  "mission:.gitagent/missions/MSN-0115.v3-0-0-adr-0033-domain-adapters.yaml": "7a54a9b21ca2cbbb2514a74365b2ef53357bb39472f08740409e8b190add7603",
+  "mission:.gitagent/missions/MSN-0116.yaml": "a094d26e69d6502911139a95467c50580ac8af8337ed04bebdeaf7378b63643c",
+  "mission:.gitagent/missions/MSN-0117.yaml": "8e4b99376737b4a067b0a64a757d655e42c00b15380fa5a6012cfe970b2e4ffe",
+  "mission:.gitagent/missions/MSN-0118.yaml": "3275d3ae074eac02fd17a20db514cd9b0c29d30db53a5dd48eedf3d089c50c40",
+  "mission:.gitagent/missions/MSN-0119.yaml": "a1bfc33ed7a51fe5da60d66889aa46c024a9beddc7f16770254954d22b35b69c",
+  "mission:.gitagent/missions/MSN-0120.yaml": "592dd467573bb83b2f1f5cf926530f2750fd01233ab8a0c83b3981efa2a6aacd",
+  "mission:.gitagent/missions/MSN-0129.yaml": "e2a269fce6bccb0e6d872751b4b40b5e12e795fac608b6f51d1dda61fd7f9e45",
+  "mission:.gitagent/missions/MSN-0130.gapman-rename-drift-cleanup-docs-security-publis.yaml": "d9da527212ce93d95a3e7d37bc5d2aba7f6397fd039022a4267046b8bb8a97e8",
+  "mission:.gitagent/missions/MSN-0131.docs-deterministic-metrics-inventory-link-integr.yaml": "1cacdb22c2372a24e1cbfb9287d69f4dc7671e4c55333635c98250678d5bfbdd",
+  "mission:.gitagent/missions/MSN-0132.bounded-content-trusted-automation-for-ecosystem.yaml": "8453a629658f2dba49cceba3d74b2b2c8b33e842025ab34df589de1cf5fae647",
+  "mission:.gitagent/missions/MSN-0133.hybrid-hub-spoke-local-engine-readiness.yaml": "769c4bacd6c058cd326ac002f7e3567e8035dddb6eb22d940c37cf7368dea8f3",
+  "mission:.gitagent/missions/MSN-0134.thermo-hardening-working-digests-single-shot-rec.yaml": "36f39b01df209785a064f51b295895657b0968666f7112ce30daa03fb35dbbec",
+  "mission:.gitagent/missions/MSN-0135.complete-regex-escaping-for-version-in-smoke-tes.yaml": "ad84143d2b387a47152d3aa630e2a90c89c317d7c91be9f08048ed30f508c0b5",
+  "mission:.gitagent/missions/MSN-0136.compliance-wrap-for-dependabot-setup-node-v6-v7-.yaml": "b83a6629a08714af156c8127883f8dd4388603280e2408573eaec9d0b168cbdd",
+  "mission:.gitagent/missions/MSN-0137.hybrid-hub-positioning-and-2027-runway-docs-read.yaml": "60c377712c76870db0f6a17a40edea53510500ed1694bf7a9ee319582b2f48b5",
+  "mission:.gitagent/missions/MSN-0139.pin-spoke-hub-boundary-amend-adr-0034-sole-fail-.yaml": "655dc1a09d0d932564be77edf08cd60a2892e6b556a37c0a6bb1264f95ba0b2b",
+  "mission:.gitagent/missions/MSN-0140.local-dx-flag-pin-mission-resolution-no-position.yaml": "dd15c216e6bfbe3ed0ea69e1607256eb74c3809c4a95ea327db548c6e3c7bc6c",
+  "mission:.gitagent/missions/MSN-0141.v3-1-1-release-version-bump-docs-sync-for-msn-01.yaml": "25a90dce638f8a5d1037d9a9a0ccaee16314b8164a19126ac4d43e9cdbc5c067",
+  "mission:.gitagent/missions/MSN-0142.phase-2-3-housekeeping-narrow-command-cage-appli.yaml": "b3a09f085ff024ee814fe79818cce63c8f6032007d954198917c1a841c8f1a25",
+  "mission:.gitagent/missions/MSN-0143.attestation-receipt-v0-2-0-signed-attribution-hu.yaml": "f316514dee37fecddf17ab035e9e9eb4f9ada3f4ac839c75f0d4e4d7f087e370",
+  "mission:.gitagent/missions/MSN-0145.m1-ci-verify-export-attribution-ingest.yaml": "7398725f39f65f4dff91f1cad6c1873ca88b50264d5b950c39cea4072ee80b78",
+  "mission:.gitagent/missions/MSN-0148.m2-cli-principal-hmac-keyring.yaml": "218d7a6e9b5c01c499f98982b3d72d30b14220837f20f4337155f98ab5f5b682",
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml": "e48149ab822d73a2abd63f56a8e3036778fa6149c5148fc74c884dfc45d6eaaa",
+  "mission:.gitagent/missions/MSN-0150.interrogation-gate-substrate-law-schema-manifest.yaml": "b8a2936d3f684e3c7606d714a45b04af6ee25905c50f14058c828007245679d5",
+  "mission:.gitagent/missions/MSN-0151.v3-2-0-release-interrogation-gate-docs-sync.yaml": "59d18127f32a4c1f476d4031729ce76d6764111b95e74a4dbf6cf4e15c68fda4",
+  "mission:.gitagent/missions/MSN-0152.v3-2-1-docs-release-legislate-entry-point.yaml": "080c6a1376d22a880a0d8cb3bedd34646f226b9e23dabbc482c93dc54575b5a9",
+  "mission:.gitagent/missions/MSN-0153.substrate-widen-gantry-tmvc-package-json.yaml": "41798f3e21ecd9575d6902f7a0cde236c72f99f0532c28f977ecbeb034ea3004",
+  "mission:.gitagent/missions/MSN-0154.kernel-library-surface-concurrency-hardening.yaml": "b0dce8e834ac2d36b1419e5cd75d0daaf60d2e1534ed9c2541cb21e912b4e3a2",
+  "mission:.gitagent/missions/MSN-0155.iii-integration-prototype.yaml": "bca3849356bf78507cafc5a87760dedfcce9445d5b9338417cdbc900bb6ad4bc",
+  "mission:.gitagent/missions/MSN-0156.src-facade-cleanup-phase-a-facade-deletion-and-p.yaml": "550c26eec0830ff7872465bd65fb3e3e8c218a650e2ca13cb2d1880e985491ac",
+  "mission:.gitagent/missions/MSN-0157.v4-0-0-release-version-bump-docs-sync-validate.yaml": "9bcad47210e1e65f7cc48a7df40e42d7a22ce4d8d8d5236584abc0b194d7860b",
+  "mission:.gitagent/missions/MSN-0158.site-and-docs-overhaul-upstream-messaging-verifi.yaml": "14cc076324bc51a685f2f8a7f2babd20571e5b68c68fc7fa18098cedd3f439bc",
+  "mission:.gitagent/missions/MSN-0159.productize-iii-opengantry-worker-track-a-self-co.yaml": "cd0ff53a8998e7ad91433484fc65dbc41e4a187167ef7c9212efa843a31b9456",
+  "mission:.gitagent/missions/MSN-0160.msn-0160-iii-architecture-lint-profile-under-exa.yaml": "666787a99ecf7b2642922234b20768c2a99e26888b9bd3942b83d8c741b46080",
+  "mission:.gitagent/missions/MSN-0161.msn-0161-substrate-lock-register-iii-architectur.yaml": "e5434f00bf8f370d0a0fdfa5a655b2cb57a73f7b153519faa91b3bd23ff75648",
+  "mission:.gitagent/missions/MSN-0162.msn-0162-default-activation-advisory-activate-op.yaml": "843465e783e6c408c1ddb8f4a1801eef3e2c7e21dd13d8f5c199824c6e91ec43",
+  "mission:.gitagent/missions/MSN-0163.msn-0163-a-create-validate-offline-mjs-composite.yaml": "27ccddd030965e1349800d894a1c6b3c09dc20a506e0c09c36cc8511b32a4401",
+  "mission:.gitagent/missions/MSN-0164.msn-0164-wire-validate-offline-mjs-into-manifest.yaml": "0318902e31f0149a929b2aef1805f497b1c063477451a6f58a7f616cece2b6ca",
+  "mission:.gitagent/missions/MSN-0165.msn-0165-automate-tier-4-governed-port-and-tier-.yaml": "bf22c7aa333bf6114a2185bf12b22fc1dd9218456b25cad7b08741a1846b3884",
+  "mission:.gitagent/missions/MSN-0166.msn-0166-bump-modelcontextprotocol-sdk-to-1-30-0.yaml": "683b2a519974f78a1442f2f05cdc3bfa374761f2d9ad51bbcf6d1c61a67765f3",
+  "mission:.gitagent/missions/MSN-0167.msn-0167-refresh-iii-integration-lockfile-hoiste.yaml": "668a7596f5e420c39daa019a072bc51fc40ddd7ccc9309cad0b6dfd6d7c925b6",
+  "mission:.gitagent/missions/MSN-0168.msn-0168-fix-codeql-alerts-redos-in-virtual-scra.yaml": "a20e6788e8ca1769d3095de0a5fd5a202c4102031e59a4b2e27dbe0047c3d790",
+  "mission:.gitagent/missions/MSN-0169.msn-0169-bump-iii-sdk-to-0-22-1-in-examples-iii-.yaml": "a4067de54e49ff649b5963c4c43ba5eee07aee362f77929a0f9334c50ce33711",
+  "mission:.gitagent/missions/MSN-0170.msn-0170-publish-the-north-star-manifesto-create.yaml": "c0ba0765db184db88bf07075ad58419cc6ede9416584890699bcb2d81659a9a4",
+  "mission:.gitagent/missions/MSN-0172.msn-0172-execute-loop-to-graph-terminology-sweep.yaml": "4abc73e9d0606b749974198e74bb2004fc273817cf2be4489a9cc1c87be54809",
+  "mission:.gitagent/missions/MSN-0174.msn-0174-v3-2-3-release-version-parity-package-j.yaml": "cd2232e546fc1edc31198d3df30910da25fb137c8ef04729be8ec9ed7494a495",
+  "mission:.gitagent/missions/MSN-0175.msn-0175-implement-track-b-iii-worker-bundle-wit.yaml": "92f7521bc23ae6adb085b6a335877f246a874e9d2c8e9b4f48f415976ceeb557",
+  "mission:.gitagent/missions/MSN-0176.move-iii-practices-out-of-the-worker-bundle-into.yaml": "37bc4387d619d4eb8b734b8c04ad5f59ca81ffea42c75a4d4b97732e85606226",
+  "mission:.gitagent/missions/MSN-0177.add-pluggable-gateexecadapter-to-kernel-verifymi.yaml": "738463a56a308709e8a08855450f8e4bb7c9e642c26dcc0b06c211089052e0c2",
+  "mission:.gitagent/missions/MSN-0178.legislate-adr-0040-only-findings-blame-schema-v3.yaml": "3d6b30fb604f731a4afb1b03b8d41e6d2271e959dec15be13e1a7c28bdd68139",
+  "mission:.gitagent/missions/MSN-0179.implement-adr-0040-in-gantry-cli-envelope-schema.yaml": "e670bc8a699421d22f2ad7a4d87229cf1b0ebfd9f5a4ad1ff121c98d5ecd1f3d",
+  "mission:.gitagent/missions/MSN-0181.gantry-report-project-overview-with-git-metrics-.yaml": "3b4f1278b33932dfaf7bf6402aafdffc6f97b373e0e32ecfe88b9efd065436cb",
+  "mission:.gitagent/missions/MSN-0182.gantry-cli-v3-2-6-patch-release-version-parity-c.yaml": "08895c2edef969fb2f54f5e44a14521ab3d63f290842d9b74e510c9f7133d913",
+  "mission:.gitagent/missions/MSN-0188.upgrade-the-verify-engine-from-spawnsync-to-an-a.yaml": "b072029767aa746fe675906a98f9be4fba039ff73f5dccd55c14e2b0e88379c6",
+  "mission:.gitagent/missions/MSN-0189.substrate-law-for-explicit-gate-adapter-routing-.yaml": "d5c6c446a625d10427a92902e936e9e5e32111b5a9d229f1c3229953ced4fe0b",
+  "mission:.gitagent/missions/MSN-0190.implement-explicit-gate-adapter-routing-in-the-g.yaml": "ae6a735db50b8005cf4cd44e2a52b4dc1316c27ee37105b37007c0529fc53314",
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml": "b161b49a93d98515c75ac432829c401be47f72d02a64df059a17ff6e99f97740",
+  "mission:.gitagent/missions/MSN-0192.dogfood-eslint-json-adapter-live-msn-0192-after-.yaml": "2b7e539ec06fbdc185cfc7789e9696808d67f93a225cf2b449868027ad9a7ee6",
+  "mission:.gitagent/missions/MSN-0193.clear-max-lines-per-function-debt-in-program-cor.yaml": "910f8f2aeb8fee35f83ced59c71a8240c319928df4ca0822704004b4a7202473",
+  "mission:.gitagent/missions/MSN-0194.skip-envelope-export-and-plane-ingest-in-gxt-att.yaml": "ca93a3ce3c05bd108888a1003cc249774ba0d81c47e9ac4631925c74d9d3b18a",
+  "mission:.gitagent/missions/MSN-0196.gantry-doctor-adapter-preflight-for-tsc-eslint-m.yaml": "397d82ff118e3bf656c74593631b4caa3b0a88231ff35f80a98154fd27db6727",
+  "mission:.gitagent/missions/MSN-0197.add-read-only-gxt-doctor-mcp-tool-exposing-gantr.yaml": "402a58030bfc8e8cf4e7e1bb5d6b5cd2df9e1fd2ac9f58afa6166a820eac39f7",
+  "mission:.gitagent/missions/MSN-0198.batched-substrate-governance-for-v3-3-0-org-cont.yaml": "3e37cd31bb1b2e9890ca3693f43025b6d72e085bda84b358f9f53ea227096262",
+  "mission:.gitagent/missions/MSN-0199.implement-v3-3-0-org-control-plane-in-gantry-cli.yaml": "128309c14d7c92d9db8cabce0752dc8e91ed489765acab354bb9ed98f2a5e777",
+  "mission:.gitagent/missions/MSN-0200.release-opengantry-v3-3-0-changelog-version-pari.yaml": "6a38f7d4293a381a1f5629cb7a461600d99916e8b52eb676b7a631b20d10b1cc",
+  "mission:.gitagent/missions/MSN-0201.pre-release-substrate-correctness-before-tagging.yaml": "92eecbc8adccc7bc15fec2abc46bf68853f9fb56c548c92f381c1bc93436a3e5",
+  "mission:.gitagent/missions/MSN-0202.make-the-kernel-verify-api-async-only-delete-ker.yaml": "9c1231b55ae7fb910f55209147c3dcb071bd29c9250c76cc595c737d282761f5",
+  "mission:.gitagent/missions/MSN-0203.one-gate-adapter-contract-typedgateadapterid-com.yaml": "addd0123915aab6072cbbc91e636a23e02d4c6d5b5d79a40fa05640093faccb7",
+  "mission:.gitagent/missions/MSN-0204.ledger-deps-correctness-first-gitrun-input-stdin.yaml": "a3f36a9d133d9386f90acb07bcc7ceb127d550792218ce1cf18b5bd623eaa650",
+  "mission:.gitagent/missions/MSN-0205.policy-simplification-shared-cleanups-resolveorg.yaml": "6253c7a64d7fb00e2ed096525eaa7dcf7d8e8d846af17690eebeb0ab690f0399",
+  "mission:.gitagent/missions/MSN-0206.doctor-preflight-selection-model-reuse-probecliv.yaml": "f999bc13c9a9dc8addc7c9a85e01b73cce710a97254ae63de20ca203a1d9ba88",
+  "mission:.gitagent/missions/MSN-0207.single-source-pr-mission-discovery-gantry-missio.yaml": "399c3f115be357149911cf9633b16272bf2dbf13f2e44c92033f8b95dce164d4",
+  "mission:.gitagent/missions/MSN-0208.release-opengantry-v3-3-0-amend-changelog-breaki.yaml": "b2498efeaada215bd307bfd8cbc30ddc48cbd21a95e9347ab4aea260b923d281",
+  "mission:.gitagent/missions/MSN-0209.mission-contracts-substrate-wp-a-planner-sealed-.yaml": "9c89bd79701b37529edbdf8589c02527ce98d9d989374a6e6632c00653ecac1e",
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml": "335545a1175399645b76ccdcc434da57fcdcbe9537e9d32ade280dbb7db11c08",
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml": "2e8af03a75b5fd0658206c135335c8dc4bf6575868fcd1c2766131832bf67070",
+  "mission:.gitagent/missions/MSN-0212.fold-contract-import-site-engine-into-canonical-.yaml": "b9cdc0fa4431bd1665e2c52678e056abb2bc0499e18909566e5060fa5f444f59",
+  "mission:.gitagent/missions/MSN-0213.adr-0045-empty-roots-dirty-scan-sentence.yaml": "e42a7b83a13597e410dd3df19273fce596bf0ac7d255f288187d3d96fb4cf59a",
+  "mission:.gitagent/missions/MSN-0214.release-opengantry-v3-4-0-changelog-version-parity.yaml": "7d8d324a722c1a2bd0d7ab72ad4dd7c6a2abcf62e52f1eca17551796dc15bbbf",
+  "mission:.gitagent/missions/MSN-0215.point-specimen-cursor-mcp-at-local-dist.yaml": "2c582f044c912c167119578532857bfd6d52d8c7e20c9b429d800f21caf2b3b8",
+  "mission:.gitagent/missions/MSN-0216.experimental-advisory-gxt-preflight-contract-and.yaml": "87882bbc8eba47110b7f188385dc9df6d99468a22bed41095d7d4980307ecd56",
+  "mission:.gitagent/missions/MSN-0217.substrate-adr-0046-experimental-advisory-contrac.yaml": "120732e0ae6baa67516df99ff46c719149ba4fb049c2354cf51aaf9a30aacb7e",
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml": "56a25d4cd3a64badbb58bde78ca1c57deda7ce959f0d9e10e7a64575c7bae3d6",
+  "mission:.gitagent/missions/MSN-0219.remove-cursor-mcp-json-from-dogfood-parity-exemp.yaml": "e8d8be12bc02e9c35340527242db13c429962c9fc54723fc83cc7cc8771d6ac9",
+  "mission:.gitagent/missions/MSN-0220.harden-experimental-jev-pre-flight-classifier-20.yaml": "25ca3dad635435da3c78f107dca8b03210b6018bf7dd540409e0ca960d234a28",
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml": "ec0d0407f580e13266239d0d8a370aafdc7e3f499446fc4464225ec74f4b485e",
+  "mission:.gitagent/missions/MSN-0222.gantry-verify-format-text-sarif-junit.yaml": "358ce3976713c4d9fcbac47b8f02b477884a4fdb7df336c5d8914cef4f279510",
+  "mission:.gitagent/missions/MSN-0223.collapse-verify-export-to-one-document-stdout-mo.yaml": "26476e1f31bcca63e34380feac318993e8ba565774da559eee160fe8b039808b",
+  "mission:.gitagent/missions/MSN-0224.document-mcp-launcher-sarif-and-junit-ci-exporte.yaml": "6ea92c39dfea116905caf1584523063e5c16db3608761e9bd4da3f3db1f4490d",
+  "mission:.gitagent/missions/MSN-0225.release-opengantry-v3-5-0-version-parity-changel.yaml": "9f5de77dd53b1b8de2dd4b48a3f98838780782dd4e67910f6523f708f8ad5ca1",
+  "mission:.gitagent/missions/MSN-0226.add-an-optional-local-sqlite-vec-contract-index-.yaml": "2247c13a844a8f47713050a7de9261b22e631bbeabf3ca27dcb8a385a7b9fdc0",
+  "mission:.gitagent/missions/MSN-0227.arm-the-tracked-pre-commit-hook-so-a-local-git-c.yaml": "baa566fe74d816005425cf95c9b98d4418bba01b01478d9ad4a5def1f9516e1b",
+  "mission:.gitagent/missions/MSN-0228.restructure-gantry-cli-fold-lib-prefixes-into-di.yaml": "887ca22493adb86e6c100bf7803478ffa91e07ac7b92437c2c330d537e32bb26",
+  "mission:.gitagent/missions/MSN-0229.port-orphaned-msn-0195-adapter-hardening-onto-cu.yaml": "1833077ebaf8099cadfd313080b7ac7d498b67a27eaa1692fb74e2a7208de68b",
+  "mission:.gitagent/missions/MSN-0230.release-opengantry-v3-6-0-version-parity-changel.yaml": "09cf4a3d98b6a9626acd7fd255437e177c047668f24c0e6aa98163697eb48be3",
+  "mission:.gitagent/missions/MSN-0231.sandbox-os-tmpdir-per-npm-test-process-via-a-pre.yaml": "67d0040f08f79ef04114bfa9936131a21e0a73308aa1fc0b5b6ac56b9331c2ad",
+  "mission:.gitagent/missions/MSN-0232.preload-the-per-run-os-tmpdir-test-sandbox-in-de.yaml": "8708a89d7d34d9b24cc4f587e2b6ec94334291215cac7ba940d932d7d5c02d5a",
+  "mission:.gitagent/missions/MSN-0233.add-zero-config-gantry-cage-command-snapshot-bui.yaml": "5219bbc51eeef118183bcdc3884b907791c9535241ddba3f15c802a4d317fc1c",
+  "mission:.gitagent/missions/MSN-0234.document-the-zero-config-gantry-cage-command-and.yaml": "cdcc5e48dcc7292de9ba10e4e364c66a90a45b5c4717da2fe2987d8a02bedd05",
+  "mission:.gitagent/missions/MSN-0235.cage-human-output-for-launch-print-an-upgrade-fo.yaml": "42d21c6cd878f58c2ad44d069b389b442a35d397ed451139423d139a131ee7b4",
+  "mission:.gitagent/missions/MSN-0236.release-opengantry-v3-7-0-version-parity-and-cha.yaml": "e67ad09631d480f1aaff3b1beedb9c9f94c6c93d2c321d6a9bf7c3107c9924b8",
+  "mission:.gitagent/missions/MSN-0237.gantry-cage-live-mode-and-push-guard-watch-prote.yaml": "2d746a832246eb78c5826dcc198c441d1b8f25c9a5209d1696809b252d3f2038",
+  "mission:.gitagent/missions/MSN-0238.release-opengantry-v3-7-1-version-parity-changel.yaml": "d944f33be9eddaae2fdd324d0240cb0916e8462783f92d9d5646b36adcaa56bf",
+  "mission:.gitagent/missions/MSN-0239.gantry-cage-per-project-protection-additive-only.yaml": "97a9863abbe08683f4e580bdff79b6b7850e82ce89f6971b9109e080e5a5f1a8",
+  "mission:.gitagent/missions/MSN-0240.gantry-cage-suggest-standalone-developer-initiat.yaml": "0ea6e1e3be2a2d2ecc4e35d5550691a8a9604f1aebd7ac745fcbcc88cf1f1603",
+  "mission:.gitagent/missions/MSN-0241.substrate-adr-0047-config-file-format-convention.yaml": "c3790fac61348955f51b028399860958e417682b55561a910331e08e1bf1dd39",
+  "mission:.gitagent/missions/MSN-0242.gantry-cage-suggest-also-propose-committed-git-h.yaml": "b5081eef4773e926a9ff30d0b3c1593d0d1b85b5c07465a9d023308237b6fa5e",
+  "mission:.gitagent/missions/MSN-0243.release-opengantry-v3-8-0-record-adr-0048-cage-t.yaml": "bda85d2617bed770bad340e81e3616ec26940b8baf668e47800c2ee5ea3b5360",
+  "mission:.gitagent/missions/MSN-0244.cage-guard-dog-kill-switch-and-default-mode.yaml": "d8cc4814681cdefc7dae6d65c619c3a1a01930edbcca8e6df5087f2070821313",
+  "mission:.gitagent/missions/MSN-0245.substrate-adr-0048-cage-halt-and-default-mode-docs.yaml": "90459d4bb36dbae65e8fcd74fc0cb79bb5a8660ce01d5a7ad1e490dfe9415940",
+  "mission:.gitagent/missions/MSN-0246.release-opengantry-v3-8-1-cage-contested-file-halt.yaml": "51f7efdbc6eab6f8f37d8906684ed822d4d180afee891e92d891651101228caa",
+  "mission:.gitagent/missions/MSN-0247.bump-modelcontextprotocol-sdk-to-1-31-0-and-fast.yaml": "12fef43a061df5cd8cb1d0b49b0b83ef2d1c3f29fea0f9e68f0491cb6c115947",
+  "mission:.gitagent/missions/MSN-0248.upgrade-typescript-7-and-commander-15.yaml": "e418be9deabbbe0ccc2cb39256bc979561f0d5dd462975c503eed9008abe0107",
+  "mission:.gitagent/missions/MSN-0249.bundle-dependabot-eslint-zod-and-integration-bumps.yaml": "9e7022f51b60cfc8df87c4fd41735e401c6cace0425d0129a9ac75f5da2c80af",
+  "mission:.gitagent/missions/MSN-0250.record-adr-0049-technical-flight-levels-compose-.yaml": "fb2d6167b1b686e05262029728e83b1d323d59fd4966c02a496e064fb2e98cd3",
+  "mission:.gitagent/missions/MSN-0252.publish-slim-opengantry-cage-npm-package.yaml": "040e5118b4c7cef92d9c1fc9d4858d9f34c7eca748a01001e24094a325297757",
+  "mission:.gitagent/missions/MSN-0253.cage-signal-trap-and-journal-recovery.yaml": "c012e48357c404855a2af71ff96da1d8833a6a89d10f1b59a58e57be2493064a",
+  "mission:.gitagent/missions/MSN-0254.cage-size-cap-fail-closed-adr-0048.yaml": "280009af3822582b5780b0b6576349e4a98790f7a40bee931cf311e59a27144b",
+  "mission:.gitagent/missions/MSN-0255.cage-follow-ups.yaml": "4654aadb95656983326fe3d18abd52cbe94dacea1217020525159b9771d7bdd5",
+  "mission:.gitagent/missions/MSN-0256.release-opengantry-v3-8-2.yaml": "215f4bb10394af3eebc4eeaaf3a814e4ab58b26d264a791cba756d87dd09dca3",
+  "mission:.gitagent/missions/MSN-0257.idempotent-npm-publish.yaml": "d8f271e811123b702ebd9eb989f54813d0216c013288f3dbd905cca0cb080066",
+  "mission:.gitagent/missions/MSN-0258.gantry-cage-bin.yaml": "bc14584f784f41b8e33f39dc944730f271f20bf075a36a7d6af4a949f999a550",
+  "mission:.gitagent/missions/MSN-0259.npm-trusted-publishing.yaml": "d09e60d8050c77604e4aca3dfa33caf13aa0c9d3c539574d09d410c8e0d898a7",
+  "mission:.gitagent/missions/MSN-0260.release-opengantry-v3-8-3.yaml": "b6b877b8ca5ac71f246c77d2b769bdecfce5c0c83a9adcb05f06be4caee171f0",
+  "mission:.gitagent/missions/MSN-0261.npm-oidc-diagnostics.yaml": "318ef9804f868d1fbb81894de57f07a9f5729a68091a6c5cd72656844e8ddba2",
+  "mission:.gitagent/missions/MSN-0262.iii-example-lockfiles.yaml": "1b3f12cc31fb4cb635f3a2f92529f77b4b8cffc31134fafe64d45e2fabb5eca2",
+  "mission:.gitagent/missions/MSN-0263.ci-iii-example-install.yaml": "87385bd1ddfb02211215d45ece738a9033de33c5a65109b2495e6b5321fc5929",
+  "mission:.gitagent/missions/MSN-0264.gate-g-logo-in-the-readme-and-docs-replace-the-s.yaml": "976120d58f95e27ff42a09515cd6fbf995bc192abd2047b1aa5eb8fda39a2d76",
+  "mission:.gitagent/missions/MSN-0265.cage-macos-support.yaml": "2c57381cabe5e1efda3a6540b589fac9e58613b658b43fc7754c9bb2e40fff35",
+  "mission:.gitagent/missions/MSN-0266.gate-git-env-isolation.yaml": "4220f5947b6bfa3ff9c7a47b3a13f5acf9f14fcbbcb5186db9977cb0a86981d4",
+  "mission:.gitagent/missions/MSN-0267.cage-check.yaml": "bbbd88e7ee63a83b6da9d129fe036f407382cf7ba83809f4e68f94edf69bf419",
+  "mission:.gitagent/missions/MSN-0268.cage-watch.yaml": "d1f0f2844ac64995d1ff17818041cccdf92708c070b5eecb2c049626fc0e1e6d",
+  "mission:.gitagent/missions/MSN-0270.docs-overhaul-restructure-docs-into-cage-start-g.yaml": "6141def5ef08ec9979a40004c53183d6dedda0c018e020a8c47f7073839d7060",
+  "mission:.gitagent/missions/MSN-0271.dependency-bundle-eslint-js-10-and-example-typescript-7.yaml": "97f28306c4d5c813d3a0fe498daf1894b4b37c7e89979125a3b9a2e445829d9e",
+  "mission:.gitagent/missions/MSN-0272.release-opengantry-v3-9-0.yaml": "54e1263895386b51a856d754fdfb1bcf435f04dd90cf451338096a23fe115d3a",
+  "mission:.gitagent/missions/MSN-0273.clean-build-prune-orphaned-dist-modules.yaml": "0bca70f89a134f914885614055c956dd2b713ee71648b425fab7ea5ac6f7aeb5",
+  "mission:.gitagent/missions/MSN-0274.manifesto-rewrite-flight-levels-ladder-and-floors.yaml": "edf27453c9f444ad5c7177ebf48ff26b144a10d91d1f79b2342d1ed337525c1b",
+  "mission:.gitagent/missions/MSN-0275.cage-dependency-freeze.yaml": "af99ae87b73c05b60b152d7dad85f77d5d56ae852c93adf2d0cb7645b9254cc6",
+  "mission:.gitagent/missions/MSN-0276.cage-scope.yaml": "a1caecd57f430b0c0275435dfb1457648d24451f88d6dd22c08411e0d8924f5c",
+  "mission:.gitagent/missions/MSN-0277.verify-contract.yaml": "21bca58a294fcac261268547684d38a6c8a190ddbe8c2aed767ed992ca9db8a1",
+  "mission:.gitagent/missions/MSN-0278.adr-0052-structural-law.yaml": "9d5d783427f84fe3a14191c4160ddd5181c936b6f504ba06be6e904d40e36d60",
+  "mission:.gitagent/missions/MSN-0279.verify-imports.yaml": "a03f25e72d1dd616f2b73a9f9fa66d61beb24128b7ba89e05830d7e4d1193eaf",
+  "mission:.gitagent/missions/MSN-0280.planner-noreply.yaml": "d1a329a1963d0111d21b0d5abdd230dea782e62aac756a4cef42e6ea4b9f8500",
+  "mission:.gitagent/missions/MSN-0281.adr-0052-step-1.yaml": "fde8eb79e8a90480180c27b1aa42b3319cf5a5054ee3c500780332f96d6aacb1",
+  "mission:.gitagent/missions/MSN-0282.core-git-packages.yaml": "13943bddef42654d86175c7135fa4d6daabadc4cbef4f11fc7b4bc0e6e0fab32",
+  "mission:.gitagent/missions/MSN-0283.cage-package.yaml": "15e38605c738d67a40d5c103c9106820b1120193e0733427dbf5ed1f776bb51e",
+  "mission:.gitagent/missions/MSN-0284.law-model.yaml": "62f86c276bdf0a451bca2b377c082a32e6e66399aee5d60f5338a416d5ca26a8",
+  "mission:.gitagent/missions/MSN-0285.import-rules.yaml": "190b2e2f01eeca4c12941b02ff6f9ec289007a923a9215c9b620ec6b378a0fe2",
+  "mission:.gitagent/missions/MSN-0286.structural-rules.yaml": "6aa87d1dfa47aa9ee9e4ee3ffa2252ffc9093e27fa2c3339b0e03571d96c7861",
+  "mission:.gitagent/missions/MSN-0287.run-record.yaml": "65f27da707be2c3c4dfaf153d4e023f07646ca521622c3fcbe74b0269f39ba9c",
+  "mission:.gitagent/missions/MSN-0288.gantry-hook.yaml": "2ba712cade738a16821ec87ee6d37612f62980b8f9cbc9323d1bede03e6556dc",
+  "mission:.gitagent/missions/MSN-0289.ci-commands.yaml": "1d3c957d3eaea8c845e4a87bfbfc5748fae31347ab1db5100d4835ba77a3f2a6",
+  "mission:.gitagent/missions/MSN-0290.runtime-helpers.yaml": "51c47322396095b80253ea12a0b4068a67df7bc047a0bb03f872500ec1e71d3b",
+  "mission:.gitagent/missions/MSN-0291.core-types.yaml": "dd3bfb9340288ac1d0d10f5cbe3aafa55b9d99c33956929f1d1f3ed4c4d9c9fb",
+  "mission:.gitagent/missions/MSN-0292.plane-package.yaml": "264550ac899f984c325965faee490ebc9a8f6b7bc3d0957f6bcf3e161143440a",
+  "mission:.gitagent/missions/MSN-0293.park-drift-preflight.yaml": "dccdf0e65fa2a7ad795aa0e359cdabd91804caac565d9be2d94f6ea9612bf5a3",
+  "mission:.gitagent/missions/MSN-0294.park-defensive-virtual.yaml": "c6b8a4f6b8621842d7e503e84e3e2f97fbef4c4066990134abbbb2046962463a",
+  "mission:.gitagent/missions/MSN-0295.remove-facades.yaml": "94207cd165af3887573c6482946b4950e2605a055ce9aab42402a8ac6c6d02b3",
+  "mission:.gitagent/missions/MSN-0296.one-schema-library.yaml": "239c71c5af971621da689533f1592a425a8a7acaf0b64e2146737d6f0d97cbd9",
+  "mission:.gitagent/missions/MSN-0297.command-spec.yaml": "fcd3ef0d43ace06955d3e90a600d50f6c37047e2cbc733d9dd57f39ac5ab77fb",
+  "mission:.gitagent/missions/MSN-0298.one-output-layer.yaml": "842519c6a12513e3c5806018f82caf44e775799e1f918bf53393b38239ae155a",
+  "mission:.gitagent/missions/MSN-0299.one-name.yaml": "3f987ff8148e412686df8da3c18cf03efe4f5961323dfb7596e70562cba40b44",
+  "mission:.gitagent/missions/MSN-0300.one-vocabulary.yaml": "1c0d5a64627c92d56e58060034ac923cae32fa63b56eba8749dd3178c7e2d6ed",
+  "mission:.gitagent/missions/MSN-0301.manifest-yaml.yaml": "8af7e940ecd96ef6028a5cdb29da2a955cb9bfe615c446dbc393ec14dc669f7e",
+  "mission:.gitagent/missions/MSN-0302.config-yaml.yaml": "b2440cb2145b59b52d3b01b8ac9b41115776292c562c3dbf6fc9316ca2c7ab26",
+  "mission:.gitagent/missions/MSN-0303.architecture-pointer-yaml.yaml": "3a177c1e28a6be767b6e14d9cc446035da530bc12729fe536688f498bec49705",
+  "mission:.gitagent/missions/MSN-0304.policy-pointer-yaml.yaml": "490ce4d4cf8f349788fc63985841b1dbc7af900040a39dbd9eed5e97742e6874",
+  "mission:.gitagent/missions/MSN-0305.release-4-0-0.yaml": "f6146b9ed5250474d32b7e4f5eaedb6cb6548521be6c8f18e254f9c6fd525634",
+  "mission:.gitagent/missions/MSN-0306.law-file-table.yaml": "3babbbebb8cc17aedc50a4e98bf77ea161c682cd3cef9fbeb43f563d46957c30",
+  "mission:.gitagent/missions/MSN-0307.one-path-matcher.yaml": "106badcef4724d5bc7b7235fae9d662dda3f205426f3ed68c6399ac8ca7a7b44",
+  "mission:.gitagent/missions/MSN-0308.no-command-spec.yaml": "9f82ccd0e9092abe92eeba278e25c1a20d5f70606edf84847d9ac178b92e9e4e",
+  "mission:.gitagent/missions/MSN-0309.adr-0053-path-law.yaml": "dc831288a241a4e8dc99b15a996f91ddb4d25096665f4557556523be340a67ad",
+  "mission:.gitagent/missions/MSN-0310.core-path-law.yaml": "4cfed598d611060cd7141eb61928c6c51344a8f889daf55d6f9571d34edd45ab",
+  "mission:.gitagent/missions/MSN-0311.missions-path-law.yaml": "7bcdddd49d7612924a7242322cb30094decf3348e0099cbb827c3196fdb19057",
+  "mission:.gitagent/missions/MSN-0312.cage-path-law.yaml": "4addd06a3e9ce7e8d29f87c22095feedaf9f061e0198ec9ea3da9fe380c2f3c7",
+  "mission:.gitagent/missions/MSN-0313.verify-path-law.yaml": "e58e7c8011f083e92b8b197cf6851a1702a3e6cfda4017d306748a2c5e62ced8",
+  "mission:.gitagent/missions/MSN-0314.adr-0054-package-graph.yaml": "984adecd15a1777287cdf8a3172d4e3cd7f96a93e7915a3b6685119c9183ba24",
+  "mission:.gitagent/missions/MSN-0315.facades-go.yaml": "d2834b5cce4884439aa0a2d7cad869d50bfc8091849c02966fd186522be0570d",
+  "mission:.gitagent/missions/MSN-0316.slim-cage-entry.yaml": "16ca351525c8e501df62948e07afec244b5dbce2700f6785eb9ce9c870668942",
+  "mission:.gitagent/missions/MSN-0317.verify-package.yaml": "c3824c367a885684be8fdab6a9d135295196e2ef919a086e2c7a60b82952336a",
+  "mission:.gitagent/missions/MSN-0318.org-perimeter.yaml": "aba5f6fc2a41a5dbc0a456846991eed11b6160a6a20596300135eb23807899cd",
+  "mission:.gitagent/missions/MSN-0319.missions-scope.yaml": "73e9db6aeb896567536b64eb85ce092dc0c57afffecd35297759c39603c5de5e",
+  "mission:.gitagent/missions/MSN-0320.missions-core.yaml": "9063373c24247b24428c6f777699d8f4b3724000cb307c5f6166cd0b22fc8c06",
+  "mission:.gitagent/missions/MSN-0321.missions-runtime.yaml": "3ee840b7638a79e89ccac50dbe5ae86caa2a9fb687fe87313728f8c35a8cb62b",
+  "mission:.gitagent/missions/MSN-0322.missions-verify.yaml": "869be32a006527fb0208a7203f9c148c8b859d3507621fa8c170ae30df78a4b6",
+  "mission:.gitagent/missions/MSN-0323.missions-upgrade.yaml": "d5876c1a19adfcb7554368e9c54b7ccec54482f53cedcd9fa91f179af713c07a",
+  "mission:.gitagent/missions/MSN-0324.reporter.yaml": "3306803817112251936efeb3c7720e0fac3e64d385cf08d468f0dd7515b2974b",
+  "mission:.gitagent/missions/MSN-0325.cli-by-role.yaml": "812d0a69a152a8f2f3b74926f4f51cd3d05be11a00840ac3e4f964622e12e84d",
+  "mission:.gitagent/missions/MSN-0326.release-notes.yaml": "4909cafb20714faea123866e89251aca0ed111e46af328a170bdb33b5e2053aa",
+  "mission:.gitagent/missions/MSN-0327.substrate-notes.yaml": "92468a68ed401cfcec46c6a75817b6361a6eb9df500c880b18bcf94e7c6bc29a",
+  "mission:.gitagent/missions/MSN-0328.dependencies.yaml": "b31117a2784d837a1cc95c2b1f133b759b1a04a78a1da662d2b7aca8817108db",
+  "mission:.gitagent/missions/MSN-0329.arch-aliases.yaml": "79f37c1c1e4e9b5c24699080ee88144f5ee9d139fbf3bb5eaf715f768793fd19",
+  "mission:.gitagent/missions/MSN-0330.warnings-as-results.yaml": "132bdbb83d68c9bcabaf60675ba8e301aeb1127e69f82d86d7fa6dc55b31abb0",
+  "mission:.gitagent/missions/MSN-0331.scope-law.yaml": "9b226865add79c1c4c485a936be4a3f60ea12077b92e5b071aa89e7a416dc814",
+  "mission:.gitagent/missions/MSN-0332.cage-law.yaml": "ba1e5e45ba88cce1370fd3680e6458d01f57676a4bad8afc509ae5085fc49cf6",
+  "mission:.gitagent/missions/MSN-0333.output-layer.yaml": "decca37ca31eb5041318a4b76e0dd3c8018dc4d4b75431dd73f21e39428b3f02",
+  "mission:.gitagent/missions/MSN-0334.scripts-into-law.yaml": "cfaa24ea5a0e0900e3493f01ee381da3deccf2dd408afd4ccafbef1d79f3c522",
+  "mission:.gitagent/missions/MSN-0335.law-file-helpers.yaml": "e8bf323c8a1ae9f99954da3e5f2bdb8e5e951553c1b1256439d963470ce32a82",
+  "mission:.gitagent/missions/MSN-0336.missions-boundary.yaml": "9e6ace27a5f746ed65f63f56119dc611a3f25c2346dcdba0b7d329e4f8970480",
+  "mission:.gitagent/missions/MSN-0337.cli-boundary.yaml": "de27915f6f74589ba2bb642c3a93b7928b51958a51acbb0ab922367168987ad1",
+  "mission:.gitagent/missions/MSN-0338.delivery-facts.yaml": "d6551a090905ddfb4b7ef6dbb47c47bcda6e5993ca034ed2776b44bb9cac0c29",
+  "mission:.gitagent/missions/MSN-0339.changelog-3-8-1.yaml": "a5d8c46b853dec76583ac72addc0a3e4885dd577f94b457e9b332a605a6945c9",
+  "mission:.gitagent/missions/MSN-0340.verify-contract-sarif-junit.yaml": "c3aa0515e13db3bcbca128f62078cd3952bc7115bd241f03b25d30d25b7d741c",
+  "mission:.gitagent/missions/MSN-0341.verify-keyless.yaml": "0ff21fa91a6fc1b2706e46f29744ea85896209404e358e43aed7903014ae7bdb",
+  "mission:.gitagent/missions/MSN-0342.verify-package.yaml": "ff1c034b666ffe083f71d05f08cbd04500e928ddca833df660eb804ea82627e8",
+  "mission:.gitagent/missions/MSN-0343.read-guard.yaml": "eb874c0d05fbc528d6bb093fac180f86c85da9c207402593f2ac9b1ae54f9bd9",
+  "mission:.gitagent/missions/MSN-0344.pre-push-remote-base.yaml": "11738179c2546f270d957dd9f280f26091c2f8c9b864426c9e02b3ce1eb73e45",
+  "mission:.gitagent/missions/MSN-0345.empty-skill-area.yaml": "3ba6c55c9361ebdf8d0e6d51f54e94a9b0d1d4d94d50c6e69cc0765d5e6ef0ad",
+  "mission:.gitagent/missions/MSN-0346.v4-cleanup.yaml": "b3cecb1abe188fd4a62ce0a0b520c2683ff343b6dca63f8bf8d853c734f88412",
+  "mission:.gitagent/missions/MSN-0347.dependency-updates.yaml": "4fbeb1d335ade7d87267b8005bb0ec42d0d6dd4f90e3e1c8a60b9821bbc2391f",
+  "mission:.gitagent/missions/MSN-0348.test-integrity.yaml": "95902b6bd5d8dcf4ac94235ba9bd53907860d01eff50d9cf0a531227f22fd8de",
+  "mission:.gitagent/missions/MSN-0349.gantry-adapt.yaml": "9262c803420fcda65fa6454dbed1e54d91091158edd42bdab6194035ade290f6",
+  "mission:.gitagent/missions/MSN-0350.sandbox-policy-adr.yaml": "05b1d68296f10d0e4df19fbc938a17a984469224ee0cd44b8d0340cf6dce9260",
+  "mission:.gitagent/missions/MSN-0351.lockfile-local-packages.yaml": "52b1a552b7f9f27a331298d660836ef2fc5f6623fcccd56c197bc04052104e46",
+  "mission:.gitagent/missions/MSN-0352.sigstore-4.yaml": "114b8d6f19a1e70821e0d36583f2f0619852cbfadf924b6d05dc19f80637fa1b",
+  "mission:.gitagent/missions/MSN-0353.adr-0061-simplify.yaml": "ebbe4cc957005bce03d896ef9f1fbe56b7fed730c27fe6aff9fe34366a7eb8d5",
+  "mission:.gitagent/missions/MSN-0354.remove-reporting.yaml": "140d8f0a42a609062b371cf4f2f161dd97611e1f66fc0a616f2050d5f86e1035",
+  "mission:.gitagent/missions/MSN-0355.remove-kpi-gate.yaml": "30e08ad56d6b21fb08145bf6b1ce5301b4b6736aab44ff0c28c5e0e38854f100",
+  "mission:.gitagent/missions/MSN-0356.remove-discovery.yaml": "bf5e29427aac26d67620887d45aa94de3a1d2869d94a151f0ac7c10a262cd05b",
+  "mission:.gitagent/missions/MSN-0357.cli-merges.yaml": "05254a1360c297cff262ece514fed05bd2ac69574927bbf508a2d7f3944f13be",
+  "mission:.gitagent/missions/MSN-0358.mcp-trim.yaml": "91bebf4789057562872dbb0e57a02dd332c7f1ecbcdfb0667b2cc8a13ca2599f",
+  "mission:.gitagent/missions/MSN-0359.verify-ring-clock.yaml": "2d0a18247a0ac6fb491f35e3654717f6c84245c73339aca9429318bcb601ec8c",
+  "mission:.gitagent/missions/MSN-0360.one-failure-shape.yaml": "4a111c5846c57bff7982833b34dd69c0172f51edde7975d0782f8f260cd458af",
+  "mission:.gitagent/missions/MSN-0361.digest-only-findings.yaml": "c94716762a78aa924f38290646cfbabb7435c94c6961c8066d497eeda0dafc9d",
+  "mission:.gitagent/missions/MSN-0362.verify-changed-paths.yaml": "939670d26e1d346429d6f540be1175ddbc93f16f58198ef8b2f4cbc3e2ed08f0",
+  "mission:.gitagent/missions/MSN-0363.verdict-keyring.yaml": "738e57a4ecbf4f736b6864b2d20bd11b78b7adc065bdfa9c66f7f4c350f6104f",
+  "mission:.gitagent/missions/MSN-0364.run-record-receipt.yaml": "766194c2324b8c5110b91794e20d2a9cff9d447c1d44439795b83e1d15683f72",
+  "mission:.gitagent/missions/MSN-0365.pepper-free-ledger.yaml": "547f6f14bfe9bfc5e4be076f7c22d9a31c821d517b75f9d1f9459e8bc370e4db",
+  "mission:.gitagent/missions/MSN-0366.doctor-decisive.yaml": "c64e4aa138013f02b836b7a845564e90ae97440341f2254c9bd93c0330cb8311",
+  "mission:.gitagent/missions/MSN-0367.dead-flows.yaml": "52ed5fa155ab637f47d22bb65d788fa5a41ef32540a60ffbc0fa144949d952d8",
+  "mission:.gitagent/missions/MSN-0368.flat-shells.yaml": "ae84e3b62cf05f0855e19e0c324256f43d34129b6a0804dc4e431ef0fb0cf0b0",
+  "mission:.gitagent/missions/MSN-0369.docs-4-0-sweep.yaml": "b25ba3c5e8fba234bfda3d4a42f9c5e723ac935e3168777a92ceac11b7f9124d",
+  "mission:.gitagent/missions/MSN-0370.adopter-ci-template.yaml": "b584d45ca35d278dd0242c796f8b8cf6c890f5bfe0bd8e13af30009425386c4b",
+  "mission:.gitagent/missions/MSN-0371.iii-lockfile-advisories.yaml": "903cce2039385f048df30a30ea007c5361f608bb95c63eb4c3a0638043c55579",
+  "mission:.gitagent/missions/MSN-0372.cage-policy.yaml": "be8d640ced1b737613507ae2230acf469cc6e93a4add17d2dfcb3ab535014c0b",
+  "mission:.gitagent/missions/MSN-0373.release-4-0-2.yaml": "6ea85955aefbf32c7aa1871c5daf08ac2958b3e17390b314c92d5f874bbe5c91",
+  "mission:.gitagent/missions/MSN-0374.neutral-gate-schema.yaml": "99db48ef214278a6001a6d591212b18b30824859a5be1f63535e9c373a8d6ab3",
+  "mission:.gitagent/missions/MSN-0375.criticality-verdict.yaml": "2393e95214e0a58cac7fa1e7355c7e39b53d4a31b019f4c4cd7fb7006d5f541d",
+  "mission:.gitagent/missions/MSN-0376.release-4-0-3.yaml": "255e3a76668cb6ecdb9d61eee10e945d9a6cdd387cd41ddb8c25df6e2519d706",
+  "mission:.gitagent/missions/MSN-0377.node-floor-sigstore-5.yaml": "fe09aef61dc8a6874bd157a89f50d12fd3c388d16c1b9ec948b331a2c3a8f8d2",
+  "mission:.gitagent/missions/MSN-0378.dependency-admission-graph.yaml": "48a200cec621194ef7b6ff4357a002bda3b9f438cce03e0405df09fcd7f8b401",
+  "mission:.gitagent/missions/MSN-0379.operation-admission-discovery.yaml": "2aebc81522f4adbd95f9fe2b905fc519e0faf9975d117338dae43cc865687f4e",
+  "mission:.gitagent/missions/MSN-0380.admission-owner-decisions.yaml": "d1455cc205bcc6eb72161320aa08103c2977c9eb55ac92b34dc308947edaa40d",
+  "mission:.gitagent/missions/MSN-0381.authority-surfaces.yaml": "efbe8dba28212a1360a2ee016fab247cbbb0bb2b70bf233c0989c07f8aed86ab",
+  "mission:.gitagent/missions/MSN-0382.dependency-policy-contract.yaml": "8c5f5d02d2d50928d47c082b40e3bbd21be5b2b8b0e6a63159584535861daabe",
+  "mission:.gitagent/missions/MSN-0383.dependency-verify-integration.yaml": "5648bf7fdd3464773eb2c4a0f3a2962255927e71ae0e1a98cba9ccd865f3d14f",
+  "mission:.gitagent/missions/MSN-0384.admission-contract.yaml": "559a2be0dccc1c8a8ea9b2cf067a8bc03b7ca024dd4c31e1aff588cec28af61c",
+  "mission:.gitagent/missions/MSN-0385.authority-follow-ups.yaml": "c00b9c51c9aaf7489accdb5aa14821242666da6480972886c8ffa3f2cefc2d4e",
+  "mission:.gitagent/missions/MSN-0386.admission-broker.yaml": "a190fb9b9ef9b19ad93ca9e06db099ed998c3f6a1eeb5660dcf2e063047d849c",
+  "mission:.gitagent/missions/MSN-0387.trusted-dependency-acquisition.yaml": "e4835ef24e86f9afb9b52cbcf40080eb1f86a6dd408671cd088cd937433a17e2",
+  "mission:.gitagent/missions/MSN-0388.dependency-verify-corrections.yaml": "8a5da41d182b9653bcba8ea7ac8afda5dc82c5235c066d03055012664f17b17c",
+  "mission:.gitagent/missions/MSN-0389.git-truncation-fail-closed.yaml": "3966cda1bba5a0ff251bc89785597912c5a220457184e181128c6a36f5328206",
+  "mission:.gitagent/missions/MSN-0390.before-shell-and-lint.yaml": "60a8c720f191a353ab86e8b3349e585b6da1aaf37769a68cd5216badb7040c7e",
+  "mission:.gitagent/missions/MSN-0391.bwrap-canaries.yaml": "70415b028b5ad8887bfbef0d5ad8f983bb5e34d6d5aebe605bb267b88f2bf699",
+  "mission:.gitagent/missions/MSN-0392.host-brokers.yaml": "1918810b8925c8476e40324b63ad1a2ef201a9a6410f6779a8cb5bfe8991055a",
+  "mission:.gitagent/missions/MSN-0393.fail-closed-follow-ups.yaml": "a1d6a2ed6b9185123b837d3401a8e8b7530f134b585335c7271af8c0bfcecc45",
+  "mission:.gitagent/missions/MSN-0394.broker-mcp-relay.yaml": "2943909a8e515f41d23349b7b6aa7cfc56ac5acb9476bb3fbaae5c882a46d233",
+  "mission:.gitagent/missions/MSN-0395.probe-fd-strict-network.yaml": "bb8aab1ee933bc1b6d73bc71155b1913a1b2118249b8aea0923a122d164009fc",
+  "mission:.gitagent/missions/MSN-0396.launch-closes-fds.yaml": "e322e2b8aeae8e0e34189989efa50f47b6817e65e657b55ef8aff2df7b6af4f4",
+  "mission:.gitagent/missions/MSN-0397.issue-383-tooling.yaml": "a0c6b204c856ac55aaec1d077525bd0f99c4294d033f388d090ed63c7311a1cb",
+  "mission:.gitagent/missions/MSN-0398.dependency-admission.yaml": "d6727c9454ae052332f7cb47c54189ea4172ec767ae336511f1eab031f91e06b",
+  "mission:.gitagent/missions/MSN-0399.issue-382.yaml": "bb6d014c4c7458ac4e41c21759eb57355f08ad9ce16a68a90f696b47f0386425",
+  "mission:.gitagent/missions/MSN-0400.tar-list.yaml": "9d38ab6c2b9a49cd5f1b24b5624af3639def015520caf4473ecd0f149050efe8",
+  "mission:.gitagent/missions/MSN-0401.admission-cancellation.yaml": "a02c95bce1dbdcdc55a693e124ed2bc5b983da1f4ac1f5b797ccc3cbb881e958",
+  "mission:.gitagent/missions/MSN-0402.issue-388.yaml": "5f55bfab0c114d4b3f0130d613805fd17062ab981feed6346a2a23aee87929e5",
+  "mission:.gitagent/missions/MSN-0403.unreleased-version.yaml": "10fff98e2a3c02d462a56c378b02920818f3bdb12c077e24daca26beb93ebebe",
+  "mission:.gitagent/missions/MSN-0404.broker-recovery.yaml": "e9fd9a79c506e9e50cc0417a7dcf3b5c65036a993bca1c51661e4c48b76dc7f1",
+  "mission:.gitagent/missions/MSN-0405.platform-checks.yaml": "4a99a4bb625eb3a2839a53164df3280675ea3c6a2eb49aa1cc085074d98da76d",
+  "mission:.gitagent/missions/MSN-0406.linux-read.yaml": "ec20248a8861c3e55a801111a4e6fe98735ed48bd1aee7ae999ef9163be49e45",
+  "mission:.gitagent/missions/MSN-0407.factory-acceptance.yaml": "311c2d932d09e597fccb094fb7edfaf0221b25c5196bb13f8b7be696a9f4ed28",
+  "mission:.gitagent/missions/MSN-0408.factory-release-review.yaml": "50f203d8db3c5de551910dc1caac2199d35f9a28e2a8801dd22567b822117fd1",
+  "mission:.gitagent/missions/MSN-0409.release-4-1-0.yaml": "7aae0dbaf065fdc7d4bc50b6da88b04a54eb7e6d6ed9e7c3d559d42175309d39",
+  "mission:.gitagent/missions/MSN-0410.effect-foundations.yaml": "613b257a88f28bdb6393629d97d257be042943506a4ff32fb83b464af1ad717a",
+  "mission:.gitagent/missions/MSN-0411.effect-measure.yaml": "c2eec93145a1f7d03f5b4a703c76056392e7dcbf645ca4db3298699284e3dc4b",
+  "mission:.gitagent/missions/MSN-0412.npm-ci-tar-hold-tests.yaml": "4b54841f712a89781d169f558bce02b02ffdb72209477c1a83b306cd54ff40ea",
+  "mission:.gitagent/missions/MSN-0413.effect-budgets-enforce.yaml": "607a6ac9572c4af9d1c825bd5d15fde4fa5bd393e5bc7dfd22eac617fb497511",
+  "mission:.gitagent/missions/MSN-0414.effect-refusals.yaml": "37ca7dcfd92951e6599ea2eac258f8e96b0b678ebe52aeb11f814ce81b0b2709",
+  "mission:.gitagent/missions/MSN-0415.effect-platform.yaml": "e28d7613f72432c72dab000d22362f5a8852ce06f0565d66ea9254f79c04506a",
+  "mission:.gitagent/missions/MSN-0416.effect-pins.yaml": "9db32f4d6b4d39cc7bb1f7c2da0c0c25ea9efa85432ef757ac3ade0e9a5dfde4",
+  "mission:.gitagent/missions/MSN-0417.follow-ups.yaml": "9fabc1024d52cf3a8f2b9b13fc136acefcec3cca3072314c3b47a3646cd67622",
+  "mission:.gitagent/missions/MSN-0418.git-service.yaml": "d17bc3965f07b0c55e37946cac5efede8472b577997a9759bfa0c540139620ff",
+  "mission:.gitagent/missions/MSN-0419.fs-service.yaml": "8bb09603450b7a58740a86a9b302445d38dee301d28807d0c7739a4938e18762",
+  "mission:.gitagent/missions/MSN-0420.clock-seam.yaml": "b8cd1e4bb72ef104e88b243d36c02be55d0f418d09281d74d9dce89cc20eff8e",
+  "mission:.gitagent/missions/MSN-0421.equivalence-harness.yaml": "b1af1038c60d1f289efffbb7b2db705371e94281d5a32ab20a6fe87dc50b8502",
+  "mission:.gitagent/missions/MSN-9000.upgrade-v0.8.1.yaml": "b069e12de235da5e0a799fd990a8244f1fd330047a84197f15534b8ae0f36662",
+  "mission:.gitagent/missions/MSN-9001.tutorial-experience-the-opengantry-mission-loop-.yaml": "07db95dadd19d85b467105717b241c29b154d454141ca500be986e6fdcd1fe4b",
+  "mission:.gitagent/missions/MSN-9002.upgrade-v3.3.0.yaml": "c957665a85adee23d3cb8c3f7f37a7663037346648d9e4cec64fef91b8a2ac95"
+ },
+ "verdicts": {
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#drop:/msn_id": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#retype:/msn_id": {
+   "ok": false,
+   "paths": [
+    "/msn_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#drop:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#retype:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#drop:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#retype:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#drop:/trace_rows": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#retype:/trace_rows": {
+   "ok": false,
+   "paths": [
+    "/trace_rows"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#drop:/trace_rows/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#retype:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#drop:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#retype:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#drop:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#retype:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#drop:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#retype:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#drop:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#retype:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#drop:/gate_success_substring": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#retype:/gate_success_substring": {
+   "ok": false,
+   "paths": [
+    "/gate_success_substring"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0013.remediate-critical-high-medium-code-quality-find.yaml#unknown:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0015.v0-9-0-ux-orchestration-implement-gapman-start-o.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0020.v1-0-meaningful-self-dogfood-enforcement.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0021.mission-a-pure-cli-refactors-split-architecture-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0022.mission-b-cli-resolution-unification-msn-allocat.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0023.mission-c-cli-system-touches-doctor-status-parit.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0024.v1-1-mission-isolation-stacked-pr-defense.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0025.v1-1-trace-stale-evidence-git-blame-attestation-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0026.v1-1-ci-target-lock-default-branch-pr-governance.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0027.v1-1-worker-log-formatter-guard-prettierignore.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0028.v1-1-verify-json-structured-gapman-verify-json-w.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0029.v1-1-doctor-substrate-drift-compare-substrate-ve.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0030.v1-1-doc-semver-sync-readme-and-gitagent-readme-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0031.v1-1-thermo-nuclear-review-remediation-fail-clos.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0032.fix-import-layer-ci-path-normalization-42.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0033.v1-1-1-maintainability-hardening-legislate-core-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0034.thermo-review-fix-verify-pipeline-unification-co.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0035.thermo-review-fix-trace-status-enum-engine-discr.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/msn_id": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/msn_id": {
+   "ok": false,
+   "paths": [
+    "",
+    "/msn_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/skill_key": {
+   "ok": false,
+   "paths": [
+    "",
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/skill_key": {
+   "ok": false,
+   "paths": [
+    "",
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/gate_command": {
+   "ok": false,
+   "paths": [
+    "",
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/gate_command": {
+   "ok": false,
+   "paths": [
+    "",
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/gate_success_substring": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/gate_success_substring": {
+   "ok": false,
+   "paths": [
+    "",
+    "/gate_success_substring"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/llm_verifiers": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/llm_verifiers": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/llm_verifiers/0": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/llm_verifiers/0": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/llm_verifiers/0/id": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/llm_verifiers/0/id": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/llm_verifiers/0/command": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/llm_verifiers/0/command": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/llm_verifiers/0/required": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/llm_verifiers/0/required": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/aggregators": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/aggregators": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/aggregators/0": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/aggregators/0": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/aggregators/0/key": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/aggregators/0/key": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/aggregators/0/op": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/aggregators/0/op": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/aggregators/0/sources": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/aggregators/0/sources": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/aggregators/0/sources/0": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/aggregators/0/sources/0": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/kpi_gate": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/kpi_gate": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/kpi_gate/report_path": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/kpi_gate/report_path": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/kpi_gate/thresholds": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/kpi_gate/thresholds": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/kpi_gate/thresholds/0": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/kpi_gate/thresholds/0": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/kpi_gate/thresholds/0/metric": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/kpi_gate/thresholds/0/metric": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/kpi_gate/thresholds/0/op": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/kpi_gate/thresholds/0/op": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/kpi_gate/thresholds/0/value": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/kpi_gate/thresholds/0/value": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/trace_rows": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/trace_rows": {
+   "ok": false,
+   "paths": [
+    "",
+    "/trace_rows"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "",
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "",
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "",
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "",
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "",
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "",
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "",
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#drop:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "",
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#retype:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "",
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#unknown:/llm_verifiers/0": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#unknown:/aggregators/0": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#unknown:/kpi_gate": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#unknown:/kpi_gate/thresholds/0": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0045.opengantry-2-0-kpi-perimeter.yaml#unknown:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "",
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0046.opengantry-2-0-0-release.yaml": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0047.self-healing-surgeon-foundation.yaml": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0048.import-layer-surgeon.yaml": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0050.configurable-git-proof-scan-depth-scan-depth-fla.yaml": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0051.v2-1-stop-commander-option-bag-copy-through-in-p.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0052.wave-1-thermo-cleanup-n8-n10-58-56-57.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0053.wave-2-lib-consolidation-54.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0054.wave-3-governance-enforcement-surfaces-25-26.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0055.wave-4-metrics-fidelity-29.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0056.opengantry-2-1-0-release-version-parity-docs-syn.yaml": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0057.issue-68-runtime-virtualization-with-post-flight.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0058.opengantry-2-2-0-release-prep-with-source-parity.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0059.v2-2-adoption-engineering-adoption-positioning-t.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0060.v2-2-1-thermo-remediation-unified-verify-failure.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0061.v2-2-2-time-to-scaffold-public-benchmark.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0062.compliance-fix-for-dependabot-workflow-bump-unde.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0063.v2-2-3-trusted-automation-policy.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0064.v2-2-4-release-parity-and-publish-prep.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0065.v2-2-5-quality-remediation-fix-recursive-test-gl.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0066.v2-2-5-release-version-parity-2-2-5-compatibilit.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0067.v2-3-0-105-gen-dogfood-generator-copies-template.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0068.v2-3-0-103-typed-kpikind-discriminant-on-verifyp.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0069.v2-3-0-104-start-orchestration-emits-tagged-audi.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0070.v2-3-0-38-worker-log-integrity-checks-in-doctor.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0071.v2-3-0-106-manifest-glob-parity-trusted-automati.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0072.v2-3-0-102-collapse-verify-failure-pipeline-onto.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0073.v2-3-0-35-forbidden-zone-warn-at-legislate-time.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0074.v2-3-0-release-version-bump-docs-remove-deprecat.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0075.v2-3-1-110-hard-rename-teacher-planner-worker-ex.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0076.v2-3-1-17-adr-0021-break-glass-protocol-reconcil.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0077.v2-3-1-14-mcp-write-containment-at-gxt-tool-boun.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0078.v2-3-1-37-optional-planner-stamp-signing-tier.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0079.v2-3-1-release-version-bump-docs-validate-tag-np.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0080.v2-4-0-34-external-architecture-pointer-http-fet.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0081.v2-4-0-36-verify-sarif-and-junit-export.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0082.v2-4-0-15-target-architecture-yaml-deterministic.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0083.v2-4-0-16-architecture-rubric-advisory-llm-judge.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0084.v2-4-0-release-version-bump-docs-validate-tag-np.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0097.v2-5-0-122-v2-5-0-release.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0098.v2-6-0-defensive-profile-completion.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0100.fix-audit-severity-net-loc-verify-failure-and-re.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0101.typed-trace-failure-kinds-at-construction-sites-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0102.discriminated-verifyphasefailure-union-delete-ve.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0103.collapse-verify-presentation-pipeline-single-gat.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0104.shared-command-boundary-error-helpers-across-com.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0105.rename-gapmanusererror-to-gantryusererror-with-d.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0106.cli-tests-for-verify-export-formats-arch-check-c.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0107.v2-7-0-release-version-bump-docs-sync-validate-t.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0108.v3-0-0-adr-0030-fast-path-discovery-scanner.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0109.v3-0-0-discovery-scanner-init-discover.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0110.v3-0-0-adr-0031-blueprint-agent-contract.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0111.v3-0-0-gantry-blueprint-agent-contract.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0112.v3-0-0-adr-0032-failure-envelope.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0113.v3-0-0-verify-failure-envelope.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0114.v3-0-0-release-version-bump-docs-sync.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0115.v3-0-0-adr-0033-domain-adapters.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0116.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0117.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0118.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0119.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0120.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0129.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0130.gapman-rename-drift-cleanup-docs-security-publis.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0131.docs-deterministic-metrics-inventory-link-integr.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0132.bounded-content-trusted-automation-for-ecosystem.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0133.hybrid-hub-spoke-local-engine-readiness.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0134.thermo-hardening-working-digests-single-shot-rec.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0135.complete-regex-escaping-for-version-in-smoke-tes.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0136.compliance-wrap-for-dependabot-setup-node-v6-v7-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0137.hybrid-hub-positioning-and-2027-runway-docs-read.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0139.pin-spoke-hub-boundary-amend-adr-0034-sole-fail-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0140.local-dx-flag-pin-mission-resolution-no-position.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0141.v3-1-1-release-version-bump-docs-sync-for-msn-01.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0142.phase-2-3-housekeeping-narrow-command-cage-appli.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0143.attestation-receipt-v0-2-0-signed-attribution-hu.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0145.m1-ci-verify-export-attribution-ingest.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0148.m2-cli-principal-hmac-keyring.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/msn_id": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/msn_id": {
+   "ok": false,
+   "paths": [
+    "/msn_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/trace_rows": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/trace_rows": {
+   "ok": false,
+   "paths": [
+    "/trace_rows"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/trace_rows/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/gate_success_substring": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/gate_success_substring": {
+   "ok": false,
+   "paths": [
+    "/gate_success_substring"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/interrogation": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/interrogation": {
+   "ok": false,
+   "paths": [
+    "/interrogation"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/interrogation/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/interrogation/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/interrogation/0/finding_id": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/finding_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/interrogation/0/finding_id": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/finding_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/interrogation/0/kind": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/kind"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/interrogation/0/kind": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/kind"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/interrogation/0/question": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/question"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/interrogation/0/question": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/question"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/interrogation/0/hypothesis": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/hypothesis"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/interrogation/0/hypothesis": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/hypothesis"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/interrogation/0/operator_answer": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/operator_answer"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/interrogation/0/operator_answer": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/operator_answer"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/interrogation/0/adr_refs": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/interrogation/0/adr_refs": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/adr_refs"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/interrogation/0/adr_refs/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/interrogation/0/adr_refs/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/adr_refs/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/interrogation_sha256": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/interrogation_sha256": {
+   "ok": false,
+   "paths": [
+    "/interrogation_sha256"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/declared_paths": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/declared_paths": {
+   "ok": false,
+   "paths": [
+    "/declared_paths"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#drop:/declared_paths/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#retype:/declared_paths/0": {
+   "ok": false,
+   "paths": [
+    "/declared_paths/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#unknown:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0149.remediate-m2-interrogation-gate-promote-interrog.yaml#unknown:/interrogation/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0150.interrogation-gate-substrate-law-schema-manifest.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0151.v3-2-0-release-interrogation-gate-docs-sync.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0152.v3-2-1-docs-release-legislate-entry-point.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0153.substrate-widen-gantry-tmvc-package-json.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0154.kernel-library-surface-concurrency-hardening.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0155.iii-integration-prototype.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0156.src-facade-cleanup-phase-a-facade-deletion-and-p.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0157.v4-0-0-release-version-bump-docs-sync-validate.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0158.site-and-docs-overhaul-upstream-messaging-verifi.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0159.productize-iii-opengantry-worker-track-a-self-co.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0160.msn-0160-iii-architecture-lint-profile-under-exa.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0161.msn-0161-substrate-lock-register-iii-architectur.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0162.msn-0162-default-activation-advisory-activate-op.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0163.msn-0163-a-create-validate-offline-mjs-composite.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0164.msn-0164-wire-validate-offline-mjs-into-manifest.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0165.msn-0165-automate-tier-4-governed-port-and-tier-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0166.msn-0166-bump-modelcontextprotocol-sdk-to-1-30-0.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0167.msn-0167-refresh-iii-integration-lockfile-hoiste.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0168.msn-0168-fix-codeql-alerts-redos-in-virtual-scra.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0169.msn-0169-bump-iii-sdk-to-0-22-1-in-examples-iii-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0170.msn-0170-publish-the-north-star-manifesto-create.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0172.msn-0172-execute-loop-to-graph-terminology-sweep.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0174.msn-0174-v3-2-3-release-version-parity-package-j.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0175.msn-0175-implement-track-b-iii-worker-bundle-wit.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0176.move-iii-practices-out-of-the-worker-bundle-into.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0177.add-pluggable-gateexecadapter-to-kernel-verifymi.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0178.legislate-adr-0040-only-findings-blame-schema-v3.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0179.implement-adr-0040-in-gantry-cli-envelope-schema.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0181.gantry-report-project-overview-with-git-metrics-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0182.gantry-cli-v3-2-6-patch-release-version-parity-c.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0188.upgrade-the-verify-engine-from-spawnsync-to-an-a.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0189.substrate-law-for-explicit-gate-adapter-routing-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0190.implement-explicit-gate-adapter-routing-in-the-g.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/msn_id": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/msn_id": {
+   "ok": false,
+   "paths": [
+    "/msn_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/trace_rows": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/trace_rows": {
+   "ok": false,
+   "paths": [
+    "/trace_rows"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/trace_rows/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/gate_adapter": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/gate_adapter": {
+   "ok": false,
+   "paths": [
+    "/gate_adapter"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/interrogation": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/interrogation": {
+   "ok": false,
+   "paths": [
+    "/interrogation"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/interrogation/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/interrogation/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/interrogation/0/finding_id": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/finding_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/interrogation/0/finding_id": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/finding_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/interrogation/0/kind": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/kind"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/interrogation/0/kind": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/kind"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/interrogation/0/question": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/question"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/interrogation/0/question": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/question"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/interrogation/0/hypothesis": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/hypothesis"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/interrogation/0/hypothesis": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/hypothesis"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/interrogation/0/operator_answer": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/operator_answer"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/interrogation/0/operator_answer": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/operator_answer"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/interrogation/0/adr_refs": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/interrogation/0/adr_refs": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/adr_refs"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/interrogation/0/adr_refs/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/interrogation/0/adr_refs/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/adr_refs/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/interrogation_sha256": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/interrogation_sha256": {
+   "ok": false,
+   "paths": [
+    "/interrogation_sha256"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/declared_paths": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/declared_paths": {
+   "ok": false,
+   "paths": [
+    "/declared_paths"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#drop:/declared_paths/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#retype:/declared_paths/0": {
+   "ok": false,
+   "paths": [
+    "/declared_paths/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#unknown:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0191.dogfood-domain-adapters-prove-msn-0190-tsc-parse.yaml#unknown:/interrogation/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0192.dogfood-eslint-json-adapter-live-msn-0192-after-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0193.clear-max-lines-per-function-debt-in-program-cor.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0194.skip-envelope-export-and-plane-ingest-in-gxt-att.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0196.gantry-doctor-adapter-preflight-for-tsc-eslint-m.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0197.add-read-only-gxt-doctor-mcp-tool-exposing-gantr.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0198.batched-substrate-governance-for-v3-3-0-org-cont.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0199.implement-v3-3-0-org-control-plane-in-gantry-cli.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0200.release-opengantry-v3-3-0-changelog-version-pari.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0201.pre-release-substrate-correctness-before-tagging.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0202.make-the-kernel-verify-api-async-only-delete-ker.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0203.one-gate-adapter-contract-typedgateadapterid-com.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0204.ledger-deps-correctness-first-gitrun-input-stdin.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0205.policy-simplification-shared-cleanups-resolveorg.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0206.doctor-preflight-selection-model-reuse-probecliv.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0207.single-source-pr-mission-discovery-gantry-missio.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0208.release-opengantry-v3-3-0-amend-changelog-breaki.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0209.mission-contracts-substrate-wp-a-planner-sealed-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/msn_id": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/msn_id": {
+   "ok": false,
+   "paths": [
+    "/msn_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/trace_rows": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/trace_rows": {
+   "ok": false,
+   "paths": [
+    "/trace_rows"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/trace_rows/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/interrogation": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/interrogation": {
+   "ok": false,
+   "paths": [
+    "/interrogation"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/interrogation/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/interrogation/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/interrogation/0/finding_id": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/finding_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/interrogation/0/finding_id": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/finding_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/interrogation/0/kind": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/kind"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/interrogation/0/kind": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/kind"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/interrogation/0/question": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/question"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/interrogation/0/question": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/question"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/interrogation/0/hypothesis": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/hypothesis"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/interrogation/0/hypothesis": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/hypothesis"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/interrogation/0/operator_answer": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/operator_answer"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/interrogation/0/operator_answer": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/operator_answer"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/interrogation_sha256": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/interrogation_sha256": {
+   "ok": false,
+   "paths": [
+    "/interrogation_sha256"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/declared_paths": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/declared_paths": {
+   "ok": false,
+   "paths": [
+    "/declared_paths"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/declared_paths/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/declared_paths/0": {
+   "ok": false,
+   "paths": [
+    "/declared_paths/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/contract": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/contract": {
+   "ok": false,
+   "paths": [
+    "/contract"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/contract/tmvc_roots": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/contract/tmvc_roots": {
+   "ok": false,
+   "paths": [
+    "/contract/tmvc_roots"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/contract/tmvc_roots/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/contract/tmvc_roots/0": {
+   "ok": false,
+   "paths": [
+    "/contract/tmvc_roots/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/contract/allow_dynamic_specifiers": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/contract/allow_dynamic_specifiers": {
+   "ok": false,
+   "paths": [
+    "/contract/allow_dynamic_specifiers"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#drop:/contract_sha256": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#retype:/contract_sha256": {
+   "ok": false,
+   "paths": [
+    "/contract_sha256"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#unknown:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#unknown:/interrogation/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0210.wp-b-deterministic-contract-proposer-gantry-legi.yaml#unknown:/contract": {
+   "ok": false,
+   "paths": [
+    "/contract"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/msn_id": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/msn_id": {
+   "ok": false,
+   "paths": [
+    "/msn_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/trace_rows": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/trace_rows": {
+   "ok": false,
+   "paths": [
+    "/trace_rows"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/trace_rows/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/interrogation": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/interrogation": {
+   "ok": false,
+   "paths": [
+    "/interrogation"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/interrogation/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/interrogation/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/interrogation/0/finding_id": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/finding_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/interrogation/0/finding_id": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/finding_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/interrogation/0/kind": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/kind"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/interrogation/0/kind": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/kind"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/interrogation/0/question": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/question"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/interrogation/0/question": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/question"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/interrogation/0/hypothesis": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/hypothesis"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/interrogation/0/hypothesis": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/hypothesis"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/interrogation/0/operator_answer": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/operator_answer"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/interrogation/0/operator_answer": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/operator_answer"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/interrogation/0/adr_refs": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/interrogation/0/adr_refs": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/adr_refs"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/interrogation/0/adr_refs/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/interrogation/0/adr_refs/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/adr_refs/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/interrogation_sha256": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/interrogation_sha256": {
+   "ok": false,
+   "paths": [
+    "/interrogation_sha256"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/declared_paths": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/declared_paths": {
+   "ok": false,
+   "paths": [
+    "/declared_paths"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/declared_paths/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/declared_paths/0": {
+   "ok": false,
+   "paths": [
+    "/declared_paths/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/contract": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/contract": {
+   "ok": false,
+   "paths": [
+    "/contract"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/contract/tmvc_roots": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/contract/tmvc_roots": {
+   "ok": false,
+   "paths": [
+    "/contract/tmvc_roots"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/contract/tmvc_roots/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/contract/tmvc_roots/0": {
+   "ok": false,
+   "paths": [
+    "/contract/tmvc_roots/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/contract/forbidden_zones": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/contract/forbidden_zones": {
+   "ok": false,
+   "paths": [
+    "/contract/forbidden_zones"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/contract/forbidden_zones/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/contract/forbidden_zones/0": {
+   "ok": false,
+   "paths": [
+    "/contract/forbidden_zones/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#drop:/contract_sha256": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#retype:/contract_sha256": {
+   "ok": false,
+   "paths": [
+    "/contract_sha256"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#unknown:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#unknown:/interrogation/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0211.wp-c-adr-0045-mission-contracts-rules-section-4-.yaml#unknown:/contract": {
+   "ok": false,
+   "paths": [
+    "/contract"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0212.fold-contract-import-site-engine-into-canonical-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0213.adr-0045-empty-roots-dirty-scan-sentence.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0214.release-opengantry-v3-4-0-changelog-version-parity.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0215.point-specimen-cursor-mcp-at-local-dist.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0216.experimental-advisory-gxt-preflight-contract-and.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0217.substrate-adr-0046-experimental-advisory-contrac.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/msn_id": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/msn_id": {
+   "ok": false,
+   "paths": [
+    "/msn_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/trace_rows": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/trace_rows": {
+   "ok": false,
+   "paths": [
+    "/trace_rows"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/trace_rows/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/interrogation": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/interrogation": {
+   "ok": false,
+   "paths": [
+    "/interrogation"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/interrogation/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/interrogation/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/interrogation/0/finding_id": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/finding_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/interrogation/0/finding_id": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/finding_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/interrogation/0/kind": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/kind"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/interrogation/0/kind": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/kind"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/interrogation/0/question": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/question"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/interrogation/0/question": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/question"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/interrogation/0/hypothesis": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/hypothesis"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/interrogation/0/hypothesis": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/hypothesis"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/interrogation/0/operator_answer": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/operator_answer"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/interrogation/0/operator_answer": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/operator_answer"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/interrogation/0/adr_refs": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/interrogation/0/adr_refs": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/adr_refs"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/interrogation/0/adr_refs/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/interrogation/0/adr_refs/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/adr_refs/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/interrogation_sha256": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/interrogation_sha256": {
+   "ok": false,
+   "paths": [
+    "/interrogation_sha256"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/declared_paths": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/declared_paths": {
+   "ok": false,
+   "paths": [
+    "/declared_paths"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/declared_paths/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/declared_paths/0": {
+   "ok": false,
+   "paths": [
+    "/declared_paths/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/contract": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/contract": {
+   "ok": false,
+   "paths": [
+    "/contract"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/contract/tmvc_roots": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/contract/tmvc_roots": {
+   "ok": false,
+   "paths": [
+    "/contract/tmvc_roots"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/contract/tmvc_roots/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/contract/tmvc_roots/0": {
+   "ok": false,
+   "paths": [
+    "/contract/tmvc_roots/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/contract/forbidden_zones": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/contract/forbidden_zones": {
+   "ok": false,
+   "paths": [
+    "/contract/forbidden_zones"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/contract/forbidden_zones/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/contract/forbidden_zones/0": {
+   "ok": false,
+   "paths": [
+    "/contract/forbidden_zones/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/contract/banned_imports": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/contract/banned_imports": {
+   "ok": false,
+   "paths": [
+    "/contract/banned_imports"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/contract/banned_imports/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/contract/banned_imports/0": {
+   "ok": false,
+   "paths": [
+    "/contract/banned_imports/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#drop:/contract_sha256": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#retype:/contract_sha256": {
+   "ok": false,
+   "paths": [
+    "/contract_sha256"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#unknown:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#unknown:/interrogation/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0218.unify-specimen-and-adopter-cursor-mcp-behind-dua.yaml#unknown:/contract": {
+   "ok": false,
+   "paths": [
+    "/contract"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0219.remove-cursor-mcp-json-from-dogfood-parity-exemp.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0220.harden-experimental-jev-pre-flight-classifier-20.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/msn_id": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/msn_id": {
+   "ok": false,
+   "paths": [
+    "/msn_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/skill_key": {
+   "ok": false,
+   "paths": [
+    "/skill_key"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/gate_command": {
+   "ok": false,
+   "paths": [
+    "/gate_command"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/trace_rows": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/trace_rows": {
+   "ok": false,
+   "paths": [
+    "/trace_rows"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/trace_rows/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/trace_rows/0/dod_id": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/dod_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/trace_rows/0/trace_quote": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/trace_quote"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/trace_rows/0/anchor": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/anchor"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/trace_rows/0/status": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0/status"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/interrogation": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/interrogation": {
+   "ok": false,
+   "paths": [
+    "/interrogation"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/interrogation/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/interrogation/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/interrogation/0/finding_id": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/finding_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/interrogation/0/finding_id": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/finding_id"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/interrogation/0/kind": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/kind"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/interrogation/0/kind": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/kind"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/interrogation/0/question": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/question"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/interrogation/0/question": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/question"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/interrogation/0/hypothesis": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/hypothesis"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/interrogation/0/hypothesis": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/hypothesis"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/interrogation/0/operator_answer": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/operator_answer"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/interrogation/0/operator_answer": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0/operator_answer"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/interrogation_sha256": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/interrogation_sha256": {
+   "ok": false,
+   "paths": [
+    "/interrogation_sha256"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/declared_paths": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/declared_paths": {
+   "ok": false,
+   "paths": [
+    "/declared_paths"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/declared_paths/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/declared_paths/0": {
+   "ok": false,
+   "paths": [
+    "/declared_paths/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/contract": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/contract": {
+   "ok": false,
+   "paths": [
+    "/contract"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/contract/tmvc_roots": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/contract/tmvc_roots": {
+   "ok": false,
+   "paths": [
+    "/contract/tmvc_roots"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/contract/tmvc_roots/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/contract/tmvc_roots/0": {
+   "ok": false,
+   "paths": [
+    "/contract/tmvc_roots/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/contract/forbidden_zones": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/contract/forbidden_zones": {
+   "ok": false,
+   "paths": [
+    "/contract/forbidden_zones"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/contract/forbidden_zones/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/contract/forbidden_zones/0": {
+   "ok": false,
+   "paths": [
+    "/contract/forbidden_zones/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/contract/allowed_imports": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/contract/allowed_imports": {
+   "ok": false,
+   "paths": [
+    "/contract/allowed_imports"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/contract/allowed_imports/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/contract/allowed_imports/0": {
+   "ok": false,
+   "paths": [
+    "/contract/allowed_imports/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/contract/banned_imports": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/contract/banned_imports": {
+   "ok": false,
+   "paths": [
+    "/contract/banned_imports"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/contract/banned_imports/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/contract/banned_imports/0": {
+   "ok": false,
+   "paths": [
+    "/contract/banned_imports/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#drop:/contract_sha256": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#retype:/contract_sha256": {
+   "ok": false,
+   "paths": [
+    "/contract_sha256"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#unknown:/trace_rows/0": {
+   "ok": false,
+   "paths": [
+    "/trace_rows/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#unknown:/interrogation/0": {
+   "ok": false,
+   "paths": [
+    "/interrogation/0"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0221.expand-experimental-jev-pre-flight-to-classify-a.yaml#unknown:/contract": {
+   "ok": false,
+   "paths": [
+    "/contract"
+   ],
+   "json": false
+  },
+  "mission:.gitagent/missions/MSN-0222.gantry-verify-format-text-sarif-junit.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0223.collapse-verify-export-to-one-document-stdout-mo.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0224.document-mcp-launcher-sarif-and-junit-ci-exporte.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0225.release-opengantry-v3-5-0-version-parity-changel.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0226.add-an-optional-local-sqlite-vec-contract-index-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0227.arm-the-tracked-pre-commit-hook-so-a-local-git-c.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0228.restructure-gantry-cli-fold-lib-prefixes-into-di.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0229.port-orphaned-msn-0195-adapter-hardening-onto-cu.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0230.release-opengantry-v3-6-0-version-parity-changel.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0231.sandbox-os-tmpdir-per-npm-test-process-via-a-pre.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0232.preload-the-per-run-os-tmpdir-test-sandbox-in-de.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0233.add-zero-config-gantry-cage-command-snapshot-bui.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0234.document-the-zero-config-gantry-cage-command-and.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0235.cage-human-output-for-launch-print-an-upgrade-fo.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0236.release-opengantry-v3-7-0-version-parity-and-cha.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0237.gantry-cage-live-mode-and-push-guard-watch-prote.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0238.release-opengantry-v3-7-1-version-parity-changel.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0239.gantry-cage-per-project-protection-additive-only.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0240.gantry-cage-suggest-standalone-developer-initiat.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0241.substrate-adr-0047-config-file-format-convention.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0242.gantry-cage-suggest-also-propose-committed-git-h.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0243.release-opengantry-v3-8-0-record-adr-0048-cage-t.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0244.cage-guard-dog-kill-switch-and-default-mode.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0245.substrate-adr-0048-cage-halt-and-default-mode-docs.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0246.release-opengantry-v3-8-1-cage-contested-file-halt.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0247.bump-modelcontextprotocol-sdk-to-1-31-0-and-fast.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0248.upgrade-typescript-7-and-commander-15.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0249.bundle-dependabot-eslint-zod-and-integration-bumps.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0250.record-adr-0049-technical-flight-levels-compose-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0252.publish-slim-opengantry-cage-npm-package.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0253.cage-signal-trap-and-journal-recovery.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0254.cage-size-cap-fail-closed-adr-0048.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0255.cage-follow-ups.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0256.release-opengantry-v3-8-2.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0257.idempotent-npm-publish.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0258.gantry-cage-bin.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0259.npm-trusted-publishing.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0260.release-opengantry-v3-8-3.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0261.npm-oidc-diagnostics.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0262.iii-example-lockfiles.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0263.ci-iii-example-install.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0264.gate-g-logo-in-the-readme-and-docs-replace-the-s.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0265.cage-macos-support.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0266.gate-git-env-isolation.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0267.cage-check.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0268.cage-watch.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0270.docs-overhaul-restructure-docs-into-cage-start-g.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0271.dependency-bundle-eslint-js-10-and-example-typescript-7.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0272.release-opengantry-v3-9-0.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0273.clean-build-prune-orphaned-dist-modules.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0274.manifesto-rewrite-flight-levels-ladder-and-floors.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0275.cage-dependency-freeze.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0276.cage-scope.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0277.verify-contract.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0278.adr-0052-structural-law.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0279.verify-imports.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0280.planner-noreply.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0281.adr-0052-step-1.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0282.core-git-packages.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0283.cage-package.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0284.law-model.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0285.import-rules.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0286.structural-rules.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0287.run-record.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0288.gantry-hook.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0289.ci-commands.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0290.runtime-helpers.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0291.core-types.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0292.plane-package.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0293.park-drift-preflight.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0294.park-defensive-virtual.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0295.remove-facades.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0296.one-schema-library.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0297.command-spec.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0298.one-output-layer.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0299.one-name.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0300.one-vocabulary.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0301.manifest-yaml.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0302.config-yaml.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0303.architecture-pointer-yaml.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0304.policy-pointer-yaml.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0305.release-4-0-0.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0306.law-file-table.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0307.one-path-matcher.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0308.no-command-spec.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0309.adr-0053-path-law.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0310.core-path-law.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0311.missions-path-law.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0312.cage-path-law.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0313.verify-path-law.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0314.adr-0054-package-graph.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0315.facades-go.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0316.slim-cage-entry.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0317.verify-package.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0318.org-perimeter.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0319.missions-scope.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0320.missions-core.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0321.missions-runtime.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0322.missions-verify.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0323.missions-upgrade.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0324.reporter.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0325.cli-by-role.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0326.release-notes.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0327.substrate-notes.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0328.dependencies.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0329.arch-aliases.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0330.warnings-as-results.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0331.scope-law.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0332.cage-law.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0333.output-layer.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0334.scripts-into-law.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0335.law-file-helpers.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0336.missions-boundary.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0337.cli-boundary.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0338.delivery-facts.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0339.changelog-3-8-1.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0340.verify-contract-sarif-junit.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0341.verify-keyless.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0342.verify-package.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0343.read-guard.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0344.pre-push-remote-base.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0345.empty-skill-area.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0346.v4-cleanup.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0347.dependency-updates.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0348.test-integrity.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0349.gantry-adapt.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0350.sandbox-policy-adr.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0351.lockfile-local-packages.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0352.sigstore-4.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0353.adr-0061-simplify.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0354.remove-reporting.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0355.remove-kpi-gate.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0356.remove-discovery.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0357.cli-merges.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0358.mcp-trim.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0359.verify-ring-clock.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0360.one-failure-shape.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0361.digest-only-findings.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0362.verify-changed-paths.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0363.verdict-keyring.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0364.run-record-receipt.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0365.pepper-free-ledger.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0366.doctor-decisive.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0367.dead-flows.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0368.flat-shells.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0369.docs-4-0-sweep.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0370.adopter-ci-template.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0371.iii-lockfile-advisories.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0372.cage-policy.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0373.release-4-0-2.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0374.neutral-gate-schema.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0375.criticality-verdict.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0376.release-4-0-3.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0377.node-floor-sigstore-5.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0378.dependency-admission-graph.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0379.operation-admission-discovery.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0380.admission-owner-decisions.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0381.authority-surfaces.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0382.dependency-policy-contract.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0383.dependency-verify-integration.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0384.admission-contract.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0385.authority-follow-ups.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0386.admission-broker.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0387.trusted-dependency-acquisition.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0388.dependency-verify-corrections.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0389.git-truncation-fail-closed.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0390.before-shell-and-lint.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0391.bwrap-canaries.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0392.host-brokers.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0393.fail-closed-follow-ups.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0394.broker-mcp-relay.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0395.probe-fd-strict-network.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0396.launch-closes-fds.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0397.issue-383-tooling.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0398.dependency-admission.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0399.issue-382.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0400.tar-list.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0401.admission-cancellation.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0402.issue-388.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0403.unreleased-version.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0404.broker-recovery.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0405.platform-checks.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0406.linux-read.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0407.factory-acceptance.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0408.factory-release-review.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0409.release-4-1-0.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0410.effect-foundations.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0411.effect-measure.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0412.npm-ci-tar-hold-tests.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0413.effect-budgets-enforce.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0414.effect-refusals.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0415.effect-platform.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0416.effect-pins.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0417.follow-ups.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0418.git-service.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0419.fs-service.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0420.clock-seam.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-0421.equivalence-harness.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-9000.upgrade-v0.8.1.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-9001.tutorial-experience-the-opengantry-mission-loop-.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "mission:.gitagent/missions/MSN-9002.upgrade-v3.3.0.yaml": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  }
+ }
+}

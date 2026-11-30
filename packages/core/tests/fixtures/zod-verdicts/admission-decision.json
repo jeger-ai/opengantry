@@ -1,0 +1,231 @@
+{
+ "bases": {
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json": "ac2c0ec20c9b71f74c4ed4ff2062e6a0ba101fba030fa38c921698812e8a4d05",
+  "admission-decision:test/conformance/admission/decision.workspace.write.allow.json": "ce42d413f95d364d9d479b478dddc8cad09dbc9a20100fe34646e52781800cd5"
+ },
+ "verdicts": {
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/decision": {
+   "ok": false,
+   "paths": [
+    "/decision"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/decision": {
+   "ok": false,
+   "paths": [
+    "/decision"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/requestDigest": {
+   "ok": false,
+   "paths": [
+    "/requestDigest"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/requestDigest": {
+   "ok": false,
+   "paths": [
+    "/requestDigest"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/operationId": {
+   "ok": false,
+   "paths": [
+    "/operationId"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/operationId": {
+   "ok": false,
+   "paths": [
+    "/operationId"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/attemptId": {
+   "ok": false,
+   "paths": [
+    "/attemptId"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/attemptId": {
+   "ok": false,
+   "paths": [
+    "/attemptId"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/policyRuleIds": {
+   "ok": false,
+   "paths": [
+    "/policyRuleIds"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/policyRuleIds": {
+   "ok": false,
+   "paths": [
+    "/policyRuleIds"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/policyRuleIds/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/policyRuleIds/0": {
+   "ok": false,
+   "paths": [
+    "/policyRuleIds/0"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/reasonCodes": {
+   "ok": false,
+   "paths": [
+    "/reasonCodes"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/reasonCodes": {
+   "ok": false,
+   "paths": [
+    "/reasonCodes"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/reasonCodes/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/reasonCodes/0": {
+   "ok": false,
+   "paths": [
+    "/reasonCodes/0"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/resolvedPolicyDigest": {
+   "ok": false,
+   "paths": [
+    "/resolvedPolicyDigest"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/resolvedPolicyDigest": {
+   "ok": false,
+   "paths": [
+    "/resolvedPolicyDigest"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/capabilityId": {
+   "ok": false,
+   "paths": [
+    "/capabilityId"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/capabilityId": {
+   "ok": false,
+   "paths": [
+    "/capabilityId"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/capabilityLevel": {
+   "ok": false,
+   "paths": [
+    "/capabilityLevel"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/capabilityLevel": {
+   "ok": false,
+   "paths": [
+    "/capabilityLevel"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/advisoryDigest": {
+   "ok": false,
+   "paths": [
+    "/advisoryDigest"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/advisoryDigest": {
+   "ok": false,
+   "paths": [
+    "/advisoryDigest"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/decidedAt": {
+   "ok": false,
+   "paths": [
+    "/decidedAt"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/decidedAt": {
+   "ok": false,
+   "paths": [
+    "/decidedAt"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#drop:/decisionDigest": {
+   "ok": false,
+   "paths": [
+    "/decisionDigest"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#retype:/decisionDigest": {
+   "ok": false,
+   "paths": [
+    "/decisionDigest"
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.git.publish.held.json#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "admission-decision:test/conformance/admission/decision.workspace.write.allow.json": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  }
+ }
+}
