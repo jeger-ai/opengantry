@@ -86,7 +86,7 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.8.1",
-    "@effect/platform-node-shared": "4.1.5",
+    "@effect/platform-node-shared": "4.1.6",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "commander": "^15.0.0",
     "effect": "4.1.5",
