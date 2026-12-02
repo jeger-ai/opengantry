@@ -268,7 +268,7 @@ export function analyseMetafile(metafile, absWorkingDir) {
     if (pkg?.name === "effect") {
       const mod = platformModule(pkg.sub);
       if (EFFECT_NET_FOLDERS.includes(mod.split("/")[0]) && !EFFECT_DATA_MODULES.includes(mod)) {
-        problems.push(`effect network module outside the D1 data-module allowlist bundled: ${rel}`);
+        problems.push(`effect network module outside the nine D1 data modules bundled: ${rel}`);
       }
     }
     if (pkg?.name === "@effect/platform-node-shared" && !platformOk(p)) {
