@@ -1918,3 +1918,9 @@ Tests: hook, launcher and shell-agent 31 passed; core dependency-install 17 pass
 
 MSN-0417 review (CodeRabbit, PR #412). One finding, applied: the "c" + command + "." markers did not prove node wrote the whole command (`cls -la.` from a cut output passed). Node now writes `c<bytes>:` + command + `.`, and the hook asks unless the command's byte length (LC_ALL=C) equals that count. Tests add a partial output and a wrong count (both ask) and multibyte commands (allowed, or asked on a law path); 28 passed.
 
+## MSN-0423 — Effect 4.1.6 header parser
+
+At 9da67e1e, `npm run validate` exited 1 after the test phase (1,298 passed, 14 skipped, zero failures). The architecture gate reported:
+package.json:1:1 DEPENDENCIES runtime dependency effect range 4.1.6 is registered as 4.1.5 in .gitagent/registry/dependencies.yaml
+
+The cage and verify bundle-net suites ran separately with test concurrency 1. Of 28 tests, 27 passed. The verify suite's exact module list omitted the reviewed http/MultipartParser/internal/contentType input. Both the registry and the verify test are outside the pinned mission roots.
