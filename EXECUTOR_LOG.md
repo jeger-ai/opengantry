@@ -1924,3 +1924,10 @@ At 9da67e1e, `npm run validate` exited 1 after the test phase (1,298 passed, 14 
 package.json:1:1 DEPENDENCIES runtime dependency effect range 4.1.6 is registered as 4.1.5 in .gitagent/registry/dependencies.yaml
 
 The cage and verify bundle-net suites ran separately with test concurrency 1. Of 28 tests, 27 passed. The verify suite's exact module list omitted the reviewed http/MultipartParser/internal/contentType input. Both the registry and the verify test are outside the pinned mission roots.
+
+### MSN-0423 amended gate at 2455f54b
+
+At 2455f54b the registry pins effect 4.1.6 and the verify probe expects the reviewed parser. Both bundle-net suites completed with 28 passed, 0 failed, 0 skipped.
+The core validation phase reported: dev-validate-core OK — stack: tests, doctor (manifest + skills sync), changed-code, MSN
+The full npm run validate gate exited 1 in PR mission verification. The JSON diagnostic was: GXT_INTERROGATION_PATH_DRIFT: undeclared Tier-3 path touched: .gitagent/missions/MSN-0423.effect-header-parser.yaml
+The mission file is in contract.tmvc_roots and absent from declared_paths. This occurred before any independent verifier wrote a PASS row.
