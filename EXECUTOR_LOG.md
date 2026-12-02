@@ -1918,3 +1918,4 @@ Tests: hook, launcher and shell-agent 31 passed; core dependency-install 17 pass
 
 MSN-0417 review (CodeRabbit, PR #412). One finding, applied: the "c" + command + "." markers did not prove node wrote the whole command (`cls -la.` from a cut output passed). Node now writes `c<bytes>:` + command + `.`, and the hook asks unless the command's byte length (LC_ALL=C) equals that count. Tests add a partial output and a wrong count (both ask) and multibyte commands (allowed, or asked on a law path); 28 passed.
 
+MSN-0424 at 1089c382: dev-validate-core OK — stack: tests, doctor (manifest + skills sync), changed-code, MSN
