@@ -1,5 +1,5 @@
 # OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
-# Legislated intent: Allow the reviewed Effect 4.1.6 header parser in the cage bundle checker and record the exception in ADR-0064
+# Legislated intent: Allow the reviewed Effect 4.1.6 header parser in the cage bundle checker and record the exception in ADR-0064; align the registered effect pin and verify test expectation.
 msn_id: MSN-0423
 skill_key: substrate
 gate_command: npm run validate
@@ -15,11 +15,11 @@ interrogation:
       applicability, or cite superseding rationale?
     hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
       legislation proceeds.
-    operator_answer: Accept ADR-0064 — it governs the permitted effect modules in
-      the cage bundle; this mission amends its allowlist by one reviewed module
-      (http/MultipartParser/internal/contentType, effect 4.1.6, imported by
-      permitted http/Headers, pure parser, no I/O) and records the exception in
-      ADR-0064 itself.
+    operator_answer: Accept ADR-0064. Keep the exact module-list assertion and all
+      network prohibitions. Under ADR-0064, add exactly
+      .gitagent/registry/dependencies.yaml for the effect 4.1.5 to 4.1.6 pin and
+      packages/opengantry-verify/tests/bundle-net.test.mjs for the reviewed
+      http/MultipartParser/internal/contentType expectation.
     adr_refs:
       - ADR-0064
   - finding_id: 4367eadf9a61
@@ -28,13 +28,27 @@ interrogation:
       applicability, or cite superseding rationale?
     hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
       legislation proceeds.
-    operator_answer: Reject applicability — ADR-0048 governs the cage's
-      protected-path set, .cage.yaml and run-time relaxation; this mission
-      touches none of them. It only adds one reviewed module to the bundle
-      network-import allowlist in scripts/bundle-net-check.mjs under ADR-0064.
-      ADR-0048 stays fully in force.
+    operator_answer: ADR-0048 governs runtime cage protections. Those protections
+      stay in force. Under ADR-0064, add exactly
+      .gitagent/registry/dependencies.yaml for the effect 4.1.5 to 4.1.6 pin and
+      packages/opengantry-verify/tests/bundle-net.test.mjs for the reviewed
+      http/MultipartParser/internal/contentType expectation.
     adr_refs:
       - ADR-0048
+      - ADR-0064
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: ADR-0027 governs SARIF and JUnit exports. Neither export
+      changes. Under ADR-0064, add exactly .gitagent/registry/dependencies.yaml
+      for the effect 4.1.5 to 4.1.6 pin and
+      packages/opengantry-verify/tests/bundle-net.test.mjs for the reviewed
+      http/MultipartParser/internal/contentType expectation.
+    adr_refs:
+      - ADR-0027
       - ADR-0064
   - finding_id: d585ecf2924b
     kind: risk_escalation
@@ -42,25 +56,29 @@ interrogation:
       or missing). Which skill_key and TMVC scope authorize this work?"
     hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
       after operator confirmation.
-    operator_answer: "substrate — TMVC scope: scripts/bundle-net-check.mjs and
-      .gitagent/out-of-scope/ADR-0064-effect-migration.md only (plus the
-      MSN-0423 mission/run evidence); purpose: admit the reviewed effect 4.1.6
-      header parser (http/MultipartParser/internal/contentType, pure parser, no
-      I/O) to the cage allowlist"
+    operator_answer: Use the substrate skill and retain the existing MSN-0423 roots.
+      Under ADR-0064, add exactly .gitagent/registry/dependencies.yaml for the
+      effect 4.1.5 to 4.1.6 pin and
+      packages/opengantry-verify/tests/bundle-net.test.mjs for the reviewed
+      http/MultipartParser/internal/contentType expectation.
     adr_refs:
       - ADR-0064
-interrogation_sha256: 1a354ca59cabf4ea003dc74100594899ae0c24deedd289534f0df2a445dc03ee
+interrogation_sha256: 603dc0a5d24717601537367686d3075ddf462ba243e241dd75f8a78a3b4fcb4f
 declared_paths:
   - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/dependencies.yaml
+  - packages/opengantry-verify/tests/bundle-net.test.mjs
   - scripts/bundle-net-check.mjs
 contract:
   tmvc_roots:
     - .gitagent/missions/MSN-0423.effect-header-parser.yaml
     - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/dependencies.yaml
     - .gitagent/runs/MSN-0423.json
     - EXECUTOR_LOG.md
+    - packages/opengantry-verify/tests/bundle-net.test.mjs
     - scripts/bundle-net-check.mjs
   forbidden_zones:
     - .gitagent/foreman/
     - .gitagent/planner/
-contract_sha256: 59ba900e2a582e0f59c4c8f71cf2abbcc15a2bc1f6039603477112b30521cf39
+contract_sha256: cdbb329be91dc3c713f2c83ce8dc8c9afefe0d5e5656443f3b29d572ba49a3c1
