@@ -1,0 +1,66 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated intent: Allow the reviewed Effect 4.1.6 header parser in the cage bundle checker and record the exception in ADR-0064
+msn_id: MSN-0423
+skill_key: substrate
+gate_command: npm run validate
+trace_rows:
+  - dod_id: "1"
+    trace_quote: REPLACE_WITH_VERBATIM_QUOTE_FROM_EXECUTOR_LOG_AFTER_EXECUTION
+    anchor: "1"
+    status: PENDING
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept ADR-0064 — it governs the permitted effect modules in
+      the cage bundle; this mission amends its allowlist by one reviewed module
+      (http/MultipartParser/internal/contentType, effect 4.1.6, imported by
+      permitted http/Headers, pure parser, no I/O) and records the exception in
+      ADR-0064 itself.
+    adr_refs:
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Reject applicability — ADR-0048 governs the cage's
+      protected-path set, .cage.yaml and run-time relaxation; this mission
+      touches none of them. It only adds one reviewed module to the bundle
+      network-import allowlist in scripts/bundle-net-check.mjs under ADR-0064.
+      ADR-0048 stays fully in force.
+    adr_refs:
+      - ADR-0048
+      - ADR-0064
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate — TMVC scope: scripts/bundle-net-check.mjs and
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md only (plus the
+      MSN-0423 mission/run evidence); purpose: admit the reviewed effect 4.1.6
+      header parser (http/MultipartParser/internal/contentType, pure parser, no
+      I/O) to the cage allowlist"
+    adr_refs:
+      - ADR-0064
+interrogation_sha256: 1a354ca59cabf4ea003dc74100594899ae0c24deedd289534f0df2a445dc03ee
+declared_paths:
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - scripts/bundle-net-check.mjs
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0423.effect-header-parser.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0423.json
+    - EXECUTOR_LOG.md
+    - scripts/bundle-net-check.mjs
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .gitagent/planner/
+contract_sha256: 59ba900e2a582e0f59c4c8f71cf2abbcc15a2bc1f6039603477112b30521cf39
