@@ -580,6 +580,7 @@ test("connect-socks speaks SOCKS5 with username/password from the proxy URL and 
   const proxy = net.createServer((c) => {
     let step = 0;
     c.on("data", (d) => {
+      assert.ok(Buffer.isBuffer(d));
       if (step === 0 && d[0] === 5 && d.includes(2)) {
         step = 1;
         c.write(Buffer.from([5, 2]));
