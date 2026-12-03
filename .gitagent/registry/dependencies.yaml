@@ -22,7 +22,7 @@ entries:
     since: MSN-0010
   - name: effect
     scope: runtime
-    range: 4.1.5
+    range: 4.1.6
     since: MSN-0410
   - name: sigstore
     scope: runtime

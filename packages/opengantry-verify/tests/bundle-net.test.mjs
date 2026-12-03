@@ -85,6 +85,7 @@ test("probe bundles carry only the D1 data modules from effect's network folders
   assert.deepEqual(net, [
     "node_modules/effect/dist/http/Cookies.js",
     "node_modules/effect/dist/http/Headers.js",
+    "node_modules/effect/dist/http/MultipartParser/internal/contentType.js",
     "node_modules/effect/dist/http/UrlParams.js",
     "node_modules/effect/dist/http/internal/urlParams.js",
     "node_modules/effect/dist/net/Dns.js",
