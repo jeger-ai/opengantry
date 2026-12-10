@@ -134,7 +134,7 @@ function recoveryTest(linked: boolean): void {
     const holder = spawn(process.execPath, argv(["sh", "-ec", [
       "printf 'interrupted task edit\\n' > outside.txt",
       'touch "$TMPDIR/ready"',
-      "exec sleep 30",
+      "exec sleep 300",
     ].join("\n")]), { cwd: root, env, stdio: ["ignore", "ignore", "pipe"] });
     const exited = once(holder, "exit");
     let stderr = "";
@@ -146,7 +146,8 @@ function recoveryTest(linked: boolean): void {
     });
 
     const ready = path.join(sessionDir, "ready");
-    const deadline = Date.now() + 5000;
+    // Bubblewrap start-up time depends on machine load; the loop ends as soon as the session is ready.
+    const deadline = Date.now() + 60_000;
     while (!fs.existsSync(ready) && holder.exitCode === null && Date.now() < deadline) await delay(25);
     assert.ok(fs.existsSync(ready), stderr);
     const competing = sync(["sh", "-ec", 'touch "$TMPDIR/competing-ran"']);
