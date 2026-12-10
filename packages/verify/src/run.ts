@@ -12,12 +12,7 @@ import {
   type VerifyCheckResult,
   type VerifyMode,
 } from "./checks.js";
-import {
-  canonicalReceiptUtf8,
-  signReceiptMessage,
-  verifySignatureWithAllowedSigners,
-  type ReceiptSignature,
-} from "#git/receipt-signing.js";
+import { canonicalReceiptUtf8, signReceiptMessage, verifySignatureWithAllowedSigners, type ReceiptSignature } from "#git/receipt-signing.js";
 import {
   contractError,
   loadVerifyContract,
