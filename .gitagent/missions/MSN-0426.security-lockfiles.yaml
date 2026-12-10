@@ -1,0 +1,166 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0426]. Executor must not run until the [MSN-0426] legislation commit + pin.
+#
+# Legislated intent: clear the open Dependabot security alerts in the root lockfile (cross-spawn, minimatch, tuf-js;
+# cross-spawn reaches the published package), the iii integration example and its session-auth worker. Lockfiles only.
+#
+# Operator request (2026-12-10, "continue with the vulnerability PR fixes"). The gate runs the three npm audits, so the
+# run record covers them. No trace rows: the evidence is .gitagent/runs/MSN-0426.json written by gantry verify --record
+# (RULES §3).
+msn_id: MSN-0426
+skill_key: substrate
+gate_command: ./scripts/dev-validate-core.sh && npm audit --package-lock-only &&
+  npm --prefix examples/iii-integration audit --package-lock-only && npm
+  --prefix examples/iii-integration/workers/session-auth audit
+  --package-lock-only
+trace_rows: []
+interrogation:
+  - finding_id: 18377d44c5d2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0055. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0055 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Keyless verify signatures use sigstore;
+      sigstore and its @sigstore/* packages keep their versions in the root
+      lockfile. Only tuf-js (6.0.2 to 6.0.3) and @tufjs/models (5.0.2 to 5.0.3)
+      under @sigstore/tuf take patch releases that replace the vulnerable
+      minimatch 10.2.6; the keyless tests in the gate run against the new tree.
+    adr_refs:
+      - ADR-0052
+      - ADR-0055
+  - finding_id: 1a4b88b71538
+    kind: adr_conflict
+    question: Intent may relate to ADR-0001. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0001 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0001 is the placeholder example
+      decision shipped with the substrate; its match terms overlap this intent
+      by wording only.
+    adr_refs:
+      - ADR-0052
+      - ADR-0001
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0037 is the plane deployment and CI
+      ingestion contract; this mission changes three lockfiles and no workflow,
+      plane or ingestion code. The overlap is the word CI in the intent's gate
+      wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 3e483990523c
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: security. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots:
+      examples/iii-integration/package-lock.json,
+      examples/iii-integration/workers/session-auth/package-lock.json,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0426.security-lockfiles.yaml,
+      .gitagent/runs/MSN-0426.json, package-lock.json. Changed:
+      package-lock.json (npm update cross-spawn minimatch and npm audit fix,
+      --package-lock-only: cross-spawn 7.0.6 to 7.1.2, tuf-js 6.0.2 to 6.0.3,
+      @tufjs/models 5.0.2 to 5.0.3, minimatch deduplicated to 11.0.12),
+      examples/iii-integration/package-lock.json (npm update of the vulnerable
+      packages plus the stale eslint and typescript-eslint copies that held
+      minimatch 10; the linked root entry now carries the root's current
+      dependencies),
+      examples/iii-integration/workers/session-auth/package-lock.json (ws 8.22.0
+      to 8.23.2). No package.json, source, workflow or published-code changes.
+      Operator decision (2026-12-10, \"continue with the vulnerability PR
+      fixes\"): clear the 19 open Dependabot alerts in one mission. Unlike
+      MSN-0371, the root lockfile is affected: cross-spawn reaches the published
+      @jeger-ai/opengantry through @modelcontextprotocol/sdk, and minimatch
+      through sigstore. npm audit --package-lock-only reports 0 vulnerabilities
+      for all three lockfiles after the refresh, and the gate runs those audits
+      so the run record covers them. The open Dependabot PRs #420, #421 and #422
+      are superseded. The mission has no trace rows: its evidence is
+      .gitagent/runs/MSN-0426.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No test file changes; no test is weakened
+      or removed. The overlap is the word tests in the intent.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: b4974aa295c5
+    kind: adr_conflict
+    question: Intent may relate to ADR-0057. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0057 before
+      legislation proceeds.
+    operator_answer: "Accept. This is more than a Dependabot bump: several packages
+      across three lockfiles are refreshed together (npm update and npm audit
+      fix), and the iii example's linked root entry is resynced, so it goes
+      through a Planner mission as the ADR requires. The trusted-automation path
+      for single bumps is unchanged."
+    adr_refs:
+      - ADR-0052
+      - ADR-0057
+  - finding_id: c4b0bb4baf25
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "./scripts/dev-validate-core.sh && npm
+      audit --package-lock-only && npm --prefix examples/iii-integration audit
+      --package-lock-only && npm --prefix
+      examples/iii-integration/workers/session-auth audit --package-lock-only"
+      with documented success substring for verify.
+    operator_answer: Authorized. gate_command `./scripts/dev-validate-core.sh && npm
+      audit --package-lock-only && npm --prefix examples/iii-integration audit
+      --package-lock-only && npm --prefix
+      examples/iii-integration/workers/session-auth audit --package-lock-only`
+      runs ./scripts/dev-validate-core.sh (the substrate allowlist gate)
+      followed by the named commands, each of which must exit 0; success is exit
+      0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: "Accept. Humans write YAML, machines write JSON: the files
+      changed here are npm lockfiles, machine-written JSON that stays JSON."
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+interrogation_sha256: 7f29c51b472ccc3249fe936d72a9cb52cafe315ed8c0c2b17cdd20c4e6c16b2f
+declared_paths:
+  - .gitagent/missions/MSN-0426.security-lockfiles.yaml
+  - .gitagent/runs/MSN-0426.json
+  - EXECUTOR_LOG.md
+  - examples/iii-integration/package-lock.json
+  - examples/iii-integration/workers/session-auth/package-lock.json
+  - package-lock.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0426.security-lockfiles.yaml
+    - .gitagent/runs/MSN-0426.json
+    - EXECUTOR_LOG.md
+    - examples/iii-integration/package-lock.json
+    - examples/iii-integration/workers/session-auth/package-lock.json
+    - package-lock.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 5b2425ecab91c7a83d483b61e24d3eceb344c54dee3a0de183d6c6ed81b363ab
