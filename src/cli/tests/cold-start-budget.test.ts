@@ -108,6 +108,11 @@ test("an unsigned block, a missing row or a duplicated row refuses instead of pa
   }
 });
 
+/** ADR-0064 with every cold-start ratio set to `ratio`: the timing tests judge the script's logic, not this machine's load. */
+function coldRatios(dir: string, ratio: string): string {
+  return adrWith(dir, (s) => s.replace(/^(\| `cold\.[a-z-]+` \|.*\| )[0-9.]+ × \|/gm, `$1${ratio} × |`));
+}
+
 /** A folder laid out like the published packages, whose entries wait `ms` before answering as the real ones do. */
 function fakeSide(root: string, ms: number, o: { cageExit?: number; hookLine?: string; version?: string } = {}): string {
   const scope = path.join(root, "node_modules", "@jeger-ai");
@@ -131,7 +136,7 @@ function fakeSide(root: string, ms: number, o: { cageExit?: number; hookLine?: s
 test("cold start passes when the current build is as fast as the 4.1.0 reference", T, () => {
   const dir = tmp("cold-start-");
   try {
-    const r = run(COLD, ["--runs", "3", "--reference", fakeSide(path.join(dir, "ref"), 60), "--current", fakeSide(path.join(dir, "cur"), 60)]);
+    const r = run(COLD, ["--runs", "3", "--adr", coldRatios(dir, "50"), "--reference", fakeSide(path.join(dir, "ref"), 60), "--current", fakeSide(path.join(dir, "cur"), 60)]);
     assert.equal(r.status, 0, r.out);
     for (const id of ["cold.version", "cold.hook", "cold.cage-help", "cold.verify-import"]) assert.match(r.out, new RegExp(`cold-start: ${id.replaceAll(".", "\\.")} .* <= `), id);
     assert.match(r.out, /cold-start: OK \(median of 3, budgets signed 2026-11-28\)/);
@@ -143,10 +148,11 @@ test("cold start passes when the current build is as fast as the 4.1.0 reference
 test("cold start fails above the signed ratio and names each slow row", T, () => {
   const dir = tmp("cold-start-");
   try {
-    const r = run(COLD, ["--runs", "3", "--reference", fakeSide(path.join(dir, "ref"), 0), "--current", fakeSide(path.join(dir, "cur"), 400)]);
+    // A 1.5× bar and a 2 s delay: the current side stays over it however slowly node starts on a loaded machine.
+    const r = run(COLD, ["--runs", "3", "--adr", coldRatios(dir, "1.5"), "--reference", fakeSide(path.join(dir, "ref"), 0), "--current", fakeSide(path.join(dir, "cur"), 2000)]);
     assert.equal(r.status, 1, r.out);
-    assert.match(r.out, /cold-start: cold\.version .* > 2\.31× .* over the signed budget/);
-    assert.match(r.out, /cold-start: cold\.verify-import .* > 1\.75× .* over the signed budget/);
+    assert.match(r.out, /cold-start: cold\.version .* > 1\.5× .* over the signed budget/);
+    assert.match(r.out, /cold-start: cold\.verify-import .* > 1\.5× .* over the signed budget/);
     assert.match(r.out, /4 cold start\(s\) over the ratios the owner signed on 2026-11-28/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -210,7 +216,7 @@ test("relative --reference and --current folders work, also for the hook run in 
   try {
     const ref = path.relative(ROOT, fakeSide(path.join(dir, "ref"), 0));
     const cur = path.relative(ROOT, fakeSide(path.join(dir, "cur"), 0));
-    const r = run(COLD, ["--runs", "1", "--reference", ref, "--current", cur]);
+    const r = run(COLD, ["--runs", "1", "--adr", coldRatios(dir, "50"), "--reference", ref, "--current", cur]);
     assert.equal(r.status, 0, r.out);
     assert.match(r.out, /cold-start: cold\.hook .* <= /);
   } finally {
