@@ -55,6 +55,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ### Unreleased
 
+- **`effect` 4.2.1** (was 4.1.6), pinned exactly and registered in `.gitagent/registry/dependencies.yaml`. The modules it adds that the allowed entry points reach do no I/O, and its new `effect/ui` tree is outside the import allowlist ([ADR-0064](../.gitagent/out-of-scope/ADR-0064-effect-migration.md) D1). Cold start is unchanged (1.00× to 1.02× of 4.1.0). Supersedes Dependabot PR #427.
 - **New runtime dependencies: `effect` 4.1.5 and `@effect/platform-node-shared` 4.1.5**, pinned exactly, for the migration to Effect (issue #400, [ADR-0064](../.gitagent/out-of-scope/ADR-0064-effect-migration.md)). They bring `ws` 8.23.0 and `@types/ws` 8.18.2, and make `@types/node` and `undici-types` production dependencies. No code imports them yet. `ajv` 8.20.0 is a pinned dev dependency.
 - **Effect import rules.** `TARGET_ARCHITECTURE.yaml` adds five rules, which `gantry arch check` judges over the whole tree:
   - `RULE-NET-EFFECT` bans `ws`, `undici`, `@effect/platform-node`, the `@effect/platform-node-shared` barrel and its subpaths outside the allowlist (`NodeSocket` included, since it can connect to any host), and every `effect` subpath outside an allowlist (the root, one-segment root modules such as `effect/Schema`, and `effect/{schema,cli,process,encoding,testing}`).
