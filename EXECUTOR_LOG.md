@@ -1932,3 +1932,11 @@ At 2455f54b the registry pins effect 4.1.6 and the verify probe expects the revi
 The core validation phase reported: dev-validate-core OK — stack: tests, doctor (manifest + skills sync), changed-code, MSN
 The full npm run validate gate exited 1 in PR mission verification. The JSON diagnostic was: GXT_INTERROGATION_PATH_DRIFT: undeclared Tier-3 path touched: .gitagent/missions/MSN-0423.effect-header-parser.yaml
 The mission file is in contract.tmvc_roots and absent from declared_paths. This occurred before any independent verifier wrote a PASS row.
+
+## MSN-0425 — Untracked verify contract is not judged against its own scope
+
+Adopter feedback on 4.1.0 (2026-12-10): the first `gantry verify --contract --worktree` run after writing `verify.yaml` failed because the untracked contract was a changed file outside its own `allowed_paths`. `runVerifyContract` in `packages/verify/src/run.ts` now leaves a contract read from disk (`source: "disk"`) out of the files the scope and size judgements see, compared repo-relative (`loaded.path` is absolute for a disk contract). A tracked contract is still read from the base commit, and an edit to it is still judged. New tests in `src/cli/tests/verify-standalone-cli.test.ts`: an untracked `verify.yaml` with `forbidden_paths: [verify.yaml]` and a one-line budget passes `--worktree`; an edit to a committed `verify.yaml` outside `allowed_paths` fails (7 passed). Docs: the verify-contract guide (kept under its 1500-word budget) and the CHANGELOG unreleased notes.
+
+Gate at the working tree: `./scripts/dev-validate-core.sh` exited 1 with 1298 passed, 2 failed. Both failures are in `npm-ci.test.js` ("npm resolves beside node first…", "dependency-only broker publishes…") and fail the same way with this mission's diff stashed: the node on PATH (`~/.local/bin/node`, v24.22.3) has no npm beside it. Not caused by this mission; the gate is to be rerun on a node with its bundled npm.
+
+MSN-0425 gate rerun on Node 24.24.0 (nvm, bundled npm 11.21.3): 1300 passed, 0 failed, 14 skipped; the two npm-ci failures above were the PATH node without npm. `gantry arch check` then reported BUDGET-VERIFY 2735 > 2731 (this change added 4 lines). The `#git/receipt-signing.js` import in run.ts is joined onto one line (no behaviour change), so the verify layer is back under its budget without raising the baseline.

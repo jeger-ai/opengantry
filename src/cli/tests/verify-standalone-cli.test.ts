@@ -163,6 +163,31 @@ test("gantry verify --contract --format sarif|junit: the result projected on std
   assert.match(dirty.stdout, /name="uncommitted"><failure message="the tree has uncommitted changes/);
 });
 
+test("gantry verify --contract --worktree: an untracked contract is not judged against its own scope or budget (MSN-0425)", () => {
+  const dest = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-cli-untracked-")));
+  git(dest, "init", "-q", "-b", "main");
+  write(dest, "app/a.py", "a\n");
+  const base = commit(dest, "base");
+  write(dest, "app/a.py", "a\nb\n");
+  write(
+    dest,
+    "verify.yaml",
+    "schema: opengantry.verify.v1\nscope: { allowed_paths: [app], forbidden_paths: [verify.yaml] }\nsize: { max_added_lines: 1 }\n",
+  );
+  const r = verify(dest, "--contract", "--base", base, "--worktree");
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /^verify: worktree run of \S+\/verify\.yaml \(disk\) on [0-9a-f]{12}\.\.\.[0-9a-f]{12}: 1 changed file\(s\), 1 line\(s\) added$/m);
+  assert.match(r.stderr, /^verify: PASS$/m);
+});
+
+test("gantry verify --contract --worktree: an edit to a committed contract is still outside allowed_paths (MSN-0425)", () => {
+  const { dest, base } = makeRepo("og-verify-cli-tracked-");
+  write(dest, "verify.yaml", "schema: opengantry.verify.v1\nscope: { allowed_paths: [app, verify.yaml] }\n");
+  const r = verify(dest, "--contract", "--base", base, "--worktree");
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /outside allowed_paths: verify\.yaml/);
+});
+
 test("gantry verify without --contract is mission verify as before (MSN-0277 DoD 5)", () => {
   const { dest } = makeRepo("og-verify-cli-mission-");
   const r = verify(dest, "--mission", "no-such-mission.yaml");

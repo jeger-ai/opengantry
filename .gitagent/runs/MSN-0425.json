@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0425",
+  "mission_path": ".gitagent/missions/MSN-0425.verify-untracked-contract-scope.yaml",
+  "head": "ab8b58f41aa148a0f3bfeb4b97ab2a335689f1e0",
+  "tree": "5ee7e12ffec6cefa9ce902182fe81eb94c2c3782",
+  "law_sha256": "6094a6e99570bf17bb5f13b775fa0b1834d899cdac9497b05e5df7576856cf40",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "./scripts/dev-validate-core.sh",
+      "exit": 0,
+      "duration_ms": 164857,
+      "output_sha256": "1699c8f6d48a39ada87e690b9a9ea396ca656c467191ad521c115a09d50ca1db"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-12-10T12:11:16.557Z"
+}
