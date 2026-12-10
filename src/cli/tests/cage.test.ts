@@ -433,7 +433,11 @@ test("cage .cage.yaml: the config protects itself; edits are restored and a new 
     command: nodeScript(`
       const fs = require("fs");
       fs.writeFileSync(".cage.yaml", "protect: []\\n");
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600);
+      // Wait for the watcher to restore the file instead of a fixed sleep: under load a 40 ms tick can slip by seconds.
+      const deadline = Date.now() + 30000;
+      while (fs.readFileSync(".cage.yaml", "utf8") === "protect: []\\n" && Date.now() < deadline) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+      }
       fs.writeFileSync("probe.txt", fs.readFileSync(".cage.yaml", "utf8"));
     `),
   });
