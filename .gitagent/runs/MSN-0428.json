@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0428",
+  "mission_path": ".gitagent/missions/MSN-0428.cage-test-load.yaml",
+  "head": "9dc2277bfde7878af53bea1abfcbeeaef3719dd4",
+  "tree": "1d4c7027abcc4c454763de476fa86eef374253b9",
+  "law_sha256": "a847e93bb0006ca552308fee7131c5b9048fe0f00855dbb472c9de340a1a7de0",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "./scripts/dev-validate-core.sh",
+      "exit": 0,
+      "duration_ms": 162794,
+      "output_sha256": "ce865c4567bec00e7cf8af27f813ca12542487a4d90fc308c0d080fcec332a59"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-12-10T18:41:49.346Z"
+}
