@@ -242,8 +242,12 @@ export function runVerifyContract(opts: VerifyContractOptions = {}): VerifyContr
   const problems: string[] = [];
   if (!worktree && p.dirty) problems.push(UNCOMMITTED_PROBLEM);
   const changed = changedFiles(p.root, p.base, worktree);
-  const paths = judgePaths(p, changed, problems);
-  const size = judgeSize(p, changed, worktree, problems);
+  // A contract read from disk (untracked) is the one this run was handed, not part of the change it judges, so it is
+  // not held to its own scope or line budget. A tracked contract comes from the base commit; edits to it stay judged.
+  const own = p.loaded.source === "disk" ? path.relative(p.root, p.loaded.path).split(path.sep).join("/") : null;
+  const judged = own ? changed.filter((f) => f !== own) : changed;
+  const paths = judgePaths(p, judged, problems);
+  const size = judgeSize(p, judged, worktree, problems);
   const rules = judgeRules(p, changed, worktree, problems);
   const found = judgeImports(p, changed, worktree, problems);
   const tests = judgeTests(p, changed, worktree, problems);
