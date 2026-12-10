@@ -1,0 +1,135 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0427]. Executor must not run until the [MSN-0427] legislation commit + pin.
+#
+# Legislated intent: the cold-start budget tests judge cold-start-check.mjs against fixture ratios, so machine load can
+# no longer fail them; the signed budgets, the script and the CI check:cold-start run are unchanged.
+#
+# Operator request (2026-12-10, "Fix the test first", after the test failed three MSN-0426 pushes). No trace rows: the
+# evidence is .gitagent/runs/MSN-0427.json written by gantry verify --record (RULES §3).
+msn_id: MSN-0427
+skill_key: substrate
+gate_command: ./scripts/dev-validate-core.sh
+trace_rows: []
+interrogation:
+  - finding_id: 18377d44c5d2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0055. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0055 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0055 is keyless verify signatures; no
+      signing code or test changes. The overlap is the word signed (owner-signed
+      budgets) in the intent.
+    adr_refs:
+      - ADR-0052
+      - ADR-0055
+  - finding_id: 2bb0d77b22c5
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: 'Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0427.cold-start-test-load.yaml,
+      .gitagent/runs/MSN-0427.json, src/cli/tests/cold-start-budget.test.ts.
+      Changed: src/cli/tests/cold-start-budget.test.ts only. A coldRatios helper
+      writes ADR-0064 with every cold-start ratio replaced (the same adrWith
+      fixture the other tests use); "cold start fails above the signed ratio"
+      uses a 1.5× bar and a 2000 ms delay on the current side and still asserts
+      exit 1, both named rows over the budget and all four rows counted; "cold
+      start passes when the current build is as fast" and "relative --reference
+      and --current folders work" use 50× so timing noise cannot fail them, and
+      keep their exit 0 and output assertions. scripts/cold-start-check.mjs,
+      scripts/signed-budgets.mjs and the signed rows in ADR-0064 are untouched;
+      npm run check:cold-start in CI still checks the real build against the
+      signed ratios.'
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 6390c6b59d47
+    kind: adr_conflict
+    question: Intent may relate to ADR-0052. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0052 before
+      legislation proceeds.
+    operator_answer: "Accept. Structural law is untouched: one test file changes, no
+      production code, no budget or baseline row moves (the test layer is not
+      budget-counted)."
+    adr_refs:
+      - ADR-0052
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Accept. Test integrity is about not weakening the tests that
+      judge a change. Each changed test keeps its assertions (exit status, the
+      named rows, the count of rows over budget, the OK line); only the fixture
+      thresholds move so that the outcome depends on the script's logic, not on
+      machine load. No assertion is removed, no test is skipped.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: c381e0aea4c3
+    kind: risk_escalation
+    question: "Triage escalated: Intent references path under path_risks: src/cli/.
+      Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0427.cold-start-test-load.yaml,
+      .gitagent/runs/MSN-0427.json, src/cli/tests/cold-start-budget.test.ts.
+      Changed: src/cli/tests/cold-start-budget.test.ts only. A coldRatios helper
+      writes ADR-0064 with every cold-start ratio replaced (the same adrWith
+      fixture the other tests use); \"cold start fails above the signed ratio\"
+      uses a 1.5× bar and a 2000 ms delay on the current side and still asserts
+      exit 1, both named rows over the budget and all four rows counted; \"cold
+      start passes when the current build is as fast\" and \"relative
+      --reference and --current folders work\" use 50× so timing noise cannot
+      fail them, and keep their exit 0 and output assertions.
+      scripts/cold-start-check.mjs, scripts/signed-budgets.mjs and the signed
+      rows in ADR-0064 are untouched; npm run check:cold-start in CI still
+      checks the real build against the signed ratios. Operator decision
+      (2026-12-10, \"Fix the test first\"): the test failed three pushes of
+      MSN-0426 in a row and two MSN-0425 runs (load average 20 to 28 from the
+      gate's own parallel tests and desktop apps; baseline node start-ups ranged
+      from 180 to 880 ms, so a fixed 400 ms delay could not clear 2.57×). Under
+      24 busy loops (load average 29) the changed file passed three runs of 11
+      of 11. MSN-0426 then merges main, re-records and pushes. The mission has
+      no trace rows: its evidence is .gitagent/runs/MSN-0427.json written by
+      gantry verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: "Accept. Simplify before 4.0 favours fewer moving parts: the
+      fix reuses the existing adrWith fixture through one small helper instead
+      of adding retries, load detection or a skip switch to the test."
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+interrogation_sha256: 6cc7034717af504afb000e8341edc4438bc466525010a2cc6830a094ba6b4d37
+declared_paths:
+  - .gitagent/missions/MSN-0427.cold-start-test-load.yaml
+  - .gitagent/runs/MSN-0427.json
+  - EXECUTOR_LOG.md
+  - src/cli/tests/cold-start-budget.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0427.cold-start-test-load.yaml
+    - .gitagent/runs/MSN-0427.json
+    - EXECUTOR_LOG.md
+    - src/cli/tests/cold-start-budget.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 1e4768d96156b5b1ab2947be3b0e3caac94566dc7bf08d423a39480ecd250eef
