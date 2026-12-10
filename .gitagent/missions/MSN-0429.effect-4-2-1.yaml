@@ -1,0 +1,152 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0429]. Executor must not run until the [MSN-0429] legislation commit + pin.
+#
+# Legislated intent: upgrade effect 4.1.6 -> 4.2.1 (Dependabot #427), pinned and registered; ADR-0064 D1 records the
+# review of the newly reachable modules (no I/O, effect/ui outside the allowlist). No source code changes.
+#
+# Operator request (2026-12-10, "review #427"). No trace rows: the evidence is .gitagent/runs/MSN-0429.json written by
+# gantry verify --record (RULES §3).
+msn_id: MSN-0429
+skill_key: substrate
+gate_command: ./scripts/dev-validate-core.sh
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0037 is the plane deployment and CI
+      ingestion contract; the overlap is the word registry/dependencies. No
+      plane, workflow or ingestion change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept. ADR-0064 governs the Effect migration and its network
+      allowlist. The upgrade keeps every rule: the newly reachable modules do no
+      I/O, effect/ui is outside the RULE-NET-EFFECT allowlist, and the cage and
+      verify bundle checks still pass with their exact module lists. D1 gains
+      one dated review sentence, as MSN-0423 did for 4.1.6."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 876976182e3c
+    kind: adr_conflict
+    question: Intent may relate to ADR-0044. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0044 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0044 is cross-repository mission
+      dependencies via fetched ledger refs; the overlap is the word dependency.
+      This is an npm dependency version, not a mission dependency.
+    adr_refs:
+      - ADR-0052
+      - ADR-0044
+  - finding_id: a26c1561874a
+    kind: risk_escalation
+    question: "Triage escalated: Intent references path under path_risks:
+      .gitagent/. Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: 'substrate (Tier-3). contract.tmvc_roots: docs/CHANGELOG.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0429.effect-4-2-1.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/dependencies.yaml, .gitagent/runs/MSN-0429.json,
+      package.json, package-lock.json. Changed: package.json (effect 4.1.6 ->
+      4.2.1), package-lock.json (the effect entry only: version, resolved,
+      integrity), .gitagent/registry/dependencies.yaml (effect range 4.2.1,
+      since unchanged), .gitagent/out-of-scope/ADR-0064-effect-migration.md (one
+      review sentence in D1), docs/CHANGELOG.md (one Unreleased bullet). Review
+      of effect 4.2.1 against 4.1.6: from the allowed entry points (root,
+      schema, cli, process, encoding, testing) 4.2.1 newly reaches
+      FiberDiagnostics, IgnoreFile, PathFilter, Supervisor and internal
+      fiberCachedKeys, pathFilter, predicate and schema/templateLiteral, which
+      import only other effect modules and use no fetch, WebSocket or Node
+      built-in; internal/hash and internal/metric drop out. Schema.js imports
+      are unchanged. The new effect/ui tree (ui/html/HtmlServerVite.js imports
+      node:fs/promises, node:path, node:stream and node:url; node:http appears
+      only in its .d.ts) is outside the RULE-NET-EFFECT allowlist and
+      unreachable from our imports. No change to TARGET_ARCHITECTURE.yaml, the
+      import rules, the bundle checkers or any source file. Dependabot PR #427
+      is closed as superseded once this merges. Operator decision (2026-12-10,
+      "review #427"): #427 is green in CI but cannot merge alone, because the
+      registry pins effect 4.1.6 and npm run validate fails on the unregistered
+      range (the MSN-0423 failure mode), and the registry is Tier-3. In a
+      worktree with the bump and the registry change,
+      ./scripts/dev-validate-core.sh exited 0 (1,300 unit tests passed, 14
+      skipped; conformance 112 passed; arch check, doctor and changed-code OK);
+      test:cage passed 33 of 33 and test:verify 16 of 16, both of which assert
+      the exact bundle module lists; npm run check:cold-start reported 1.00x to
+      1.02x of 4.1.0 against signed budgets of 1.75x to 2.57x. The mission has
+      no trace rows: its evidence is .gitagent/runs/MSN-0429.json written by
+      gantry verify --record (RULES §3).'
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: b4974aa295c5
+    kind: adr_conflict
+    question: Intent may relate to ADR-0057. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0057 before
+      legislation proceeds.
+    operator_answer: "Accept. ADR-0057 lets single Dependabot bumps pass without a
+      mission; this bump also needs a registry and ADR edit (Tier-3), so it is
+      carried by a mission and #427 is closed as superseded."
+    adr_refs:
+      - ADR-0052
+      - ADR-0057
+  - finding_id: bd21bb80f529
+    kind: adr_conflict
+    question: Intent may relate to ADR-0054. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0054 before
+      legislation proceeds.
+    operator_answer: "Accept, unchanged. The package graph is untouched: no package
+      gains or loses a dependency edge; only the pinned effect version moves."
+    adr_refs:
+      - ADR-0052
+      - ADR-0054
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0047 governs config file formats; the
+      registry stays YAML written by humans.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+interrogation_sha256: e7abde183bc4ca291a8747361075df53ee472e84fb8064b446a843bdbbcec40d
+declared_paths:
+  - .gitagent/missions/MSN-0429.effect-4-2-1.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/dependencies.yaml
+  - .gitagent/runs/MSN-0429.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - package-lock.json
+  - package.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0429.effect-4-2-1.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/dependencies.yaml
+    - .gitagent/runs/MSN-0429.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - package-lock.json
+    - package.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 1fe0dcdcbcc78df3c25ded4a21906efa297a9ea2625b38e31dfb69bd6b2fe02e
