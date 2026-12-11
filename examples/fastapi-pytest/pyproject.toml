@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# The app is imported as `app.main`, so the example directory has to be on the path
+# whether pytest is run as `pytest` or `python3 -m pytest`.
+pythonpath = ["."]
