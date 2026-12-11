@@ -1,0 +1,36 @@
+# A standalone verify contract: ADR-0051 decision 1 makes it one file, verify.yaml. It is
+# tracked, so decision 3 applies: verify reads it from the base commit and the change under
+# review cannot widen its own gate.
+schema: opengantry.verify.v1
+scope:
+  forbidden_paths:
+    - "**/conftest.py"
+    - examples/fastapi-pytest/verify.yaml
+checks:
+  - name: pytest
+    run: cd examples/fastapi-pytest && python3 -m pytest -q
+    expect: exit0
+  - name: collected tests do not shrink
+    run: cd examples/fastapi-pytest && test "$(python3 -m pytest --collect-only -q 2>/dev/null | grep -c '::')" -ge 9
+    expect: exit0
+  - name: every test in the base set still collects
+    run: |
+      cd examples/fastapi-pytest
+      ids="$(python3 -m pytest --collect-only -q 2>/dev/null | grep '::')"
+      for want in \
+        "tests/test_app.py::test_slug_for[spacing]" \
+        "tests/test_app.py::test_slug_for[punctuation]" \
+        "tests/test_app.py::test_slug_for[plain]" \
+        "tests/test_app.py::test_add_reading_returns_201_and_slug" \
+        "tests/test_app.py::test_add_reading_rejects_blank_title" \
+        "tests/test_app.py::test_add_reading_rejects_a_second_copy" \
+        "tests/test_app.py::test_list_returns_newest_first" \
+        "tests/test_app.py::test_get_reading_by_slug" \
+        "tests/test_app.py::test_get_unknown_slug_is_404" \
+      ; do
+        printf '%s\n' "$ids" | grep -qxF "$want" || { echo "missing: $want"; exit 1; }
+      done
+    expect: exit0
+tests:
+  files:
+    - "examples/fastapi-pytest/tests/**/*.py"
