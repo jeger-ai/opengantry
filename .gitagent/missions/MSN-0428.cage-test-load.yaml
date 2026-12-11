@@ -1,0 +1,159 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0428]. Executor must not run until the [MSN-0428] legislation commit + pin.
+#
+# Legislated intent: the cage Bubblewrap recovery and .cage.yaml self-protection tests wait for the state they assert
+# instead of a fixed 5 s / 600 ms timer, so machine load can no longer fail them; assertions and product code unchanged.
+#
+# Operator request (2026-12-10, after the tests failed the MSN-0425/0426/0427 gate runs under load). No trace rows: the
+# evidence is .gitagent/runs/MSN-0428.json written by gantry verify --record (RULES §3).
+msn_id: MSN-0428
+skill_key: substrate
+gate_command: ./scripts/dev-validate-core.sh
+trace_rows: []
+interrogation:
+  - finding_id: 3ff649bf5908
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0428.cage-test-load.yaml,
+      .gitagent/runs/MSN-0428.json, src/cli/tests/cage-host-git.test.ts,
+      src/cli/tests/cage.test.ts. Changed: src/cli/tests/cage-host-git.test.ts
+      and src/cli/tests/cage.test.ts only. cage-host-git: the ready-file
+      deadline rises from 5000 to 60000 ms and the holder's \"exec sleep 30\"
+      becomes \"exec sleep 300\", so the holder outlives the deadline; the loop
+      still ends as soon as the file exists or the holder exits, and every later
+      assertion (competing session refused with GXT_CAGE_SESSION_ACTIVE,
+      recovery report, restored outside.txt and hooksPath) is unchanged.
+      cage.test.ts: the command's Atomics.wait(600) becomes a 25 ms poll that
+      ends when .cage.yaml no longer holds the edited text or after 30 s;
+      probe.txt still records the file content while the command runs, and the
+      test still asserts it equals the protected config, plus the restored file
+      and the cage_config/builtin/reverted row. A watcher that never restores
+      now fails after 30 s instead of 600 ms. Product code under src/ and
+      packages/ is untouched."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The cage trust model (built-in floor,
+      .cage.yaml protecting itself, relaxation only at run time) is what the
+      .cage.yaml test proves; it still asserts the edit is reverted by the
+      built-in cage_config rule and a new config file is removed. Only the
+      test's wait changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Accept. Test integrity is about not weakening the tests that
+      judge a change. Both tests keep every assertion; only how long they wait
+      for the asserted state changes, and both waits end as soon as that state
+      appears. A cage that never restores the file or never starts still fails
+      the test. No assertion is removed, no test is skipped.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: c381e0aea4c3
+    kind: risk_escalation
+    question: "Triage escalated: Intent references path under path_risks: src/cli/.
+      Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0428.cage-test-load.yaml,
+      .gitagent/runs/MSN-0428.json, src/cli/tests/cage-host-git.test.ts,
+      src/cli/tests/cage.test.ts. Changed: src/cli/tests/cage-host-git.test.ts
+      and src/cli/tests/cage.test.ts only. cage-host-git: the ready-file
+      deadline rises from 5000 to 60000 ms and the holder's \"exec sleep 30\"
+      becomes \"exec sleep 300\", so the holder outlives the deadline; the loop
+      still ends as soon as the file exists or the holder exits, and every later
+      assertion (competing session refused with GXT_CAGE_SESSION_ACTIVE,
+      recovery report, restored outside.txt and hooksPath) is unchanged.
+      cage.test.ts: the command's Atomics.wait(600) becomes a 25 ms poll that
+      ends when .cage.yaml no longer holds the edited text or after 30 s;
+      probe.txt still records the file content while the command runs, and the
+      test still asserts it equals the protected config, plus the restored file
+      and the cage_config/builtin/reverted row. A watcher that never restores
+      now fails after 30 s instead of 600 ms. Product code under src/ and
+      packages/ is untouched. Operator decision (2026-12-10, after MSN-0426):
+      the Bubblewrap recovery test failed 8 times and the .cage.yaml
+      self-protection test 4 times during the MSN-0425/0426/0427 gate runs at
+      load averages of 20 to 29, each time on the fixed timer (assert at the
+      ready check; probe.txt read before the 40 ms watcher ran). With the
+      change, both files passed 40 of 40 in three consecutive runs under 24 busy
+      loops (load average 30). The mission has no trace rows: its evidence is
+      .gitagent/runs/MSN-0428.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: "Accept. Simplify favours fewer moving parts: each fix is a
+      deadline or a poll in the existing test, with no retries, load detection
+      or skip switch."
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: d8ab403a6e23
+    kind: adr_conflict
+    question: Intent may relate to ADR-0060. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0060 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0060 is the agent sandbox policy
+      (generating the agent's own sandbox settings); the overlap is the word
+      Bubblewrap/sandbox in a test name. The cage's Bubblewrap session and its
+      recovery are unchanged; only the test's start-up wait grows.
+    adr_refs:
+      - ADR-0052
+      - ADR-0060
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0047 governs config file formats
+      (humans write YAML, machines write JSON); the overlap is the file name
+      .cage.yaml in a test name. No config format changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+interrogation_sha256: 357f247387dae202f367a6b704c17bd721e63c3a8019e0e5baeaa416b4d57e10
+declared_paths:
+  - .gitagent/missions/MSN-0428.cage-test-load.yaml
+  - .gitagent/runs/MSN-0428.json
+  - EXECUTOR_LOG.md
+  - src/cli/tests/cage-host-git.test.ts
+  - src/cli/tests/cage.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0428.cage-test-load.yaml
+    - .gitagent/runs/MSN-0428.json
+    - EXECUTOR_LOG.md
+    - src/cli/tests/cage-host-git.test.ts
+    - src/cli/tests/cage.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: b857fbcc78e5012933e3aa68b3c974a0ec8cef32bc570882e75abdeb27649304

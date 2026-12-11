@@ -55,6 +55,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ### Unreleased
 
+- **`effect` 4.2.1** (was 4.1.6), pinned exactly and registered in `.gitagent/registry/dependencies.yaml`. The modules it adds that the allowed entry points reach do no I/O, and its new `effect/ui` tree is outside the import allowlist ([ADR-0064](../.gitagent/out-of-scope/ADR-0064-effect-migration.md) D1). Cold start is unchanged (1.00× to 1.02× of 4.1.0). Supersedes Dependabot PR #427.
 - **New runtime dependencies: `effect` 4.1.5 and `@effect/platform-node-shared` 4.1.5**, pinned exactly, for the migration to Effect (issue #400, [ADR-0064](../.gitagent/out-of-scope/ADR-0064-effect-migration.md)). They bring `ws` 8.23.0 and `@types/ws` 8.18.2, and make `@types/node` and `undici-types` production dependencies. No code imports them yet. `ajv` 8.20.0 is a pinned dev dependency.
 - **Effect import rules.** `TARGET_ARCHITECTURE.yaml` adds five rules, which `gantry arch check` judges over the whole tree:
   - `RULE-NET-EFFECT` bans `ws`, `undici`, `@effect/platform-node`, the `@effect/platform-node-shared` barrel and its subpaths outside the allowlist (`NodeSocket` included, since it can connect to any host), and every `effect` subpath outside an allowlist (the root, one-segment root modules such as `effect/Schema`, and `effect/{schema,cli,process,encoding,testing}`).
@@ -72,6 +73,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 - **5.0 pins (ADR-0064, MSN-0416):** the conformance suite tags the cases whose output 5.0 must keep (`invariant: true`), adds cases for the three bins' `--version`, the hooks, cage exits and `--` passthrough, records argv errors as 4.1 answers them, and keeps a changed-goldens ledger (`test/conformance/CHANGES-5.0.md`) that `scripts/conformance-ledger-check.mjs` enforces. CI runs it on Node 24.15, 24 and 26. `scripts/downstream-check.sh` runs a consumer's build and tests against this checkout. No CLI behaviour changes.
 - **Cursor shell guard fails closed (MSN-0417):** `.cursor/hooks/gxt-before-shell.sh` now asks ("node could not read the command") when the input is not JSON or has no string `command`; before, it allowed such input as an empty command. A string command, including an empty one, is judged as before. `gantry upgrade` brings the new hook (it is a managed asset).
 - **`scripts/gxt-shell-agent.sh` passes agent arguments (MSN-0417):** `gxt-shell-agent.sh codex <mission> -- --model x` now runs `codex --model x`, as the usage line says; before, the arguments replaced the agent, and the first ran as a program. The runtime env no longer reads an agent argument as the mission when no mission file is given.
+- **`gantry verify --contract` and an untracked contract (MSN-0425):** a contract read from disk inside the repository (untracked) is no longer judged against its own `allowed_paths`, `forbidden_paths` and line budget. Before, the first `--worktree` run after writing `verify.yaml` failed until `allowed_paths` listed the contract. A committed contract is read from the base commit as before, and an edit to it is still judged.
 
 ### From v4.0.x to v4.1.0
 
