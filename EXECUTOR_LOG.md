@@ -1956,3 +1956,4 @@ Tests: clock 6 passed.
 ## MSN-0421 — Schema equivalence harnesses (issue #400 S2.4)
 
 Refroze 1,748 cases over 13 schemas after the Planner commit, including the MSN-0421 mission. The harnesses compare Zod acceptance and issue paths and check Ajv 2020 acceptance for published JSON Schemas. The build and all 55 focused tests passed.
+MSN-0431 at da306d7b: MSN-0427's cold-start test fix is ported to release/5.0 unchanged (main's 34e834ae, one test file). src/cli/tests/cold-start-budget.test.ts judges scripts/cold-start-check.mjs against a fixture copy of ADR-0064 with test ratios (coldRatios helper over the existing adrWith): "cold start fails above the signed ratio" uses 1.5× and a 2000 ms delay, the two passing cases use 50×; every assertion is unchanged, and the signed ratios, the script and the CI cold-start step are untouched. Evidence is .gitagent/runs/MSN-0431.json (RULES §3).
