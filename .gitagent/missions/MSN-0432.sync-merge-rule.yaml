@@ -88,17 +88,19 @@ interrogation:
       Which skill_key and TMVC scope authorize this work?"
     hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
       after operator confirmation.
-    operator_answer: "substrate (Tier-3). contract.tmvc_roots:
-      .gitagent/missions/MSN-0432.sync-merge-rule.yaml,
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0432.sync-merge-rule.yaml,
       .gitagent/out-of-scope/ADR-0064-effect-migration.md,
-      .gitagent/runs/MSN-0432.json, .gitattributes, ARCH_BASELINE.json,
-      EXECUTOR_LOG.md, packages/missions/src/ci-checks.ts,
+      .gitagent/runs/MSN-0432.json, .gitattributes,
+      packages/missions/src/ci-checks.ts,
       packages/missions/src/git/git-hooks.ts,
-      packages/missions/src/mission-changed.ts, src/cli/commands/hook.ts,
-      src/cli/tests/sync-range.test.ts. Changed:
+      packages/missions/src/mission-changed.ts, src/cli/commands/ci.ts,
+      src/cli/commands/hook.ts, src/cli/tests/sync-range.test.ts. Changed:
       packages/missions/src/mission-changed.ts,
       packages/missions/src/ci-checks.ts, packages/missions/src/git/git-hooks.ts
-      and src/cli/commands/hook.ts (the sync rule);
+      and src/cli/commands/hook.ts (the sync rule); src/cli/commands/ci.ts
+      (prints the merge report also when a sync range verifies a mission of its
+      own, where ci verify-missions printed no message before);
       src/cli/tests/sync-range.test.ts (new, throwaway repos); .gitattributes
       (new: EXECUTOR_LOG.md merge=union); ADR-0064 (a \"Sync merges\"
       paragraph); ARCH_BASELINE.json (raised by gantry arch check --ratchet
@@ -118,20 +120,22 @@ interrogation:
       (MSN-0430, MSN-0431) while main moved 14 merges ahead. The owner chose:
       (1) a merge commit's own changes are reported, not blocked: ci
       verify-missions lists the files where the merge result differs from git's
-      automatic merge of its parents, and the PR reviewer judges them; (2) the
-      fix lands on main and ships as 4.1.1 before the first sync push, because
-      the tracked hooks run the installed gantry at the pinned version
-      (MSN-0381), while CI runs the merged tree's build and so carries the fix
-      into release/5.0 with the first sync merge. Acceptance, in throwaway
-      repos: a sync merge range passes ci verify-missions and the pre-push hook
-      and re-verifies none of main's missions; a sync range that also carries a
-      branch commit with its own [MSN] verifies that mission only; two of the
-      branch's own missions in one range are still contamination; a mission file
-      from main edited on the branch is verified, not skipped; the merge report
-      names a hand-resolved file and is empty for a clean merge; ranges into
-      main are judged as before. No trace rows: the evidence is
-      .gitagent/runs/MSN-0432.json written by gantry verify --record (RULES
-      §3)."
+      automatic merge of its parents, and the PR reviewer judges them, and
+      (amended the same day) the report is printed for every sync range, also
+      one that verifies a mission of its own, so src/cli/commands/ci.ts joins
+      the scope; (2) the fix lands on main and ships as 4.1.1 before the first
+      sync push, because the tracked hooks run the installed gantry at the
+      pinned version (MSN-0381), while CI runs the merged tree's build and so
+      carries the fix into release/5.0 with the first sync merge. Acceptance, in
+      throwaway repos: a sync merge range passes ci verify-missions and the
+      pre-push hook and re-verifies none of main's missions; a sync range that
+      also carries a branch commit with its own [MSN] verifies that mission
+      only; two of the branch's own missions in one range are still
+      contamination; a mission file from main edited on the branch is verified,
+      not skipped; the merge report names a hand-resolved file and is empty for
+      a clean merge; ranges into main are judged as before. No trace rows: the
+      evidence is .gitagent/runs/MSN-0432.json written by gantry verify --record
+      (RULES §3)."
     adr_refs:
       - ADR-0052
       - ADR-0049
@@ -157,16 +161,19 @@ interrogation:
     hypothesis: Operator authorizes work within declared TMVC and documents boundary
       decision on the record.
     operator_answer: 'Confirmed. Boundary for all listed paths: substrate (Tier-3).
-      contract.tmvc_roots: .gitagent/missions/MSN-0432.sync-merge-rule.yaml,
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0432.sync-merge-rule.yaml,
       .gitagent/out-of-scope/ADR-0064-effect-migration.md,
-      .gitagent/runs/MSN-0432.json, .gitattributes, ARCH_BASELINE.json,
-      EXECUTOR_LOG.md, packages/missions/src/ci-checks.ts,
+      .gitagent/runs/MSN-0432.json, .gitattributes,
+      packages/missions/src/ci-checks.ts,
       packages/missions/src/git/git-hooks.ts,
-      packages/missions/src/mission-changed.ts, src/cli/commands/hook.ts,
-      src/cli/tests/sync-range.test.ts. Changed:
+      packages/missions/src/mission-changed.ts, src/cli/commands/ci.ts,
+      src/cli/commands/hook.ts, src/cli/tests/sync-range.test.ts. Changed:
       packages/missions/src/mission-changed.ts,
       packages/missions/src/ci-checks.ts, packages/missions/src/git/git-hooks.ts
-      and src/cli/commands/hook.ts (the sync rule);
+      and src/cli/commands/hook.ts (the sync rule); src/cli/commands/ci.ts
+      (prints the merge report also when a sync range verifies a mission of its
+      own, where ci verify-missions printed no message before);
       src/cli/tests/sync-range.test.ts (new, throwaway repos); .gitattributes
       (new: EXECUTOR_LOG.md merge=union); ADR-0064 (a "Sync merges" paragraph);
       ARCH_BASELINE.json (raised by gantry arch check --ratchet --allow-raise
@@ -180,7 +187,7 @@ interrogation:
     adr_refs:
       - ADR-0052
       - ADR-0024
-interrogation_sha256: e025bafc0973e6047974aae1ff38aa8472e35498c26e0cefea72a8370fffbc92
+interrogation_sha256: 5ee0bc3b6df2b10b55ffed570060cf0de008ce08a448c2dd55bf291f095e75f3
 declared_paths:
   - .gitagent/missions/MSN-0432.sync-merge-rule.yaml
   - .gitagent/out-of-scope/ADR-0064-effect-migration.md
@@ -191,6 +198,7 @@ declared_paths:
   - packages/missions/src/ci-checks.ts
   - packages/missions/src/git/git-hooks.ts
   - packages/missions/src/mission-changed.ts
+  - src/cli/commands/ci.ts
   - src/cli/commands/hook.ts
   - src/cli/tests/sync-range.test.ts
 contract:
@@ -204,6 +212,7 @@ contract:
     - packages/missions/src/ci-checks.ts
     - packages/missions/src/git/git-hooks.ts
     - packages/missions/src/mission-changed.ts
+    - src/cli/commands/ci.ts
     - src/cli/commands/hook.ts
     - src/cli/tests/sync-range.test.ts
   forbidden_zones:
@@ -211,4 +220,4 @@ contract:
     - .github/workflows/
     - TARGET_ARCHITECTURE.yaml
   allow_dynamic_specifiers: true
-contract_sha256: c1986c1f964a8a7bf4f5cc8f11e70a964898645b1e1e3a05eef82f4bdba4685c
+contract_sha256: 1308423588150c81b76209a9072980d43ff03fb8fe7f4cfe672c4fd43dc10139
