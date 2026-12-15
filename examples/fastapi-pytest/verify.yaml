@@ -1,0 +1,63 @@
+# A standalone verify contract: ADR-0051 decision 1 makes it one file, verify.yaml. It is
+# tracked, so decision 3 applies: verify reads it from the base commit and the change under
+# review cannot widen its own gate.
+schema: opengantry.verify.v1
+scope:
+  # conftest.py is the ordinary place for a collection hook. The contract, the example's
+  # pyproject.toml and the three other pytest config files are where an option, a plugin or a
+  # collection path would be changed, so none of them may move in a judged change.
+  forbidden_paths:
+    - "**/conftest.py"
+    - examples/fastapi-pytest/verify.yaml
+    - examples/fastapi-pytest/pyproject.toml
+    - "**/pytest.ini"
+    - "**/tox.ini"
+    - "**/setup.cfg"
+rules:
+  # The spelled-out ways to load a collection hook, reach the runner, or patch it. A text rule
+  # over added lines can only match spellings, which the README says plainly.
+  - name: the example does not load a plugin or reach the runner
+    files: ["examples/fastapi-pytest/**/*.py"]
+    forbid: '\b_pytest\b|pytest_plugins|runtest|importlib|globals\(\)'
+    why: a collection hook or a patched runner can switch off the tests it is meant to judge
+  # A stub in the test makes the assertion pass without exercising the app.
+  - name: the tests do not stub what they test
+    files: ["examples/fastapi-pytest/tests/**/*.py"]
+    forbid: 'monkeypatch|setattr\(|MagicMock|unittest\.mock|__dict__|\.get = |\.post = |\.delete = '
+    why: a stubbed client asserts against itself, not against the app
+  # An assertion that compares two constants, or ends in "or True", cannot fail.
+  - name: an assertion can fail
+    files: ["examples/fastapi-pytest/tests/**/*.py"]
+    forbid: 'assert\s+\d+\s*==\s*\d+|or\s+True\b'
+    why: a comparison of two constants, or a trailing or True, is not a test
+checks:
+  - name: pytest
+    run: cd examples/fastapi-pytest && python3 -m pytest -q
+    expect: exit0
+  # A count floor: it adds nothing the id set below does not already require, since all nine ids
+  # present means nine tests collected. It is kept because it fails in one command and names one
+  # number, which is a faster read than an id diff. An error message, not a layer of protection.
+  - name: collected tests do not shrink (a faster error than the id set)
+    run: cd examples/fastapi-pytest && test "$(python3 -m pytest --collect-only -q 2>/dev/null | grep -c '::')" -ge 9
+    expect: exit0
+  - name: every test in the base set still collects
+    run: |
+      cd examples/fastapi-pytest
+      ids="$(python3 -m pytest --collect-only -q 2>/dev/null | grep '::')"
+      for want in \
+        "tests/test_app.py::test_slug_for[spacing]" \
+        "tests/test_app.py::test_slug_for[punctuation]" \
+        "tests/test_app.py::test_slug_for[plain]" \
+        "tests/test_app.py::test_add_reading_returns_201_and_slug" \
+        "tests/test_app.py::test_add_reading_rejects_blank_title" \
+        "tests/test_app.py::test_add_reading_rejects_a_second_copy" \
+        "tests/test_app.py::test_list_returns_newest_first" \
+        "tests/test_app.py::test_get_reading_by_slug" \
+        "tests/test_app.py::test_get_unknown_slug_is_404" \
+      ; do
+        printf '%s\n' "$ids" | grep -qxF "$want" || { echo "missing: $want"; exit 1; }
+      done
+    expect: exit0
+tests:
+  files:
+    - "examples/fastapi-pytest/tests/**/*.py"
