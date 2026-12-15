@@ -7,7 +7,7 @@ import { bypassNoteVerdict, isMsnEnforcedPath, msnEnforcedLaw } from "#core/trus
 import { REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
 import { GXT_BYPASS_NOTES_REF } from "./break-glass.js";
 import { gitOutput, gitRunOk } from "#git/git.js";
-import { discoverChangedMissions } from "./mission-changed.js";
+import { discoverChangedMissions, ownRange, remoteDefaultBranch } from "./mission-changed.js";
 import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange, manifestMsnEnforcedPrefixes } from "./trusted-automation.js";
 import type { Manifest } from "#core/manifest.js";
 
@@ -79,6 +79,31 @@ export function checkUpgradeTmp(root: string): CiCheckResult {
   return { ok: true, lines: ["upgrade-tmp OK (no tracked staging files)"], failures: [] };
 }
 
+/**
+ * For a sync range, one which brings the default branch in and has no commit of its own except merges (MSN-0432):
+ * a report line per merge, naming the files where the merge differs from git's automatic merge of its parents, so the
+ * reviewer sees what was resolved by hand. Null for any other range, which is judged as before.
+ */
+function syncRange(root: string, baseSha: string, headSha: string): string[] | null {
+  const defaultSha = remoteDefaultBranch(root);
+  if (!defaultSha) return null;
+  const own = ownRange(baseSha, headSha, defaultSha);
+  if (lines(root, ["rev-list", "--no-merges", ...own]).length > 0) return null;
+  if (lines(root, ["rev-list", `${baseSha}..${headSha}`]).length === 0) return null;
+  return lines(root, ["rev-list", "--merges", ...own]).map((merge) => {
+    const parents = lines(root, ["rev-list", "--parents", "-n", "1", merge])[0]!.split(" ").slice(1);
+    const short = merge.slice(0, 12);
+    if (parents.length !== 2) return `  merge ${short} has ${parents.length} parents; compare it by hand`;
+    const auto = gitRunOk(root, ["merge-tree", "--write-tree", "--no-messages", parents[0]!, parents[1]!]);
+    const tree = auto.stdout.split("\n")[0]?.trim() ?? "";
+    if (!/^[0-9a-f]{40,64}$/.test(tree)) return `  merge ${short}: git could not recompute the automatic merge; compare it by hand`;
+    const differ = lines(root, ["diff-tree", "-r", "--name-only", "--no-renames", tree, merge]);
+    return differ.length === 0
+      ? `  merge ${short} equals git's automatic merge of its parents`
+      : `  merge ${short} differs from git's automatic merge in: ${differ.join(", ")}`;
+  });
+}
+
 type MissionRangeOutcome =
   | { kind: "verify"; missions: string[] }
   | { kind: "none"; message: string }
@@ -91,6 +116,10 @@ export function missionsForRange(root: string, manifest: Manifest, baseSha: stri
   const diff = lines(root, ["diff", "--name-only", "--diff-filter=ACMRT", `${baseSha}...${headSha}`]);
   const needsMission = diff.some((f) => isMsnEnforcedPath(f, enforced));
   const changed = discoverChangedMissions(root, { baseRef: baseSha, headRef: headSha });
+  const sync = syncRange(root, baseSha, headSha);
+  if (sync && changed.kind === "ok" && changed.missions.length === 0) {
+    return { kind: "none", message: [`sync range: every commit not on the default branch is a merge; the commits it brings were verified there (MSN-0432)`, ...sync].join("\n") };
+  }
   if (changed.kind === "contamination") {
     return { kind: "fail", message: `mission contamination: this range carries commits from ${changed.uniqueMsns.map((m) => `[${m}]`).join(", ")}; rebase onto the integration branch` };
   }
