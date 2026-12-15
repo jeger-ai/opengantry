@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
+import type { Schema } from "effect";
 import YAML from "yaml";
 import * as schemas from "../src/schemas/index.js";
 
@@ -49,10 +50,18 @@ interface SafeParse {
   safeParse(value: unknown): { success: true } | { success: false; error: { issues: readonly { path: readonly PropertyKey[] }[] } };
 }
 
-/** Today's decoders. S2.5 swaps each row for its Effect Schema decoder; the frozen verdicts stay. */
+/** An Effect Schema decoder in the zod rows' shape: `schemaProblems` decodes with every problem and no unknown key. */
+const effect = (schema: Schema.ConstraintDecoder<unknown>): SafeParse => ({
+  safeParse: (value) => {
+    const problems = schemas.schemaProblems(schema, value);
+    return problems === null ? { success: true } : { success: false, error: { issues: problems } };
+  },
+});
+
+/** Today's decoders. S2.5 swaps each row for its Effect Schema decoder (S2.5a: mission, org-policy); the frozen verdicts stay. */
 const ZOD: Record<SchemaName, SafeParse> = {
-  mission: schemas.missionSchema,
-  "org-policy": schemas.orgPolicySchema,
+  mission: effect(schemas.missionSchema),
+  "org-policy": effect(schemas.orgPolicySchema),
   "admission-request": schemas.admissionRequestSchema,
   "admission-decision": schemas.admissionDecisionSchema,
   "admission-permit": schemas.admissionPermitSchema,

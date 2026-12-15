@@ -207,6 +207,13 @@ No other lockfile entry changed. A later version or a new transitive package is 
 
 - **Schema equivalence harnesses (S2.4, MSN-0421).** The freeze script records Zod acceptance and issue paths across 1,748 cases over 13 schemas. For published JSON Schemas it records Ajv 2020 acceptance separately, including where cross-field checks yield different verdicts. The corpus covers F11 documents, seeds for schemas without an F11 document, and dropped-key, retyped-value, and extra-key mutations of a covering set. S2.5 can use these fixtures to check each Effect Schema port.
 
+- **Mission and org-policy schemas on Effect Schema (S2.5a, MSN-0433).** `packages/core/src/schemas/issues.ts` decodes through `schemaProblems`: every problem (`errors: "all"`), unknown keys rejected (`onExcessProperty: "error"`, as zod's `.strict()`).
+  - Effect 4.1.5 reports an unknown key at the key's own path. `schemaProblems` reports it at the object that holds it, naming the key, as zod did, so the 40 frozen unknown-key cases hold without a ledger row.
+  - A key holding `undefined` counts as absent, as for zod's `.optional()`. The schemas use `optionalKey`, so the generated JSON Schema admits no `null` the decoder rejects; `Schema.optional` would have written `anyOf: [T, null]`.
+  - Defaults are applied when the key is absent and annotated as the JSON Schema `default`.
+  - `formatSchemaIssues` keeps formatting zod errors for the admission schemas until S2.5c.
+  - Effect's struct filter runs only when the struct decodes. zod's frozen verdicts do not distinguish this: no corpus case has both a field problem and a broken cross-field rule.
+
 ### Budgets
 
 Cold start and bundle size budgets: measured in S1.2 (MSN-0411), signed by the owner before S1.2b. **Nothing below is enforced until the owner signs it;** S1.2b then enforces the signed rows in `pack:check` and `scripts/cold-start-check.mjs`.
