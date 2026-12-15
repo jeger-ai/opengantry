@@ -5,7 +5,7 @@
 import { Effect, Schema } from "effect";
 
 const nonEmpty = Schema.String.check(Schema.isMinLength(1));
-const sha256 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
+const sha256 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
 const tier = Schema.Literals(["off", "warn", "require"]);
 const described = <S extends Schema.Top>(schema: S, description: string) => schema.annotate({ description });
 /** A default, applied when the key is absent (as zod's .default was) and shown to editors as the JSON Schema `default`. */

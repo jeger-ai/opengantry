@@ -213,6 +213,7 @@ No other lockfile entry changed. A later version or a new transitive package is 
   - Defaults are applied when the key is absent and annotated as the JSON Schema `default`.
   - `formatSchemaIssues` keeps formatting zod errors for the admission schemas until S2.5c.
   - Effect's struct filter runs only when the struct decodes. zod's frozen verdicts do not distinguish this: no corpus case has both a field problem and a broken cross-field rule.
+  - Two effect behaviours that S2.5a missed and MSN-0435 fixed: `Schema.toJsonSchemaDocument` exports a pattern only for a RegExp with the `u` flag and drops it silently otherwise, and it writes a string minimum `n` as `ceil(n/2)` (JSON Schema counts code points, the decoder UTF-16 units). Every pattern now carries `u`, and `finding_id` annotates its JSON Schema `minLength` as 8, as zod wrote it. `packages/core/tests/json-schema-strings.test.ts` sets each string value of each accepted corpus document to `"!bad"` and requires the decoder and the generated JSON Schema to agree, for every schema whose corpus row is an Effect decoder (`EFFECT_SCHEMAS`).
 
 ### Budgets
 
