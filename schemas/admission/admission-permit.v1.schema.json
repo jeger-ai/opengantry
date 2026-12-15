@@ -6,7 +6,9 @@
   "properties": {
     "schema": {
       "type": "string",
-      "const": "opengantry.admission-permit.v1"
+      "enum": [
+        "opengantry.admission-permit.v1"
+      ]
     },
     "requestDigest": {
       "type": "string",
@@ -66,7 +68,9 @@
       "properties": {
         "kind": {
           "type": "string",
-          "const": "monotonic"
+          "enum": [
+            "monotonic"
+          ]
         },
         "clockId": {
           "type": "string",
@@ -104,6 +108,5 @@
     "issuedAtMs",
     "expiresAtMs"
   ],
-  "additionalProperties": false,
-  "description": "OpenGantryAdmissionPermit"
+  "additionalProperties": false
 }

@@ -5,6 +5,7 @@
  * fails when the committed files drift. These are records, not authority: a serialized decision or permit grants
  * nothing (ADR-0063 decision 4).
  */
+import { Schema } from "effect";
 import { z } from "zod";
 
 /** The seven operation families (ADR-0063 decision 2, ADM01). */
@@ -90,11 +91,24 @@ export const ADMISSION_REQUEST_MAX_BYTES = 64 * 1024;
 /** Default and maximum permit lifetime on the broker's monotonic clock (ADM03). */
 export const ADMISSION_PERMIT_MAX_LIFETIME_MS = 30_000;
 
-const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
+/**
+ * Patterns shared by the zod schemas and the Effect Schemas until S2.5c ports the rest (S2.5b, MSN-0434). The `u` flag
+ * matters: effect exports a pattern to JSON Schema only for a Unicode RegExp and silently drops it otherwise. These
+ * patterns are ASCII, so `u` changes nothing they match.
+ */
+const SHA256 = /^[0-9a-f]{64}$/u;
 /** Broker-assigned identifiers: printable, no whitespace or path separators. */
-const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
-const ruleId = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/);
-const isoUtc = z.iso.datetime();
+const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+const RULE_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
+const CAPABILITY_ID = /^[a-z0-9.-]+\/[a-z-]+\/[a-z.]+$/u;
+const DEPENDENCY_REASON = /^dependency\.[a-z0-9_]{1,64}$/u;
+/** zod's `z.iso.datetime()` pattern, verbatim, so the ported timestamps keep their verdicts. */
+const ISO_UTC =
+  /^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/u;
+
+const sha256 = z.string().regex(SHA256);
+const id = z.string().regex(ID);
+const ruleId = z.string().regex(RULE_ID);
 /** 128-bit broker nonce, lower-case hex. Prevents replay; not a secret. */
 const nonce = z.string().regex(/^[0-9a-f]{32}$/);
 const gitObject = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
@@ -170,7 +184,7 @@ const deliveryMutateResource = z
   .strict();
 
 const actorIdentity = z.object({ harness: z.enum(ADMISSION_HARNESSES), sessionId: id, taskId: id }).strict();
-const capabilityId = z.string().regex(/^[a-z0-9.-]+\/[a-z-]+\/[a-z.]+$/);
+const capabilityId = z.string().regex(CAPABILITY_ID);
 const capabilityEvidence = z.object({ capabilityId, level: z.enum(ADMISSION_LEVELS), probeDigest: sha256.nullable() }).strict();
 
 const requestBase = {
@@ -206,57 +220,71 @@ const ADMISSION_MAX_RULES = 256;
 const ADMISSION_MAX_ADVISORY_RULES = 64;
 const ADMISSION_MAX_RULE_IDS = ADMISSION_MAX_RULES + ADMISSION_MAX_ADVISORY_RULES;
 
-const reasonCode = z.union([z.enum(ADMISSION_REASON_CODES), z.string().regex(/^dependency\.[a-z0-9_]{1,64}$/)]);
+const reasonCode = z.union([z.enum(ADMISSION_REASON_CODES), z.string().regex(DEPENDENCY_REASON)]);
 
-/** ADM03. `decisionDigest` is the sha256 of the canonical decision without that field. */
-export const admissionDecisionSchema = z
-  .object({
-    schema: z.literal(ADMISSION_SCHEMA_IDS.decision),
-    decision: z.enum(ADMISSION_DECISIONS),
-    requestDigest: sha256,
-    operationId: id.nullable(),
-    attemptId: id.nullable(),
-    policyRuleIds: z.array(ruleId).max(ADMISSION_MAX_RULE_IDS),
-    reasonCodes: z.array(reasonCode).max(32),
-    resolvedPolicyDigest: sha256.nullable(),
-    capabilityId: capabilityId.nullable(),
-    /** The matched cell's level from the capability report, never from the request; null when no cell matched. */
-    capabilityLevel: z.enum(ADMISSION_LEVELS).nullable(),
-    advisoryDigest: sha256.nullable(),
-    /** Null only on a `context_invalid` deny, when the broker's own clock reading was not an ISO UTC time. */
-    decidedAt: isoUtc.nullable(),
-    decisionDigest: sha256,
-  })
-  .strict()
-  .refine((d) => (d.capabilityId === null) === (d.capabilityLevel === null), { message: "capabilityId and capabilityLevel are both null or both set" })
-  .describe("OpenGantryAdmissionDecision");
-export type AdmissionDecision = z.infer<typeof admissionDecisionSchema>;
+/** The Effect Schema building blocks of the decision and permit (S2.5b); the same patterns as the zod ones above. */
+const eSha256 = Schema.String.check(Schema.isPattern(SHA256));
+const eId = Schema.String.check(Schema.isPattern(ID));
+const eRuleId = Schema.String.check(Schema.isPattern(RULE_ID));
+const eCapabilityId = Schema.String.check(Schema.isPattern(CAPABILITY_ID));
+const eIsoUtc = Schema.String.check(Schema.isPattern(ISO_UTC));
+const eLevel = Schema.Literals(ADMISSION_LEVELS);
+const eReasonCode = Schema.Union([Schema.Literals(ADMISSION_REASON_CODES), Schema.String.check(Schema.isPattern(DEPENDENCY_REASON))]);
+const eMs = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
+
+/** ADM03. `decisionDigest` is the sha256 of the canonical decision without that field. Decode it with `onExcessProperty: "error"`. */
+export const admissionDecisionSchema = Schema.Struct({
+  schema: Schema.Literal(ADMISSION_SCHEMA_IDS.decision),
+  decision: Schema.Literals(ADMISSION_DECISIONS),
+  requestDigest: eSha256,
+  operationId: Schema.NullOr(eId),
+  attemptId: Schema.NullOr(eId),
+  policyRuleIds: Schema.Array(eRuleId).check(Schema.isMaxLength(ADMISSION_MAX_RULE_IDS)),
+  reasonCodes: Schema.Array(eReasonCode).check(Schema.isMaxLength(32)),
+  resolvedPolicyDigest: Schema.NullOr(eSha256),
+  capabilityId: Schema.NullOr(eCapabilityId),
+  /** The matched cell's level from the capability report, never from the request; null when no cell matched. */
+  capabilityLevel: Schema.NullOr(eLevel),
+  advisoryDigest: Schema.NullOr(eSha256),
+  /** Null only on a `context_invalid` deny, when the broker's own clock reading was not an ISO UTC time. */
+  decidedAt: Schema.NullOr(eIsoUtc),
+  decisionDigest: eSha256,
+})
+  .check(
+    Schema.makeFilter((d: { capabilityId: string | null; capabilityLevel: string | null }) =>
+      (d.capabilityId === null) === (d.capabilityLevel === null) ? true : { path: [], issue: "capabilityId and capabilityLevel are both null or both set" },
+    ),
+  )
+  .annotate({ description: "OpenGantryAdmissionDecision" });
+export type AdmissionDecision = typeof admissionDecisionSchema.Type;
 
 /**
  * A broker-held permit (ADM03). Times are milliseconds on the broker's local monotonic clock, identified by
  * `clockId` (one boot of one broker); they are never compared with wall-clock time or another clock.
  */
-export const admissionPermitSchema = z
-  .object({
-    schema: z.literal(ADMISSION_SCHEMA_IDS.permit),
-    requestDigest: sha256,
-    decisionDigest: sha256,
-    resolvedPolicyDigest: sha256,
-    capabilityId,
-    capabilityLevel: z.enum(ADMISSION_LEVELS),
-    operationId: id,
-    attemptId: id,
-    authority: z.object({ brokerId: id, epoch: z.number().int().min(0) }).strict(),
-    clock: z.object({ kind: z.literal("monotonic"), clockId: id }).strict(),
-    issuedAtMs: z.number().int().min(0),
-    expiresAtMs: z.number().int().min(0),
-  })
-  .strict()
-  .refine((p) => p.expiresAtMs > p.issuedAtMs && p.expiresAtMs - p.issuedAtMs <= ADMISSION_PERMIT_MAX_LIFETIME_MS, {
-    message: `permit lifetime must be positive and at most ${ADMISSION_PERMIT_MAX_LIFETIME_MS} ms`,
-  })
-  .describe("OpenGantryAdmissionPermit");
-export type AdmissionPermit = z.infer<typeof admissionPermitSchema>;
+export const admissionPermitSchema = Schema.Struct({
+  schema: Schema.Literal(ADMISSION_SCHEMA_IDS.permit),
+  requestDigest: eSha256,
+  decisionDigest: eSha256,
+  resolvedPolicyDigest: eSha256,
+  capabilityId: eCapabilityId,
+  capabilityLevel: eLevel,
+  operationId: eId,
+  attemptId: eId,
+  authority: Schema.Struct({ brokerId: eId, epoch: eMs }),
+  clock: Schema.Struct({ kind: Schema.Literal("monotonic"), clockId: eId }),
+  issuedAtMs: eMs,
+  expiresAtMs: eMs,
+})
+  .check(
+    Schema.makeFilter((p: { issuedAtMs: number; expiresAtMs: number }) =>
+      p.expiresAtMs > p.issuedAtMs && p.expiresAtMs - p.issuedAtMs <= ADMISSION_PERMIT_MAX_LIFETIME_MS
+        ? true
+        : { path: [], issue: `permit lifetime must be positive and at most ${ADMISSION_PERMIT_MAX_LIFETIME_MS} ms` },
+    ),
+  )
+  .annotate({ description: "OpenGantryAdmissionPermit" });
+export type AdmissionPermit = typeof admissionPermitSchema.Type;
 
 /** Redacted provenance: who observed, and a digest of what they observed. Never raw output or secrets. */
 const provenance = z.object({ observer: id, evidenceDigest: sha256.nullable() }).strict();
@@ -424,9 +452,10 @@ export type AdmissionCapabilityReport = z.infer<typeof admissionCapabilityReport
 /**
  * The schemas published as JSON Schema, keyed by output file name, with the cross-field rules JSON Schema cannot express.
  * A consumer that validates only against the JSON Schema accepts records that break these rules; it must also run the
- * zod schema or the reference validator in packages/core/src/admission*.ts.
+ * schema (zod, or Effect Schema for the decision and permit since S2.5b) or the reference validator in
+ * packages/core/src/admission*.ts.
  */
-const ADMISSION_JSON_SCHEMA_SOURCES: readonly (readonly [string, string, z.ZodType, readonly string[]])[] = [
+const ADMISSION_JSON_SCHEMA_SOURCES: readonly (readonly [string, string, z.ZodType | Schema.Top, readonly string[]])[] = [
   ["admission-request.v1.schema.json", ADMISSION_SCHEMA_IDS.request, admissionRequestSchema, ["the canonical JSON of the request is at most 65536 bytes (parseAdmissionRequest)"]],
   [
     "admission-decision.v1.schema.json",
@@ -457,6 +486,12 @@ const ADMISSION_JSON_SCHEMA_SOURCES: readonly (readonly [string, string, z.ZodTy
   ],
 ];
 
+/** An Effect Schema as JSON Schema, objects closed as the decoder reads them (S2.5b). */
+function effectJsonSchema(schema: Schema.Top): Record<string, unknown> {
+  const { schema: json, definitions } = Schema.toJsonSchemaDocument(schema, { onExcessProperty: "error" });
+  return { ...(json as Record<string, unknown>), ...(Object.keys(definitions).length > 0 ? { $defs: definitions } : {}) };
+}
+
 /**
  * JSON Schema (draft 2020-12) for every admission record, keyed by file name, as `scripts/gen-admission-schemas.mjs`
  * writes them. JSON Schema checks structure only; the cross-field rules it cannot state are listed in each `$comment`.
@@ -464,7 +499,8 @@ const ADMISSION_JSON_SCHEMA_SOURCES: readonly (readonly [string, string, z.ZodTy
 export function admissionJsonSchemas(): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [file, schemaId, schema, rules] of ADMISSION_JSON_SCHEMA_SOURCES) {
-    const json = z.toJSONSchema(schema, { target: "draft-2020-12", io: "input", unrepresentable: "any" }) as Record<string, unknown>;
+    const effect = Schema.isSchema(schema);
+    const json = effect ? effectJsonSchema(schema) : (z.toJSONSchema(schema, { target: "draft-2020-12", io: "input", unrepresentable: "any" }) as Record<string, unknown>);
     const crossField = rules.length === 0 ? "No cross-field rules beyond this structure." : `Cross-field rules this JSON Schema cannot express: ${rules.join("; ")}.`;
     out[file] = {
       $schema: "https://json-schema.org/draft/2020-12/schema",
