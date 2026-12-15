@@ -58,13 +58,13 @@ const effect = (schema: Schema.ConstraintDecoder<unknown>): SafeParse => ({
   },
 });
 
-/** Today's decoders. S2.5 swaps each row for its Effect Schema decoder (S2.5a: mission, org-policy); the frozen verdicts stay. */
+/** Today's decoders. S2.5 swaps each row for its Effect Schema decoder (S2.5a: mission, org-policy; S2.5b: decision, permit); the frozen verdicts stay. */
 const ZOD: Record<SchemaName, SafeParse> = {
   mission: effect(schemas.missionSchema),
   "org-policy": effect(schemas.orgPolicySchema),
   "admission-request": schemas.admissionRequestSchema,
-  "admission-decision": schemas.admissionDecisionSchema,
-  "admission-permit": schemas.admissionPermitSchema,
+  "admission-decision": effect(schemas.admissionDecisionSchema),
+  "admission-permit": effect(schemas.admissionPermitSchema),
   "admission-receipt": schemas.admissionReceiptSchema,
   "admission-journal-record": schemas.admissionJournalRecordSchema,
   "admission-policy": schemas.admissionPolicySchema,

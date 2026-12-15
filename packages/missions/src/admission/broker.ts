@@ -26,6 +26,7 @@ import {
   admissionDigest,
   consumePermit,
   decide,
+  builtDecision,
   decisionDigest,
   emptyPermitLedger,
   issuePermit,
@@ -40,7 +41,6 @@ import {
   ADMISSION_FAMILIES,
   ADMISSION_PERMIT_MAX_LIFETIME_MS,
   ADMISSION_SCHEMA_IDS,
-  admissionDecisionSchema,
   admissionPolicySchema,
   type AdmissionCapabilityReport,
   type AdmissionCapabilityRow,
@@ -415,7 +415,7 @@ export class AdmissionBroker {
       advisoryDigest: null,
       decidedAt: this.clock().wall,
     };
-    return admissionDecisionSchema.parse({ ...body, decisionDigest: decisionDigest(body) });
+    return builtDecision({ ...body, decisionDigest: decisionDigest(body) });
   }
 
   /**
@@ -476,8 +476,9 @@ export class AdmissionBroker {
       observedLevel: d.capabilityLevel ?? "unsupported",
       decision: d.decision,
       decisionDigest: d.decisionDigest,
-      policyRuleIds: d.policyRuleIds,
-      reasonCodes: d.reasonCodes,
+      // The receipt stays on zod until S2.5c and takes mutable arrays; the decision's are readonly (S2.5b).
+      policyRuleIds: [...d.policyRuleIds],
+      reasonCodes: [...d.reasonCodes],
       resolvedPolicyDigest: d.resolvedPolicyDigest,
       acceptedContractDigest: r.acceptedContractDigest,
     };

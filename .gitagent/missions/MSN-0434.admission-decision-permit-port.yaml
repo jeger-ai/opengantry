@@ -1,0 +1,343 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0434]. Executor must not run until the [MSN-0434] legislation commit + pin.
+#
+# Legislated intent: issue 400 slice S2.5b on release/5.0, after S2.5a (MSN-0433). The admission decision and permit
+# schemas move from zod to Effect Schema with the frozen S2.4 verdicts and issue paths; their two JSON Schema files are
+# regenerated with the frozen JSON Schema verdicts (one ledger row and one CHANGELOG line for the byte change).
+#
+# Owner request (2026-12-15). No trace rows: the evidence is .gitagent/runs/MSN-0434.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0434
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  dist/packages/core/tests/schema-equivalence.test.js
+  dist/packages/core/tests/json-schema-equivalence.test.js
+  dist/packages/core/tests/admission-schema.test.js
+  dist/packages/core/tests/admission-decide.test.js
+  dist/packages/core/tests/admission-permit.test.js
+  dist/packages/core/tests/admission-golden.test.js
+  dist/packages/core/tests/admission-journal.test.js
+  dist/packages/core/tests/admission-capabilities.test.js
+  dist/packages/core/tests/dependency-admission.test.js && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test
+  dist/cli/tests/admission-command.test.js
+  dist/cli/tests/admission/broker.test.js
+  dist/cli/tests/admission/broker-process.test.js && npm run test:conformance &&
+  node scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 1362fca0b3bc
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: schema. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0434.admission-decision-permit-port.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0434.json, packages/core/src/admission.ts,
+      packages/core/src/schemas/admission-schema.ts,
+      packages/core/src/schemas/issues.ts,
+      packages/core/tests/admission-decide.test.ts,
+      packages/core/tests/admission-golden.test.ts,
+      packages/core/tests/admission-permit.test.ts,
+      packages/core/tests/admission-schema.test.ts,
+      packages/core/tests/schema-corpus.ts,
+      packages/missions/src/admission/broker.ts,
+      schemas/admission/admission-decision.v1.schema.json,
+      schemas/admission/admission-permit.v1.schema.json,
+      test/conformance/CHANGES-5.0.md. Changed:
+      packages/core/src/schemas/admission-schema.ts (decision and permit on
+      Effect Schema; shared patterns and enums from one source for both
+      libraries; admissionJsonSchemas uses effect's generator for these two);
+      packages/core/src/admission.ts (only the four decision and permit decode
+      sites; the rest of admission.ts is S2.5c);
+      packages/core/src/schemas/issues.ts (schemaProblems decodes a second time
+      with unknown keys ignored when the first pass found some, and adds those
+      problems, as zod ran its cross-field rules despite unknown keys);
+      packages/missions/src/admission/broker.ts (only its decision assertion,
+      which zod's parse made, and the two decision arrays it copies into a
+      receipt that stays on zod until S2.5c);
+      schemas/admission/admission-decision.v1.schema.json and
+      admission-permit.v1.schema.json (regenerated);
+      packages/core/tests/schema-corpus.ts (the decision and permit rows call
+      the Effect decoders; the frozen fixtures are not touched);
+      packages/core/tests/admission-decide.test.ts, admission-golden.test.ts,
+      admission-permit.test.ts and admission-schema.test.ts (call form only:
+      every input and expected verdict unchanged);
+      test/conformance/CHANGES-5.0.md (a row in the generated schema files
+      table) and docs/CHANGELOG.md; ADR-0064 (an S2.5b note); ARCH_BASELINE.json
+      (only if the core layer moves, by gantry arch check --ratchet). Not
+      changed: the request, receipt, journal record, policy, advisory and
+      capability schemas and the other six JSON Schema files (S2.5c), the
+      conformance documents under test/conformance/admission/ and their
+      digests.json, and every frozen verdict. Owner decisions (2026-12-15,
+      approved with this draft): (1) the decision and permit JSON Schema files
+      are regenerated in S2.5b, not S2.5c, because admission-schema.test.ts pins
+      every file under schemas/admission/ to admissionJsonSchemas(); their
+      $comment keeps its text until S2.5c rewrites all eight
+      (admission-golden.test.ts pins it), and the other six files keep their
+      bytes until S2.5c; the byte change is one row in the generated schema
+      files table of test/conformance/CHANGES-5.0.md and one CHANGELOG line; (2)
+      the ISO UTC timestamp keeps zod's datetime pattern verbatim (one RegExp
+      constant), so decidedAt keeps its verdicts and its JSON Schema pattern;
+      (3) the patterns and enums shared with the schemas still on zod come from
+      one constant each, used by both libraries until S2.5c; (4) admission.ts
+      changes only the four decision and permit decode sites: finish() asserts
+      its own decision through schemaProblems and throws on a problem as zod's
+      parse did, issuePermit and checkPermit keep their results and reason
+      codes; (5) amended the same day: packages/missions/src/admission/broker.ts
+      joins the scope, because it asserts its own decision with zod's parse and
+      copies the decision's policyRuleIds and reasonCodes into a receipt that
+      stays on zod (Effect's arrays are readonly, so they become copies with the
+      same values); the broker tests (src/cli/tests/admission/broker.test.ts,
+      broker-process.test.ts) join the gate; (6) amended again the same day:
+      packages/core/src/schemas/issues.ts joins the scope, because zod ran an
+      object's cross-field rule even when the object held unknown keys (frozen
+      paths of two permit cases: the root and /authority or /clock), while
+      effect skips a struct's check once anything in it fails; schemaProblems
+      decodes a second time with onExcessProperty \"ignore\" when the first pass
+      found unknown keys and adds that pass's problems; a prototype matched
+      every frozen case of the four ported schemas (773 mission, 87 org-policy,
+      33 decision, 38 permit), closing the same latent difference for missions.
+      If a frozen verdict or path cannot be matched, the executor stops and asks
+      the owner (S2.4: a changed verdict needs a CHANGES-5.0.md row and a
+      refreeze while zod is installed). Acceptance (spec A2.7, A2.7b): both S2.4
+      harnesses pass with the decision and permit rows on the Effect decoders;
+      the regenerated files give the frozen JSON Schema verdicts under
+      ajv/dist/2020, including the two permit cases where JSON Schema accepts
+      what the decoder rejects; the admission tests pass with only their call
+      form changed; conformance and the ledger check pass. No trace rows: the
+      evidence is .gitagent/runs/MSN-0434.json written by gantry verify --record
+      (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0037 is the control plane deployment
+      and attestation ingest contract. Admission decisions and permits are
+      broker records under ADR-0063, not plane ingest; no plane code changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 28d4ebe529fb
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test dist/packages/core/tests/schema-equivalence.test.js
+      dist/packages/core/tests/json-schema-equivalence.test.js
+      dist/packages/core/tests/admission-schema.test.js
+      dist/packages/core/tests/admission-decide.test.js
+      dist/packages/core/tests/admission-permit.test.js
+      dist/packages/core/tests/admission-golden.test.js
+      dist/packages/core/tests/admission-journal.test.js
+      dist/packages/core/tests/admission-capabilities.test.js
+      dist/packages/core/tests/dependency-admission.test.js && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test
+      dist/cli/tests/admission-command.test.js
+      dist/cli/tests/admission/broker.test.js
+      dist/cli/tests/admission/broker-process.test.js && npm run
+      test:conformance && node scripts/conformance-ledger-check.mjs
+      origin/release/5.0 && node dist/cli/index.js arch check" with documented
+      success substring for verify.
+    operator_answer: "Authorized. The gate is the slice gate of spec v5.3 section 8
+      for these files: lint; build; the two S2.4 harnesses (schema-equivalence,
+      json-schema-equivalence); the admission-schema (which pins
+      schemas/admission/ to the generator), admission-decide, admission-permit,
+      admission-golden, admission-journal, admission-capabilities and
+      dependency-admission tests; the admission-command CLI test and the broker
+      tests (admission/broker, admission/broker-process) for broker.ts;
+      test:conformance and conformance-ledger-check against origin/release/5.0;
+      arch check. Success is exit 0 of the whole command, no substring."
+    adr_refs:
+      - ADR-0039
+      - ADR-0064
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept: this is slice S2.5b of the plan (spec v5.3 as amended
+      by v5.4, which leaves S2.5b unchanged), after S2.5a (MSN-0433). P2: Effect
+      Schema replaces zod for the decision and permit schemas. P7 and I7: the
+      verdicts stay those frozen in S2.4; the byte change of the two JSON Schema
+      files is one CHANGES-5.0.md row and one CHANGELOG line. D1: only the root
+      modules effect/Schema and effect/SchemaIssue are imported; no network
+      module becomes reachable."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0023 is Planner stamp signing; the
+      overlap is the word signature. No stamp, signing or verify-signature code
+      changes; admission permits are not signed records.
+    adr_refs:
+      - ADR-0052
+      - ADR-0023
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: "Accept. No test is weakened: admission-decide,
+      admission-golden, admission-permit and admission-schema change only their
+      call form (decode through the Effect Schema instead of safeParse), with
+      every input and expected verdict unchanged. The S2.4 harnesses hold the
+      port to the frozen verdicts and issue paths."
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: bbbb95bd011b
+    kind: adr_conflict
+    question: Intent may relate to ADR-0063. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0063 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Decision and permit records keep their
+      closed shape (unknown keys rejected), every field, both cross-field rules
+      and their reason codes; decisionDigest and permitDigest are computed over
+      the same canonical JSON. The regenerated decision and permit JSON Schemas
+      give the frozen verdicts and keep listing the cross-field rules they
+      cannot state in $comment. The conformance documents under
+      test/conformance/admission/ and their digests.json do not change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0063
+  - finding_id: d7ac1500c0ea
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0434.admission-decision-permit-port.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0434.json, packages/core/src/admission.ts,
+      packages/core/src/schemas/admission-schema.ts,
+      packages/core/src/schemas/issues.ts,
+      packages/core/tests/admission-decide.test.ts,
+      packages/core/tests/admission-golden.test.ts,
+      packages/core/tests/admission-permit.test.ts,
+      packages/core/tests/admission-schema.test.ts,
+      packages/core/tests/schema-corpus.ts,
+      packages/missions/src/admission/broker.ts,
+      schemas/admission/admission-decision.v1.schema.json,
+      schemas/admission/admission-permit.v1.schema.json,
+      test/conformance/CHANGES-5.0.md. Changed:
+      packages/core/src/schemas/admission-schema.ts (decision and permit on
+      Effect Schema; shared patterns and enums from one source for both
+      libraries; admissionJsonSchemas uses effect's generator for these two);
+      packages/core/src/admission.ts (only the four decision and permit decode
+      sites; the rest of admission.ts is S2.5c);
+      packages/core/src/schemas/issues.ts (schemaProblems decodes a second time
+      with unknown keys ignored when the first pass found some, and adds those
+      problems, as zod ran its cross-field rules despite unknown keys);
+      packages/missions/src/admission/broker.ts (only its decision assertion,
+      which zod's parse made, and the two decision arrays it copies into a
+      receipt that stays on zod until S2.5c);
+      schemas/admission/admission-decision.v1.schema.json and
+      admission-permit.v1.schema.json (regenerated);
+      packages/core/tests/schema-corpus.ts (the decision and permit rows call
+      the Effect decoders; the frozen fixtures are not touched);
+      packages/core/tests/admission-decide.test.ts, admission-golden.test.ts,
+      admission-permit.test.ts and admission-schema.test.ts (call form only:
+      every input and expected verdict unchanged);
+      test/conformance/CHANGES-5.0.md (a row in the generated schema files
+      table) and docs/CHANGELOG.md; ADR-0064 (an S2.5b note); ARCH_BASELINE.json
+      (only if the core layer moves, by gantry arch check --ratchet). Not
+      changed: the request, receipt, journal record, policy, advisory and
+      capability schemas and the other six JSON Schema files (S2.5c), the
+      conformance documents under test/conformance/admission/ and their
+      digests.json, and every frozen verdict."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Admission records stay machine-written JSON
+      and the files under schemas/admission/ stay JSON Schema documents; no file
+      format changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+  - finding_id: fed1d96ee1dc
+    kind: adr_conflict
+    question: Intent may relate to ADR-0041. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0041 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0041 is gate adapter routing; the
+      overlap is the word gate. No gate adapter code changes; this mission's own
+      gate is authorized under missing_test_criteria.
+    adr_refs:
+      - ADR-0052
+      - ADR-0041
+interrogation_sha256: a788e404d2765bf89ae95fb5f8a8d53d088b770e198d7b8550e07384818c727c
+declared_paths:
+  - .gitagent/missions/MSN-0434.admission-decision-permit-port.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0434.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - packages/core/src/admission.ts
+  - packages/core/src/schemas/admission-schema.ts
+  - packages/core/src/schemas/issues.ts
+  - packages/core/tests/admission-decide.test.ts
+  - packages/core/tests/admission-golden.test.ts
+  - packages/core/tests/admission-permit.test.ts
+  - packages/core/tests/admission-schema.test.ts
+  - packages/core/tests/schema-corpus.ts
+  - packages/missions/src/admission/broker.ts
+  - schemas/admission/admission-decision.v1.schema.json
+  - schemas/admission/admission-permit.v1.schema.json
+  - test/conformance/CHANGES-5.0.md
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0434.admission-decision-permit-port.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0434.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - packages/core/src/admission.ts
+    - packages/core/src/schemas/admission-schema.ts
+    - packages/core/src/schemas/issues.ts
+    - packages/core/tests/admission-decide.test.ts
+    - packages/core/tests/admission-golden.test.ts
+    - packages/core/tests/admission-permit.test.ts
+    - packages/core/tests/admission-schema.test.ts
+    - packages/core/tests/schema-corpus.ts
+    - packages/missions/src/admission/broker.ts
+    - schemas/admission/admission-decision.v1.schema.json
+    - schemas/admission/admission-permit.v1.schema.json
+    - test/conformance/CHANGES-5.0.md
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .gitagent/planner/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+    - templates/
+  allow_dynamic_specifiers: true
+contract_sha256: ce974b3a5bea369fe88d39d6946e32d64e7b4c87020f90e7d6c06fb3d2e66ef2
