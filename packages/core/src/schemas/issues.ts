@@ -37,18 +37,35 @@ function withoutUndefinedKeys(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined).map(([k, v]) => [k, withoutUndefinedKeys(v)]));
 }
 
-/**
- * Decode `value` with every problem reported and unknown keys rejected (the zod schemas were strict); null when it is
- * valid. An unknown key is reported at the object that holds it, as zod did, with the key named in the message, so the
- * frozen issue paths of S2.4 hold (MSN-0433).
- */
-export function schemaProblems(schema: Schema.ConstraintDecoder<unknown>, value: unknown): SchemaProblem[] | null {
+/** One decoding pass: every problem, unknown keys rejected (`"error"`) or skipped (`"ignore"`); none when valid. */
+function decodePass(schema: Schema.ConstraintDecoder<unknown>, value: unknown, onExcessProperty: "error" | "ignore"): (SchemaProblem & { unknownKey: boolean })[] {
   // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the problems are the report; callers raise them with their GXT code
-  const result = Schema.decodeUnknownResult(schema)(withoutUndefinedKeys(value), { errors: "all", onExcessProperty: "error" });
-  if (Result.isSuccess(result)) return null;
+  const result = Schema.decodeUnknownResult(schema)(value, { errors: "all", onExcessProperty });
+  if (Result.isSuccess(result)) return [];
   return standardIssues(result.failure.issue).issues.map((issue) => {
     const path = (issue.path ?? []).map((p) => (typeof p === "object" && p !== null && "key" in p ? p.key : p));
-    if (issue.message !== UNEXPECTED_KEY) return { path, message: issue.message };
-    return { path: path.slice(0, -1), message: `Unrecognized key: ${JSON.stringify(String(path.at(-1)))}` };
+    if (issue.message !== UNEXPECTED_KEY) return { path, message: issue.message, unknownKey: false };
+    return { path: path.slice(0, -1), message: `Unrecognized key: ${JSON.stringify(String(path.at(-1)))}`, unknownKey: true };
   });
+}
+
+/**
+ * Decode `value` with every problem reported and unknown keys rejected (the zod schemas were strict); null when it is
+ * valid. Two of zod's behaviours are kept, so the frozen issue paths of S2.4 hold:
+ * - an unknown key is reported at the object that holds it, with the key named in the message (MSN-0433);
+ * - unknown keys do not stop an object's cross-field rules. Effect skips a struct's check once anything in it fails,
+ *   so when the strict pass finds unknown keys, a second pass ignores them and its problems are added (MSN-0434).
+ */
+export function schemaProblems(schema: Schema.ConstraintDecoder<unknown>, value: unknown): SchemaProblem[] | null {
+  const input = withoutUndefinedKeys(value);
+  const strict = decodePass(schema, input, "error");
+  if (strict.length === 0) return null;
+  const lenient = strict.some((p) => p.unknownKey) ? decodePass(schema, input, "ignore") : [];
+  const seen = new Set<string>();
+  return [...strict, ...lenient]
+    .filter((p) => {
+      const key = JSON.stringify([p.path.map(String), p.message]);
+      return seen.has(key) ? false : (seen.add(key), true);
+    })
+    .map(({ path, message }) => ({ path, message }));
 }
