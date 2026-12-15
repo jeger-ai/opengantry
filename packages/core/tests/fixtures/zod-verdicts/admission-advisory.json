@@ -1,0 +1,108 @@
+{
+ "bases": {
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json": "c3359d616d895ffa61388eb05b95b7693d7af5ed91571d365e43747863638458"
+ },
+ "verdicts": {
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#drop:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#retype:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#drop:/source": {
+   "ok": false,
+   "paths": [
+    "/source"
+   ],
+   "json": false
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#retype:/source": {
+   "ok": false,
+   "paths": [
+    "/source"
+   ],
+   "json": false
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#drop:/signals": {
+   "ok": false,
+   "paths": [
+    "/signals"
+   ],
+   "json": false
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#retype:/signals": {
+   "ok": false,
+   "paths": [
+    "/signals"
+   ],
+   "json": false
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#drop:/signals/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#retype:/signals/0": {
+   "ok": false,
+   "paths": [
+    "/signals/0"
+   ],
+   "json": false
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#drop:/signals/0/name": {
+   "ok": false,
+   "paths": [
+    "/signals/0/name"
+   ],
+   "json": false
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#retype:/signals/0/name": {
+   "ok": false,
+   "paths": [
+    "/signals/0/name"
+   ],
+   "json": false
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#drop:/signals/0/value": {
+   "ok": false,
+   "paths": [
+    "/signals/0/value"
+   ],
+   "json": false
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#retype:/signals/0/value": {
+   "ok": false,
+   "paths": [
+    "/signals/0/value"
+   ],
+   "json": false
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "admission-advisory:packages/core/tests/fixtures/schema-seeds/admission-advisory.json#unknown:/signals/0": {
+   "ok": false,
+   "paths": [
+    "/signals/0"
+   ],
+   "json": false
+  }
+ }
+}

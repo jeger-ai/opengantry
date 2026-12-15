@@ -1,0 +1,168 @@
+{
+ "bases": {
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json": "841311d02eb7a286b2e940092149085dc34b4ecceb91a0865178fb5d80942b8f",
+  "admission-capability-row:test/conformance/admission/invalid.capability-row.id-mismatch.json": "3f8595db5bedb7c420c967a80b39efd103f9e8fb28b4c80679ec70c06cc780d3",
+  "admission-capability-row:test/conformance/admission/invalid.capability-row.prevention-without-canary.json": "27000f4873195ca384051fa59c39d95bc73b29305c8bb94a3a5396b6c8a05c9d"
+ },
+ "verdicts": {
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#drop:/capabilityId": {
+   "ok": false,
+   "paths": [
+    "/capabilityId"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#retype:/capabilityId": {
+   "ok": false,
+   "paths": [
+    "/capabilityId"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#drop:/platform": {
+   "ok": false,
+   "paths": [
+    "/platform"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#retype:/platform": {
+   "ok": false,
+   "paths": [
+    "/platform"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#drop:/harness": {
+   "ok": false,
+   "paths": [
+    "/harness"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#retype:/harness": {
+   "ok": false,
+   "paths": [
+    "/harness"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#drop:/family": {
+   "ok": false,
+   "paths": [
+    "/family"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#retype:/family": {
+   "ok": false,
+   "paths": [
+    "/family"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#drop:/level": {
+   "ok": false,
+   "paths": [
+    "/level"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#retype:/level": {
+   "ok": false,
+   "paths": [
+    "/level"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#drop:/evidence": {
+   "ok": false,
+   "paths": [
+    "/evidence"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#retype:/evidence": {
+   "ok": false,
+   "paths": [
+    "/evidence"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#drop:/evidence/kind": {
+   "ok": false,
+   "paths": [
+    "/evidence/kind"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#retype:/evidence/kind": {
+   "ok": false,
+   "paths": [
+    "/evidence/kind"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#drop:/evidence/ref": {
+   "ok": false,
+   "paths": [
+    "/evidence/ref"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#retype:/evidence/ref": {
+   "ok": false,
+   "paths": [
+    "/evidence/ref"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#drop:/evidence/inventoryLevel": {
+   "ok": false,
+   "paths": [
+    "/evidence/inventoryLevel"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#retype:/evidence/inventoryLevel": {
+   "ok": false,
+   "paths": [
+    "/evidence/inventoryLevel"
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": null
+  },
+  "admission-capability-row:packages/core/tests/fixtures/schema-seeds/admission-capability-row.json#unknown:/evidence": {
+   "ok": false,
+   "paths": [
+    "/evidence"
+   ],
+   "json": null
+  },
+  "admission-capability-row:test/conformance/admission/invalid.capability-row.id-mismatch.json": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": null
+  },
+  "admission-capability-row:test/conformance/admission/invalid.capability-row.prevention-without-canary.json": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": null
+  }
+ }
+}

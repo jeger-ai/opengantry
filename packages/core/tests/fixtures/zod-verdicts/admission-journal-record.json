@@ -1,0 +1,687 @@
+{
+ "bases": {
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1": "e73de92406f531ab904c83ee455360e4007e81e5ae5616d7017fd3d996bc8938",
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2": "16c6687a9579ec2c323d680a3af4d3f47718e8848761b26ec1a66daffa42962b",
+  "admission-journal-record:test/conformance/admission/journal.jsonl#3": "97bdfc3caca32e210cc8684dfad521282b681236409e76917803f4b881aac798"
+ },
+ "verdicts": {
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/prevDigest": {
+   "ok": false,
+   "paths": [
+    "/prevDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/prevDigest": {
+   "ok": false,
+   "paths": [
+    "/prevDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt": {
+   "ok": false,
+   "paths": [
+    "/receipt"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt": {
+   "ok": false,
+   "paths": [
+    "/receipt"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/acceptedContractDigest": {
+   "ok": false,
+   "paths": [
+    "/receipt/acceptedContractDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/acceptedContractDigest": {
+   "ok": false,
+   "paths": [
+    "/receipt/acceptedContractDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/actorIdentity": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/actorIdentity": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/actorIdentity/harness": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity/harness"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/actorIdentity/harness": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity/harness"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/actorIdentity/sessionId": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity/sessionId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/actorIdentity/sessionId": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity/sessionId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/actorIdentity/taskId": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity/taskId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/actorIdentity/taskId": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity/taskId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/attemptId": {
+   "ok": false,
+   "paths": [
+    "/receipt/attemptId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/attemptId": {
+   "ok": false,
+   "paths": [
+    "/receipt/attemptId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/capabilityId": {
+   "ok": false,
+   "paths": [
+    "/receipt/capabilityId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/capabilityId": {
+   "ok": false,
+   "paths": [
+    "/receipt/capabilityId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/decision": {
+   "ok": false,
+   "paths": [
+    "/receipt/decision"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/decision": {
+   "ok": false,
+   "paths": [
+    "/receipt/decision"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/decisionDigest": {
+   "ok": false,
+   "paths": [
+    "/receipt/decisionDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/decisionDigest": {
+   "ok": false,
+   "paths": [
+    "/receipt/decisionDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/observedLevel": {
+   "ok": false,
+   "paths": [
+    "/receipt/observedLevel"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/observedLevel": {
+   "ok": false,
+   "paths": [
+    "/receipt/observedLevel"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/operationId": {
+   "ok": false,
+   "paths": [
+    "/receipt/operationId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/operationId": {
+   "ok": false,
+   "paths": [
+    "/receipt/operationId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/policyRuleIds": {
+   "ok": false,
+   "paths": [
+    "/receipt/policyRuleIds"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/policyRuleIds": {
+   "ok": false,
+   "paths": [
+    "/receipt/policyRuleIds"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/policyRuleIds/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/policyRuleIds/0": {
+   "ok": false,
+   "paths": [
+    "/receipt/policyRuleIds/0"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/reasonCodes": {
+   "ok": false,
+   "paths": [
+    "/receipt/reasonCodes"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/reasonCodes": {
+   "ok": false,
+   "paths": [
+    "/receipt/reasonCodes"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/receiptKind": {
+   "ok": false,
+   "paths": [
+    "/receipt/receiptKind"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/receiptKind": {
+   "ok": false,
+   "paths": [
+    "/receipt/receiptKind"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/requestDigest": {
+   "ok": false,
+   "paths": [
+    "/receipt/requestDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/requestDigest": {
+   "ok": false,
+   "paths": [
+    "/receipt/requestDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/resolvedPolicyDigest": {
+   "ok": false,
+   "paths": [
+    "/receipt/resolvedPolicyDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/resolvedPolicyDigest": {
+   "ok": false,
+   "paths": [
+    "/receipt/resolvedPolicyDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/receipt/schema": {
+   "ok": false,
+   "paths": [
+    "/receipt/schema"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/receipt/schema": {
+   "ok": false,
+   "paths": [
+    "/receipt/schema"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/recordDigest": {
+   "ok": false,
+   "paths": [
+    "/recordDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/recordDigest": {
+   "ok": false,
+   "paths": [
+    "/recordDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#drop:/seq": {
+   "ok": false,
+   "paths": [
+    "/seq"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#retype:/seq": {
+   "ok": false,
+   "paths": [
+    "/seq"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#unknown:/receipt": {
+   "ok": false,
+   "paths": [
+    "/receipt"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#1#unknown:/receipt/actorIdentity": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/prevDigest": {
+   "ok": false,
+   "paths": [
+    "/prevDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/prevDigest": {
+   "ok": false,
+   "paths": [
+    "/prevDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt": {
+   "ok": false,
+   "paths": [
+    "/receipt"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt": {
+   "ok": false,
+   "paths": [
+    "/receipt"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/actorIdentity": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/actorIdentity": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/actorIdentity/harness": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity/harness"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/actorIdentity/harness": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity/harness"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/actorIdentity/sessionId": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity/sessionId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/actorIdentity/sessionId": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity/sessionId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/actorIdentity/taskId": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity/taskId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/actorIdentity/taskId": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity/taskId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/ambiguity": {
+   "ok": false,
+   "paths": [
+    "/receipt/ambiguity"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/ambiguity": {
+   "ok": false,
+   "paths": [
+    "/receipt/ambiguity"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/attemptId": {
+   "ok": false,
+   "paths": [
+    "/receipt/attemptId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/attemptId": {
+   "ok": false,
+   "paths": [
+    "/receipt/attemptId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/capabilityId": {
+   "ok": false,
+   "paths": [
+    "/receipt/capabilityId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/capabilityId": {
+   "ok": false,
+   "paths": [
+    "/receipt/capabilityId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/observedLevel": {
+   "ok": false,
+   "paths": [
+    "/receipt/observedLevel"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/observedLevel": {
+   "ok": false,
+   "paths": [
+    "/receipt/observedLevel"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/operationId": {
+   "ok": false,
+   "paths": [
+    "/receipt/operationId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/operationId": {
+   "ok": false,
+   "paths": [
+    "/receipt/operationId"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/provenance": {
+   "ok": false,
+   "paths": [
+    "/receipt/provenance"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/provenance": {
+   "ok": false,
+   "paths": [
+    "/receipt/provenance"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/provenance/evidenceDigest": {
+   "ok": false,
+   "paths": [
+    "/receipt/provenance/evidenceDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/provenance/evidenceDigest": {
+   "ok": false,
+   "paths": [
+    "/receipt/provenance/evidenceDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/provenance/observer": {
+   "ok": false,
+   "paths": [
+    "/receipt/provenance/observer"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/provenance/observer": {
+   "ok": false,
+   "paths": [
+    "/receipt/provenance/observer"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/receiptKind": {
+   "ok": false,
+   "paths": [
+    "/receipt/receiptKind"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/receiptKind": {
+   "ok": false,
+   "paths": [
+    "/receipt/receiptKind"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/requestDigest": {
+   "ok": false,
+   "paths": [
+    "/receipt/requestDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/requestDigest": {
+   "ok": false,
+   "paths": [
+    "/receipt/requestDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/schema": {
+   "ok": false,
+   "paths": [
+    "/receipt/schema"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/schema": {
+   "ok": false,
+   "paths": [
+    "/receipt/schema"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/receipt/state": {
+   "ok": false,
+   "paths": [
+    "/receipt/state"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/receipt/state": {
+   "ok": false,
+   "paths": [
+    "/receipt/state"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/recordDigest": {
+   "ok": false,
+   "paths": [
+    "/recordDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/recordDigest": {
+   "ok": false,
+   "paths": [
+    "/recordDigest"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#drop:/seq": {
+   "ok": false,
+   "paths": [
+    "/seq"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#retype:/seq": {
+   "ok": false,
+   "paths": [
+    "/seq"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#unknown:/receipt": {
+   "ok": false,
+   "paths": [
+    "/receipt"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#unknown:/receipt/actorIdentity": {
+   "ok": false,
+   "paths": [
+    "/receipt/actorIdentity"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#2#unknown:/receipt/provenance": {
+   "ok": false,
+   "paths": [
+    "/receipt/provenance"
+   ],
+   "json": false
+  },
+  "admission-journal-record:test/conformance/admission/journal.jsonl#3": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  }
+ }
+}

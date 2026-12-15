@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0.0",
+  "org_id": "o",
+  "policy_id": "p",
+  "version": "1",
+  "signers": [{ "principal": "planner@example.org", "kind": "ssh" }],
+  "mandatory_gates": [{ "id": "g", "command": "npm test", "adapter": "tsc", "success_substring": null }],
+  "banned_imports": [{ "specifier": "left-pad", "scope": "all" }],
+  "config_floor": {
+    "planner_signature": "require",
+    "ledger_signature": "require",
+    "ledger_mode": "local",
+    "flight_telemetry": { "body_mode": "hash_only" },
+    "break_glass": { "require_ledger_entry": true }
+  },
+  "manifest_constraints": {
+    "forbidden_zones_add": [".gitagent/planner/"],
+    "path_risks_min": { "src/": "Tier-2" },
+    "perimeter_protected_add": [".github/"]
+  },
+  "expected_digests": {
+    "schema_version": "0.1.0",
+    "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "target_architecture_sha256": null,
+    "config_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+}

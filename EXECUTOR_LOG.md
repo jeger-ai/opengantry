@@ -1952,3 +1952,7 @@ MSN-0420 review round 1 (fresh Opus reviewer, 3/5 FAIL on two must-fix findings;
 - the guard also flags `Date["now"]`, `new Date` without parentheses, `Date()` called as a function and `setImmediate`; ADR-0064 says Effect.sleep, Effect.timeout and Schedule are allowed (they run on effect's Clock), that a read built by aliasing gets past a per-line match, and that a year outside 0000–9999 gives a form `isUtcTimestamp` rejects;
 - a TestClock case before 1970 pins the floor to whole seconds.
 Tests: clock 6 passed.
+
+## MSN-0421 — Schema equivalence harnesses (issue #400 S2.4)
+
+Refroze 1,748 cases over 13 schemas after the Planner commit, including the MSN-0421 mission. The harnesses compare Zod acceptance and issue paths and check Ajv 2020 acceptance for published JSON Schemas. The build and all 55 focused tests passed.

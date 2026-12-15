@@ -1,0 +1,10 @@
+{
+  "schema": "opengantry.admission-advisory.v1",
+  "source": "model-x",
+  "signals": [
+    {
+      "name": "risk",
+      "value": 0.2
+    }
+  ]
+}

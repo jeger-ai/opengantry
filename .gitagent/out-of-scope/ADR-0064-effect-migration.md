@@ -205,6 +205,8 @@ No other lockfile entry changed. A later version or a new transitive package is 
   - `packages/core/tests/clock.test.ts` pins both forms under `TestClock` and checks A2.5: with comments blanked (their ranges from the TypeScript scanner), no `.ts` file under the two directories reads `Date.now` (or `Date["now"]`), calls `new Date` with no argument or `Date()`, or calls `setTimeout`, `setInterval`, `setImmediate`, `performance.now()` or `process.hrtime`. `new Date(v)` converting a value is allowed, and so are `Effect.sleep`, `Effect.timeout` and `Schedule`, which run on effect's Clock. The match is per line, so a read built by aliasing (`const n = Date.now; n()` across lines, or a renamed `node:timers` import) gets past it; review catches those. `nowUtcSeconds` floors to the second; for a year outside 0000–9999 `toISOString` prints a form `isUtcTimestamp` rejects, which no live clock reaches.
   - `gantry arch check --ratchet --allow-raise` raised core to 46 files, 6,606 lines and 418 exports.
 
+- **Schema equivalence harnesses (S2.4, MSN-0421).** The freeze script records Zod acceptance and issue paths across 1,748 cases over 13 schemas. For published JSON Schemas it records Ajv 2020 acceptance separately, including where cross-field checks yield different verdicts. The corpus covers F11 documents, seeds for schemas without an F11 document, and dropped-key, retyped-value, and extra-key mutations of a covering set. S2.5 can use these fixtures to check each Effect Schema port.
+
 ### Budgets
 
 Cold start and bundle size budgets: measured in S1.2 (MSN-0411), signed by the owner before S1.2b. **Nothing below is enforced until the owner signs it;** S1.2b then enforces the signed rows in `pack:check` and `scripts/cold-start-check.mjs`.
