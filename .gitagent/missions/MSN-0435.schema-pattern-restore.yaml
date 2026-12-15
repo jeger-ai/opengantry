@@ -1,0 +1,302 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0435]. Executor must not run until the [MSN-0435] legislation commit + pin.
+#
+# Legislated intent: restore the patterns and the finding_id minimum that the S2.5a port (MSN-0433) dropped from
+# MISSION.schema.yaml and ORG-POLICY.schema.yaml (effect exports a pattern only with the u flag and halves a string
+# minimum), and add a test that holds every Effect-ported schema's JSON Schema to its decoder on broken string values.
+#
+# Owner request (2026-12-15), after the MSN-0434 probe found the regression. No trace rows: the evidence is
+# .gitagent/runs/MSN-0435.json written by gantry verify --record (RULES §3).
+msn_id: MSN-0435
+skill_key: substrate
+gate_command: npm run lint && npm run build && bash
+  scripts/assert-dogfood-sync.sh && node --test
+  dist/packages/core/tests/schema-equivalence.test.js
+  dist/packages/core/tests/json-schema-equivalence.test.js
+  dist/packages/core/tests/json-schema-strings.test.js
+  dist/packages/core/tests/schemas.test.js && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test
+  dist/cli/tests/missions/mission-schema.test.js
+  dist/cli/tests/contract-schema.test.js dist/cli/tests/policy-resolve.test.js
+  && npm run test:conformance && node scripts/conformance-ledger-check.mjs
+  origin/release/5.0 && node dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0037 is the control plane deployment
+      and attestation ingest contract; no plane, ingest or attestation code
+      changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2ab8d78a1745
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && bash
+      scripts/assert-dogfood-sync.sh && node --test
+      dist/packages/core/tests/schema-equivalence.test.js
+      dist/packages/core/tests/json-schema-equivalence.test.js
+      dist/packages/core/tests/json-schema-strings.test.js
+      dist/packages/core/tests/schemas.test.js && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test
+      dist/cli/tests/missions/mission-schema.test.js
+      dist/cli/tests/contract-schema.test.js
+      dist/cli/tests/policy-resolve.test.js && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: "Authorized. The gate is the slice gate of spec v5.3 section 8
+      for these files: lint; build (which regenerates the schema files);
+      scripts/assert-dogfood-sync.sh; the two S2.4 harnesses and the new
+      json-schema-strings test; schemas.test.ts; the mission-schema,
+      contract-schema and policy-resolve tests; test:conformance and
+      conformance-ledger-check against origin/release/5.0; arch check. Success
+      is exit 0 of the whole command, no substring."
+    adr_refs:
+      - ADR-0039
+      - ADR-0064
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept: a follow-up to slice S2.5a (MSN-0433) on release/5.0.
+      P7 and I7: the generated files' verdicts return to those of the
+      zod-generated files, and the byte change is one CHANGES-5.0.md row; the
+      S2.5a CHANGELOG line, which claimed the files accept and reject the same
+      documents, is corrected. D1: no import changes."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The overlap is the org-policy field
+      config_floor.planner_signature; its enum and verdicts do not change. No
+      signing or stamp-verification code changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0023
+  - finding_id: 67ac2be17ab4
+    kind: adr_conflict
+    question: Intent may relate to ADR-0039. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0039 before
+      legislation proceeds.
+    operator_answer: "Accept, unchanged. The interrogation row keeps its rules:
+      finding_id of at least 8 characters (now stated as minLength 8 in the
+      generated file again, as before S2.5a), adr_refs as ADR-NNNN (pattern
+      restored), the five kinds. This mission's gate is authorized under
+      missing_test_criteria."
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: 838ef20d46a7
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0435.schema-pattern-restore.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/planner/MISSION.schema.yaml,
+      .gitagent/planner/ORG-POLICY.schema.yaml, .gitagent/runs/MSN-0435.json,
+      packages/core/src/schemas/mission-schema.ts,
+      packages/core/src/schemas/org-policy-schema.ts,
+      packages/core/tests/json-schema-strings.test.ts,
+      packages/core/tests/schema-corpus.ts,
+      templates/.gitagent/planner/MISSION.schema.yaml,
+      templates/.gitagent/planner/ORG-POLICY.schema.yaml,
+      test/conformance/CHANGES-5.0.md. Changed:
+      packages/core/src/schemas/mission-schema.ts and org-policy-schema.ts (the
+      u flag on every pattern; finding_id keeps isMinLength(8) for decoding and
+      annotates its JSON Schema minLength as 8; nothing a decoder accepts or
+      rejects changes, since every pattern is ASCII);
+      templates/.gitagent/planner/{MISSION,ORG-POLICY}.schema.yaml and the
+      .gitagent/planner mirrors (regenerated by npm run build);
+      packages/core/tests/schema-corpus.ts (exports the names of the rows whose
+      decoder is an Effect Schema, mission and org-policy today, extended by
+      each later port; the frozen fixtures are not touched);
+      packages/core/tests/json-schema-strings.test.ts (new);
+      test/conformance/CHANGES-5.0.md (a row in the generated schema files
+      table) and docs/CHANGELOG.md (the S2.5a line's claim that the files accept
+      and reject the same documents is corrected); ADR-0064 (the S2.5a note
+      gains the u flag and the halved minimum). Not changed: the admission
+      schemas and their JSON files (MSN-0434 fixes its own), the decoders'
+      verdicts, and every frozen verdict."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Accept. No test is changed or weakened and the frozen S2.4
+      fixtures are not touched. The slice adds json-schema-strings.test.ts,
+      which checks the generated JSON Schema against its decoder on broken
+      string values, the gap the S2.4 mutations (key dropped, value retyped,
+      unknown key) could not see.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0027 is the verify export formats
+      (json, sarif, junit); the overlap is the words JSON and schema. No verify
+      output changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: a26c1561874a
+    kind: risk_escalation
+    question: "Triage escalated: Intent references path under path_risks:
+      .gitagent/. Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: docs/CHANGELOG.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0435.schema-pattern-restore.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/planner/MISSION.schema.yaml,
+      .gitagent/planner/ORG-POLICY.schema.yaml, .gitagent/runs/MSN-0435.json,
+      packages/core/src/schemas/mission-schema.ts,
+      packages/core/src/schemas/org-policy-schema.ts,
+      packages/core/tests/json-schema-strings.test.ts,
+      packages/core/tests/schema-corpus.ts,
+      templates/.gitagent/planner/MISSION.schema.yaml,
+      templates/.gitagent/planner/ORG-POLICY.schema.yaml,
+      test/conformance/CHANGES-5.0.md. Changed:
+      packages/core/src/schemas/mission-schema.ts and org-policy-schema.ts (the
+      u flag on every pattern; finding_id keeps isMinLength(8) for decoding and
+      annotates its JSON Schema minLength as 8; nothing a decoder accepts or
+      rejects changes, since every pattern is ASCII);
+      templates/.gitagent/planner/{MISSION,ORG-POLICY}.schema.yaml and the
+      .gitagent/planner mirrors (regenerated by npm run build);
+      packages/core/tests/schema-corpus.ts (exports the names of the rows whose
+      decoder is an Effect Schema, mission and org-policy today, extended by
+      each later port; the frozen fixtures are not touched);
+      packages/core/tests/json-schema-strings.test.ts (new);
+      test/conformance/CHANGES-5.0.md (a row in the generated schema files
+      table) and docs/CHANGELOG.md (the S2.5a line's claim that the files accept
+      and reject the same documents is corrected); ADR-0064 (the S2.5a note
+      gains the u flag and the halved minimum). Not changed: the admission
+      schemas and their JSON files (MSN-0434 fixes its own), the decoders'
+      verdicts, and every frozen verdict. Owner decisions (2026-12-15, approved
+      with this draft): (1) the S2.5a regression is fixed in its own mission on
+      release/5.0, independent of MSN-0434 (which fixes the same two effect
+      behaviours for the decision and permit); whichever of the two merges
+      second takes release/5.0 in and records again; (2) every pattern gets the
+      u flag, which effect requires to export it; the patterns are ASCII, so
+      nothing they match changes; (3) finding_id's JSON Schema minimum is
+      annotated as 8, as zod wrote it; effect writes ceil(n/2) because JSON
+      Schema counts code points and the decoder counts UTF-16 units; the decoder
+      keeps counting UTF-16 units, as zod did; (4) the guard is a new test,
+      json-schema-strings.test.ts: for every schema whose corpus row is an
+      Effect decoder, every string value of each corpus document the decoder
+      accepts is set to \"!bad\" (it breaks every pattern, enum and minimum
+      above 4 these schemas state) and the decoder and the generated JSON Schema
+      must agree on the verdict; probed before legislation, it reports exactly
+      the 6 mission and 2 org-policy fields today and nothing for MSN-0434's
+      fixed decision and permit. If a field turns out to carry a rule JSON
+      Schema cannot state, the executor stops and asks the owner before listing
+      it as an exception. Acceptance: both S2.4 harnesses pass unchanged;
+      json-schema-strings passes; on the S2.4 probe of 56 pattern-breaking
+      mutants and 7,197 null-valued mutants, the new files agree with the
+      zod-generated files of release/5.0 before #439; conformance and the ledger
+      check pass. No trace rows: the evidence is .gitagent/runs/MSN-0435.json
+      written by gantry verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0059 is plan adapters (gantry adapt
+      writes a verify contract); the overlap is the words schema and contract.
+      No plan adapter code changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The contract block and the rule that a
+      contract needs contract_sha256 keep their verdicts; the generated file
+      states the sha256 pattern of contract_sha256 again. No contract digest or
+      tamper check changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Missions stay YAML read by parseStrictYaml
+      and the generated schema files stay YAML-encoded JSON Schema; no file
+      format changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+interrogation_sha256: 18498e6be2d5517e55ec647f59da5e465b14c01584056f927d17a93c5134e494
+declared_paths:
+  - .gitagent/missions/MSN-0435.schema-pattern-restore.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/planner/MISSION.schema.yaml
+  - .gitagent/planner/ORG-POLICY.schema.yaml
+  - .gitagent/runs/MSN-0435.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - packages/core/src/schemas/mission-schema.ts
+  - packages/core/src/schemas/org-policy-schema.ts
+  - packages/core/tests/json-schema-strings.test.ts
+  - packages/core/tests/schema-corpus.ts
+  - templates/.gitagent/planner/MISSION.schema.yaml
+  - templates/.gitagent/planner/ORG-POLICY.schema.yaml
+  - test/conformance/CHANGES-5.0.md
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0435.schema-pattern-restore.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/planner/MISSION.schema.yaml
+    - .gitagent/planner/ORG-POLICY.schema.yaml
+    - .gitagent/runs/MSN-0435.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - packages/core/src/schemas/mission-schema.ts
+    - packages/core/src/schemas/org-policy-schema.ts
+    - packages/core/tests/json-schema-strings.test.ts
+    - packages/core/tests/schema-corpus.ts
+    - templates/.gitagent/planner/MISSION.schema.yaml
+    - templates/.gitagent/planner/ORG-POLICY.schema.yaml
+    - test/conformance/CHANGES-5.0.md
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 943915fc78c382e470c8046103f823b961b7fe2c9510a10993158483cdc282c0

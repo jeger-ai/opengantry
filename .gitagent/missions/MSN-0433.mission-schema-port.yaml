@@ -1,0 +1,343 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0433]. Executor must not run until the [MSN-0433] legislation commit + pin.
+#
+# Legislated intent: issue 400 slice S2.5a on release/5.0. The mission, issues and org-policy schemas move from zod to
+# Effect Schema with the frozen S2.4 verdicts and issue paths; gen:schemas uses effect's JSON Schema generator, and the
+# regenerated files give the frozen JSON Schema verdicts (one ledger row and one CHANGELOG line for the byte change).
+#
+# Owner request (2026-12-15). No trace rows: the evidence is .gitagent/runs/MSN-0433.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0433
+skill_key: substrate
+gate_command: npm run lint && npm run build && bash
+  scripts/assert-dogfood-sync.sh && node --test
+  dist/packages/core/tests/schema-equivalence.test.js
+  dist/packages/core/tests/json-schema-equivalence.test.js
+  dist/packages/core/tests/schemas.test.js
+  dist/packages/core/tests/admission-schema.test.js && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test
+  dist/cli/tests/missions/mission-schema.test.js
+  dist/cli/tests/contract-schema.test.js dist/cli/tests/policy-resolve.test.js
+  dist/cli/tests/upgrade.test.js && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: "Reject applicability. ADR-0037 is the control plane deployment
+      and attestation ingest contract; the overlap is the package name:
+      packages/plane/src/policy-bundle.ts only switches its org-policy decode to
+      the Effect Schema and keeps GXT_POLICY_DRIFT. No ingest, attestation or
+      plane deployment code changes."
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept: this is slice S2.5a of the plan (spec v5.3 as amended
+      by v5.4, which leaves S2.5a unchanged). P2: Effect Schema replaces zod for
+      the mission and org-policy schemas. P7 and I7: the verdicts stay those
+      frozen in S2.4, and the one-time byte change of the two generated files is
+      one CHANGES-5.0.md row and one CHANGELOG line. D1: the code imports only
+      the root modules effect/Schema and effect/SchemaIssue (and effect's JSON
+      Schema generator in scripts/gen-schemas.mjs), which the import rules
+      allow; no network module becomes reachable."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 4620daeb5a94
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && bash
+      scripts/assert-dogfood-sync.sh && node --test
+      dist/packages/core/tests/schema-equivalence.test.js
+      dist/packages/core/tests/json-schema-equivalence.test.js
+      dist/packages/core/tests/schemas.test.js
+      dist/packages/core/tests/admission-schema.test.js && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test
+      dist/cli/tests/missions/mission-schema.test.js
+      dist/cli/tests/contract-schema.test.js
+      dist/cli/tests/policy-resolve.test.js dist/cli/tests/upgrade.test.js &&
+      npm run test:conformance && node scripts/conformance-ledger-check.mjs
+      origin/release/5.0 && node dist/cli/index.js arch check" with documented
+      success substring for verify.
+    operator_answer: "Authorized. The gate is the slice gate of spec v5.3 section 8
+      for these files: lint; build (which regenerates the schema files);
+      scripts/assert-dogfood-sync.sh (the template and .gitagent/planner copies
+      stay byte-identical); the two S2.4 harnesses (schema-equivalence,
+      json-schema-equivalence); schemas.test.ts and admission-schema.test.ts
+      (formatSchemaIssues is shared); mission-schema, contract-schema,
+      policy-resolve and upgrade tests (the touched callers); test:conformance
+      and conformance-ledger-check against origin/release/5.0; arch check.
+      Success is exit 0 of the whole command, no substring."
+    adr_refs:
+      - ADR-0039
+      - ADR-0064
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The overlap is the org-policy field
+      config_floor.planner_signature (off, warn, require), which the port keeps
+      with the same verdicts. No signing or stamp-verification code changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0023
+  - finding_id: 67ac2be17ab4
+    kind: adr_conflict
+    question: Intent may relate to ADR-0039. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0039 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The interrogation row (finding_id of at
+      least 8 characters, the five finding kinds, adr_refs as ADR-NNNN) and the
+      rule that a non-empty interrogation needs interrogation_sha256 are ported
+      with the frozen verdicts and issue paths. interrogation_sha256 is still
+      computed over canonical JSON elsewhere; that code does not change. This
+      mission's gate is not on the substrate allowlist and is authorized under
+      missing_test_criteria.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: 9562cf487148
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0433.mission-schema-port.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/planner/MISSION.schema.yaml,
+      .gitagent/planner/ORG-POLICY.schema.yaml, .gitagent/runs/MSN-0433.json,
+      packages/core/src/schemas/issues.ts,
+      packages/core/src/schemas/mission-schema.ts,
+      packages/core/src/schemas/org-policy-schema.ts,
+      packages/core/tests/schema-corpus.ts, packages/core/tests/schemas.test.ts,
+      packages/missions/src/mission/validator.ts,
+      packages/plane/src/policy-bundle.ts, scripts/gen-schemas.mjs,
+      templates/.gitagent/planner/MISSION.schema.yaml,
+      templates/.gitagent/planner/ORG-POLICY.schema.yaml,
+      test/conformance/CHANGES-5.0.md. Changed:
+      packages/core/src/schemas/{mission-schema,org-policy-schema,issues}.ts
+      (the port); packages/missions/src/mission/validator.ts and
+      packages/plane/src/policy-bundle.ts (decode with Effect Schema;
+      GXT_MISSION_SCHEMA_INVALID and GXT_POLICY_DRIFT unchanged);
+      scripts/gen-schemas.mjs (Effect's JSON Schema generator for these two
+      files; zod no longer imported there);
+      templates/.gitagent/planner/{MISSION,ORG-POLICY}.schema.yaml and their
+      dogfood mirror .gitagent/planner/{MISSION,ORG-POLICY}.schema.yaml
+      (regenerated by npm run build; assert-dogfood-sync keeps them
+      byte-identical); packages/core/tests/schema-corpus.ts (the mission and
+      org-policy rows call the Effect decoders; the frozen fixtures under
+      packages/core/tests/fixtures/ are not touched);
+      packages/core/tests/schemas.test.ts (call form only: decode instead of
+      safeParse, every input and expected verdict unchanged);
+      test/conformance/CHANGES-5.0.md and docs/CHANGELOG.md (the one-time byte
+      change of the two generated files, I7); ADR-0064 (an S2.5a note);
+      ARCH_BASELINE.json (only if the core layer moves, by gantry arch check
+      --ratchet). Not changed: the admission, dependency-install and
+      verify-dependencies schemas (S2.5b/c), src/cli/mcp/mcp-tools-register.ts
+      (S2.8b), the 4.1.0 adopter fixture copies under test/fixtures/ and the
+      examples/iii-integration copy, and every frozen verdict."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: a26c1561874a
+    kind: risk_escalation
+    question: "Triage escalated: Intent references path under path_risks:
+      .gitagent/. Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0433.mission-schema-port.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/planner/MISSION.schema.yaml,
+      .gitagent/planner/ORG-POLICY.schema.yaml, .gitagent/runs/MSN-0433.json,
+      packages/core/src/schemas/issues.ts,
+      packages/core/src/schemas/mission-schema.ts,
+      packages/core/src/schemas/org-policy-schema.ts,
+      packages/core/tests/schema-corpus.ts, packages/core/tests/schemas.test.ts,
+      packages/missions/src/mission/validator.ts,
+      packages/plane/src/policy-bundle.ts, scripts/gen-schemas.mjs,
+      templates/.gitagent/planner/MISSION.schema.yaml,
+      templates/.gitagent/planner/ORG-POLICY.schema.yaml,
+      test/conformance/CHANGES-5.0.md. Changed:
+      packages/core/src/schemas/{mission-schema,org-policy-schema,issues}.ts
+      (the port); packages/missions/src/mission/validator.ts and
+      packages/plane/src/policy-bundle.ts (decode with Effect Schema;
+      GXT_MISSION_SCHEMA_INVALID and GXT_POLICY_DRIFT unchanged);
+      scripts/gen-schemas.mjs (Effect's JSON Schema generator for these two
+      files; zod no longer imported there);
+      templates/.gitagent/planner/{MISSION,ORG-POLICY}.schema.yaml and their
+      dogfood mirror .gitagent/planner/{MISSION,ORG-POLICY}.schema.yaml
+      (regenerated by npm run build; assert-dogfood-sync keeps them
+      byte-identical); packages/core/tests/schema-corpus.ts (the mission and
+      org-policy rows call the Effect decoders; the frozen fixtures under
+      packages/core/tests/fixtures/ are not touched);
+      packages/core/tests/schemas.test.ts (call form only: decode instead of
+      safeParse, every input and expected verdict unchanged);
+      test/conformance/CHANGES-5.0.md and docs/CHANGELOG.md (the one-time byte
+      change of the two generated files, I7); ADR-0064 (an S2.5a note);
+      ARCH_BASELINE.json (only if the core layer moves, by gantry arch check
+      --ratchet). Not changed: the admission, dependency-install and
+      verify-dependencies schemas (S2.5b/c), src/cli/mcp/mcp-tools-register.ts
+      (S2.8b), the 4.1.0 adopter fixture copies under test/fixtures/ and the
+      examples/iii-integration copy, and every frozen verdict. Owner decisions
+      (2026-12-15, approved with this draft): (1) an unknown key is reported at
+      the path of the object that holds it, as zod did: effect 4.1.5 reports
+      onExcessProperty errors at the key's own path (probe: /x_unknown where zod
+      gave the object's path), so the issue adapter maps that one issue kind to
+      its parent path and names the key in the message; the 40 frozen
+      unknown-key cases (30 mission, 10 org-policy) then hold without a ledger
+      row; (2) formatSchemaIssues keeps its zod signature for the admission
+      callers until S2.5c deletes it, and issues.ts adds the Effect counterpart
+      with the same \"/a/b: message\" and \"(root): message\" shape; (3) message
+      text may change from zod's to effect's wording (\"Expected string\",
+      \"Missing key\"); no conformance golden contains schema messages, the GXT
+      codes stay, and the CHANGELOG line names the change. If a frozen verdict
+      or path cannot be matched, the executor stops and asks the owner: a
+      changed verdict needs a CHANGES-5.0.md row and a refreeze while zod is
+      still installed (S2.4). Decoding stays synchronous (decodeUnknownExit or
+      decodeUnknownResult with errors: \"all\" and onExcessProperty: \"error\"),
+      so no caller becomes an Effect. Acceptance (spec A2.7, A2.7b): both S2.4
+      harnesses pass with the mission and org-policy rows on the Effect
+      decoders; the regenerated files give the frozen JSON Schema verdicts under
+      ajv/dist/2020; schemas.test.ts passes with only its call form changed;
+      conformance and the ledger check pass. No trace rows: the evidence is
+      .gitagent/runs/MSN-0433.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: bbbb95bd011b
+    kind: adr_conflict
+    question: Intent may relate to ADR-0063. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0063 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The admission schemas stay on zod until
+      S2.5b and S2.5c; formatSchemaIssues keeps formatting their zod errors
+      exactly as today in this slice. No admission contract, conformance file or
+      capability row changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0063
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0059 is plan adapters (gantry adapt
+      writes a verify contract); the overlap is the words schema and contract.
+      No plan adapter or verify contract code changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The contract block (tmvc_roots,
+      forbidden_zones, allowed_imports, banned_imports, allow_dynamic_specifiers
+      and strict_relative_imports defaulting to false) and the rule that a
+      contract needs contract_sha256 are ported with the frozen verdicts. The
+      contract digest and the tamper check (GXT_CONTRACT_TAMPERED) do not
+      change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Missions stay YAML read by parseStrictYaml,
+      org policy bundles keep their format, and the generated schema files stay
+      YAML-encoded JSON Schema. No file format changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+  - finding_id: fed1d96ee1dc
+    kind: adr_conflict
+    question: Intent may relate to ADR-0041. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0041 before
+      legislation proceeds.
+    operator_answer: "Accept, unchanged. gate_adapter keeps its enum (generic,
+      eslint, tsc) and default generic; routing is not touched. The ADR's mirror
+      clause no longer holds on release/5.0:
+      examples/iii-integration/target-repo/.gitagent/planner/MISSION.schema.yaml
+      already differs from the template (byte 34) and no mission-schema-parity
+      test exists, so that example copy stays as it is (a docs or example sweep
+      can refresh it). The template and its .gitagent/planner mirror stay
+      byte-identical, checked by scripts/assert-dogfood-sync.sh in the gate."
+    adr_refs:
+      - ADR-0052
+      - ADR-0041
+interrogation_sha256: 780951cad621fb3ccbe738c76ca5689b9d0277ec6fd91d710c85146d62ffb53d
+declared_paths:
+  - .gitagent/missions/MSN-0433.mission-schema-port.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/planner/MISSION.schema.yaml
+  - .gitagent/planner/ORG-POLICY.schema.yaml
+  - .gitagent/runs/MSN-0433.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - packages/core/src/schemas/issues.ts
+  - packages/core/src/schemas/mission-schema.ts
+  - packages/core/src/schemas/org-policy-schema.ts
+  - packages/core/tests/schema-corpus.ts
+  - packages/core/tests/schemas.test.ts
+  - packages/missions/src/mission/validator.ts
+  - packages/plane/src/policy-bundle.ts
+  - scripts/gen-schemas.mjs
+  - templates/.gitagent/planner/MISSION.schema.yaml
+  - templates/.gitagent/planner/ORG-POLICY.schema.yaml
+  - test/conformance/CHANGES-5.0.md
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0433.mission-schema-port.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/planner/MISSION.schema.yaml
+    - .gitagent/planner/ORG-POLICY.schema.yaml
+    - .gitagent/runs/MSN-0433.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - packages/core/src/schemas/issues.ts
+    - packages/core/src/schemas/mission-schema.ts
+    - packages/core/src/schemas/org-policy-schema.ts
+    - packages/core/tests/schema-corpus.ts
+    - packages/core/tests/schemas.test.ts
+    - packages/missions/src/mission/validator.ts
+    - packages/plane/src/policy-bundle.ts
+    - scripts/gen-schemas.mjs
+    - templates/.gitagent/planner/MISSION.schema.yaml
+    - templates/.gitagent/planner/ORG-POLICY.schema.yaml
+    - test/conformance/CHANGES-5.0.md
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: c1996bddbdd9140e94b773a3fb7d0d6f4f429d1d0e7ee6817761d618418b57e1

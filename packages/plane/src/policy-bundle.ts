@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
-import { formatSchemaIssues, orgPolicySchema } from "#core/schemas/index.js";
+import { formatSchemaProblems, orgPolicySchema, schemaProblems } from "#core/schemas/index.js";
 import { REL_POLICY_CACHE } from "#core/constants.js";
 import { GantryUserError } from "#core/user-error.js";
 import { GXT_ERROR } from "#core/error-codes.js";
@@ -39,9 +39,9 @@ export function parseOrgPolicyBundle(_root: string, raw: string): OrgPolicyBundl
       1,
     );
   }
-  const parsed = orgPolicySchema.safeParse(data);
-  if (!parsed.success) {
-    throw new GantryUserError(GXT_ERROR.POLICY_DRIFT, `org policy bundle: ${formatSchemaIssues(parsed.error)}`, undefined, 1);
+  const problems = schemaProblems(orgPolicySchema, data);
+  if (problems !== null) {
+    throw new GantryUserError(GXT_ERROR.POLICY_DRIFT, `org policy bundle: ${formatSchemaProblems(problems)}`, undefined, 1);
   }
   return data as OrgPolicyBundle;
 }

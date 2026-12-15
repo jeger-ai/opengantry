@@ -207,6 +207,18 @@ No other lockfile entry changed. A later version or a new transitive package is 
 
 - **Schema equivalence harnesses (S2.4, MSN-0421).** The freeze script records Zod acceptance and issue paths across 1,748 cases over 13 schemas. For published JSON Schemas it records Ajv 2020 acceptance separately, including where cross-field checks yield different verdicts. The corpus covers F11 documents, seeds for schemas without an F11 document, and dropped-key, retyped-value, and extra-key mutations of a covering set. S2.5 can use these fixtures to check each Effect Schema port.
 
+- **Mission and org-policy schemas on Effect Schema (S2.5a, MSN-0433).** `packages/core/src/schemas/issues.ts` decodes through `schemaProblems`: every problem (`errors: "all"`), unknown keys rejected (`onExcessProperty: "error"`, as zod's `.strict()`).
+  - Effect 4.1.5 reports an unknown key at the key's own path. `schemaProblems` reports it at the object that holds it, naming the key, as zod did, so the 40 frozen unknown-key cases hold without a ledger row.
+  - A key holding `undefined` counts as absent, as for zod's `.optional()`. The schemas use `optionalKey`, so the generated JSON Schema admits no `null` the decoder rejects; `Schema.optional` would have written `anyOf: [T, null]`.
+  - Defaults are applied when the key is absent and annotated as the JSON Schema `default`.
+  - `formatSchemaIssues` keeps formatting zod errors for the admission schemas until S2.5c.
+  - Effect's struct filter runs only when the struct decodes. zod's frozen verdicts do not distinguish this: no corpus case has both a field problem and a broken cross-field rule.
+  - Two effect behaviours that S2.5a missed and MSN-0435 fixed: `Schema.toJsonSchemaDocument` exports a pattern only for a RegExp with the `u` flag and drops it silently otherwise, and it writes a string minimum `n` as `ceil(n/2)` (JSON Schema counts code points, the decoder UTF-16 units). Every pattern now carries `u`, and `finding_id` annotates its JSON Schema `minLength` as 8, as zod wrote it. `packages/core/tests/json-schema-strings.test.ts` sets each string value of each accepted corpus document to `"!bad"` and requires the decoder and the generated JSON Schema to agree, for every schema whose corpus row is an Effect decoder (`EFFECT_SCHEMAS`).
+- **Admission decisions and permits on Effect Schema (S2.5b, MSN-0434).** The decision and permit are Effect Schemas. They share their patterns with the zod schemas left for S2.5c through one RegExp each; the ISO UTC pattern is zod's, verbatim.
+  - Effect exports a `pattern` to JSON Schema only for a Unicode RegExp (the `u` flag) and drops it silently otherwise. The shared patterns carry `u`, which changes nothing for ASCII patterns.
+  - zod ran an object's cross-field rule even when the object held unknown keys. Effect skips a struct's check once anything in it fails, so `schemaProblems` decodes a second time, ignoring unknown keys, whenever the strict pass found some, and adds those problems.
+  - The broker's own decisions go through `builtDecision` (`admission.ts`), which decodes them so their keys come out in schema order, as zod's `parse` gave them for the committed goldens.
+
 ### Budgets
 
 Cold start and bundle size budgets: measured in S1.2 (MSN-0411), signed by the owner before S1.2b. **Nothing below is enforced until the owner signs it;** S1.2b then enforces the signed rows in `pack:check` and `scripts/cold-start-check.mjs`.
