@@ -20,8 +20,10 @@ gate_command: npm run lint && npm run build && node --test
   dist/packages/core/tests/admission-capabilities.test.js
   dist/packages/core/tests/dependency-admission.test.js && node --import
   ./dist/cli/tests/test-tmpdir-setup.js --test
-  dist/cli/tests/admission-command.test.js && npm run test:conformance && node
-  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/tests/admission-command.test.js
+  dist/cli/tests/admission/broker.test.js
+  dist/cli/tests/admission/broker-process.test.js && npm run test:conformance &&
+  node scripts/conformance-ledger-check.mjs origin/release/5.0 && node
   dist/cli/index.js arch check
 trace_rows: []
 interrogation:
@@ -42,6 +44,7 @@ interrogation:
       packages/core/tests/admission-permit.test.ts,
       packages/core/tests/admission-schema.test.ts,
       packages/core/tests/schema-corpus.ts,
+      packages/missions/src/admission/broker.ts,
       schemas/admission/admission-decision.v1.schema.json,
       schemas/admission/admission-permit.v1.schema.json,
       test/conformance/CHANGES-5.0.md. Changed:
@@ -50,6 +53,9 @@ interrogation:
       libraries; admissionJsonSchemas uses effect's generator for these two);
       packages/core/src/admission.ts (only the four decision and permit decode
       sites; the rest of admission.ts is S2.5c);
+      packages/missions/src/admission/broker.ts (only its decision assertion,
+      which zod's parse made, and the two decision arrays it copies into a
+      receipt that stays on zod until S2.5c);
       schemas/admission/admission-decision.v1.schema.json and
       admission-permit.v1.schema.json (regenerated);
       packages/core/tests/schema-corpus.ts (the decision and permit rows call
@@ -77,16 +83,21 @@ interrogation:
       changes only the four decision and permit decode sites: finish() asserts
       its own decision through schemaProblems and throws on a problem as zod's
       parse did, issuePermit and checkPermit keep their results and reason
-      codes. If a frozen verdict or path cannot be matched, the executor stops
-      and asks the owner (S2.4: a changed verdict needs a CHANGES-5.0.md row and
-      a refreeze while zod is installed). Acceptance (spec A2.7, A2.7b): both
-      S2.4 harnesses pass with the decision and permit rows on the Effect
-      decoders; the regenerated files give the frozen JSON Schema verdicts under
-      ajv/dist/2020, including the two permit cases where JSON Schema accepts
-      what the decoder rejects; the admission tests pass with only their call
-      form changed; conformance and the ledger check pass. No trace rows: the
-      evidence is .gitagent/runs/MSN-0434.json written by gantry verify --record
-      (RULES §3)."
+      codes; (5) amended the same day: packages/missions/src/admission/broker.ts
+      joins the scope, because it asserts its own decision with zod's parse and
+      copies the decision's policyRuleIds and reasonCodes into a receipt that
+      stays on zod (Effect's arrays are readonly, so they become copies with the
+      same values); the broker tests (src/cli/tests/admission/broker.test.ts,
+      broker-process.test.ts) join the gate. If a frozen verdict or path cannot
+      be matched, the executor stops and asks the owner (S2.4: a changed verdict
+      needs a CHANGES-5.0.md row and a refreeze while zod is installed).
+      Acceptance (spec A2.7, A2.7b): both S2.4 harnesses pass with the decision
+      and permit rows on the Effect decoders; the regenerated files give the
+      frozen JSON Schema verdicts under ajv/dist/2020, including the two permit
+      cases where JSON Schema accepts what the decoder rejects; the admission
+      tests pass with only their call form changed; conformance and the ledger
+      check pass. No trace rows: the evidence is .gitagent/runs/MSN-0434.json
+      written by gantry verify --record (RULES §3)."
     adr_refs:
       - ADR-0052
       - ADR-0049
@@ -102,6 +113,39 @@ interrogation:
     adr_refs:
       - ADR-0052
       - ADR-0037
+  - finding_id: 28d4ebe529fb
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test dist/packages/core/tests/schema-equivalence.test.js
+      dist/packages/core/tests/json-schema-equivalence.test.js
+      dist/packages/core/tests/admission-schema.test.js
+      dist/packages/core/tests/admission-decide.test.js
+      dist/packages/core/tests/admission-permit.test.js
+      dist/packages/core/tests/admission-golden.test.js
+      dist/packages/core/tests/admission-journal.test.js
+      dist/packages/core/tests/admission-capabilities.test.js
+      dist/packages/core/tests/dependency-admission.test.js && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test
+      dist/cli/tests/admission-command.test.js
+      dist/cli/tests/admission/broker.test.js
+      dist/cli/tests/admission/broker-process.test.js && npm run
+      test:conformance && node scripts/conformance-ledger-check.mjs
+      origin/release/5.0 && node dist/cli/index.js arch check" with documented
+      success substring for verify.
+    operator_answer: "Authorized. The gate is the slice gate of spec v5.3 section 8
+      for these files: lint; build; the two S2.4 harnesses (schema-equivalence,
+      json-schema-equivalence); the admission-schema (which pins
+      schemas/admission/ to the generator), admission-decide, admission-permit,
+      admission-golden, admission-journal, admission-capabilities and
+      dependency-admission tests; the admission-command CLI test and the broker
+      tests (admission/broker, admission/broker-process) for broker.ts;
+      test:conformance and conformance-ledger-check against origin/release/5.0;
+      arch check. Success is exit 0 of the whole command, no substring."
+    adr_refs:
+      - ADR-0039
+      - ADR-0064
   - finding_id: 2aea3d179aa2
     kind: adr_conflict
     question: Intent may relate to ADR-0064. Accept ADR decision, reject
@@ -178,6 +222,7 @@ interrogation:
       packages/core/tests/admission-permit.test.ts,
       packages/core/tests/admission-schema.test.ts,
       packages/core/tests/schema-corpus.ts,
+      packages/missions/src/admission/broker.ts,
       schemas/admission/admission-decision.v1.schema.json,
       schemas/admission/admission-permit.v1.schema.json,
       test/conformance/CHANGES-5.0.md. Changed:
@@ -186,6 +231,9 @@ interrogation:
       libraries; admissionJsonSchemas uses effect's generator for these two);
       packages/core/src/admission.ts (only the four decision and permit decode
       sites; the rest of admission.ts is S2.5c);
+      packages/missions/src/admission/broker.ts (only its decision assertion,
+      which zod's parse made, and the two decision arrays it copies into a
+      receipt that stays on zod until S2.5c);
       schemas/admission/admission-decision.v1.schema.json and
       admission-permit.v1.schema.json (regenerated);
       packages/core/tests/schema-corpus.ts (the decision and permit rows call
@@ -203,36 +251,6 @@ interrogation:
     adr_refs:
       - ADR-0052
       - ADR-0024
-  - finding_id: e7d3aeacff74
-    kind: missing_test_criteria
-    question: Gate command is not on the skill allowlist. Authorize this gate and
-      its success criteria on the record.
-    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
-      --test dist/packages/core/tests/schema-equivalence.test.js
-      dist/packages/core/tests/json-schema-equivalence.test.js
-      dist/packages/core/tests/admission-schema.test.js
-      dist/packages/core/tests/admission-decide.test.js
-      dist/packages/core/tests/admission-permit.test.js
-      dist/packages/core/tests/admission-golden.test.js
-      dist/packages/core/tests/admission-journal.test.js
-      dist/packages/core/tests/admission-capabilities.test.js
-      dist/packages/core/tests/dependency-admission.test.js && node --import
-      ./dist/cli/tests/test-tmpdir-setup.js --test
-      dist/cli/tests/admission-command.test.js && npm run test:conformance &&
-      node scripts/conformance-ledger-check.mjs origin/release/5.0 && node
-      dist/cli/index.js arch check" with documented success substring for
-      verify.
-    operator_answer: "Authorized. The gate is the slice gate of spec v5.3 section 8
-      for these files: lint; build; the two S2.4 harnesses (schema-equivalence,
-      json-schema-equivalence); the admission-schema (which pins
-      schemas/admission/ to the generator), admission-decide, admission-permit,
-      admission-golden, admission-journal, admission-capabilities and
-      dependency-admission tests; the admission-command CLI test;
-      test:conformance and conformance-ledger-check against origin/release/5.0;
-      arch check. Success is exit 0 of the whole command, no substring."
-    adr_refs:
-      - ADR-0039
-      - ADR-0064
   - finding_id: f3eeaaa19de6
     kind: adr_conflict
     question: Intent may relate to ADR-0047. Accept ADR decision, reject
@@ -257,7 +275,7 @@ interrogation:
     adr_refs:
       - ADR-0052
       - ADR-0041
-interrogation_sha256: 8066dc3297122e838c8ab5a514c018979c1c77f009a973284e12c541f63f509b
+interrogation_sha256: 6a209be995a4de75ebfd31d690e7eb77c4d389ef09a0eb60d3d5c9c6614d5f0b
 declared_paths:
   - .gitagent/missions/MSN-0434.admission-decision-permit-port.yaml
   - .gitagent/out-of-scope/ADR-0064-effect-migration.md
@@ -272,6 +290,7 @@ declared_paths:
   - packages/core/tests/admission-permit.test.ts
   - packages/core/tests/admission-schema.test.ts
   - packages/core/tests/schema-corpus.ts
+  - packages/missions/src/admission/broker.ts
   - schemas/admission/admission-decision.v1.schema.json
   - schemas/admission/admission-permit.v1.schema.json
   - test/conformance/CHANGES-5.0.md
@@ -290,6 +309,7 @@ contract:
     - packages/core/tests/admission-permit.test.ts
     - packages/core/tests/admission-schema.test.ts
     - packages/core/tests/schema-corpus.ts
+    - packages/missions/src/admission/broker.ts
     - schemas/admission/admission-decision.v1.schema.json
     - schemas/admission/admission-permit.v1.schema.json
     - test/conformance/CHANGES-5.0.md
@@ -300,4 +320,4 @@ contract:
     - TARGET_ARCHITECTURE.yaml
     - templates/
   allow_dynamic_specifiers: true
-contract_sha256: 93274faab6031e1696a4d8279683113c9c867ec0a071137993f90cbbc1853d77
+contract_sha256: d0e570d790f32adbb71999b1584245802a44a98970501f810927d75c75f2d978
