@@ -1,0 +1,214 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0432]. Executor must not run until the [MSN-0432] legislation commit + pin.
+#
+# Legislated intent: a merge of main into release/5.0 passes the pre-push hook and ci verify-missions: commits already
+# on the default branch leave the range, main's unchanged missions are not re-verified, a merge's hand-resolved files
+# are reported for the reviewer, EXECUTOR_LOG.md merges by union, and ADR-0064 records the rule.
+#
+# Owner request (2026-12-15, after the sync of main into release/5.0 was refused). No trace rows: the evidence is
+# .gitagent/runs/MSN-0432.json written by gantry verify --record (RULES §3).
+msn_id: MSN-0432
+skill_key: substrate
+gate_command: ./scripts/dev-validate-core.sh
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0037 is the control plane deployment
+      and attestation ingest contract; no plane, ingest or attestation code
+      changes, and the attest_ingest job is untouched.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2f5df6819b7b
+    kind: adr_conflict
+    question: Intent may relate to ADR-0021. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0021 before
+      legislation proceeds.
+    operator_answer: "Accept, unchanged. The sync rule removes the reason a sync
+      merge needed a bypass; it neither uses nor weakens break-glass.
+      checkMsnRange is unchanged: every non-merge commit in the range that
+      touches an MSN-enforced path still needs an [MSN] subject, a valid
+      gxt-bypass note or a trusted-automation verdict, and bypass notes are
+      still judged against the base commit's Planner keys."
+    adr_refs:
+      - ADR-0052
+      - ADR-0021
+  - finding_id: 4ebd9f67f396
+    kind: adr_conflict
+    question: Intent may relate to ADR-0050. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0050 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. gantry cage check keeps judging every commit
+      in base..head, merges by the paths they change against every parent; this
+      mission does not touch the cage. This repository's CI does not run cage
+      check on pull requests (the cage workflow runs the cage test suites), so a
+      sync PR is not affected.
+    adr_refs:
+      - ADR-0052
+      - ADR-0050
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: "Accept. No existing test is edited or weakened:
+      mission-changed.test.ts, hook.test.ts and git-output-fail-closed.test.ts
+      stay as they are and must pass unchanged. The new sync-range.test.ts adds
+      the acceptance cases. The rule narrows re-verification only for commits
+      and mission files already verified on the default branch; the branch's own
+      missions are verified in full, and an unresolvable default branch leaves
+      today's behaviour in place (fail closed)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: "Reject applicability. ADR-0027 is the verify export formats
+      (json, sarif, junit); the overlap is the words verify and CI. No verify
+      output format changes: the merge report is lines in gantry ci
+      verify-missions output."
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: c381e0aea4c3
+    kind: risk_escalation
+    question: "Triage escalated: Intent references path under path_risks: src/cli/.
+      Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots:
+      .gitagent/missions/MSN-0432.sync-merge-rule.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0432.json, .gitattributes, ARCH_BASELINE.json,
+      EXECUTOR_LOG.md, packages/missions/src/ci-checks.ts,
+      packages/missions/src/git/git-hooks.ts,
+      packages/missions/src/mission-changed.ts, src/cli/commands/hook.ts,
+      src/cli/tests/sync-range.test.ts. Changed:
+      packages/missions/src/mission-changed.ts,
+      packages/missions/src/ci-checks.ts, packages/missions/src/git/git-hooks.ts
+      and src/cli/commands/hook.ts (the sync rule);
+      src/cli/tests/sync-range.test.ts (new, throwaway repos); .gitattributes
+      (new: EXECUTOR_LOG.md merge=union); ADR-0064 (a \"Sync merges\"
+      paragraph); ARCH_BASELINE.json (raised by gantry arch check --ratchet
+      --allow-raise for the missions and command layers only, by the lines this
+      mission adds). The default branch is resolved as today
+      (resolveDefaultChangedBaseRef: origin/main first); when it cannot be
+      resolved the range is judged exactly as today, so the rule fails closed.
+      Existing tests (mission-changed.test.ts, hook.test.ts,
+      git-output-fail-closed.test.ts) are not edited. .github/workflows/ is not
+      touched: the jobs already fetch full history (fetch-depth: 0), so
+      origin/main is present in CI. Owner decisions (2026-12-15): the spec v5.3
+      rule that each merge to main is merged into release/5.0 within the same
+      week has been impossible since the branch was cut (2026-11-29): the
+      pre-push hook re-verified MSN-0418 with a stale run record
+      (GXT_FINDINGS_RECURRED) and ci verify-missions refused the range as
+      mission contamination, so fixes were ported one mission at a time
+      (MSN-0430, MSN-0431) while main moved 14 merges ahead. The owner chose:
+      (1) a merge commit's own changes are reported, not blocked: ci
+      verify-missions lists the files where the merge result differs from git's
+      automatic merge of its parents, and the PR reviewer judges them; (2) the
+      fix lands on main and ships as 4.1.1 before the first sync push, because
+      the tracked hooks run the installed gantry at the pinned version
+      (MSN-0381), while CI runs the merged tree's build and so carries the fix
+      into release/5.0 with the first sync merge. Acceptance, in throwaway
+      repos: a sync merge range passes ci verify-missions and the pre-push hook
+      and re-verifies none of main's missions; a sync range that also carries a
+      branch commit with its own [MSN] verifies that mission only; two of the
+      branch's own missions in one range are still contamination; a mission file
+      from main edited on the branch is verified, not skipped; the merge report
+      names a hand-resolved file and is empty for a clean merge; ranges into
+      main are judged as before. No trace rows: the evidence is
+      .gitagent/runs/MSN-0432.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept. One rule, that what is already on the default branch is
+      not part of the range, applied in the three places that build a range
+      (mission discovery, the CI range, the pre-push range). No new command,
+      flag, config key or record; the merge report is lines in existing output,
+      and the union merge of EXECUTOR_LOG.md is git's built-in driver with no
+      setup.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: f4ec01b659b3
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: 'Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: .gitagent/missions/MSN-0432.sync-merge-rule.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0432.json, .gitattributes, ARCH_BASELINE.json,
+      EXECUTOR_LOG.md, packages/missions/src/ci-checks.ts,
+      packages/missions/src/git/git-hooks.ts,
+      packages/missions/src/mission-changed.ts, src/cli/commands/hook.ts,
+      src/cli/tests/sync-range.test.ts. Changed:
+      packages/missions/src/mission-changed.ts,
+      packages/missions/src/ci-checks.ts, packages/missions/src/git/git-hooks.ts
+      and src/cli/commands/hook.ts (the sync rule);
+      src/cli/tests/sync-range.test.ts (new, throwaway repos); .gitattributes
+      (new: EXECUTOR_LOG.md merge=union); ADR-0064 (a "Sync merges" paragraph);
+      ARCH_BASELINE.json (raised by gantry arch check --ratchet --allow-raise
+      for the missions and command layers only, by the lines this mission adds).
+      The default branch is resolved as today (resolveDefaultChangedBaseRef:
+      origin/main first); when it cannot be resolved the range is judged exactly
+      as today, so the rule fails closed. Existing tests
+      (mission-changed.test.ts, hook.test.ts, git-output-fail-closed.test.ts)
+      are not edited. .github/workflows/ is not touched: the jobs already fetch
+      full history (fetch-depth: 0), so origin/main is present in CI.'
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+interrogation_sha256: e025bafc0973e6047974aae1ff38aa8472e35498c26e0cefea72a8370fffbc92
+declared_paths:
+  - .gitagent/missions/MSN-0432.sync-merge-rule.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0432.json
+  - .gitattributes
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - packages/missions/src/ci-checks.ts
+  - packages/missions/src/git/git-hooks.ts
+  - packages/missions/src/mission-changed.ts
+  - src/cli/commands/hook.ts
+  - src/cli/tests/sync-range.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0432.sync-merge-rule.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0432.json
+    - .gitattributes
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - packages/missions/src/ci-checks.ts
+    - packages/missions/src/git/git-hooks.ts
+    - packages/missions/src/mission-changed.ts
+    - src/cli/commands/hook.ts
+    - src/cli/tests/sync-range.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: c1986c1f964a8a7bf4f5cc8f11e70a964898645b1e1e3a05eef82f4bdba4685c
