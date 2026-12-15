@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { gitChildEnv } from "#git/git.js";
 import { missionsForRange } from "#missions/ci-checks.js";
 import { pathsChangedByUnpushedCommits } from "#missions/git/git-hooks.js";
@@ -109,7 +110,30 @@ test("MSN-0432: a sync range with a commit of its own verifies that mission only
   const { dir, release } = syncRepo();
   missionCommit(dir, "MSN-0003", "own.txt");
   const outcome = missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD"));
-  assert.deepEqual(outcome, { kind: "verify", missions: [missionRel("MSN-0003")] });
+  assert.equal(outcome.kind, "verify");
+  if (outcome.kind === "verify") {
+    assert.deepEqual(outcome.missions, [missionRel("MSN-0003")]);
+    assert.equal(outcome.report?.length, 1);
+    assert.match(outcome.report?.[0] ?? "", /equals git's automatic merge of its parents$/);
+  }
+});
+
+test("MSN-0432: ci verify-missions prints the merge report when it also verifies a mission of the range's own", () => {
+  const { dir, release } = syncRepo();
+  missionCommit(dir, "MSN-0003", "own.txt");
+  const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.js");
+  const r = spawnSync(process.execPath, [cli, "ci", "verify-missions", "--base", release, "--head", "HEAD"], { cwd: dir, encoding: "utf8", env: gitChildEnv() });
+  assert.match(`${r.stdout}${r.stderr}`, /merges from the default branch \(MSN-0432\)\n {2}merge [0-9a-f]{12} equals git's automatic merge/);
+  assert.match(`${r.stdout}${r.stderr}`, /verify --mission \.gitagent\/missions\/MSN-0003\.work\.yaml/);
+});
+
+test("MSN-0432: a range into main is judged as before, with no merge report, even when it merges main", () => {
+  const { dir } = syncRepo();
+  git(dir, "checkout", "-q", "-b", "feature", "main~1");
+  missionCommit(dir, "MSN-0006", "feature.txt");
+  git(dir, "merge", "-q", "--no-edit", "main");
+  const outcome = missionsForRange(dir, loadManifest(dir), git(dir, "rev-parse", "origin/main"), git(dir, "rev-parse", "HEAD"));
+  assert.deepEqual(outcome, { kind: "verify", missions: [missionRel("MSN-0006")] });
 });
 
 test("MSN-0432: two missions of the branch's own in one range are still contamination", () => {
@@ -126,7 +150,8 @@ test("MSN-0432: a mission file from main edited on the branch is verified, not s
   write(dir, missionRel("MSN-0001"), `${fs.readFileSync(path.join(dir, missionRel("MSN-0001")), "utf8")}# amended\n`);
   commit(dir, "[MSN-0001] amend on the branch");
   const outcome = missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD"));
-  assert.deepEqual(outcome, { kind: "verify", missions: [missionRel("MSN-0001")] });
+  assert.equal(outcome.kind, "verify");
+  if (outcome.kind === "verify") assert.deepEqual(outcome.missions, [missionRel("MSN-0001")]);
 });
 
 test("MSN-0432: with no remote-tracking default branch the sync range is judged as before (contamination)", () => {

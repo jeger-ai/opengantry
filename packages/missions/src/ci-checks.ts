@@ -80,17 +80,18 @@ export function checkUpgradeTmp(root: string): CiCheckResult {
 }
 
 /**
- * For a sync range, one which brings the default branch in and has no commit of its own except merges (MSN-0432):
- * a report line per merge, naming the files where the merge differs from git's automatic merge of its parents, so the
- * reviewer sees what was resolved by hand. Null for any other range, which is judged as before.
+ * The merges of a range into an integration branch other than the default one (main into release/5.0, MSN-0432): a
+ * line per merge of the range's own, naming the files where it differs from git's automatic merge of its parents, so
+ * the reviewer sees what was resolved by hand. `pure` is true when the range has no other commit of its own. Null when
+ * there is no remote-tracking default branch, the base is already on it (a range into main), or no own merge.
  */
-function syncRange(root: string, baseSha: string, headSha: string): string[] | null {
+function syncMerges(root: string, baseSha: string, headSha: string): { pure: boolean; report: string[] } | null {
   const defaultSha = remoteDefaultBranch(root);
-  if (!defaultSha) return null;
+  if (!defaultSha || gitRunOk(root, ["merge-base", "--is-ancestor", baseSha, defaultSha]).ok) return null;
   const own = ownRange(baseSha, headSha, defaultSha);
-  if (lines(root, ["rev-list", "--no-merges", ...own]).length > 0) return null;
-  if (lines(root, ["rev-list", `${baseSha}..${headSha}`]).length === 0) return null;
-  return lines(root, ["rev-list", "--merges", ...own]).map((merge) => {
+  const merges = lines(root, ["rev-list", "--merges", ...own]);
+  if (merges.length === 0) return null;
+  const report = merges.map((merge) => {
     const parents = lines(root, ["rev-list", "--parents", "-n", "1", merge])[0]!.split(" ").slice(1);
     const short = merge.slice(0, 12);
     if (parents.length !== 2) return `  merge ${short} has ${parents.length} parents; compare it by hand`;
@@ -102,10 +103,11 @@ function syncRange(root: string, baseSha: string, headSha: string): string[] | n
       ? `  merge ${short} equals git's automatic merge of its parents`
       : `  merge ${short} differs from git's automatic merge in: ${differ.join(", ")}`;
   });
+  return { pure: lines(root, ["rev-list", "--no-merges", ...own]).length === 0, report };
 }
 
 type MissionRangeOutcome =
-  | { kind: "verify"; missions: string[] }
+  | { kind: "verify"; missions: string[]; report?: string[] }
   | { kind: "none"; message: string }
   | { kind: "trusted"; message: string }
   | { kind: "fail"; message: string };
@@ -116,9 +118,9 @@ export function missionsForRange(root: string, manifest: Manifest, baseSha: stri
   const diff = lines(root, ["diff", "--name-only", "--diff-filter=ACMRT", `${baseSha}...${headSha}`]);
   const needsMission = diff.some((f) => isMsnEnforcedPath(f, enforced));
   const changed = discoverChangedMissions(root, { baseRef: baseSha, headRef: headSha });
-  const sync = syncRange(root, baseSha, headSha);
-  if (sync && changed.kind === "ok" && changed.missions.length === 0) {
-    return { kind: "none", message: [`sync range: every commit not on the default branch is a merge; the commits it brings were verified there (MSN-0432)`, ...sync].join("\n") };
+  const sync = syncMerges(root, baseSha, headSha);
+  if (sync?.pure && changed.kind === "ok" && changed.missions.length === 0) {
+    return { kind: "none", message: [`sync range: every commit not on the default branch is a merge; the commits it brings were verified there (MSN-0432)`, ...sync.report].join("\n") };
   }
   if (changed.kind === "contamination") {
     return { kind: "fail", message: `mission contamination: this range carries commits from ${changed.uniqueMsns.map((m) => `[${m}]`).join(", ")}; rebase onto the integration branch` };
@@ -126,7 +128,7 @@ export function missionsForRange(root: string, manifest: Manifest, baseSha: stri
   if (changed.kind === "purity_mismatch") {
     return { kind: "fail", message: `changed mission files do not match the range's MSN [${changed.purityMsn}]: ${changed.missions.join(", ")}` };
   }
-  if (changed.missions.length > 0) return { kind: "verify", missions: changed.missions };
+  if (changed.missions.length > 0) return { kind: "verify", missions: changed.missions, ...(sync ? { report: sync.report } : {}) };
   if (!needsMission) return { kind: "none", message: `no changed mission files (${baseSha}...${headSha})` };
   const verdict = evaluateTrustedAutomationRange(root, manifest, baseSha, headSha);
   if (verdict.eligible) return { kind: "trusted", message: `${verdict.reason}\ntrusted automation policy satisfied — mission file not required` };
