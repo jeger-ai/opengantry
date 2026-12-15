@@ -5,8 +5,8 @@
  */
 import { Effect, Schema } from "effect";
 
-const sha256 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
-const msnId = Schema.String.check(Schema.isPattern(/^MSN-[0-9]{4}$/));
+const sha256 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
+const msnId = Schema.String.check(Schema.isPattern(/^MSN-[0-9]{4}$/u));
 const nonEmpty = Schema.String.check(Schema.isMinLength(1));
 const described = <S extends Schema.Top>(schema: S, description: string) => schema.annotate({ description });
 /** A default, applied when the key is absent (as zod's .default was) and shown to editors as the JSON Schema `default`. */
@@ -37,16 +37,16 @@ export const traceRowSchema = Schema.Struct({
   dod_id: Schema.String,
   trace_quote: Schema.String,
   anchor: Schema.String,
-  status: Schema.String.check(Schema.isPattern(/^(PASS|FAIL|PENDING|pass|fail|pending)$/)),
+  status: Schema.String.check(Schema.isPattern(/^(PASS|FAIL|PENDING|pass|fail|pending)$/u)),
 });
 
 export const interrogationRowSchema = Schema.Struct({
-  finding_id: Schema.String.check(Schema.isMinLength(8)),
+  finding_id: Schema.String.check(Schema.isMinLength(8, { toJsonSchema: () => ({ minLength: 8 }) })), // not effect's ceil(8/2) (MSN-0435)
   kind: Schema.Literals(["risk_escalation", "forbidden_zone", "undefined_boundary", "missing_test_criteria", "adr_conflict"]),
   question: nonEmpty,
   hypothesis: nonEmpty,
   operator_answer: nonEmpty,
-  adr_refs: Schema.optionalKey(Schema.Array(Schema.String.check(Schema.isPattern(/^ADR-[0-9]{4}$/)))),
+  adr_refs: Schema.optionalKey(Schema.Array(Schema.String.check(Schema.isPattern(/^ADR-[0-9]{4}$/u)))),
 });
 
 export const missionDependencySchema = Schema.Struct({

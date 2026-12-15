@@ -39,11 +39,14 @@ properties:
     description: "Planner-sealed mission cage (ADR-0045). Tighten-only: tmvc_roots must be a subset of the skill's manifest roots; forbidden_zones and banned_imports are unioned with skill and org-policy sets. gantry verify re-reads this block from the Planner stamp commit and fails GXT_CONTRACT_TAMPERED on drift."
   contract_sha256:
     type: string
+    pattern: ^[0-9a-f]{64}$
     description: SHA-256 of the canonical (normalized, sorted) contract block.
   msn_id:
     type: string
+    pattern: ^MSN-[0-9]{4}$
   msnId:
     type: string
+    pattern: ^MSN-[0-9]{4}$
   skill_key:
     type: string
     minLength: 1
@@ -110,6 +113,7 @@ properties:
           type: string
         status:
           type: string
+          pattern: ^(PASS|FAIL|PENDING|pass|fail|pending)$
       required:
         - dod_id
         - trace_quote
@@ -124,7 +128,7 @@ properties:
       properties:
         finding_id:
           type: string
-          minLength: 4
+          minLength: 8
         kind:
           type: string
           enum:
@@ -146,6 +150,7 @@ properties:
           type: array
           items:
             type: string
+            pattern: ^ADR-[0-9]{4}$
       required:
         - finding_id
         - kind
@@ -156,6 +161,7 @@ properties:
     default: []
   interrogation_sha256:
     type: string
+    pattern: ^[0-9a-f]{64}$
   declared_paths:
     type: array
     items:
@@ -175,6 +181,7 @@ properties:
           default: refs/gxt/ledger
         msn_id:
           type: string
+          pattern: ^MSN-[0-9]{4}$
         require:
           type: object
           properties:

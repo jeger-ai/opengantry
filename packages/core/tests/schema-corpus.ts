@@ -51,7 +51,8 @@ interface SafeParse {
 }
 
 /** An Effect Schema decoder in the zod rows' shape: `schemaProblems` decodes with every problem and no unknown key. */
-const effect = (schema: Schema.ConstraintDecoder<unknown>): SafeParse => ({
+const effect = (schema: Schema.ConstraintDecoder<unknown>): SafeParse & { readonly effect: true } => ({
+  effect: true,
   safeParse: (value) => {
     const problems = schemas.schemaProblems(schema, value);
     return problems === null ? { success: true } : { success: false, error: { issues: problems } };
@@ -74,6 +75,9 @@ const ZOD: Record<SchemaName, SafeParse> = {
   "dependency-install": schemas.dependencyInstallSchema,
   "verify-dependencies": schemas.verifyDependenciesSchema,
 };
+
+/** The rows whose decoder is an Effect Schema, read from the table above so each port extends it (MSN-0435). */
+export const EFFECT_SCHEMAS: readonly SchemaName[] = SCHEMAS.filter((name) => "effect" in ZOD[name]);
 
 /** A verdict: accepted or not, and the sorted set of issue paths (`/a/0/b`, `` for the root). */
 export interface Verdict {

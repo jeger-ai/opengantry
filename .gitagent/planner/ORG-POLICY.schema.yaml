@@ -149,13 +149,16 @@ properties:
           - 0.1.0
       manifest_sha256:
         type: string
+        pattern: ^[0-9a-f]{64}$
       target_architecture_sha256:
         anyOf:
           - type: string
+            pattern: ^[0-9a-f]{64}$
           - type: "null"
       config_sha256:
         anyOf:
           - type: string
+            pattern: ^[0-9a-f]{64}$
           - type: "null"
     additionalProperties: false
 required:
