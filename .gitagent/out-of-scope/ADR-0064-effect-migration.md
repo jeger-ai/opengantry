@@ -76,7 +76,7 @@ Issue #400 asks to move OpenGantry to [Effect](https://effect.website): typed er
   - a mission file whose content at the head equals `main`'s is not verified again;
   - the pre-push hook verifies only the missions that commits on no remote branch yet change.
 
-  A range whose own commits are all merges needs no mission. For every merge of a range into `release/5.0`, `gantry ci verify-missions` names each file where that merge differs from git's automatic merge of its parents, also when the range verifies a mission of its own, and the reviewer judges those hand resolutions. `EXECUTOR_LOG.md` merges with git's union driver. Without a remote-tracking default branch, every range is judged as before. The tracked hooks run the installed gantry, so the rule reaches the pre-push hook with 4.1.1. CI builds the merged tree, so it carries the rule into `release/5.0` with the first sync.
+  A range whose own commits are all merges needs no mission. For every merge of a range into `release/5.0`, `gantry ci verify-missions` names each file where that merge differs from git's automatic merge of its parents, whatever the verdict on the range, and the reviewer judges those hand resolutions. `EXECUTOR_LOG.md` merges with git's union driver. A range into `main`, also one whose head `main` has since reached, and every range without a remote-tracking default branch are judged as before. The tracked hooks run the installed gantry, so the rule reaches the pre-push hook with 4.1.1. CI builds the merged tree, so it carries the rule into `release/5.0` with the first sync.
 - **O1.** At each phase checkpoint the owner publishes `5.0.0-next.N` under the npm tag `next`.
 
 Consequences of R1 to R4 that the spec judges required:

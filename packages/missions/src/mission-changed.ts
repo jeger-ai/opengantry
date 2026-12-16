@@ -39,12 +39,22 @@ type ChangedMissionsDiscovery =
  * copy fetched from the remote, which the branch under review cannot move. Null when there is none, and then every
  * range is judged as it was before MSN-0432.
  */
-export function remoteDefaultBranch(repoRoot: string): string | null {
+function remoteDefaultBranch(repoRoot: string): string | null {
   for (const ref of ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master"]) {
     const sha = gitRevParse(repoRoot, ref);
     if (sha) return sha;
   }
   return null;
+}
+
+/**
+ * The default branch to leave out of a range whose base is not on it (a range into release/5.0), else null: a range
+ * into main, also one whose head main has since reached, is judged as before MSN-0432.
+ */
+export function integrationDefault(repoRoot: string, baseSha: string): string | null {
+  const defaultSha = remoteDefaultBranch(repoRoot);
+  if (!defaultSha || gitRunOk(repoRoot, ["merge-base", "--is-ancestor", baseSha, defaultSha]).ok) return null;
+  return defaultSha;
 }
 
 /**
@@ -120,7 +130,7 @@ export function discoverChangedMissions(
     );
   }
 
-  const defaultSha = remoteDefaultBranch(repoRoot);
+  const defaultSha = integrationDefault(repoRoot, baseSha);
   const uniqueMsns = listUniqueMsnIds(repoRoot, baseSha, headSha, defaultSha);
   if (uniqueMsns.length > 1) {
     return { kind: "contamination", uniqueMsns, baseSha, headSha };

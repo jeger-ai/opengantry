@@ -95,15 +95,15 @@ test("MSN-0432: a sync range passes ci verify-missions and verifies none of main
   assert.equal(outcome.kind, "none");
   if (outcome.kind === "none") {
     assert.match(outcome.message, /^sync range: /);
-    assert.match(outcome.message, /equals git's automatic merge of its parents/);
   }
+  assert.match(outcome.report?.[0] ?? "", /equals git's automatic merge of its parents$/);
 });
 
 test("MSN-0432: a hand-resolved file in the sync merge is named in the report", () => {
   const { dir, release } = syncRepo({ conflict: true });
   const outcome = missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD"));
   assert.equal(outcome.kind, "none");
-  if (outcome.kind === "none") assert.match(outcome.message, /differs from git's automatic merge in: src\/shared\.txt$/m);
+  assert.match(outcome.report?.[0] ?? "", /differs from git's automatic merge in: src\/shared\.txt$/);
 });
 
 test("MSN-0432: a sync range with a commit of its own verifies that mission only", () => {
@@ -111,11 +111,9 @@ test("MSN-0432: a sync range with a commit of its own verifies that mission only
   missionCommit(dir, "MSN-0003", "own.txt");
   const outcome = missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD"));
   assert.equal(outcome.kind, "verify");
-  if (outcome.kind === "verify") {
-    assert.deepEqual(outcome.missions, [missionRel("MSN-0003")]);
-    assert.equal(outcome.report?.length, 1);
-    assert.match(outcome.report?.[0] ?? "", /equals git's automatic merge of its parents$/);
-  }
+  if (outcome.kind === "verify") assert.deepEqual(outcome.missions, [missionRel("MSN-0003")]);
+  assert.equal(outcome.report?.length, 1);
+  assert.match(outcome.report?.[0] ?? "", /equals git's automatic merge of its parents$/);
 });
 
 test("MSN-0432: ci verify-missions prints the merge report when it also verifies a mission of the range's own", () => {
@@ -134,6 +132,25 @@ test("MSN-0432: a range into main is judged as before, with no merge report, eve
   git(dir, "merge", "-q", "--no-edit", "main");
   const outcome = missionsForRange(dir, loadManifest(dir), git(dir, "rev-parse", "origin/main"), git(dir, "rev-parse", "HEAD"));
   assert.deepEqual(outcome, { kind: "verify", missions: [missionRel("MSN-0006")] });
+});
+
+test("MSN-0432: a sync merge followed by an untagged commit keeps the merge report whatever the verdict", () => {
+  const { dir, release } = syncRepo();
+  write(dir, "docs/note.md", "note\n");
+  commit(dir, "docs: a note");
+  const outcome = missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD"));
+  assert.notEqual(outcome.kind, "verify");
+  assert.equal(outcome.report?.length, 1);
+  assert.match(outcome.report?.[0] ?? "", /equals git's automatic merge of its parents$/);
+});
+
+test("MSN-0432: a range into main whose head main has since reached still verifies its mission", () => {
+  const { dir } = syncRepo();
+  git(dir, "checkout", "-q", "main");
+  const base = git(dir, "rev-parse", "HEAD");
+  const head = missionCommit(dir, "MSN-0006", "later.txt");
+  git(dir, "push", "-q", "origin", "main");
+  assert.deepEqual(missionsForRange(dir, loadManifest(dir), base, head), { kind: "verify", missions: [missionRel("MSN-0006")] });
 });
 
 test("MSN-0432: two missions of the branch's own in one range are still contamination", () => {
