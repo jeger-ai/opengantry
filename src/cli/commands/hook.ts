@@ -14,6 +14,7 @@ import {
   parsePrePushRefLines,
   pushRangesFromRefLines,
   fallbackPushBase,
+  pathsChangedByUnpushedCommits,
   type PushRange,
 } from "#missions/git/git-hooks.js";
 import { resolvePinnedMission } from "#missions/mission/resolution.js";
@@ -112,9 +113,12 @@ function pushRanges(root: string, stdinText: string, remote?: string): PushRange
   return base ? [{ base, head: "HEAD" }] : [];
 }
 
-async function verifyRangeMissions(root: string, range: PushRange): Promise<boolean> {
+async function verifyRangeMissions(root: string, range: PushRange, remote: string): Promise<boolean> {
+  // Only missions that unpushed commits change; CI verifies the rest of the range (MSN-0432).
+  const unpushed = pathsChangedByUnpushedCommits(root, range.head, remote);
   const missions = changedPaths(root, range, ".gitagent/missions/")
     .filter((p) => MISSION_FILE_RE.test(p) && !/(^|\/)README\.md$/i.test(p) && fs.existsSync(path.join(root, p)))
+    .filter((p) => unpushed === null || unpushed.has(p))
     .sort();
   for (const mission of missions) {
     logInfo(`pre-push: ${CLI_NAME} verify --mission ${mission} (--pre-push)`);
@@ -162,7 +166,7 @@ export async function runHookPrePush(stdinText: string, target: { remote?: strin
       return;
     }
     for (const range of ranges) {
-      if (!(await verifyRangeMissions(root, range))) return;
+      if (!(await verifyRangeMissions(root, range, target.remote ?? "origin"))) return;
       const changed = changedPaths(root, range);
       governanceAdvisory(root, range, changed);
       // No changed-code gate here: scripts/check-changed-code.sh is checkout code the candidate can write (MSN-0381); CI runs it.

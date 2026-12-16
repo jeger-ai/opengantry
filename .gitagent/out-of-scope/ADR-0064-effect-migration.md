@@ -71,6 +71,12 @@ Issue #400 asks to move OpenGantry to [Effect](https://effect.website): typed er
   Every changed conformance golden is a row in `test/conformance/CHANGES-5.0.md`.
 - **R3.** P7 is unchanged.
 - **R4 (replaces P6, P6′).** One 5.0 major. Phase 1 lands on `main` without changing 4.x behaviour. The other phases land on `release/5.0`, which merges into `main` at the release. Net production lines over all layers, measured from `v4.1.0` to the release head, are ≤ 0. At the end of phase 3, a positive running sum stops the work for an owner decision.
+- **Sync merges (MSN-0432, owner decisions of 2026-12-15).** Each merge to `main` is merged into `release/5.0` within the same week, as a merge commit on a branch and a pull request into `release/5.0`. A range is judged on its own commits. What the remote-tracking default branch already holds was verified there, so:
+  - mission contamination counts only the range's own `[MSN]` commits;
+  - a mission file whose content at the head equals `main`'s is not verified again;
+  - the pre-push hook verifies only the missions that commits on no remote branch yet change.
+
+  A range whose own commits are all merges needs no mission. For every merge of a range into `release/5.0`, `gantry ci verify-missions` names each file where that merge differs from git's automatic merge of its parents, whatever the verdict on the range, and the files where git's own merge conflicted; the reviewer judges those hand resolutions. A merge it cannot compare (more than two parents, or no tree from git) makes the range need a mission. `EXECUTOR_LOG.md` merges with git's union driver. A range into `main`, also one whose head `main` has since reached, and every range without a remote-tracking default branch are judged as before. The tracked hooks run the installed gantry, so the rule reaches the pre-push hook with 4.1.1. CI builds the merged tree, so it carries the rule into `release/5.0` with the first sync.
 - **O1.** At each phase checkpoint the owner publishes `5.0.0-next.N` under the npm tag `next`.
 
 Consequences of R1 to R4 that the spec judges required:
