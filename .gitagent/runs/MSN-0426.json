@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0426",
+  "mission_path": ".gitagent/missions/MSN-0426.security-lockfiles.yaml",
+  "head": "12bc3d5e4d031fb3dc482c3aca6b1d0a414ffee7",
+  "tree": "0efd73c6f9ec26a688189e0c0e783d5363930f36",
+  "law_sha256": "a0a3ca09b8a5ff48de16cbd1f8433e5bbff3a4b76f6ef376cb5939e9b9977dbe",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "./scripts/dev-validate-core.sh && npm audit --package-lock-only && npm --prefix examples/iii-integration audit --package-lock-only && npm --prefix examples/iii-integration/workers/session-auth audit --package-lock-only",
+      "exit": 0,
+      "duration_ms": 430125,
+      "output_sha256": "0bb54352288e95e6061423198288f9f8e988288b581602850dea17a1cdf58b78"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-12-10T14:56:22.665Z"
+}

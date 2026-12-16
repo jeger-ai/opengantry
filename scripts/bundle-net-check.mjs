@@ -7,7 +7,7 @@
 //   - an input importing node:http, node:https, node:http2, node:tls, node:dgram, node:dns or node:net (subpaths and
 //     the _http_*/_tls_* aliases included), or an included input calling process.getBuiltinModule on one, except the
 //     named-exception files of ADR-0064;
-//   - a module from effect's network folders other than the nine D1 data modules;
+//   - a module from effect's network folders outside the D1 data-module allowlist;
 //   - an included input (bytesInOutput > 0) whose source file matches the OWNER-NET-GLOBALS pattern of
 //     TARGET_ARCHITECTURE.yaml (global fetch, WebSocket) outside that rule's owners.
 // For the real bundles it first proves that the copied build options have not drifted: the rebuilt output must be
@@ -52,10 +52,12 @@ export const BANNED_PACKAGES = ["ws", "undici", "@effect/platform-node"];
  * persistence and reactivity are not listed: the root barrel reaches them internally and they open no connection.
  */
 export const EFFECT_NET_FOLDERS = ["http", "http-api", "net", "rpc", "socket", "cluster", "devtools", "observability", "ai", "chat", "eventlog", "workers", "workflow", "graphql", "jose"];
-/** The nine pure-data modules effect/Schema loads (ADR-0064 D1), plus their internal helper http/internal/urlParams. */
+/** Pure-data modules and internal helpers reachable through effect/Schema (ADR-0064 D1). */
 export const EFFECT_DATA_MODULES = [
   "http/Cookies",
   "http/Headers",
+  // effect 4.1.6, imported by http/Headers — reviewed 2026-12-02: pure parser, no I/O
+  "http/MultipartParser/internal/contentType",
   "http/UrlParams",
   "http/internal/urlParams",
   "net/Dns",

@@ -1,0 +1,56 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated intent: substrate: configure root npm Dependabot to ignore @types/node >=25 and @effect/platform-node-shared >=4.1.6; include the comment "4.1.6 adds a node:net proxy server to the cage graph; review before upgrading"
+msn_id: MSN-0424
+skill_key: substrate
+gate_command: ./scripts/dev-validate-core.sh
+trace_rows:
+  - dod_id: "1"
+    trace_quote: REPLACE_WITH_VERBATIM_QUOTE_FROM_EXECUTOR_LOG_AFTER_EXECUTION
+    anchor: "1"
+    status: PENDING
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: 'also add an ignore for `@effect/platform-node-shared` version
+      4.1.6 (or ">=4.1.6", with a comment: "4.1.6 adds a node:net proxy server
+      to the cage graph; review before upgrading").'
+    adr_refs:
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: 'also add an ignore for `@effect/platform-node-shared` version
+      4.1.6 (or ">=4.1.6", with a comment: "4.1.6 adds a node:net proxy server
+      to the cage graph; review before upgrading").'
+    adr_refs:
+      - ADR-0048
+  - finding_id: b4974aa295c5
+    kind: adr_conflict
+    question: Intent may relate to ADR-0057. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0057 before
+      legislation proceeds.
+    operator_answer: If that file needs a planner-pinned mission, prepare it and
+      give the hub the exact commands for Jürgen (as with MSN-0422); otherwise
+      use a small PR you merge when CI is green.
+    adr_refs:
+      - ADR-0057
+interrogation_sha256: 161daab67de9e650801ed7af815f50f6721c727c095753719feb6b1afa337eac
+declared_paths:
+  - .github/dependabot.yml
+contract:
+  tmvc_roots:
+    - .github/dependabot.yml
+  forbidden_zones:
+    - .gitagent
+    - src/auth/
+    - src/core/
+    - src/db/schema/
+contract_sha256: fe10dd43822ca4b9ed099b2314a702572de5611544a49a67c46ae7fbef53de9a

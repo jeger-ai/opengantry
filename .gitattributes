@@ -1,0 +1,2 @@
+# Both sides of a sync merge (main into release/5.0) append to the log; keep both (MSN-0432).
+EXECUTOR_LOG.md merge=union

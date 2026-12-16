@@ -7,7 +7,7 @@ import { bypassNoteVerdict, isMsnEnforcedPath, msnEnforcedLaw } from "#core/trus
 import { REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
 import { GXT_BYPASS_NOTES_REF } from "./break-glass.js";
 import { gitOutput, gitRunOk } from "#git/git.js";
-import { discoverChangedMissions } from "./mission-changed.js";
+import { discoverChangedMissions, integrationDefault, ownRange } from "./mission-changed.js";
 import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange, manifestMsnEnforcedPrefixes } from "./trusted-automation.js";
 import type { Manifest } from "#core/manifest.js";
 
@@ -79,18 +79,63 @@ export function checkUpgradeTmp(root: string): CiCheckResult {
   return { ok: true, lines: ["upgrade-tmp OK (no tracked staging files)"], failures: [] };
 }
 
-type MissionRangeOutcome =
+/**
+ * The range's own merges into an integration branch other than the default one (a sync of main or a merge of release/5.0
+ * into a mission branch, MSN-0432): a line per merge naming the files where it differs from git's automatic merge of its
+ * parents and the files where git's own merge conflicted, for the reviewer. `pure`: the range has no other commit of
+ * its own and every merge was compared; one that was not needs a mission. Null when there is no remote-tracking default
+ * branch, the base is already on it (a range into main), or no own merge.
+ */
+function syncMerges(root: string, baseSha: string, headSha: string): { pure: boolean; report: string[] } | null {
+  const defaultSha = integrationDefault(root, baseSha);
+  if (!defaultSha) return null;
+  const own = ownRange(baseSha, headSha, defaultSha);
+  const merges = lines(root, ["rev-list", "--merges", ...own]);
+  if (merges.length === 0) return null;
+  let compared = true;
+  const report = merges.map((merge) => {
+    const parents = lines(root, ["rev-list", "--parents", "-n", "1", merge])[0]!.split(" ").slice(1);
+    const short = merge.slice(0, 12);
+    const unknown = (why: string) => {
+      compared = false;
+      return `  merge ${short} ${why}; not compared, so the range needs a mission`;
+    };
+    if (parents.length !== 2) return unknown(`has ${parents.length} parents`);
+    const auto = gitRunOk(root, ["merge-tree", "--write-tree", "--no-messages", "--name-only", parents[0]!, parents[1]!]);
+    const [tree = "", ...conflicted] = auto.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!/^[0-9a-f]{40,64}$/.test(tree)) return unknown("could not be recomputed by git");
+    const differ = lines(root, ["diff-tree", "-r", "--name-only", "--no-renames", tree, merge]);
+    const conflicts = auto.ok ? "" : `; git's merge conflicted in: ${conflicted.join(", ") || "(paths not listed)"}`;
+    return differ.length === 0
+      ? `  merge ${short} equals git's automatic merge of its parents${conflicts}`
+      : `  merge ${short} differs from git's automatic merge in: ${differ.join(", ")}${conflicts}`;
+  });
+  return { pure: compared && lines(root, ["rev-list", "--no-merges", ...own]).length === 0, report };
+}
+
+type RangeVerdict =
   | { kind: "verify"; missions: string[] }
   | { kind: "none"; message: string }
   | { kind: "trusted"; message: string }
   | { kind: "fail"; message: string };
+/** `report`: the range's own merges into an integration branch, whatever the verdict (MSN-0432). */
+type MissionRangeOutcome = RangeVerdict & { report?: string[] };
 
 /** Which missions a PR range must verify in full, or why none is needed, or why the range fails. */
 export function missionsForRange(root: string, manifest: Manifest, baseSha: string, headSha: string): MissionRangeOutcome {
+  const sync = syncMerges(root, baseSha, headSha);
+  const verdict = rangeVerdict(root, manifest, baseSha, headSha, sync?.pure === true);
+  return sync ? { ...verdict, report: sync.report } : verdict;
+}
+
+function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha: string, pureSync: boolean): RangeVerdict {
   const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
   const diff = lines(root, ["diff", "--name-only", "--diff-filter=ACMRT", `${baseSha}...${headSha}`]);
   const needsMission = diff.some((f) => isMsnEnforcedPath(f, enforced));
   const changed = discoverChangedMissions(root, { baseRef: baseSha, headRef: headSha });
+  if (pureSync && changed.kind === "ok" && changed.missions.length === 0) {
+    return { kind: "none", message: "sync range: every commit not on the default branch is a merge; the commits it brings were verified there (MSN-0432)" };
+  }
   if (changed.kind === "contamination") {
     return { kind: "fail", message: `mission contamination: this range carries commits from ${changed.uniqueMsns.map((m) => `[${m}]`).join(", ")}; rebase onto the integration branch` };
   }

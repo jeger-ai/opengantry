@@ -113,6 +113,26 @@ function remoteMergeBases(repoRoot: string, head: string, remote: string): strin
   return found.map((r) => r.stdout.trim()).filter((b) => b.length > 0);
 }
 
+/**
+ * The paths that commits on no `<remote>/*` branch yet change against every parent (for a merge, only what it
+ * resolved), or null when the remote has no tracking branch or git cannot list them. Commits already on any remote
+ * branch are left out, also one pushed with --no-verify or from a clone without gantry: CI, not this hook, is the gate
+ * (MSN-0432). A sync of main into release/5.0 is thus judged on its own commits. Null leaves the range as it was.
+ */
+export function pathsChangedByUnpushedCommits(repoRoot: string, head: string, remote: string): Set<string> | null {
+  const tracking = gitRunOk(repoRoot, ["for-each-ref", "--format=%(refname)", `refs/remotes/${remote}/`]);
+  if (!tracking.ok || tracking.stdout.trim() === "") return null;
+  const commits = gitRunOk(repoRoot, ["rev-list", head, "--not", `--remotes=${remote}`]);
+  if (!commits.ok) return null;
+  const out = new Set<string>();
+  for (const commit of commits.stdout.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    const r = gitRunOk(repoRoot, ["diff-tree", "-r", "-c", "--root", "--name-only", "--no-commit-id", "--no-renames", commit]);
+    if (!r.ok) return null;
+    for (const p of r.stdout.split("\n").map((l) => l.trim()).filter(Boolean)) out.add(p);
+  }
+  return out;
+}
+
 /** Base for a new remote ref: the newest of `remoteMergeBases`, else the parent. A manual run assumes `origin`. */
 export function fallbackPushBase(repoRoot: string, head: string, remote = "origin"): string | null {
   const best = closestBase(repoRoot, head, remoteMergeBases(repoRoot, head, remote));

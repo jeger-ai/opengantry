@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0432",
+  "mission_path": ".gitagent/missions/MSN-0432.sync-merge-rule.yaml",
+  "head": "b759c00cc25ade9c759b27932686b9d32cf684e0",
+  "tree": "c5b6c42c5bd90dde9385ab11b015a55fdbbddb23",
+  "law_sha256": "85e1e0024cf75370b5377f8c89542b60b29d6be764451171676b0d2961462130",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "./scripts/dev-validate-core.sh",
+      "exit": 0,
+      "duration_ms": 293569,
+      "output_sha256": "31efe83fafb796177bd3ee3ecdad0271c511ca2a5ed376b849f0f278610fcea2"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-12-16T13:39:37.272Z"
+}
