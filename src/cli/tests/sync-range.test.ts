@@ -99,11 +99,11 @@ test("MSN-0432: a sync range passes ci verify-missions and verifies none of main
   assert.match(outcome.report?.[0] ?? "", /equals git's automatic merge of its parents$/);
 });
 
-test("MSN-0432: a hand-resolved file in the sync merge is named in the report", () => {
+test("MSN-0432: a hand-resolved file in the sync merge is named in the report, with git's own conflicts", () => {
   const { dir, release } = syncRepo({ conflict: true });
   const outcome = missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD"));
   assert.equal(outcome.kind, "none");
-  assert.match(outcome.report?.[0] ?? "", /differs from git's automatic merge in: src\/shared\.txt$/);
+  assert.match(outcome.report?.[0] ?? "", /differs from git's automatic merge in: src\/shared\.txt; git's merge conflicted in: src\/shared\.txt$/);
 });
 
 test("MSN-0432: a sync range with a commit of its own verifies that mission only", () => {

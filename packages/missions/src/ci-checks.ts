@@ -82,8 +82,9 @@ export function checkUpgradeTmp(root: string): CiCheckResult {
 /**
  * The range's own merges into an integration branch other than the default one (a sync of main or a merge of release/5.0
  * into a mission branch, MSN-0432): a line per merge naming the files where it differs from git's automatic merge of its
- * parents, for the reviewer. `pure`: the range has no other commit of its own. Null when there is no remote-tracking
- * default branch, the base is already on it (a range into main), or no own merge.
+ * parents and the files where git's own merge conflicted, for the reviewer. `pure`: the range has no other commit of
+ * its own and every merge was compared; one that was not needs a mission. Null when there is no remote-tracking default
+ * branch, the base is already on it (a range into main), or no own merge.
  */
 function syncMerges(root: string, baseSha: string, headSha: string): { pure: boolean; report: string[] } | null {
   const defaultSha = integrationDefault(root, baseSha);
@@ -91,19 +92,25 @@ function syncMerges(root: string, baseSha: string, headSha: string): { pure: boo
   const own = ownRange(baseSha, headSha, defaultSha);
   const merges = lines(root, ["rev-list", "--merges", ...own]);
   if (merges.length === 0) return null;
+  let compared = true;
   const report = merges.map((merge) => {
     const parents = lines(root, ["rev-list", "--parents", "-n", "1", merge])[0]!.split(" ").slice(1);
     const short = merge.slice(0, 12);
-    if (parents.length !== 2) return `  merge ${short} has ${parents.length} parents; compare it by hand`;
-    const auto = gitRunOk(root, ["merge-tree", "--write-tree", "--no-messages", parents[0]!, parents[1]!]);
-    const tree = auto.stdout.split("\n")[0]?.trim() ?? "";
-    if (!/^[0-9a-f]{40,64}$/.test(tree)) return `  merge ${short}: git could not recompute the automatic merge; compare it by hand`;
+    const unknown = (why: string) => {
+      compared = false;
+      return `  merge ${short} ${why}; not compared, so the range needs a mission`;
+    };
+    if (parents.length !== 2) return unknown(`has ${parents.length} parents`);
+    const auto = gitRunOk(root, ["merge-tree", "--write-tree", "--no-messages", "--name-only", parents[0]!, parents[1]!]);
+    const [tree = "", ...conflicted] = auto.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!/^[0-9a-f]{40,64}$/.test(tree)) return unknown("could not be recomputed by git");
     const differ = lines(root, ["diff-tree", "-r", "--name-only", "--no-renames", tree, merge]);
+    const conflicts = auto.ok ? "" : `; git's merge conflicted in: ${conflicted.join(", ") || "(paths not listed)"}`;
     return differ.length === 0
-      ? `  merge ${short} equals git's automatic merge of its parents`
-      : `  merge ${short} differs from git's automatic merge in: ${differ.join(", ")}`;
+      ? `  merge ${short} equals git's automatic merge of its parents${conflicts}`
+      : `  merge ${short} differs from git's automatic merge in: ${differ.join(", ")}${conflicts}`;
   });
-  return { pure: lines(root, ["rev-list", "--no-merges", ...own]).length === 0, report };
+  return { pure: compared && lines(root, ["rev-list", "--no-merges", ...own]).length === 0, report };
 }
 
 type RangeVerdict =
