@@ -3,18 +3,18 @@
   "kind": "verify",
   "msn_id": "MSN-0436",
   "mission_path": ".gitagent/missions/MSN-0436.release-4-1-1.yaml",
-  "head": "485b73493c803566f47c94c74ecd20b71ce6d375",
-  "tree": "3a67a314c1044d6a037d998ba6fc9e7be46fa318",
+  "head": "d2a357620d62a7c5042505e6a0d0c98d986a49e6",
+  "tree": "b65596e788d601a2a3c309a10a838afe18c68b8a",
   "law_sha256": "5583cad55e9055f06df23353a464f4880b3466662f439776f12817fa19cc4f8e",
   "checks": [
     {
       "name": "gate",
       "command": "./scripts/dev-validate-core.sh",
       "exit": 0,
-      "duration_ms": 291568,
-      "output_sha256": "aea1fe475973a370f24844680f754057aa7aa696c8c4842c9738a2e98e93e466"
+      "duration_ms": 201682,
+      "output_sha256": "cfb89e7cff071f24dd7bc2882bf03ccf15ba0c657105c05280979a4e72e04fbf"
     }
   ],
   "status": "PASS",
-  "issued_at": "2026-12-16T14:20:11.593Z"
+  "issued_at": "2026-12-16T15:21:03.115Z"
 }
