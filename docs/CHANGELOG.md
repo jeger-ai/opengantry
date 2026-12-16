@@ -14,7 +14,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Current substrate notes
 
-- **Versions:** `MANIFEST.yaml` `schema_version` **0.5.0**; CLI **4.1.0** (see `package.json`).
+- **Versions:** `MANIFEST.yaml` `schema_version` **0.5.0**; CLI **4.1.1** (see `package.json`).
 - **Law files are YAML:** `MANIFEST.yaml`, `config.yaml`, `ARCHITECTURE.pointer.yaml` and `POLICY.pointer.yaml`.
   - A 3.x JSON file is still read when the YAML form is absent.
   - If both forms exist and differ, the CLI fails closed (`GXT_LAW_FILE_AMBIGUOUS`).
@@ -53,8 +53,17 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Upgrade notes
 
-### Unreleased
+### From v4.1.0 (security fixes, Effect groundwork, sync merges — v4.1.1)
 
+```bash
+npm install -g @jeger-ai/opengantry@4.1.1
+```
+
+Existing missions and contracts verify as before. The behaviour changes are named below: `gantry verify --contract` with an untracked contract, the Cursor shell guard, `scripts/gxt-shell-agent.sh` arguments, and how `gantry ci verify-missions` and the pre-push hook judge a merge of the default branch into another branch.
+
+- **Security: `cross-spawn` 7.1.2** (was 7.0.6; Windows command and argument injection), which reaches `@jeger-ai/opengantry` through `@modelcontextprotocol/sdk`. The packages ship no lockfile, so a fresh install of 4.1.0 already resolves a fixed version; this release pins it in the repository's own tree. `tuf-js` 6.0.3 and `@tufjs/models` 5.0.3 under `@sigstore/tuf` replace the vulnerable `minimatch` 10.2.6, and `minimatch` is 11.0.12 (MSN-0426).
+- **Sync merges (MSN-0432, [ADR-0064](../.gitagent/out-of-scope/ADR-0064-effect-migration.md)).** For a range whose base is not on the default branch (`origin/HEAD`, `origin/main` or `origin/master`, fetched), such as a range into `release/5.0`, `gantry ci verify-missions` judges the range on its own commits: `[MSN]` commits the default branch already holds no longer count as mission contamination, and a mission file whose content equals the default branch's is not verified again. A range whose own commits are all merges needs no mission. For each of the range's own merges it prints the files where the merge differs from git's automatic merge and the files where git's merge conflicted, for the reviewer; a merge it cannot compare makes the range need a mission. A range whose base is on the default branch, or with no remote-tracking default branch, is judged on all the commits in `base..head`, as before. The pre-push hook verifies only the missions that commits on no remote branch change. This repository's `EXECUTOR_LOG.md` merges with git's union driver.
+- **Example:** [`examples/fastapi-pytest`](../examples/fastapi-pytest/README.md), a FastAPI service whose `verify.yaml` protects its own pytest suite (#435).
 - **`effect` 4.2.1** (was 4.1.6), pinned exactly and registered in `.gitagent/registry/dependencies.yaml`. The modules it adds that the allowed entry points reach do no I/O, and its new `effect/ui` tree is outside the import allowlist ([ADR-0064](../.gitagent/out-of-scope/ADR-0064-effect-migration.md) D1). Cold start is unchanged (1.00× to 1.02× of 4.1.0). Supersedes Dependabot PR #427.
 - **New runtime dependencies: `effect` 4.1.5 and `@effect/platform-node-shared` 4.1.5**, pinned exactly, for the migration to Effect (issue #400, [ADR-0064](../.gitagent/out-of-scope/ADR-0064-effect-migration.md)). They bring `ws` 8.23.0 and `@types/ws` 8.18.2, and make `@types/node` and `undici-types` production dependencies. No code imports them yet. `ajv` 8.20.0 is a pinned dev dependency.
 - **Effect import rules.** `TARGET_ARCHITECTURE.yaml` adds five rules, which `gantry arch check` judges over the whole tree:
