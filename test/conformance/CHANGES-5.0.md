@@ -8,4 +8,6 @@ Each row records the case id, the slice, the exit code and output before and aft
 | case | slice | before | after | reason |
 |---|---|---|---|---|
 | `harness` | S1.5 | the v3.9 harness | `bin:`, `stdin:` with commit tokens, `stderr_lines:`, `pin_version:`; fixtures `mission-branch`, `mission-branch-nolog`, `mission-branch-fail-gate`, `cage-config`; a check that every golden has a case | MSN-0416 pins the I1 to I4 invariants; no existing golden changed |
+| `upgrade-plan.fresh-init` | 4.1.1 release | exit 0, `from_version` and `to_version` `4.1.0` | exit 0, both `4.1.1` | MSN-0436 sets the release version; nothing else changes |
+| `verify.sarif.mission-pass` | 4.1.1 release | exit 0, the SARIF tool `version` `4.1.0` | exit 0, `4.1.1` | MSN-0436 sets the release version; nothing else changes |
 <!-- conformance-ledger:end -->
