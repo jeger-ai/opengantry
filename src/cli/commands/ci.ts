@@ -79,6 +79,8 @@ export async function runCiVerifyMissions(options: CiRangeOptions): Promise<void
     const { root, manifest } = loadWorkspace();
     const { baseSha, headSha } = resolveRange(root, options);
     const outcome = missionsForRange(root, manifest, baseSha, headSha);
+    // A range into an integration branch: its own merges are reported whatever the verdict (MSN-0432).
+    if (outcome.report) logInfo([`${CLI_NAME} ci verify-missions: the range's own merges (MSN-0432)`, ...outcome.report].join("\n"));
     switch (outcome.kind) {
       case "none":
       case "trusted":

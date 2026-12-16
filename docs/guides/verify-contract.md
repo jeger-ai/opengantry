@@ -133,7 +133,7 @@ dependencies:
 
 ## Who gets to change the contract
 
-Commit `verify.yaml`. When git tracks the contract, verify reads it from the base commit, not from the branch under review, so a pull request that loosens the contract is still judged by the old one. Change the contract in its own pull request first. For the same reason a committed contract cannot name its own base: pass `--base` (verify stops with `GXT_VERIFY_BASE_REQUIRED` otherwise). A contract outside the repository (a handover folder) or an untracked one is read from disk and may set `base:`. The result says which (`contract.source`).
+Commit `verify.yaml`. Verify reads a tracked contract from the base commit, so a pull request that loosens it is still judged by the old one: change the contract in its own pull request first. A committed contract cannot name its base: pass `--base` (else `GXT_VERIFY_BASE_REQUIRED`). A contract outside the repository or untracked is read from disk and may set `base:` (`contract.source` says which). An untracked contract is not held to its own scope or line budget.
 
 ## Run it
 

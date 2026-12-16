@@ -15,6 +15,12 @@ updates:
           - "*"
   - package-ecosystem: npm
     directory: /
+    ignore:
+      - dependency-name: "@types/node"
+        versions: [">=25"]
+      # 4.1.6 adds a node:net proxy server to the cage graph; review before upgrading
+      - dependency-name: "@effect/platform-node-shared"
+        versions: [">=4.1.6"]
     schedule:
       interval: weekly
       day: monday

@@ -1,0 +1,237 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0436]. Executor must not run until the [MSN-0436] legislation commit + pin.
+#
+# Legislated intent: 4.1.1 release prep: versions 4.1.1; the work merged on main since v4.1.0 ships in the 4.1.1
+# patch, so the changelog and release notes say 4.1.1. Released before the first sync of main into release/5.0.
+#
+# Operator request (2026-12-15 "Release 4.1.1 first"; 2026-12-16 "start the 4.1.1 release after #442 merges"). No trace
+# rows: the evidence is .gitagent/runs/MSN-0436.json written by gantry verify --record (RULES §3).
+msn_id: MSN-0436
+skill_key: substrate
+gate_command: ./scripts/dev-validate-core.sh
+trace_rows: []
+interrogation:
+  - finding_id: 02e7d6b1f235
+    kind: adr_conflict
+    question: Intent may relate to ADR-0043. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0043 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0043 is the compliance ledger on
+      refs/gxt/ledger; the overlap is the word ledger in the conformance
+      changed-goldens ledger (test/conformance/CHANGES-5.0.md), which is a
+      different file this mission adds two rows to.
+    adr_refs:
+      - ADR-0052
+      - ADR-0043
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept. R4 lands phase 1 on main without changing 4.x
+      behaviour; 4.1.1 publishes that phase-1 groundwork as a patch, and the
+      owner decision of 2026-12-15 releases it before the first sync of main
+      into release/5.0. The changed-goldens ledger gets the two version rows its
+      check requires; no invariant case changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 3e483990523c
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: security. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: docs/CHANGELOG.md,
+      docs/reference/release-notes.md, EXECUTOR_LOG.md,
+      .gitagent/foreman/SUBSTRATE.version.json,
+      .gitagent/missions/MSN-0436.release-4-1-1.yaml,
+      .gitagent/runs/MSN-0436.json, package.json, package-lock.json,
+      packages/cage/package.json, packages/core/package.json,
+      packages/git/package.json, packages/missions/package.json,
+      packages/opengantry-cage/package.json,
+      packages/opengantry-verify/package.json, packages/plane/package.json,
+      packages/verify/package.json,
+      templates/.gitagent/foreman/SUBSTRATE.version.json,
+      templates/integrations/compatibility.json,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/upgrade-plan.fresh-init.json,
+      test/conformance/golden/verify.sarif.mission-pass.json. Changed: versions
+      4.1.1 in package.json,
+      packages/{cage,core,git,missions,opengantry-cage,opengantry-verify,plane,\
+      verify}/package.json, package-lock.json (root and the two published
+      workspace entries), .gitagent/foreman/SUBSTRATE.version.json,
+      templates/.gitagent/foreman/SUBSTRATE.version.json,
+      templates/integrations/compatibility.json; the goldens
+      upgrade-plan.fresh-init and verify.sarif.mission-pass (version fields
+      only) with one row each in test/conformance/CHANGES-5.0.md, as
+      scripts/conformance-ledger-check.mjs requires;
+      docs/reference/release-notes.md (a 4.1.1 section); docs/CHANGELOG.md
+      (substrate notes CLI version; Unreleased becomes From v4.1.0 with the
+      install line, plus entries for MSN-0426, MSN-0432 and
+      examples/fastapi-pytest, which had none). The cold-start reference
+      (scripts/cold-start-check.mjs) and test/fixtures/adopter-4.1.0 stay at the
+      published 4.1.0. No code changes. Operator decisions: 2026-12-15, release
+      4.1.1 before the first sync of main into release/5.0, so the tracked
+      hooks' installed gantry carries the MSN-0432 sync rule; 2026-12-16, start
+      the release once #442 merged. A patch: the new dependencies are not called
+      by the CLI, commands, flags and outputs are unchanged (the conformance
+      goldens change only their version), and the behaviour changes are fixes
+      named in the changelog. Tagging v4.1.1 starts the npm publish of the three
+      packages. The mission has no trace rows: its evidence is
+      .gitagent/runs/MSN-0436.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 4f80fb918fd8
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: docs/CHANGELOG.md, docs/reference/release-notes.md,
+      EXECUTOR_LOG.md, .gitagent/foreman/SUBSTRATE.version.json,
+      .gitagent/missions/MSN-0436.release-4-1-1.yaml,
+      .gitagent/runs/MSN-0436.json, package.json, package-lock.json,
+      packages/cage/package.json, packages/core/package.json,
+      packages/git/package.json, packages/missions/package.json,
+      packages/opengantry-cage/package.json,
+      packages/opengantry-verify/package.json, packages/plane/package.json,
+      packages/verify/package.json,
+      templates/.gitagent/foreman/SUBSTRATE.version.json,
+      templates/integrations/compatibility.json,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/upgrade-plan.fresh-init.json,
+      test/conformance/golden/verify.sarif.mission-pass.json. Changed: versions
+      4.1.1 in package.json,
+      packages/{cage,core,git,missions,opengantry-cage,opengantry-verify,plane,\
+      verify}/package.json, package-lock.json (root and the two published
+      workspace entries), .gitagent/foreman/SUBSTRATE.version.json,
+      templates/.gitagent/foreman/SUBSTRATE.version.json,
+      templates/integrations/compatibility.json; the goldens
+      upgrade-plan.fresh-init and verify.sarif.mission-pass (version fields
+      only) with one row each in test/conformance/CHANGES-5.0.md, as
+      scripts/conformance-ledger-check.mjs requires;
+      docs/reference/release-notes.md (a 4.1.1 section); docs/CHANGELOG.md
+      (substrate notes CLI version; Unreleased becomes From v4.1.0 with the
+      install line, plus entries for MSN-0426, MSN-0432 and
+      examples/fastapi-pytest, which had none). The cold-start reference
+      (scripts/cold-start-check.mjs) and test/fixtures/adopter-4.1.0 stay at the
+      published 4.1.0. No code changes."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No test changes besides two conformance
+      goldens re-recorded for their version field; no test is weakened.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: "Accept, with named output changes: upgrade-plan.fresh-init and
+      verify.sarif.mission-pass change only their version from 4.1.0 to 4.1.1,
+      each with a row in test/conformance/CHANGES-5.0.md."
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: b4974aa295c5
+    kind: adr_conflict
+    question: Intent may relate to ADR-0057. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0057 before
+      legislation proceeds.
+    operator_answer: Accept. The version bump is of OpenGantry's own packages under
+      this Planner-stamped mission, not a dependency update passing as trusted
+      automation; the trusted-automation rules are unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0057
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. Plan adapters are unchanged; the overlap
+      is release wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: "Accept. Humans write YAML, machines write JSON: the version
+      files touched here (package manifests, SUBSTRATE.version.json,
+      compatibility.json) are machine-read JSON and stay JSON."
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+interrogation_sha256: d361b0dfad5df73612430f791fd0bc7304d9a7b12e08b0398a2f471fe8bec62e
+declared_paths:
+  - .gitagent/foreman/SUBSTRATE.version.json
+  - .gitagent/missions/MSN-0436.release-4-1-1.yaml
+  - .gitagent/runs/MSN-0436.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/reference/release-notes.md
+  - package-lock.json
+  - package.json
+  - packages/cage/package.json
+  - packages/core/package.json
+  - packages/git/package.json
+  - packages/missions/package.json
+  - packages/opengantry-cage/package.json
+  - packages/opengantry-verify/package.json
+  - packages/plane/package.json
+  - packages/verify/package.json
+  - templates/.gitagent/foreman/SUBSTRATE.version.json
+  - templates/integrations/compatibility.json
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/upgrade-plan.fresh-init.json
+  - test/conformance/golden/verify.sarif.mission-pass.json
+contract:
+  tmvc_roots:
+    - .gitagent/foreman/SUBSTRATE.version.json
+    - .gitagent/missions/MSN-0436.release-4-1-1.yaml
+    - .gitagent/runs/MSN-0436.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/reference/release-notes.md
+    - package-lock.json
+    - package.json
+    - packages/cage/package.json
+    - packages/core/package.json
+    - packages/git/package.json
+    - packages/missions/package.json
+    - packages/opengantry-cage/package.json
+    - packages/opengantry-verify/package.json
+    - packages/plane/package.json
+    - packages/verify/package.json
+    - templates/.gitagent/foreman/SUBSTRATE.version.json
+    - templates/integrations/compatibility.json
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/upgrade-plan.fresh-init.json
+    - test/conformance/golden/verify.sarif.mission-pass.json
+  forbidden_zones:
+    - .gitagent/foreman/MANIFEST.yaml
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 88c09698482ade0936e86276f781b86e4e95a8ee173f61c2fcfe9a84db7f8b19

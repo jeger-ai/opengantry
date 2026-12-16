@@ -1,0 +1,84 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated intent: Allow the reviewed Effect 4.1.6 header parser in the cage bundle checker and record the exception in ADR-0064; align the registered effect pin and verify test expectation.
+msn_id: MSN-0423
+skill_key: substrate
+gate_command: npm run validate
+trace_rows:
+  - dod_id: "1"
+    trace_quote: REPLACE_WITH_VERBATIM_QUOTE_FROM_EXECUTOR_LOG_AFTER_EXECUTION
+    anchor: "1"
+    status: PENDING
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept ADR-0064. Keep the exact module-list assertion and all
+      network prohibitions. Under ADR-0064, add exactly
+      .gitagent/registry/dependencies.yaml for the effect 4.1.5 to 4.1.6 pin and
+      packages/opengantry-verify/tests/bundle-net.test.mjs for the reviewed
+      http/MultipartParser/internal/contentType expectation.
+    adr_refs:
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: ADR-0048 governs runtime cage protections. Those protections
+      stay in force. Under ADR-0064, add exactly
+      .gitagent/registry/dependencies.yaml for the effect 4.1.5 to 4.1.6 pin and
+      packages/opengantry-verify/tests/bundle-net.test.mjs for the reviewed
+      http/MultipartParser/internal/contentType expectation.
+    adr_refs:
+      - ADR-0048
+      - ADR-0064
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: ADR-0027 governs SARIF and JUnit exports. Neither export
+      changes. Under ADR-0064, add exactly .gitagent/registry/dependencies.yaml
+      for the effect 4.1.5 to 4.1.6 pin and
+      packages/opengantry-verify/tests/bundle-net.test.mjs for the reviewed
+      http/MultipartParser/internal/contentType expectation.
+    adr_refs:
+      - ADR-0027
+      - ADR-0064
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: Use the substrate skill and retain the existing MSN-0423 roots.
+      Under ADR-0064, add exactly .gitagent/registry/dependencies.yaml for the
+      effect 4.1.5 to 4.1.6 pin and
+      packages/opengantry-verify/tests/bundle-net.test.mjs for the reviewed
+      http/MultipartParser/internal/contentType expectation.
+    adr_refs:
+      - ADR-0064
+interrogation_sha256: 603dc0a5d24717601537367686d3075ddf462ba243e241dd75f8a78a3b4fcb4f
+declared_paths:
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/dependencies.yaml
+  - packages/opengantry-verify/tests/bundle-net.test.mjs
+  - scripts/bundle-net-check.mjs
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0423.effect-header-parser.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/dependencies.yaml
+    - .gitagent/runs/MSN-0423.json
+    - EXECUTOR_LOG.md
+    - packages/opengantry-verify/tests/bundle-net.test.mjs
+    - scripts/bundle-net-check.mjs
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .gitagent/planner/
+contract_sha256: cdbb329be91dc3c713f2c83ce8dc8c9afefe0d5e5656443f3b29d572ba49a3c1

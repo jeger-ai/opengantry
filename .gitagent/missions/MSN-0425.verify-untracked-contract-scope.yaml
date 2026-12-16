@@ -1,0 +1,91 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0425]. Executor must not run until the [MSN-0425] legislation commit + pin.
+#
+# Legislated intent: gantry verify --contract --worktree no longer counts an untracked contract (read from disk)
+# against its own allowed_paths, forbidden_paths and line budget; a tracked contract is still read from the base
+# commit and edits to it are still judged (ADR-0051).
+#
+# Adopter feedback on 4.1.0 (2026-12-10): the first worktree run after writing verify.yaml fails because the untracked
+# contract is a changed file outside its own allowed_paths. No trace rows: the evidence is .gitagent/runs/MSN-0425.json
+# written by gantry verify --record (RULES §3).
+msn_id: MSN-0425
+skill_key: substrate
+gate_command: ./scripts/dev-validate-core.sh
+trace_rows: []
+interrogation:
+  - finding_id: 55a0758fc2dc
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3),
+      contract.tmvc_roots as declared. Changed: in packages/verify/src/run.ts,
+      when the contract was read from disk (loaded.source is disk: untracked, or
+      outside the repository) and sits inside the repository, the contract file
+      itself is left out of the changed files the scope (allowed_paths,
+      forbidden_paths) and size judgements see. A contract git tracks is read
+      from the base commit, and any edit to it stays a changed file judged
+      against allowed_paths, forbidden_paths and the line budget. Tests in
+      src/cli/tests/verify-standalone-cli.test.ts (added only, none weakened):
+      an untracked verify.yaml missing from allowed_paths passes --worktree; an
+      edit to a committed verify.yaml outside allowed_paths still fails. Docs:
+      docs/guides/verify-contract.md and docs/CHANGELOG.md say so."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: "Accept. No export format changes: the JSON, SARIF and JUnit
+      shapes stay the same. A run with a contract read from disk no longer lists
+      that contract file under paths.changed or as a scope finding; the
+      conformance goldens read the contract from the base commit and do not
+      change."
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: "Reject applicability. ADR-0045 is the Planner-sealed contract
+      block in mission YAML; this mission changes how gantry verify --contract
+      judges a standalone verify.yaml (ADR-0051). ADR-0051's rule that a change
+      cannot supply its own contract is kept: a tracked contract is still read
+      from the base commit and edits to it are still judged; only a contract
+      already read from disk, which the person running verify supplies for that
+      run, stops counting against its own scope."
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+      - ADR-0051
+interrogation_sha256: 0652b6844ec6fa888c229f8fafe3f74dd5f36e86917609571976be9d5642fa45
+declared_paths:
+  - .gitagent/missions/MSN-0425.verify-untracked-contract-scope.yaml
+  - .gitagent/runs/MSN-0425.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/guides/verify-contract.md
+  - packages/verify/src/run.ts
+  - src/cli/tests/verify-standalone-cli.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0425.verify-untracked-contract-scope.yaml
+    - .gitagent/runs/MSN-0425.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/guides/verify-contract.md
+    - packages/verify/src/run.ts
+    - src/cli/tests/verify-standalone-cli.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: de172533547a79216635fcb11b0bf78996730c9bbda08377409928895ab2a96c
