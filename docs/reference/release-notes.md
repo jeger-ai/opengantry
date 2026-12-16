@@ -14,7 +14,7 @@ Install the latest release with `npm install -g @jeger-ai/opengantry`, or pin a 
 - **Security:** `cross-spawn` 7.1.2 in the repository's lockfile (Windows command and argument injection; a fresh install already resolved a fixed version), with `tuf-js` 6.0.3 and `minimatch` 11.0.12 under sigstore.
 - **Sync merges:** `gantry ci verify-missions` judges a merge of the default branch into another branch on its own commits, verifies only the missions that merge changes, and reports the files resolved by hand. The pre-push hook verifies only the missions that unpushed commits change.
 - **Fixes:** `gantry verify --contract` no longer judges an untracked contract against its own paths; the Cursor shell guard asks instead of allowing input it cannot read; `scripts/gxt-shell-agent.sh` passes agent arguments as its usage says.
-- **Groundwork for 5.0 ([ADR-0064](https://github.com/jeger-ai/opengantry/blob/v4.1.1/.gitagent/out-of-scope/ADR-0064-effect-migration.md)):** `effect` 4.2.1 and `@effect/platform-node-shared` as pinned dependencies that the CLI does not call yet, the Effect import rules, signed size and cold-start budgets, and conformance pins for the outputs 5.0 must keep. Commands, flags and outputs are unchanged.
+- **Groundwork for 5.0:** `effect` 4.2.1 and `@effect/platform-node-shared` as pinned dependencies that the CLI does not call yet, the Effect import rules, signed size and cold-start budgets, and conformance pins for the outputs 5.0 must keep. Commands, flags and outputs are unchanged.
 - **Example:** `examples/fastapi-pytest`, a FastAPI service whose contract protects its pytest suite.
 
 ## 4.1.0
