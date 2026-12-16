@@ -3,18 +3,18 @@
   "kind": "verify",
   "msn_id": "MSN-0432",
   "mission_path": ".gitagent/missions/MSN-0432.sync-merge-rule.yaml",
-  "head": "48a8290d47e90aaf28613b9ae9fda835a541064a",
-  "tree": "0778c10123d0c0504297a8acd170ae67cc2f8639",
+  "head": "12c382cd84094059022810e9a0206189e452e62e",
+  "tree": "624b4fe4291b5ed2be520d1418be16b05560885f",
   "law_sha256": "85e1e0024cf75370b5377f8c89542b60b29d6be764451171676b0d2961462130",
   "checks": [
     {
       "name": "gate",
       "command": "./scripts/dev-validate-core.sh",
       "exit": 0,
-      "duration_ms": 408037,
-      "output_sha256": "7df8a9830598847fd3bfd4d0ff9c22eaa52b3b49a7e06bc9c90abfd96b1b7968"
+      "duration_ms": 181301,
+      "output_sha256": "7622be759e1325c3b715a2ee24ac323ead5526cdb3bd90cbe6782fad22b2e6e5"
     }
   ],
   "status": "PASS",
-  "issued_at": "2026-12-15T20:54:31.687Z"
+  "issued_at": "2026-12-16T10:33:34.976Z"
 }
