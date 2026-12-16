@@ -1,12 +1,13 @@
 # ORG-POLICY.schema — JSON Schema for organization policy bundles (ADR-0042)
-# Generated from packages/core/src/schemas by scripts/gen-schemas.mjs (ADR-0052 A6). Do not edit; the CLI validates with zod.
+# Generated from packages/core/src/schemas by scripts/gen-schemas.mjs (ADR-0052 A6). Do not edit; the CLI validates with Effect Schema.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://opengantry.local/schemas/org-policy.v1.json
 type: object
 properties:
   schema_version:
     type: string
-    const: 1.0.0
+    enum:
+      - 1.0.0
   org_id:
     type: string
     minLength: 1
@@ -18,7 +19,6 @@ properties:
     minLength: 1
     description: Semver or monotonic label for the bundle (not the CLI).
   signers:
-    default: []
     type: array
     items:
       type: object
@@ -35,8 +35,8 @@ properties:
       required:
         - principal
       additionalProperties: false
-  mandatory_gates:
     default: []
+  mandatory_gates:
     type: array
     items:
       type: object
@@ -48,22 +48,22 @@ properties:
           type: string
           minLength: 1
         adapter:
-          default: generic
           type: string
           enum:
             - generic
             - eslint
             - tsc
+          default: generic
         success_substring:
-          type:
-            - string
-            - "null"
+          anyOf:
+            - type: string
+            - type: "null"
       required:
         - id
         - command
       additionalProperties: false
-  banned_imports:
     default: []
+  banned_imports:
     type: array
     items:
       type: object
@@ -72,15 +72,16 @@ properties:
           type: string
           minLength: 1
         scope:
-          default: changed
-          description: changed = files in the mission diff; all = whole tree.
           type: string
           enum:
             - changed
             - all
+          description: changed = files in the mission diff; all = whole tree.
+          default: changed
       required:
         - specifier
       additionalProperties: false
+    default: []
   config_floor:
     type: object
     properties:
@@ -127,8 +128,6 @@ properties:
           minLength: 1
       path_risks_min:
         type: object
-        propertyNames:
-          type: string
         additionalProperties:
           type: string
           enum:
@@ -146,7 +145,8 @@ properties:
     properties:
       schema_version:
         type: string
-        const: 0.1.0
+        enum:
+          - 0.1.0
       manifest_sha256:
         type: string
         pattern: ^[0-9a-f]{64}$

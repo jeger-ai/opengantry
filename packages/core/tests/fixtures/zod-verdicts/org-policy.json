@@ -1,0 +1,554 @@
+{
+ "bases": {
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json": "a09e9b6e6ff560ec58ec8caed4248a6cd704db4eab07f2a926333c0227b39f06"
+ },
+ "verdicts": {
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/schema_version": {
+   "ok": false,
+   "paths": [
+    "/schema_version"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/schema_version": {
+   "ok": false,
+   "paths": [
+    "/schema_version"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/org_id": {
+   "ok": false,
+   "paths": [
+    "/org_id"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/org_id": {
+   "ok": false,
+   "paths": [
+    "/org_id"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/policy_id": {
+   "ok": false,
+   "paths": [
+    "/policy_id"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/policy_id": {
+   "ok": false,
+   "paths": [
+    "/policy_id"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/version": {
+   "ok": false,
+   "paths": [
+    "/version"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/version": {
+   "ok": false,
+   "paths": [
+    "/version"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/signers": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/signers": {
+   "ok": false,
+   "paths": [
+    "/signers"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/signers/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/signers/0": {
+   "ok": false,
+   "paths": [
+    "/signers/0"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/signers/0/principal": {
+   "ok": false,
+   "paths": [
+    "/signers/0/principal"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/signers/0/principal": {
+   "ok": false,
+   "paths": [
+    "/signers/0/principal"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/signers/0/kind": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/signers/0/kind": {
+   "ok": false,
+   "paths": [
+    "/signers/0/kind"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/mandatory_gates": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/mandatory_gates": {
+   "ok": false,
+   "paths": [
+    "/mandatory_gates"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/mandatory_gates/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/mandatory_gates/0": {
+   "ok": false,
+   "paths": [
+    "/mandatory_gates/0"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/mandatory_gates/0/id": {
+   "ok": false,
+   "paths": [
+    "/mandatory_gates/0/id"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/mandatory_gates/0/id": {
+   "ok": false,
+   "paths": [
+    "/mandatory_gates/0/id"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/mandatory_gates/0/command": {
+   "ok": false,
+   "paths": [
+    "/mandatory_gates/0/command"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/mandatory_gates/0/command": {
+   "ok": false,
+   "paths": [
+    "/mandatory_gates/0/command"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/mandatory_gates/0/adapter": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/mandatory_gates/0/adapter": {
+   "ok": false,
+   "paths": [
+    "/mandatory_gates/0/adapter"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/mandatory_gates/0/success_substring": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/mandatory_gates/0/success_substring": {
+   "ok": false,
+   "paths": [
+    "/mandatory_gates/0/success_substring"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/banned_imports": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/banned_imports": {
+   "ok": false,
+   "paths": [
+    "/banned_imports"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/banned_imports/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/banned_imports/0": {
+   "ok": false,
+   "paths": [
+    "/banned_imports/0"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/banned_imports/0/specifier": {
+   "ok": false,
+   "paths": [
+    "/banned_imports/0/specifier"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/banned_imports/0/specifier": {
+   "ok": false,
+   "paths": [
+    "/banned_imports/0/specifier"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/banned_imports/0/scope": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/banned_imports/0/scope": {
+   "ok": false,
+   "paths": [
+    "/banned_imports/0/scope"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/config_floor": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/config_floor": {
+   "ok": false,
+   "paths": [
+    "/config_floor"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/config_floor/planner_signature": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/config_floor/planner_signature": {
+   "ok": false,
+   "paths": [
+    "/config_floor/planner_signature"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/config_floor/ledger_signature": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/config_floor/ledger_signature": {
+   "ok": false,
+   "paths": [
+    "/config_floor/ledger_signature"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/config_floor/ledger_mode": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/config_floor/ledger_mode": {
+   "ok": false,
+   "paths": [
+    "/config_floor/ledger_mode"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/config_floor/flight_telemetry": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/config_floor/flight_telemetry": {
+   "ok": false,
+   "paths": [
+    "/config_floor/flight_telemetry"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/config_floor/flight_telemetry/body_mode": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/config_floor/flight_telemetry/body_mode": {
+   "ok": false,
+   "paths": [
+    "/config_floor/flight_telemetry/body_mode"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/config_floor/break_glass": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/config_floor/break_glass": {
+   "ok": false,
+   "paths": [
+    "/config_floor/break_glass"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/config_floor/break_glass/require_ledger_entry": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/config_floor/break_glass/require_ledger_entry": {
+   "ok": false,
+   "paths": [
+    "/config_floor/break_glass/require_ledger_entry"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/manifest_constraints": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/manifest_constraints": {
+   "ok": false,
+   "paths": [
+    "/manifest_constraints"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/manifest_constraints/forbidden_zones_add": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/manifest_constraints/forbidden_zones_add": {
+   "ok": false,
+   "paths": [
+    "/manifest_constraints/forbidden_zones_add"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/manifest_constraints/forbidden_zones_add/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/manifest_constraints/forbidden_zones_add/0": {
+   "ok": false,
+   "paths": [
+    "/manifest_constraints/forbidden_zones_add/0"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/manifest_constraints/path_risks_min": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/manifest_constraints/path_risks_min": {
+   "ok": false,
+   "paths": [
+    "/manifest_constraints/path_risks_min"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/manifest_constraints/path_risks_min/src/": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/manifest_constraints/path_risks_min/src/": {
+   "ok": false,
+   "paths": [
+    "/manifest_constraints/path_risks_min/src/"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/manifest_constraints/perimeter_protected_add": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/manifest_constraints/perimeter_protected_add": {
+   "ok": false,
+   "paths": [
+    "/manifest_constraints/perimeter_protected_add"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/manifest_constraints/perimeter_protected_add/0": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/manifest_constraints/perimeter_protected_add/0": {
+   "ok": false,
+   "paths": [
+    "/manifest_constraints/perimeter_protected_add/0"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/expected_digests": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/expected_digests": {
+   "ok": false,
+   "paths": [
+    "/expected_digests"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/expected_digests/schema_version": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/expected_digests/schema_version": {
+   "ok": false,
+   "paths": [
+    "/expected_digests/schema_version"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/expected_digests/manifest_sha256": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/expected_digests/manifest_sha256": {
+   "ok": false,
+   "paths": [
+    "/expected_digests/manifest_sha256"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/expected_digests/target_architecture_sha256": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/expected_digests/target_architecture_sha256": {
+   "ok": false,
+   "paths": [
+    "/expected_digests/target_architecture_sha256"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#drop:/expected_digests/config_sha256": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#retype:/expected_digests/config_sha256": {
+   "ok": false,
+   "paths": [
+    "/expected_digests/config_sha256"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#unknown:/signers/0": {
+   "ok": false,
+   "paths": [
+    "/signers/0"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#unknown:/mandatory_gates/0": {
+   "ok": false,
+   "paths": [
+    "/mandatory_gates/0"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#unknown:/banned_imports/0": {
+   "ok": false,
+   "paths": [
+    "/banned_imports/0"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#unknown:/config_floor": {
+   "ok": false,
+   "paths": [
+    "/config_floor"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#unknown:/config_floor/flight_telemetry": {
+   "ok": false,
+   "paths": [
+    "/config_floor/flight_telemetry"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#unknown:/config_floor/break_glass": {
+   "ok": false,
+   "paths": [
+    "/config_floor/break_glass"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#unknown:/manifest_constraints": {
+   "ok": false,
+   "paths": [
+    "/manifest_constraints"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#unknown:/manifest_constraints/path_risks_min": {
+   "ok": false,
+   "paths": [
+    "/manifest_constraints/path_risks_min/x_unknown"
+   ],
+   "json": false
+  },
+  "org-policy:packages/core/tests/fixtures/schema-seeds/org-policy.json#unknown:/expected_digests": {
+   "ok": false,
+   "paths": [
+    "/expected_digests"
+   ],
+   "json": false
+  }
+ }
+}

@@ -1,0 +1,1047 @@
+{
+ "bases": {
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json": "8e56afe931a4b786f76dc73acbf97398aa14e516ab14a97dcf437e4a2d50b4ee"
+ },
+ "verdicts": {
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/outcome": {
+   "ok": false,
+   "paths": [
+    "/outcome"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/outcome": {
+   "ok": false,
+   "paths": [
+    "/outcome"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/enforcement": {
+   "ok": false,
+   "paths": [
+    "/enforcement"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/enforcement": {
+   "ok": false,
+   "paths": [
+    "/enforcement"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/prevention": {
+   "ok": false,
+   "paths": [
+    "/prevention"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/prevention": {
+   "ok": false,
+   "paths": [
+    "/prevention"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/preventive_capability": {
+   "ok": false,
+   "paths": [
+    "/preventive_capability"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/preventive_capability": {
+   "ok": false,
+   "paths": [
+    "/preventive_capability"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/direct_installers_blocked": {
+   "ok": false,
+   "paths": [
+    "/direct_installers_blocked"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/direct_installers_blocked": {
+   "ok": false,
+   "paths": [
+    "/direct_installers_blocked"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/base": {
+   "ok": false,
+   "paths": [
+    "/base"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/base": {
+   "ok": false,
+   "paths": [
+    "/base"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/head": {
+   "ok": false,
+   "paths": [
+    "/head"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/head": {
+   "ok": false,
+   "paths": [
+    "/head"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/directory": {
+   "ok": false,
+   "paths": [
+    "/directory"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/directory": {
+   "ok": false,
+   "paths": [
+    "/directory"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/lockfile": {
+   "ok": false,
+   "paths": [
+    "/lockfile"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/lockfile": {
+   "ok": false,
+   "paths": [
+    "/lockfile"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/inputs": {
+   "ok": false,
+   "paths": [
+    "/inputs"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/inputs": {
+   "ok": false,
+   "paths": [
+    "/inputs"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/inputs/verify_yaml": {
+   "ok": false,
+   "paths": [
+    "/inputs/verify_yaml"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/inputs/verify_yaml": {
+   "ok": false,
+   "paths": [
+    "/inputs/verify_yaml"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/inputs/policy_revision": {
+   "ok": false,
+   "paths": [
+    "/inputs/policy_revision"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/inputs/policy_revision": {
+   "ok": false,
+   "paths": [
+    "/inputs/policy_revision"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/inputs/lockfile": {
+   "ok": false,
+   "paths": [
+    "/inputs/lockfile"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/inputs/lockfile": {
+   "ok": false,
+   "paths": [
+    "/inputs/lockfile"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/inputs/manifest": {
+   "ok": false,
+   "paths": [
+    "/inputs/manifest"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/inputs/manifest": {
+   "ok": false,
+   "paths": [
+    "/inputs/manifest"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/inputs/approvals": {
+   "ok": false,
+   "paths": [
+    "/inputs/approvals"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/inputs/approvals": {
+   "ok": false,
+   "paths": [
+    "/inputs/approvals"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/inputs/allowed_signers": {
+   "ok": false,
+   "paths": [
+    "/inputs/allowed_signers"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/inputs/allowed_signers": {
+   "ok": false,
+   "paths": [
+    "/inputs/allowed_signers"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/npm": {
+   "ok": false,
+   "paths": [
+    "/npm"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/npm": {
+   "ok": false,
+   "paths": [
+    "/npm"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/npm/pinned": {
+   "ok": false,
+   "paths": [
+    "/npm/pinned"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/npm/pinned": {
+   "ok": false,
+   "paths": [
+    "/npm/pinned"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/npm/found": {
+   "ok": false,
+   "paths": [
+    "/npm/found"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/npm/found": {
+   "ok": false,
+   "paths": [
+    "/npm/found"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission": {
+   "ok": false,
+   "paths": [
+    "/admission"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission": {
+   "ok": false,
+   "paths": [
+    "/admission"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/schema": {
+   "ok": false,
+   "paths": [
+    "/admission/schema"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/schema": {
+   "ok": false,
+   "paths": [
+    "/admission/schema"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/outcome": {
+   "ok": false,
+   "paths": [
+    "/admission/outcome"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/outcome": {
+   "ok": false,
+   "paths": [
+    "/admission/outcome"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/mode": {
+   "ok": false,
+   "paths": [
+    "/admission/mode"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/mode": {
+   "ok": false,
+   "paths": [
+    "/admission/mode"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/enforcement": {
+   "ok": false,
+   "paths": [
+    "/admission/enforcement"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/enforcement": {
+   "ok": false,
+   "paths": [
+    "/admission/enforcement"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/base": {
+   "ok": false,
+   "paths": [
+    "/admission/base"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/base": {
+   "ok": false,
+   "paths": [
+    "/admission/base"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/head": {
+   "ok": false,
+   "paths": [
+    "/admission/head"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/head": {
+   "ok": false,
+   "paths": [
+    "/admission/head"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/policy_revision": {
+   "ok": false,
+   "paths": [
+    "/admission/policy_revision"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/policy_revision": {
+   "ok": false,
+   "paths": [
+    "/admission/policy_revision"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/ecosystems": {
+   "ok": false,
+   "paths": [
+    "/admission/ecosystems"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/ecosystems": {
+   "ok": false,
+   "paths": [
+    "/admission/ecosystems"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/ecosystems/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/ecosystems/0": {
+   "ok": false,
+   "paths": [
+    "/admission/ecosystems/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/files": {
+   "ok": false,
+   "paths": [
+    "/admission/files"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/files": {
+   "ok": false,
+   "paths": [
+    "/admission/files"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/files/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/files/0": {
+   "ok": false,
+   "paths": [
+    "/admission/files/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/lockfiles": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/lockfiles": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/lockfiles/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/lockfiles/0": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/lockfiles/0/path": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/path"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/lockfiles/0/path": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/path"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/lockfiles/0/outcome": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/outcome"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/lockfiles/0/outcome": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/outcome"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/lockfiles/0/base_graph": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/base_graph"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/lockfiles/0/base_graph": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/base_graph"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/lockfiles/0/head_graph": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/head_graph"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/lockfiles/0/head_graph": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/head_graph"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/lockfiles/0/graph_diff": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/graph_diff"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/lockfiles/0/graph_diff": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/graph_diff"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/lockfiles/0/approvals_used": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/approvals_used"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/lockfiles/0/approvals_used": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/approvals_used"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/lockfiles/0/approvals_used/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/lockfiles/0/approvals_used/0": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0/approvals_used/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/approvals_used": {
+   "ok": false,
+   "paths": [
+    "/admission/approvals_used"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/approvals_used": {
+   "ok": false,
+   "paths": [
+    "/admission/approvals_used"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/approvals_used/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/approvals_used/0": {
+   "ok": false,
+   "paths": [
+    "/admission/approvals_used/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/reasons": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/reasons": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/reasons/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/reasons/0": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/reasons/0/code": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons/0/code"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/reasons/0/code": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons/0/code"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/reasons/0/severity": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons/0/severity"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/reasons/0/severity": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons/0/severity"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/reasons/0/file": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons/0/file"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/reasons/0/file": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons/0/file"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/reasons/0/location": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons/0/location"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/reasons/0/location": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons/0/location"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/admission/reasons/0/detail": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons/0/detail"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/admission/reasons/0/detail": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons/0/detail"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/packages": {
+   "ok": false,
+   "paths": [
+    "/packages"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/packages": {
+   "ok": false,
+   "paths": [
+    "/packages"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/packages/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/packages/0": {
+   "ok": false,
+   "paths": [
+    "/packages/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/packages/0/location": {
+   "ok": false,
+   "paths": [
+    "/packages/0/location"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/packages/0/location": {
+   "ok": false,
+   "paths": [
+    "/packages/0/location"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/packages/0/name": {
+   "ok": false,
+   "paths": [
+    "/packages/0/name"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/packages/0/name": {
+   "ok": false,
+   "paths": [
+    "/packages/0/name"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/packages/0/version": {
+   "ok": false,
+   "paths": [
+    "/packages/0/version"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/packages/0/version": {
+   "ok": false,
+   "paths": [
+    "/packages/0/version"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/packages/0/integrity": {
+   "ok": false,
+   "paths": [
+    "/packages/0/integrity"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/packages/0/integrity": {
+   "ok": false,
+   "paths": [
+    "/packages/0/integrity"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/packages/0/outcome": {
+   "ok": false,
+   "paths": [
+    "/packages/0/outcome"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/packages/0/outcome": {
+   "ok": false,
+   "paths": [
+    "/packages/0/outcome"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/packages/0/install_scripts": {
+   "ok": false,
+   "paths": [
+    "/packages/0/install_scripts"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/packages/0/install_scripts": {
+   "ok": false,
+   "paths": [
+    "/packages/0/install_scripts"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/packages/0/install_scripts/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/packages/0/install_scripts/0": {
+   "ok": false,
+   "paths": [
+    "/packages/0/install_scripts/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/scripts": {
+   "ok": false,
+   "paths": [
+    "/scripts"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/scripts": {
+   "ok": false,
+   "paths": [
+    "/scripts"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/scripts/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/scripts/0": {
+   "ok": false,
+   "paths": [
+    "/scripts/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/scripts/0/location": {
+   "ok": false,
+   "paths": [
+    "/scripts/0/location"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/scripts/0/location": {
+   "ok": false,
+   "paths": [
+    "/scripts/0/location"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/scripts/0/scripts": {
+   "ok": false,
+   "paths": [
+    "/scripts/0/scripts"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/scripts/0/scripts": {
+   "ok": false,
+   "paths": [
+    "/scripts/0/scripts"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/scripts/0/scripts/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/scripts/0/scripts/0": {
+   "ok": false,
+   "paths": [
+    "/scripts/0/scripts/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/scripts/0/status": {
+   "ok": false,
+   "paths": [
+    "/scripts/0/status"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/scripts/0/status": {
+   "ok": false,
+   "paths": [
+    "/scripts/0/status"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/reasons": {
+   "ok": false,
+   "paths": [
+    "/reasons"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/reasons": {
+   "ok": false,
+   "paths": [
+    "/reasons"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/reasons/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/reasons/0": {
+   "ok": false,
+   "paths": [
+    "/reasons/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/reasons/0/code": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/code"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/reasons/0/code": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/code"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/reasons/0/severity": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/severity"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/reasons/0/severity": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/severity"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/reasons/0/location": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/location"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/reasons/0/location": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/location"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#drop:/reasons/0/detail": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/detail"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#retype:/reasons/0/detail": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/detail"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#unknown:/inputs": {
+   "ok": false,
+   "paths": [
+    "/inputs"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#unknown:/npm": {
+   "ok": false,
+   "paths": [
+    "/npm"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#unknown:/admission": {
+   "ok": false,
+   "paths": [
+    "/admission"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#unknown:/admission/lockfiles/0": {
+   "ok": false,
+   "paths": [
+    "/admission/lockfiles/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#unknown:/admission/reasons/0": {
+   "ok": false,
+   "paths": [
+    "/admission/reasons/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#unknown:/packages/0": {
+   "ok": false,
+   "paths": [
+    "/packages/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#unknown:/scripts/0": {
+   "ok": false,
+   "paths": [
+    "/scripts/0"
+   ],
+   "json": null
+  },
+  "dependency-install:packages/core/tests/fixtures/schema-seeds/dependency-install.json#unknown:/reasons/0": {
+   "ok": false,
+   "paths": [
+    "/reasons/0"
+   ],
+   "json": null
+  }
+ }
+}

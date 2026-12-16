@@ -19,6 +19,7 @@ import {
   type AdmissionJournalRecord,
   type AdmissionPermit,
 } from "../src/schemas/admission-schema.js";
+import { schemaProblems } from "../src/schemas/issues.js";
 import { CTX, policy, receipts, request } from "./admission-fixtures.js";
 
 const DIR = path.join(fileURLToPath(new URL("../../../../", import.meta.url)), "test", "conformance", "admission");
@@ -106,9 +107,11 @@ test("admission goldens: every invalid.* example is rejected by zod for its cros
   const schemas = admissionJsonSchemas() as Record<string, { $comment: string }>;
   for (const [file, ex] of Object.entries(examples)) {
     const value: unknown = JSON.parse(fs.readFileSync(path.join(DIR, file), "utf8"));
-    const result = (ex.schema === "permit" ? admissionPermitSchema : admissionCapabilityRowSchema).safeParse(value);
-    assert.equal(result.success, false, `${file} was accepted`);
-    if (!result.success) assert.match(result.error.issues.map((i) => i.message).join("; "), ex.rule, file);
+    // The permit is an Effect Schema since S2.5b; the capability row stays on zod until S2.5c.
+    const row = ex.schema === "permit" ? null : admissionCapabilityRowSchema.safeParse(value);
+    const messages = row === null ? schemaProblems(admissionPermitSchema, value)?.map((p) => p.message) : row.success ? undefined : row.error.issues.map((i) => i.message);
+    assert.notEqual(messages, undefined, `${file} was accepted`);
+    if (messages !== undefined) assert.match(messages.join("; "), ex.rule, file);
   }
   assert.match(schemas["admission-permit.v1.schema.json"].$comment, /lifetime/);
   assert.match(schemas["admission-capabilities.v1.schema.json"].$comment, /platform\/harness\/family/);

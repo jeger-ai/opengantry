@@ -1,10 +1,10 @@
 import { GXT_ERROR } from "#core/error-codes.js";
-import { formatSchemaIssues, missionSchema } from "#core/schemas/index.js";
+import { formatSchemaProblems, missionSchema, schemaProblems } from "#core/schemas/index.js";
 
 /** The KPI gate's mission keys (removed in 4.0, ADR-0061). */
 const REMOVED_KEYS = ["kpi_gate", "llm_verifiers", "aggregators"] as const;
 
-/** Validate a parsed YAML mission document against the mission schema (ADR-0052 A6: zod in core). */
+/** Validate a parsed YAML mission document against the mission schema (ADR-0052 A6 as amended by ADR-0064: Effect Schema in core). */
 export function assertMissionSchemaValid(_root: string, data: unknown, filePath: string): void {
   // ADR-0061: a mission that still asks for the KPI gate must not pass with it silently dropped.
   const removed = REMOVED_KEYS.filter((k) => data !== null && typeof data === "object" && k in data);
@@ -19,9 +19,9 @@ export function assertMissionSchemaValid(_root: string, data: unknown, filePath:
       `${GXT_ERROR.MISSION_SCHEMA_INVALID}: gantry mission: ${filePath}: depends_on[].expected_repository_hash was removed in 4.0 (ADR-0061); fetch access to the dependency's ledger is the same-org proof`,
     );
   }
-  const result = missionSchema.safeParse(data);
-  if (result.success) return;
+  const problems = schemaProblems(missionSchema, data);
+  if (problems === null) return;
   throw new Error(
-    `${GXT_ERROR.MISSION_SCHEMA_INVALID}: gantry mission: ${filePath}: schema validation failed: ${formatSchemaIssues(result.error)}`,
+    `${GXT_ERROR.MISSION_SCHEMA_INVALID}: gantry mission: ${filePath}: schema validation failed: ${formatSchemaProblems(problems)}`,
   );
 }
