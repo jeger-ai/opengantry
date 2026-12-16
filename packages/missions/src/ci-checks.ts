@@ -80,10 +80,10 @@ export function checkUpgradeTmp(root: string): CiCheckResult {
 }
 
 /**
- * The merges of a range into an integration branch other than the default one (main into release/5.0, MSN-0432): a
- * line per merge of the range's own, naming the files where it differs from git's automatic merge of its parents, so
- * the reviewer sees what was resolved by hand. `pure` is true when the range has no other commit of its own. Null when
- * there is no remote-tracking default branch, the base is already on it (a range into main), or no own merge.
+ * The range's own merges into an integration branch other than the default one (a sync of main or a merge of release/5.0
+ * into a mission branch, MSN-0432): a line per merge naming the files where it differs from git's automatic merge of its
+ * parents, for the reviewer. `pure`: the range has no other commit of its own. Null when there is no remote-tracking
+ * default branch, the base is already on it (a range into main), or no own merge.
  */
 function syncMerges(root: string, baseSha: string, headSha: string): { pure: boolean; report: string[] } | null {
   const defaultSha = remoteDefaultBranch(root);

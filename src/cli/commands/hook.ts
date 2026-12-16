@@ -114,7 +114,7 @@ function pushRanges(root: string, stdinText: string, remote?: string): PushRange
 }
 
 async function verifyRangeMissions(root: string, range: PushRange, remote: string): Promise<boolean> {
-  // A mission no unpushed commit changes was verified when its commits reached the remote (MSN-0432).
+  // Only missions that unpushed commits change; CI verifies the rest of the range (MSN-0432).
   const unpushed = pathsChangedByUnpushedCommits(root, range.head, remote);
   const missions = changedPaths(root, range, ".gitagent/missions/")
     .filter((p) => MISSION_FILE_RE.test(p) && !/(^|\/)README\.md$/i.test(p) && fs.existsSync(path.join(root, p)))

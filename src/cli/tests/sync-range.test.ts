@@ -123,7 +123,7 @@ test("MSN-0432: ci verify-missions prints the merge report when it also verifies
   missionCommit(dir, "MSN-0003", "own.txt");
   const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.js");
   const r = spawnSync(process.execPath, [cli, "ci", "verify-missions", "--base", release, "--head", "HEAD"], { cwd: dir, encoding: "utf8", env: gitChildEnv() });
-  assert.match(`${r.stdout}${r.stderr}`, /merges from the default branch \(MSN-0432\)\n {2}merge [0-9a-f]{12} equals git's automatic merge/);
+  assert.match(`${r.stdout}${r.stderr}`, /the range's own merges \(MSN-0432\)\n {2}merge [0-9a-f]{12} equals git's automatic merge/);
   assert.match(`${r.stdout}${r.stderr}`, /verify --mission \.gitagent\/missions\/MSN-0003\.work\.yaml/);
 });
 

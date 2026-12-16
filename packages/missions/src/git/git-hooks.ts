@@ -115,9 +115,9 @@ function remoteMergeBases(repoRoot: string, head: string, remote: string): strin
 
 /**
  * The paths that commits on no `<remote>/*` branch yet change against every parent (for a merge, only what it
- * resolved), or null when the remote has no tracking branch or git cannot list them. A remote branch's commits were
- * judged when they got there, so a branch cut from one, or merging one in (a sync of main into release/5.0), is judged
- * on its own commits (MSN-0432). Null leaves the caller's range as it was.
+ * resolved), or null when the remote has no tracking branch or git cannot list them. Commits already on any remote
+ * branch are left out, also one pushed with --no-verify or from a clone without gantry: CI, not this hook, is the gate
+ * (MSN-0432). A sync of main into release/5.0 is thus judged on its own commits. Null leaves the range as it was.
  */
 export function pathsChangedByUnpushedCommits(repoRoot: string, head: string, remote: string): Set<string> | null {
   const tracking = gitRunOk(repoRoot, ["for-each-ref", "--format=%(refname)", `refs/remotes/${remote}/`]);

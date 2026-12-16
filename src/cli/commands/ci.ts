@@ -89,8 +89,8 @@ export async function runCiVerifyMissions(options: CiRangeOptions): Promise<void
         setExitCode(EXIT_CODE.FAILURE);
         return;
       case "verify": {
-        // A sync range that also carries a mission of its own: its merges are reported too (MSN-0432).
-        if (outcome.report) logInfo([`${CLI_NAME} ci verify-missions: merges from the default branch (MSN-0432)`, ...outcome.report].join("\n"));
+        // A range into an integration branch with a mission of its own: its merges are reported too (MSN-0432).
+        if (outcome.report) logInfo([`${CLI_NAME} ci verify-missions: the range's own merges (MSN-0432)`,...outcome.report].join("\n"));
         for (const mission of outcome.missions) {
           logInfo(`${CLI_NAME} ci verify-missions: ${CLI_NAME} verify --mission ${mission}`);
           const result = await runVerifyCore({ mission, audience: "verifier" });
