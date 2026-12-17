@@ -1,17 +1,21 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { handleDraftLegislation } from "../dist/cli/mcp/mcp-draft-legislation.js";
-import { handleExecuteLegislation } from "../dist/cli/mcp/mcp-execute-legislation.js";
-import { handleCheckSignature } from "../dist/cli/mcp/mcp-check-signature.js";
-import { handlePinMission, handleRuntimeEnv } from "../dist/cli/mcp/mcp-runtime.js";
-import { handleDoctor } from "../dist/cli/mcp/mcp-doctor.js";
+// The tools run through callGxtTool, the decode-and-dispatch path the MCP server's tools/call uses (MSN-0441, L4).
+import { callGxtTool } from "../dist/cli/mcp/mcp-tools-register.js";
+
+/** One tool call, as an MCP client makes it; its JSON result, or an error for an isError result. */
+async function tool(name, args) {
+  const r = await callGxtTool(name, args);
+  if (r.isError) throw new Error(`${name}: ${r.content[0].text}`);
+  return JSON.parse(r.content[0].text);
+}
 
 const dest = process.env.GXT_DOGFOOD_TMP;
 if (!dest) throw new Error("GXT_DOGFOOD_TMP unset");
 process.chdir(dest);
 
-const draft = handleDraftLegislation({
+const draft = await tool("gxt_draft_legislation", {
   title: "Dogfood gantry MCP flow",
   msn_id: "MSN-0301",
   skill_key: "gantry",
@@ -25,14 +29,14 @@ if (draft.status !== "awaiting_human_approval") throw new Error(`draft failed: $
 const before = fs.readdirSync(path.join(dest, ".gitagent", "missions"));
 if (before.length !== 0) throw new Error("draft wrote files");
 
-const executed = handleExecuteLegislation(draft.draft_token);
+const executed = await tool("gxt_execute_legislation", { draft_token: draft.draft_token });
 if (executed.status !== "pending_signature") throw new Error(`execute failed: ${JSON.stringify(executed)}`);
 const written = fs.readFileSync(path.join(dest, executed.mission_file_path), "utf8");
 if (!/^contract:/m.test(written) || !/^contract_sha256: [0-9a-f]{64}$/m.test(written)) {
   throw new Error("dogfood wrote mission without contract/contract_sha256 (v2 false positive)");
 }
 
-const missing = handleCheckSignature(executed.mission_file_path);
+const missing = await tool("gxt_check_signature", { mission_file_path: executed.mission_file_path });
 if (missing.status !== "signature_missing") throw new Error("expected missing signature");
 
 const addResult = spawnSync("git", ["add", "--", executed.mission_file_path], {
@@ -47,16 +51,16 @@ const commitResult = spawnSync("git", ["commit", "-m", executed.commit_message],
 });
 if (commitResult.status !== 0) throw new Error("git commit failed");
 
-const valid = handleCheckSignature(executed.mission_file_path);
+const valid = await tool("gxt_check_signature", { mission_file_path: executed.mission_file_path });
 if (valid.status !== "signature_valid") throw new Error("expected valid signature");
 
-const pinned = handlePinMission(executed.mission_file_path);
+const pinned = await tool("gxt_pin_mission", { mission_file_path: executed.mission_file_path });
 if (pinned.status !== "pinned") throw new Error("pin failed");
 
-const env = handleRuntimeEnv(executed.mission_file_path);
+const env = await tool("gxt_runtime_env", { mission_file_path: executed.mission_file_path });
 if (env.status !== "ok") throw new Error(`runtime env failed: ${JSON.stringify(env)}`);
 
-const doctor = handleDoctor({});
+const doctor = await tool("gxt_doctor", {});
 if (doctor.status === "error") throw new Error(`doctor failed: ${JSON.stringify(doctor)}`);
 if (!Array.isArray(doctor.lines)) throw new Error("doctor lines missing");
 

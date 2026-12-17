@@ -15,8 +15,7 @@ import { buildAdmissionRequest, posixFileRef, sha256File } from "#missions/admis
 import { admissionJournalPath } from "#missions/admission/journal-file.js";
 import { relayAdmissionMessage, type AdmissionRelayResult } from "#missions/admission/relay.js";
 import { startBroker } from "#missions/admission/serve.js";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { registerGxtMcpTools } from "../../mcp/mcp-tools-register.js";
+import { callGxtTool } from "../../mcp/mcp-tools-register.js";
 import { CONTRACT_DIGEST, brokerRepo, journalTrail, writePolicy } from "./fixtures.js";
 
 const BROKER_MAX = 1024 * 1024 + 64 * 1024;
@@ -181,11 +180,9 @@ test("relay refuses a same-user socket that is not the broker this repository's 
 
 /** The registered gxt_admission_request tool, called as the MCP server calls it; returns its parsed JSON text. */
 async function callAdmissionTool(args: Record<string, unknown>): Promise<AdmissionRelayResult> {
-  let handler: ((a: Record<string, unknown>) => Promise<{ content: { text: string }[] }>) | undefined;
-  const fake = { tool: (name: string, _d: string, _s: unknown, h: typeof handler) => void (name === "gxt_admission_request" && (handler = h)) } as unknown as McpServer;
-  registerGxtMcpTools(fake);
-  assert.ok(handler, "gxt_admission_request is registered");
-  return JSON.parse((await handler(args)).content[0]!.text) as AdmissionRelayResult;
+  const result = await callGxtTool("gxt_admission_request", args);
+  assert.notEqual(result.isError, true, JSON.stringify(result));
+  return JSON.parse((result.content[0] as { text: string }).text) as AdmissionRelayResult;
 }
 
 test("gxt_admission_request tool: forwards to the broker named by GANTRY_BROKER_SOCKET and fails closed without one", async () => {

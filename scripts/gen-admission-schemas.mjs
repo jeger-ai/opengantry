@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Write the JSON Schema of the operation admission records (ADR-0063, owner decision Q9) to schemas/admission/ for
- * downstream consumers. The zod schemas in packages/core/src/schemas/admission-schema.ts are the source; the CLI and
- * core validate with zod. packages/core/tests/admission-schema.test.ts fails when the committed files drift.
+ * downstream consumers. The Effect Schemas in packages/core/src/schemas/admission-schema.ts are the source; the CLI and
+ * core validate with them. packages/core/tests/admission-schema.test.ts fails when the committed files drift.
  * Run via: npm run gen:admission-schemas (after npm run build, which compiles the module imported below).
  */
 import fs from "node:fs";

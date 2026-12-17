@@ -1,16 +1,15 @@
 /**
  * Smoke test for mcp-tools-register: all GXT tools register with unique
- * names, descriptions, zod schemas, and async handlers.
+ * names, descriptions, input schemas, and async handlers (MSN-0441: listGxtTools and callGxtTool).
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getRepoRoot } from "#git/git.js";
 import { handleProposeContract } from "../mcp/mcp-propose-contract.js";
-import { registerGxtMcpTools } from "../mcp/mcp-tools-register.js";
+import { callGxtTool, listGxtTools } from "../mcp/mcp-tools-register.js";
 import { writeMiniGantryRepo, gitInitCommit } from "./test-fixtures.js";
 import { PLANNER_EMAIL } from "./test-shared.js";
 
@@ -22,19 +21,12 @@ interface RegisteredTool {
 }
 
 function collectRegisteredTools(): RegisteredTool[] {
-  const tools: RegisteredTool[] = [];
-  const fakeServer = {
-    tool: (
-      name: string,
-      description: string,
-      schema: Record<string, unknown>,
-      handler: (args: Record<string, unknown>) => Promise<unknown>,
-    ) => {
-      tools.push({ name, description, schema, handler });
-    },
-  } as unknown as McpServer;
-  registerGxtMcpTools(fakeServer);
-  return tools;
+  return listGxtTools().map((t) => ({
+    name: t.name,
+    description: t.description,
+    schema: (t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {},
+    handler: (args: Record<string, unknown>) => callGxtTool(t.name, args),
+  }));
 }
 
 test("mcp-tools-register: registers the full gxt_* tool surface", () => {
