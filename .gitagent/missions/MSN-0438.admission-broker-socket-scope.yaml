@@ -3,14 +3,16 @@
 #
 # Legislated intent: issue 400 slice S2.6 on release/5.0, after S2.5c (MSN-0437). The admission broker's socket server
 # and client run under an Effect Scope through a new broker socket service (live layer over node:net in
-# packages/git/src/platform.ts, D1; test layer in packages/git/src/testing/, G11); BrokerSetupError becomes refusals.
+# packages/git/src/broker-socket-live.ts, D1; test layer in packages/git/src/testing/, G11); BrokerSetupError becomes refusals.
 # Behaviour, messages, codes and exit codes do not change.
 #
-# Owner request (2026-12-17). No trace rows: the evidence is .gitagent/runs/MSN-0438.json written by gantry verify
+# Owner request (2026-12-17); amended 2026-12-17 after PR #449 CI: the live layer moved out of platform.ts, which the
+# cage bundles. No trace rows: the evidence is .gitagent/runs/MSN-0438.json written by gantry verify
 # --record (RULES §3).
 msn_id: MSN-0438
 skill_key: substrate
 gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --test
   dist/packages/git/tests/git.test.js
   dist/packages/git/tests/git-service.test.js
   dist/packages/git/tests/fs-service.test.js
@@ -45,14 +47,27 @@ interrogation:
       legislation proceeds.
     operator_answer: "Accept: this is slice S2.6 of the plan (spec v5.3 as amended
       by v5.4, which leaves S2.6 unchanged), after S2.5c (MSN-0437). D1: raw
-      node:net only in packages/git/src/platform.ts, and no NodeSocket,
-      NodeSocketServer or ws is reachable from serve.ts (A2.10b). G11: the
-      broker socket gets its test layer in packages/git/src/testing/. S1.3: the
-      broker's setup errors become refusals in the families the owner approved
-      with this mission."
+      node:net only in packages/git/src/broker-socket-live.ts (not platform.ts,
+      which the cage bundles), and no NodeSocket, NodeSocketServer or ws is
+      reachable from serve.ts (A2.10b). G11: the broker socket gets its test
+      layer in packages/git/src/testing/. S1.3: the broker's setup errors become
+      refusals in the families the owner approved with this mission."
     adr_refs:
       - ADR-0052
       - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0048 is the cage trust model; the
+      word cage appears only because the cage bundle must stay network-clean, so
+      BrokerSocketLive moves out of platform.ts. No cage rule, protected set,
+      .cage.yaml key or flag changes, and no cage source file changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
   - finding_id: 4a2a3c05da57
     kind: undefined_boundary
     question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
@@ -65,22 +80,27 @@ interrogation:
       .gitagent/out-of-scope/ADR-0064-effect-migration.md,
       .gitagent/registry/error-codes.yaml, .gitagent/runs/MSN-0438.json,
       packages/core/src/error-codes.ts, packages/core/src/refusal.ts,
-      packages/git/src/platform.ts, packages/git/src/services.ts,
+      packages/git/src/broker-socket-live.ts, packages/git/src/platform.ts,
+      packages/git/src/services.ts,
       packages/git/src/testing/broker-socket-test.ts,
       packages/missions/src/admission/client.ts,
       packages/missions/src/admission/launch.ts,
       packages/missions/src/admission/serve.ts,
       packages/missions/src/mission-verify/run-record.ts,
-      src/cli/commands/admission.ts,
+      scripts/bundle-net-check.mjs, src/cli/commands/admission.ts,
       src/cli/tests/admission/broker-scope.test.ts. Changed:
       packages/git/src/services.ts (the BrokerSocket service with two scoped
       operations, listen(path, onConnection) and connect(path), and a
       SocketFailed error; connections are typed as node:stream Duplex so no
-      node:net type leaves platform.ts); packages/git/src/platform.ts
-      (BrokerSocketLive over node:net, each operation an acquireRelease:
-      releasing listen closes the server and removes the socket file, releasing
-      connect destroys the socket; provided only by the broker, not part of
-      PlatformLive or PlatformSyncLive);
+      node:net type leaves packages/git/src/broker-socket-live.ts);
+      packages/git/src/broker-socket-live.ts (new: BrokerSocketLive over
+      node:net, each operation an acquireRelease: releasing listen closes the
+      server and removes the socket file, releasing connect destroys the socket;
+      provided only by the broker, not part of PlatformLive or PlatformSyncLive;
+      packages/git/src/platform.ts ends unchanged, since the cage bundles it and
+      must stay network-clean); scripts/bundle-net-check.mjs (the named node:net
+      exception moves from packages/git/src/platform.ts to
+      packages/git/src/broker-socket-live.ts);
       packages/git/src/testing/broker-socket-test.ts (new: BrokerSocketTest, an
       in-memory layer of stream pairs keyed by path, no files);
       packages/missions/src/admission/serve.ts and client.ts (the server and
@@ -95,14 +115,80 @@ interrogation:
       (defined_in of the five codes from literal to
       packages/core/src/error-codes.ts);
       src/cli/tests/admission/broker-scope.test.ts (new); ADR-0064 (an S2.6
-      note); ARCH_BASELINE.json (only if a layer moves, by gantry arch check
-      --ratchet --allow-raise). Not changed: every existing admission test, the
-      cage sandbox probe's node:net (S4.4), the launch and dispatch spawns
-      (S2.7), the node:net ban for the whole tree (S3.8), docs/CHANGELOG.md (no
+      note, and D1's network exception names broker-socket-live.ts);
+      ARCH_BASELINE.json (only if a layer moves, by gantry arch check --ratchet
+      --allow-raise). Not changed: every existing admission test, the cage
+      sandbox probe's node:net (S4.4), the launch and dispatch spawns (S2.7),
+      the node:net ban for the whole tree (S3.8), docs/CHANGELOG.md (no
       behaviour change)."
     adr_refs:
       - ADR-0052
       - ADR-0024
+  - finding_id: 829627a75bd1
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --test
+      dist/packages/git/tests/git.test.js
+      dist/packages/git/tests/git-service.test.js
+      dist/packages/git/tests/fs-service.test.js
+      dist/packages/git/tests/platform.test.js
+      dist/packages/git/tests/platform-contract.test.js
+      dist/packages/core/tests/refusal.test.js
+      dist/packages/core/tests/law-structural.test.js && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test
+      dist/cli/tests/admission/broker-process.test.js
+      dist/cli/tests/admission/broker-sandbox-host.test.js
+      dist/cli/tests/admission/broker.test.js
+      dist/cli/tests/admission/descendant-stop.test.js
+      dist/cli/tests/admission/host-brokers-lifecycle.test.js
+      dist/cli/tests/admission/host-brokers-reconcile.test.js
+      dist/cli/tests/admission/host-brokers.test.js
+      dist/cli/tests/admission/journal-file.test.js
+      dist/cli/tests/admission/launch.test.js
+      dist/cli/tests/admission/relay.test.js
+      dist/cli/tests/admission/serve-host.test.js
+      dist/cli/tests/admission/broker-scope.test.js
+      dist/cli/tests/admission-command.test.js
+      dist/cli/tests/admission-probe-host.test.js
+      dist/cli/tests/arch-structural.test.js && npm run pack:check && npm run
+      test:conformance && node scripts/conformance-ledger-check.mjs
+      origin/release/5.0 && node dist/cli/index.js arch check" with documented
+      success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --test
+      dist/packages/git/tests/git.test.js
+      dist/packages/git/tests/git-service.test.js
+      dist/packages/git/tests/fs-service.test.js
+      dist/packages/git/tests/platform.test.js
+      dist/packages/git/tests/platform-contract.test.js
+      dist/packages/core/tests/refusal.test.js
+      dist/packages/core/tests/law-structural.test.js && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test
+      dist/cli/tests/admission/broker-process.test.js
+      dist/cli/tests/admission/broker-sandbox-host.test.js
+      dist/cli/tests/admission/broker.test.js
+      dist/cli/tests/admission/descendant-stop.test.js
+      dist/cli/tests/admission/host-brokers-lifecycle.test.js
+      dist/cli/tests/admission/host-brokers-reconcile.test.js
+      dist/cli/tests/admission/host-brokers.test.js
+      dist/cli/tests/admission/journal-file.test.js
+      dist/cli/tests/admission/launch.test.js
+      dist/cli/tests/admission/relay.test.js
+      dist/cli/tests/admission/serve-host.test.js
+      dist/cli/tests/admission/broker-scope.test.js
+      dist/cli/tests/admission-command.test.js
+      dist/cli/tests/admission-probe-host.test.js
+      dist/cli/tests/arch-structural.test.js && npm run pack:check && npm run
+      test:conformance && node scripts/conformance-ledger-check.mjs
+      origin/release/5.0 && node dist/cli/index.js arch check` runs
+      ./scripts/dev-validate-core.sh (the substrate allowlist gate) followed by
+      the named commands, each of which must exit 0; success is exit 0 of the
+      whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
   - finding_id: af1d22b3b043
     kind: adr_conflict
     question: Intent may relate to ADR-0053. Accept ADR decision, reject
@@ -143,22 +229,27 @@ interrogation:
       .gitagent/out-of-scope/ADR-0064-effect-migration.md,
       .gitagent/registry/error-codes.yaml, .gitagent/runs/MSN-0438.json,
       packages/core/src/error-codes.ts, packages/core/src/refusal.ts,
-      packages/git/src/platform.ts, packages/git/src/services.ts,
+      packages/git/src/broker-socket-live.ts, packages/git/src/platform.ts,
+      packages/git/src/services.ts,
       packages/git/src/testing/broker-socket-test.ts,
       packages/missions/src/admission/client.ts,
       packages/missions/src/admission/launch.ts,
       packages/missions/src/admission/serve.ts,
       packages/missions/src/mission-verify/run-record.ts,
-      src/cli/commands/admission.ts,
+      scripts/bundle-net-check.mjs, src/cli/commands/admission.ts,
       src/cli/tests/admission/broker-scope.test.ts. Changed:
       packages/git/src/services.ts (the BrokerSocket service with two scoped
       operations, listen(path, onConnection) and connect(path), and a
       SocketFailed error; connections are typed as node:stream Duplex so no
-      node:net type leaves platform.ts); packages/git/src/platform.ts
-      (BrokerSocketLive over node:net, each operation an acquireRelease:
-      releasing listen closes the server and removes the socket file, releasing
-      connect destroys the socket; provided only by the broker, not part of
-      PlatformLive or PlatformSyncLive);
+      node:net type leaves packages/git/src/broker-socket-live.ts);
+      packages/git/src/broker-socket-live.ts (new: BrokerSocketLive over
+      node:net, each operation an acquireRelease: releasing listen closes the
+      server and removes the socket file, releasing connect destroys the socket;
+      provided only by the broker, not part of PlatformLive or PlatformSyncLive;
+      packages/git/src/platform.ts ends unchanged, since the cage bundles it and
+      must stay network-clean); scripts/bundle-net-check.mjs (the named node:net
+      exception moves from packages/git/src/platform.ts to
+      packages/git/src/broker-socket-live.ts);
       packages/git/src/testing/broker-socket-test.ts (new: BrokerSocketTest, an
       in-memory layer of stream pairs keyed by path, no files);
       packages/missions/src/admission/serve.ts and client.ts (the server and
@@ -173,16 +264,20 @@ interrogation:
       (defined_in of the five codes from literal to
       packages/core/src/error-codes.ts);
       src/cli/tests/admission/broker-scope.test.ts (new); ADR-0064 (an S2.6
-      note); ARCH_BASELINE.json (only if a layer moves, by gantry arch check
-      --ratchet --allow-raise). Not changed: every existing admission test, the
-      cage sandbox probe's node:net (S4.4), the launch and dispatch spawns
-      (S2.7), the node:net ban for the whole tree (S3.8), docs/CHANGELOG.md (no
+      note, and D1's network exception names broker-socket-live.ts);
+      ARCH_BASELINE.json (only if a layer moves, by gantry arch check --ratchet
+      --allow-raise). Not changed: every existing admission test, the cage
+      sandbox probe's node:net (S4.4), the launch and dispatch spawns (S2.7),
+      the node:net ban for the whole tree (S3.8), docs/CHANGELOG.md (no
       behaviour change). Owner decisions (2026-12-17, approved with this draft):
       (1) one broker socket service with two scoped operations, listen(path,
       onConnection) and connect(path), each an acquireRelease: releasing listen
       closes the server and removes the socket file, releasing connect destroys
       the socket; connections are typed as Duplex, so no node:net type leaves
-      platform.ts; BrokerSocketLive is provided only by the broker (PlatformLive
+      packages/git/src/broker-socket-live.ts; BrokerSocketLive lives in
+      packages/git/src/broker-socket-live.ts, not platform.ts (amended
+      2026-12-17 after PR #449 CI: the cage bundles platform.ts, and its network
+      check found node:net), and is provided only by the broker (PlatformLive
       and PlatformSyncLive do not include it); BrokerSocketTest is an in-memory
       layer of stream pairs keyed by path, with no files; (2) startBroker,
       sendBrokerMessage and sendBrokerRaw keep their Promise APIs, results and
@@ -207,79 +302,18 @@ interrogation:
       lock, and a request sent after close is never served; on the test layer, a
       connect after scope close fails with SocketFailed; (5) A2.10b: an esbuild
       metafile of serve.ts bundled for node contains no ws, NodeSocket or
-      NodeSocketServer, checked in broker-scope.test.ts; (6) A2.10: every
-      existing admission test passes unchanged; (7) not in scope: the cage
-      sandbox probe's node:net (S4.4), the launch and dispatch spawns (S2.7),
-      the node:net ban for the whole tree (S3.8). Budget: at most 300 changed
-      lines (spec S2.6). No trace rows: the evidence is
-      .gitagent/runs/MSN-0438.json written by gantry verify --record (RULES
-      §3)."
+      NodeSocketServer, checked in broker-scope.test.ts, which also checks that
+      serve.ts reaches broker-socket-live.ts; the gate runs
+      packages/opengantry-cage/tests/bundle-net.test.mjs, so the cage bundle
+      stays network-clean; (6) A2.10: every existing admission test passes
+      unchanged; (7) not in scope: the cage sandbox probe's node:net (S4.4), the
+      launch and dispatch spawns (S2.7), the node:net ban for the whole tree
+      (S3.8). Budget: at most 300 changed lines (spec S2.6). No trace rows: the
+      evidence is .gitagent/runs/MSN-0438.json written by gantry verify --record
+      (RULES §3)."
     adr_refs:
       - ADR-0052
       - ADR-0049
-  - finding_id: d878e4057279
-    kind: missing_test_criteria
-    question: Gate command is not on the skill allowlist. Authorize this gate and
-      its success criteria on the record.
-    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
-      --test dist/packages/git/tests/git.test.js
-      dist/packages/git/tests/git-service.test.js
-      dist/packages/git/tests/fs-service.test.js
-      dist/packages/git/tests/platform.test.js
-      dist/packages/git/tests/platform-contract.test.js
-      dist/packages/core/tests/refusal.test.js
-      dist/packages/core/tests/law-structural.test.js && node --import
-      ./dist/cli/tests/test-tmpdir-setup.js --test
-      dist/cli/tests/admission/broker-process.test.js
-      dist/cli/tests/admission/broker-sandbox-host.test.js
-      dist/cli/tests/admission/broker.test.js
-      dist/cli/tests/admission/descendant-stop.test.js
-      dist/cli/tests/admission/host-brokers-lifecycle.test.js
-      dist/cli/tests/admission/host-brokers-reconcile.test.js
-      dist/cli/tests/admission/host-brokers.test.js
-      dist/cli/tests/admission/journal-file.test.js
-      dist/cli/tests/admission/launch.test.js
-      dist/cli/tests/admission/relay.test.js
-      dist/cli/tests/admission/serve-host.test.js
-      dist/cli/tests/admission/broker-scope.test.js
-      dist/cli/tests/admission-command.test.js
-      dist/cli/tests/admission-probe-host.test.js
-      dist/cli/tests/arch-structural.test.js && npm run pack:check && npm run
-      test:conformance && node scripts/conformance-ledger-check.mjs
-      origin/release/5.0 && node dist/cli/index.js arch check" with documented
-      success substring for verify.
-    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
-      --test dist/packages/git/tests/git.test.js
-      dist/packages/git/tests/git-service.test.js
-      dist/packages/git/tests/fs-service.test.js
-      dist/packages/git/tests/platform.test.js
-      dist/packages/git/tests/platform-contract.test.js
-      dist/packages/core/tests/refusal.test.js
-      dist/packages/core/tests/law-structural.test.js && node --import
-      ./dist/cli/tests/test-tmpdir-setup.js --test
-      dist/cli/tests/admission/broker-process.test.js
-      dist/cli/tests/admission/broker-sandbox-host.test.js
-      dist/cli/tests/admission/broker.test.js
-      dist/cli/tests/admission/descendant-stop.test.js
-      dist/cli/tests/admission/host-brokers-lifecycle.test.js
-      dist/cli/tests/admission/host-brokers-reconcile.test.js
-      dist/cli/tests/admission/host-brokers.test.js
-      dist/cli/tests/admission/journal-file.test.js
-      dist/cli/tests/admission/launch.test.js
-      dist/cli/tests/admission/relay.test.js
-      dist/cli/tests/admission/serve-host.test.js
-      dist/cli/tests/admission/broker-scope.test.js
-      dist/cli/tests/admission-command.test.js
-      dist/cli/tests/admission-probe-host.test.js
-      dist/cli/tests/arch-structural.test.js && npm run pack:check && npm run
-      test:conformance && node scripts/conformance-ledger-check.mjs
-      origin/release/5.0 && node dist/cli/index.js arch check` runs
-      ./scripts/dev-validate-core.sh (the substrate allowlist gate) followed by
-      the named commands, each of which must exit 0; success is exit 0 of the
-      whole command.
-    adr_refs:
-      - ADR-0052
-      - ADR-0039
   - finding_id: e98547caadb1
     kind: adr_conflict
     question: Intent may relate to ADR-0045. Accept ADR decision, reject
@@ -293,7 +327,7 @@ interrogation:
     adr_refs:
       - ADR-0052
       - ADR-0045
-interrogation_sha256: fa90859bd44b155aeae1f995bb2f6fb63d303210db696e46b2827df0eb4ca703
+interrogation_sha256: 66d8f936187746c05d26d2b71a0cb16725a023ad601573d0f7f9335e6d43dd16
 declared_paths:
   - .gitagent/missions/MSN-0438.admission-broker-socket-scope.yaml
   - .gitagent/out-of-scope/ADR-0064-effect-migration.md
@@ -303,6 +337,7 @@ declared_paths:
   - EXECUTOR_LOG.md
   - packages/core/src/error-codes.ts
   - packages/core/src/refusal.ts
+  - packages/git/src/broker-socket-live.ts
   - packages/git/src/platform.ts
   - packages/git/src/services.ts
   - packages/git/src/testing/broker-socket-test.ts
@@ -310,6 +345,7 @@ declared_paths:
   - packages/missions/src/admission/launch.ts
   - packages/missions/src/admission/serve.ts
   - packages/missions/src/mission-verify/run-record.ts
+  - scripts/bundle-net-check.mjs
   - src/cli/commands/admission.ts
   - src/cli/tests/admission/broker-scope.test.ts
 contract:
@@ -322,6 +358,7 @@ contract:
     - EXECUTOR_LOG.md
     - packages/core/src/error-codes.ts
     - packages/core/src/refusal.ts
+    - packages/git/src/broker-socket-live.ts
     - packages/git/src/platform.ts
     - packages/git/src/services.ts
     - packages/git/src/testing/broker-socket-test.ts
@@ -329,6 +366,7 @@ contract:
     - packages/missions/src/admission/launch.ts
     - packages/missions/src/admission/serve.ts
     - packages/missions/src/mission-verify/run-record.ts
+    - scripts/bundle-net-check.mjs
     - src/cli/commands/admission.ts
     - src/cli/tests/admission/broker-scope.test.ts
   forbidden_zones:
@@ -336,4 +374,4 @@ contract:
     - .github/workflows/
     - TARGET_ARCHITECTURE.yaml
   allow_dynamic_specifiers: true
-contract_sha256: 70e4c0a0695361eec599c7afd5582818342a77403de36d46f0922857f6945ce3
+contract_sha256: 56c021a350adc2fe2617473ed849a6ed74a6ec69c2fd06119ef938db2f6cb878
