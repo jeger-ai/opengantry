@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0441",
+  "mission_path": ".gitagent/missions/MSN-0441.mcp-effect-schema-edge.yaml",
+  "head": "63724e1d30c4f7287eee0478cf3fdccd8e3f85bf",
+  "tree": "cc158d107acd64754e86d45b9cc231888c5e265e",
+  "law_sha256": "eba409604a2acc79d2dc5b1e1120a66a2cd90086f1d9c5ed96207e41c63ebb57",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "npm run lint && npm run build && node --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import ./dist/cli/tests/test-tmpdir-setup.js --test \"dist/cli/tests/**/*.test.js\" && npm run test:packages && npm run test:cage && npm run test:verify && npm run pack:check && npm run test:conformance && node scripts/conformance-ledger-check.mjs origin/release/5.0 && ./scripts/validate-mcp-dogfood.sh && node dist/cli/index.js arch check",
+      "exit": 0,
+      "duration_ms": 228798,
+      "output_sha256": "8b50dfb5f5db8e3fbce09adc9b5830b8c9bd37b3f03dcb54912eb66b78329a3a"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-12-17T21:15:31.146Z"
+}
