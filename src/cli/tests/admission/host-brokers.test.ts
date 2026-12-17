@@ -35,6 +35,7 @@ import {
   type HostRepo,
 } from "./host-fixtures.js";
 import type { BrokerResponse } from "#missions/admission/broker.js";
+import { decodeStrict } from "#core/schemas/issues.js";
 
 function setup() {
   const repo = hostRepo();
@@ -820,14 +821,14 @@ test("delivery.mutate: a full page of pull requests is refused as ambiguous, and
 });
 
 test("GitHub Enterprise Server: an apiBaseUrl of https://HOST/api/v3 is accepted, and the token exchange and the create go under it", async () => {
-  const ok = (u: string): boolean => hostConfigSchema.safeParse({ ...hostConfig(), github: { ...hostConfig().github, apiBaseUrl: u } }).success;
+  const ok = (u: string): boolean => decodeStrict(hostConfigSchema, { ...hostConfig(), github: { ...hostConfig().github, apiBaseUrl: u } }) !== null;
   assert.equal(ok("https://ghe.example.com/api/v3"), true);
   assert.equal(ok("https://ghe.example.com/api/v3/"), true);
   assert.equal(ok("https://ghe.example.com/"), true);
   for (const bad of ["https://ghe.example.com/api", "https://ghe.example.com/api/v3/x", "https://ghe.example.com/other", "https://ghe.example.com/api/v3?x=1", "https://ghe.example.com/api/v3#f", "https://u:p@ghe.example.com/api/v3", "http://ghe.example.com/api/v3"]) {
     assert.equal(ok(bad), false, bad);
   }
-  const gitOk = hostConfigSchema.safeParse({ ...hostConfig(), github: { ...hostConfig().github, gitBaseUrl: "https://ghe.example.com/api/v3" } }).success;
+  const gitOk = decodeStrict(hostConfigSchema, { ...hostConfig(), github: { ...hostConfig().github, gitBaseUrl: "https://ghe.example.com/api/v3" } }) !== null;
   assert.equal(gitOk, false, "only the API base may carry the /api/v3 path");
   await withFake(async (fake) => {
     fake.apiPrefix = "/api/v3";

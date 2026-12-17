@@ -9,6 +9,7 @@ import path from "node:path";
 import os from "node:os";
 import { CONTRACT_DIGEST, brokerRepo, journalTrail, manualClock, openBroker, spawnMessage, template, writeMessage, writePolicy } from "./fixtures.js";
 import { buildAdmissionRequest, posixFileRef } from "#missions/admission/client.js";
+import { Schema } from "effect";
 import { brokerArgsSchemas, checkProcessSpawn, checkWorkspaceWrite, type DispatchCheck, type WriteIo } from "#missions/admission/dispatch.js";
 
 const isRoot = process.getuid?.() === 0;
@@ -449,7 +450,7 @@ test("denial budget: refusals are journaled until it is spent, then new requests
 /** A write request and its check, built through the broker's own prepare (the request is never dispatched by it). */
 function writeCheck(broker: ReturnType<typeof setup>["broker"], root: string, rel: string, content: string, io?: WriteIo): DispatchCheck {
   const msg = writeMessage(broker, root, rel, content);
-  return checkWorkspaceWrite(msg.request as never, brokerArgsSchemas["workspace.write"].parse(msg.args), io);
+  return checkWorkspaceWrite(msg.request as never, Schema.decodeUnknownSync(brokerArgsSchemas["workspace.write"])(msg.args), io);
 }
 
 const failingFsync = (failAt: number): WriteIo => {
@@ -536,7 +537,7 @@ test("process.spawn: an executable rewritten in place after the check runs the v
   fs.writeFileSync(tool, '#!/bin/sh\necho ORIGINAL > "$1"\n', { mode: 0o755 });
   const msg = spawnMessage(broker, root, [tool, "out.txt"]);
   const privateDir = fs.mkdtempSync(path.join(os.tmpdir(), "og-private-"));
-  const check = checkProcessSpawn(msg.request as never, brokerArgsSchemas["process.spawn"].parse(msg.args), 5000, privateDir);
+  const check = checkProcessSpawn(msg.request as never, Schema.decodeUnknownSync(brokerArgsSchemas["process.spawn"])(msg.args), 5000, privateDir);
   assert.equal(check.ok, true, check.ok ? "" : check.detail);
   if (!check.ok) return;
   fs.writeFileSync(tool, '#!/bin/sh\necho EVIL > "$1"\n');
@@ -552,7 +553,7 @@ test("process.spawn: a private directory that is not 0700 and ours refuses befor
   const msg = spawnMessage(broker, root, ["touch", "never.txt"]);
   const privateDir = fs.mkdtempSync(path.join(os.tmpdir(), "og-private-"));
   fs.chmodSync(privateDir, 0o755);
-  const check = checkProcessSpawn(msg.request as never, brokerArgsSchemas["process.spawn"].parse(msg.args), 5000, privateDir);
+  const check = checkProcessSpawn(msg.request as never, Schema.decodeUnknownSync(brokerArgsSchemas["process.spawn"])(msg.args), 5000, privateDir);
   assert.equal(check.ok, false);
   assert.match(check.ok ? "" : check.detail, /mode 0700/);
 });

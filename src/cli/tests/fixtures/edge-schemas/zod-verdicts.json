@@ -1,0 +1,974 @@
+{
+ "verify-input": {
+  "verify-input:seed": {
+   "ok": true,
+   "paths": []
+  },
+  "verify-input:seed#drop:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ]
+  },
+  "verify-input:seed#retype:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ]
+  },
+  "verify-input:seed#drop:/job": {
+   "ok": false,
+   "paths": [
+    "/job"
+   ]
+  },
+  "verify-input:seed#retype:/job": {
+   "ok": false,
+   "paths": [
+    "/job"
+   ]
+  },
+  "verify-input:seed#drop:/job/repository": {
+   "ok": false,
+   "paths": [
+    "/job/repository"
+   ]
+  },
+  "verify-input:seed#retype:/job/repository": {
+   "ok": false,
+   "paths": [
+    "/job/repository"
+   ]
+  },
+  "verify-input:seed#drop:/job/workItem": {
+   "ok": false,
+   "paths": [
+    "/job/workItem"
+   ]
+  },
+  "verify-input:seed#retype:/job/workItem": {
+   "ok": false,
+   "paths": [
+    "/job/workItem"
+   ]
+  },
+  "verify-input:seed#drop:/job/attempt": {
+   "ok": false,
+   "paths": [
+    "/job/attempt"
+   ]
+  },
+  "verify-input:seed#retype:/job/attempt": {
+   "ok": false,
+   "paths": [
+    "/job/attempt"
+   ]
+  },
+  "verify-input:seed#drop:/job/record": {
+   "ok": false,
+   "paths": [
+    "/job/record"
+   ]
+  },
+  "verify-input:seed#retype:/job/record": {
+   "ok": false,
+   "paths": [
+    "/job/record"
+   ]
+  },
+  "verify-input:seed#drop:/job/base": {
+   "ok": false,
+   "paths": [
+    "/job/base"
+   ]
+  },
+  "verify-input:seed#retype:/job/base": {
+   "ok": false,
+   "paths": [
+    "/job/base"
+   ]
+  },
+  "verify-input:seed#drop:/authorization": {
+   "ok": false,
+   "paths": [
+    "/authorization"
+   ]
+  },
+  "verify-input:seed#retype:/authorization": {
+   "ok": false,
+   "paths": [
+    "/authorization"
+   ]
+  },
+  "verify-input:seed#drop:/authorization/repository": {
+   "ok": false,
+   "paths": [
+    "/authorization/repository"
+   ]
+  },
+  "verify-input:seed#retype:/authorization/repository": {
+   "ok": false,
+   "paths": [
+    "/authorization/repository"
+   ]
+  },
+  "verify-input:seed#drop:/authorization/workItem": {
+   "ok": false,
+   "paths": [
+    "/authorization/workItem"
+   ]
+  },
+  "verify-input:seed#retype:/authorization/workItem": {
+   "ok": false,
+   "paths": [
+    "/authorization/workItem"
+   ]
+  },
+  "verify-input:seed#drop:/authorization/attempt": {
+   "ok": false,
+   "paths": [
+    "/authorization/attempt"
+   ]
+  },
+  "verify-input:seed#retype:/authorization/attempt": {
+   "ok": false,
+   "paths": [
+    "/authorization/attempt"
+   ]
+  },
+  "verify-input:seed#drop:/authorization/record": {
+   "ok": false,
+   "paths": [
+    "/authorization/record"
+   ]
+  },
+  "verify-input:seed#retype:/authorization/record": {
+   "ok": false,
+   "paths": [
+    "/authorization/record"
+   ]
+  },
+  "verify-input:seed#drop:/authorization/base": {
+   "ok": false,
+   "paths": [
+    "/authorization/base"
+   ]
+  },
+  "verify-input:seed#retype:/authorization/base": {
+   "ok": false,
+   "paths": [
+    "/authorization/base"
+   ]
+  },
+  "verify-input:seed#drop:/authorization/allowed": {
+   "ok": false,
+   "paths": [
+    "/authorization/allowed"
+   ]
+  },
+  "verify-input:seed#retype:/authorization/allowed": {
+   "ok": false,
+   "paths": [
+    "/authorization/allowed"
+   ]
+  },
+  "verify-input:seed#drop:/authorization/allowed/0": {
+   "ok": true,
+   "paths": []
+  },
+  "verify-input:seed#retype:/authorization/allowed/0": {
+   "ok": false,
+   "paths": [
+    "/authorization/allowed/0"
+   ]
+  },
+  "verify-input:seed#drop:/authorization/gates": {
+   "ok": false,
+   "paths": [
+    "/authorization/gates"
+   ]
+  },
+  "verify-input:seed#retype:/authorization/gates": {
+   "ok": false,
+   "paths": [
+    "/authorization/gates"
+   ]
+  },
+  "verify-input:seed#drop:/authorization/gates/0": {
+   "ok": false,
+   "paths": [
+    "/authorization/gates"
+   ]
+  },
+  "verify-input:seed#retype:/authorization/gates/0": {
+   "ok": false,
+   "paths": [
+    "/authorization/gates/0"
+   ]
+  },
+  "verify-input:seed#drop:/candidate": {
+   "ok": false,
+   "paths": [
+    "/candidate"
+   ]
+  },
+  "verify-input:seed#retype:/candidate": {
+   "ok": false,
+   "paths": [
+    "/candidate"
+   ]
+  },
+  "verify-input:seed#drop:/policy": {
+   "ok": false,
+   "paths": [
+    "/policy"
+   ]
+  },
+  "verify-input:seed#retype:/policy": {
+   "ok": false,
+   "paths": [
+    "/policy"
+   ]
+  },
+  "verify-input:seed#drop:/policy/base": {
+   "ok": false,
+   "paths": [
+    "/policy/base"
+   ]
+  },
+  "verify-input:seed#retype:/policy/base": {
+   "ok": false,
+   "paths": [
+    "/policy/base"
+   ]
+  },
+  "verify-input:seed#drop:/policy/forbidden": {
+   "ok": false,
+   "paths": [
+    "/policy/forbidden"
+   ]
+  },
+  "verify-input:seed#retype:/policy/forbidden": {
+   "ok": false,
+   "paths": [
+    "/policy/forbidden"
+   ]
+  },
+  "verify-input:seed#drop:/policy/forbidden/0": {
+   "ok": true,
+   "paths": []
+  },
+  "verify-input:seed#retype:/policy/forbidden/0": {
+   "ok": false,
+   "paths": [
+    "/policy/forbidden/0"
+   ]
+  },
+  "verify-input:seed#drop:/policy/tier2": {
+   "ok": false,
+   "paths": [
+    "/policy/tier2"
+   ]
+  },
+  "verify-input:seed#retype:/policy/tier2": {
+   "ok": false,
+   "paths": [
+    "/policy/tier2"
+   ]
+  },
+  "verify-input:seed#drop:/policy/tier2/0": {
+   "ok": true,
+   "paths": []
+  },
+  "verify-input:seed#retype:/policy/tier2/0": {
+   "ok": false,
+   "paths": [
+    "/policy/tier2/0"
+   ]
+  },
+  "verify-input:seed#drop:/policy/tier3": {
+   "ok": false,
+   "paths": [
+    "/policy/tier3"
+   ]
+  },
+  "verify-input:seed#retype:/policy/tier3": {
+   "ok": false,
+   "paths": [
+    "/policy/tier3"
+   ]
+  },
+  "verify-input:seed#drop:/policy/tier3/0": {
+   "ok": true,
+   "paths": []
+  },
+  "verify-input:seed#retype:/policy/tier3/0": {
+   "ok": false,
+   "paths": [
+    "/policy/tier3/0"
+   ]
+  },
+  "verify-input:seed#drop:/policy/protectedChecks": {
+   "ok": false,
+   "paths": [
+    "/policy/protectedChecks"
+   ]
+  },
+  "verify-input:seed#retype:/policy/protectedChecks": {
+   "ok": false,
+   "paths": [
+    "/policy/protectedChecks"
+   ]
+  },
+  "verify-input:seed#drop:/policy/protectedChecks/0": {
+   "ok": true,
+   "paths": []
+  },
+  "verify-input:seed#retype:/policy/protectedChecks/0": {
+   "ok": false,
+   "paths": [
+    "/policy/protectedChecks/0"
+   ]
+  },
+  "verify-input:seed#drop:/policy/executableChanges": {
+   "ok": false,
+   "paths": [
+    "/policy/executableChanges"
+   ]
+  },
+  "verify-input:seed#retype:/policy/executableChanges": {
+   "ok": false,
+   "paths": [
+    "/policy/executableChanges"
+   ]
+  },
+  "verify-input:seed#drop:/policy/executableChanges/0": {
+   "ok": true,
+   "paths": []
+  },
+  "verify-input:seed#retype:/policy/executableChanges/0": {
+   "ok": false,
+   "paths": [
+    "/policy/executableChanges/0"
+   ]
+  },
+  "verify-input:seed#drop:/inventory": {
+   "ok": false,
+   "paths": [
+    "/inventory"
+   ]
+  },
+  "verify-input:seed#retype:/inventory": {
+   "ok": false,
+   "paths": [
+    "/inventory"
+   ]
+  },
+  "verify-input:seed#drop:/inventory/candidate": {
+   "ok": false,
+   "paths": [
+    "/inventory/candidate"
+   ]
+  },
+  "verify-input:seed#retype:/inventory/candidate": {
+   "ok": false,
+   "paths": [
+    "/inventory/candidate"
+   ]
+  },
+  "verify-input:seed#drop:/inventory/dirty": {
+   "ok": false,
+   "paths": [
+    "/inventory/dirty"
+   ]
+  },
+  "verify-input:seed#retype:/inventory/dirty": {
+   "ok": false,
+   "paths": [
+    "/inventory/dirty"
+   ]
+  },
+  "verify-input:seed#drop:/evidence": {
+   "ok": false,
+   "paths": [
+    "/evidence"
+   ]
+  },
+  "verify-input:seed#retype:/evidence": {
+   "ok": false,
+   "paths": [
+    "/evidence"
+   ]
+  },
+  "verify-input:seed#drop:/evidence/0": {
+   "ok": true,
+   "paths": []
+  },
+  "verify-input:seed#retype:/evidence/0": {
+   "ok": false,
+   "paths": [
+    "/evidence/0"
+   ]
+  },
+  "verify-input:seed#drop:/evidence/0/gate": {
+   "ok": false,
+   "paths": [
+    "/evidence/0/gate"
+   ]
+  },
+  "verify-input:seed#retype:/evidence/0/gate": {
+   "ok": false,
+   "paths": [
+    "/evidence/0/gate"
+   ]
+  },
+  "verify-input:seed#drop:/evidence/0/candidate": {
+   "ok": false,
+   "paths": [
+    "/evidence/0/candidate"
+   ]
+  },
+  "verify-input:seed#retype:/evidence/0/candidate": {
+   "ok": false,
+   "paths": [
+    "/evidence/0/candidate"
+   ]
+  },
+  "verify-input:seed#drop:/evidence/0/record": {
+   "ok": false,
+   "paths": [
+    "/evidence/0/record"
+   ]
+  },
+  "verify-input:seed#retype:/evidence/0/record": {
+   "ok": false,
+   "paths": [
+    "/evidence/0/record"
+   ]
+  },
+  "verify-input:seed#drop:/evidence/0/passed": {
+   "ok": false,
+   "paths": [
+    "/evidence/0/passed"
+   ]
+  },
+  "verify-input:seed#retype:/evidence/0/passed": {
+   "ok": false,
+   "paths": [
+    "/evidence/0/passed"
+   ]
+  },
+  "verify-input:seed#drop:/amendments": {
+   "ok": false,
+   "paths": [
+    "/amendments"
+   ]
+  },
+  "verify-input:seed#retype:/amendments": {
+   "ok": false,
+   "paths": [
+    "/amendments"
+   ]
+  },
+  "verify-input:seed#drop:/amendments/0": {
+   "ok": true,
+   "paths": []
+  },
+  "verify-input:seed#retype:/amendments/0": {
+   "ok": false,
+   "paths": [
+    "/amendments/0"
+   ]
+  },
+  "verify-input:seed#drop:/amendments/0/record": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/record"
+   ]
+  },
+  "verify-input:seed#retype:/amendments/0/record": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/record"
+   ]
+  },
+  "verify-input:seed#drop:/amendments/0/approver": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/approver"
+   ]
+  },
+  "verify-input:seed#retype:/amendments/0/approver": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/approver"
+   ]
+  },
+  "verify-input:seed#drop:/amendments/0/path": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/path"
+   ]
+  },
+  "verify-input:seed#retype:/amendments/0/path": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/path"
+   ]
+  },
+  "verify-input:seed#drop:/amendments/0/baseBlob": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/baseBlob"
+   ]
+  },
+  "verify-input:seed#retype:/amendments/0/baseBlob": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/baseBlob"
+   ]
+  },
+  "verify-input:seed#drop:/amendments/0/offset": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/offset"
+   ]
+  },
+  "verify-input:seed#retype:/amendments/0/offset": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/offset"
+   ]
+  },
+  "verify-input:seed#drop:/amendments/0/oldLiteral": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/oldLiteral"
+   ]
+  },
+  "verify-input:seed#retype:/amendments/0/oldLiteral": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/oldLiteral"
+   ]
+  },
+  "verify-input:seed#drop:/amendments/0/newLiteral": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/newLiteral"
+   ]
+  },
+  "verify-input:seed#retype:/amendments/0/newLiteral": {
+   "ok": false,
+   "paths": [
+    "/amendments/0/newLiteral"
+   ]
+  },
+  "verify-input:seed#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ]
+  },
+  "verify-input:seed#unknown:/job": {
+   "ok": false,
+   "paths": [
+    "/job"
+   ]
+  },
+  "verify-input:seed#unknown:/authorization": {
+   "ok": false,
+   "paths": [
+    "/authorization"
+   ]
+  },
+  "verify-input:seed#unknown:/policy": {
+   "ok": false,
+   "paths": [
+    "/policy"
+   ]
+  },
+  "verify-input:seed#unknown:/inventory": {
+   "ok": false,
+   "paths": [
+    "/inventory"
+   ]
+  },
+  "verify-input:seed#unknown:/evidence/0": {
+   "ok": false,
+   "paths": [
+    "/evidence/0"
+   ]
+  },
+  "verify-input:seed#unknown:/amendments/0": {
+   "ok": false,
+   "paths": [
+    "/amendments/0"
+   ]
+  }
+ },
+ "host-config": {
+  "host-config:seed": {
+   "ok": true,
+   "paths": []
+  },
+  "host-config:seed#drop:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ]
+  },
+  "host-config:seed#retype:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ]
+  },
+  "host-config:seed#drop:/github": {
+   "ok": false,
+   "paths": [
+    "/github"
+   ]
+  },
+  "host-config:seed#retype:/github": {
+   "ok": false,
+   "paths": [
+    "/github"
+   ]
+  },
+  "host-config:seed#drop:/github/repository": {
+   "ok": false,
+   "paths": [
+    "/github/repository"
+   ]
+  },
+  "host-config:seed#retype:/github/repository": {
+   "ok": false,
+   "paths": [
+    "/github/repository"
+   ]
+  },
+  "host-config:seed#drop:/github/apiBaseUrl": {
+   "ok": true,
+   "paths": []
+  },
+  "host-config:seed#retype:/github/apiBaseUrl": {
+   "ok": false,
+   "paths": [
+    "/github/apiBaseUrl"
+   ]
+  },
+  "host-config:seed#drop:/github/gitBaseUrl": {
+   "ok": true,
+   "paths": []
+  },
+  "host-config:seed#retype:/github/gitBaseUrl": {
+   "ok": false,
+   "paths": [
+    "/github/gitBaseUrl"
+   ]
+  },
+  "host-config:seed#drop:/github/protectedBranches": {
+   "ok": true,
+   "paths": []
+  },
+  "host-config:seed#retype:/github/protectedBranches": {
+   "ok": false,
+   "paths": [
+    "/github/protectedBranches"
+   ]
+  },
+  "host-config:seed#drop:/github/protectedBranches/0": {
+   "ok": true,
+   "paths": []
+  },
+  "host-config:seed#retype:/github/protectedBranches/0": {
+   "ok": false,
+   "paths": [
+    "/github/protectedBranches/0"
+   ]
+  },
+  "host-config:seed#drop:/github/credential": {
+   "ok": false,
+   "paths": [
+    "/github/credential"
+   ]
+  },
+  "host-config:seed#retype:/github/credential": {
+   "ok": false,
+   "paths": [
+    "/github/credential"
+   ]
+  },
+  "host-config:seed#drop:/github/credential/kind": {
+   "ok": false,
+   "paths": [
+    "/github/credential/kind"
+   ]
+  },
+  "host-config:seed#retype:/github/credential/kind": {
+   "ok": false,
+   "paths": [
+    "/github/credential/kind"
+   ]
+  },
+  "host-config:seed#drop:/github/credential/appId": {
+   "ok": false,
+   "paths": [
+    "/github/credential/appId"
+   ]
+  },
+  "host-config:seed#retype:/github/credential/appId": {
+   "ok": false,
+   "paths": [
+    "/github/credential/appId"
+   ]
+  },
+  "host-config:seed#drop:/github/credential/installationId": {
+   "ok": false,
+   "paths": [
+    "/github/credential/installationId"
+   ]
+  },
+  "host-config:seed#retype:/github/credential/installationId": {
+   "ok": false,
+   "paths": [
+    "/github/credential/installationId"
+   ]
+  },
+  "host-config:seed#drop:/github/credential/privateKeyFile": {
+   "ok": false,
+   "paths": [
+    "/github/credential/privateKeyFile"
+   ]
+  },
+  "host-config:seed#retype:/github/credential/privateKeyFile": {
+   "ok": false,
+   "paths": [
+    "/github/credential/privateKeyFile"
+   ]
+  },
+  "host-config:seed#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ]
+  },
+  "host-config:seed#unknown:/github": {
+   "ok": false,
+   "paths": [
+    "/github"
+   ]
+  },
+  "host-config:seed#unknown:/github/credential": {
+   "ok": false,
+   "paths": [
+    "/github/credential"
+   ]
+  }
+ },
+ "host-args-publish": {
+  "host-args-publish:seed": {
+   "ok": true,
+   "paths": []
+  },
+  "host-args-publish:seed#drop:/remote": {
+   "ok": false,
+   "paths": [
+    "/remote"
+   ]
+  },
+  "host-args-publish:seed#retype:/remote": {
+   "ok": false,
+   "paths": [
+    "/remote"
+   ]
+  },
+  "host-args-publish:seed#drop:/branch": {
+   "ok": false,
+   "paths": [
+    "/branch"
+   ]
+  },
+  "host-args-publish:seed#retype:/branch": {
+   "ok": false,
+   "paths": [
+    "/branch"
+   ]
+  },
+  "host-args-publish:seed#drop:/commit": {
+   "ok": false,
+   "paths": [
+    "/commit"
+   ]
+  },
+  "host-args-publish:seed#retype:/commit": {
+   "ok": false,
+   "paths": [
+    "/commit"
+   ]
+  },
+  "host-args-publish:seed#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ]
+  }
+ },
+ "host-args-pull": {
+  "host-args-pull:seed": {
+   "ok": true,
+   "paths": []
+  },
+  "host-args-pull:seed#drop:/head": {
+   "ok": false,
+   "paths": [
+    "/head"
+   ]
+  },
+  "host-args-pull:seed#retype:/head": {
+   "ok": false,
+   "paths": [
+    "/head"
+   ]
+  },
+  "host-args-pull:seed#drop:/base": {
+   "ok": false,
+   "paths": [
+    "/base"
+   ]
+  },
+  "host-args-pull:seed#retype:/base": {
+   "ok": false,
+   "paths": [
+    "/base"
+   ]
+  },
+  "host-args-pull:seed#drop:/title": {
+   "ok": false,
+   "paths": [
+    "/title"
+   ]
+  },
+  "host-args-pull:seed#retype:/title": {
+   "ok": false,
+   "paths": [
+    "/title"
+   ]
+  },
+  "host-args-pull:seed#drop:/body": {
+   "ok": false,
+   "paths": [
+    "/body"
+   ]
+  },
+  "host-args-pull:seed#retype:/body": {
+   "ok": false,
+   "paths": [
+    "/body"
+   ]
+  },
+  "host-args-pull:seed#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ]
+  }
+ },
+ "broker-args-write": {
+  "broker-args-write:seed": {
+   "ok": true,
+   "paths": []
+  },
+  "broker-args-write:seed#drop:/contentBase64": {
+   "ok": false,
+   "paths": [
+    "/contentBase64"
+   ]
+  },
+  "broker-args-write:seed#retype:/contentBase64": {
+   "ok": false,
+   "paths": [
+    "/contentBase64"
+   ]
+  },
+  "broker-args-write:seed#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ]
+  }
+ },
+ "broker-args-spawn": {
+  "broker-args-spawn:seed": {
+   "ok": true,
+   "paths": []
+  },
+  "broker-args-spawn:seed#drop:/argv": {
+   "ok": false,
+   "paths": [
+    "/argv"
+   ]
+  },
+  "broker-args-spawn:seed#retype:/argv": {
+   "ok": false,
+   "paths": [
+    "/argv"
+   ]
+  },
+  "broker-args-spawn:seed#drop:/argv/0": {
+   "ok": true,
+   "paths": []
+  },
+  "broker-args-spawn:seed#retype:/argv/0": {
+   "ok": false,
+   "paths": [
+    "/argv/0"
+   ]
+  },
+  "broker-args-spawn:seed#drop:/env": {
+   "ok": false,
+   "paths": [
+    "/env"
+   ]
+  },
+  "broker-args-spawn:seed#retype:/env": {
+   "ok": false,
+   "paths": [
+    "/env"
+   ]
+  },
+  "broker-args-spawn:seed#drop:/env/PATH": {
+   "ok": true,
+   "paths": []
+  },
+  "broker-args-spawn:seed#retype:/env/PATH": {
+   "ok": false,
+   "paths": [
+    "/env/PATH"
+   ]
+  },
+  "broker-args-spawn:seed#drop:/env/LANG": {
+   "ok": true,
+   "paths": []
+  },
+  "broker-args-spawn:seed#retype:/env/LANG": {
+   "ok": false,
+   "paths": [
+    "/env/LANG"
+   ]
+  },
+  "broker-args-spawn:seed#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ]
+  },
+  "broker-args-spawn:seed#unknown:/env": {
+   "ok": false,
+   "paths": [
+    "/env/x_unknown"
+   ]
+  }
+ }
+}

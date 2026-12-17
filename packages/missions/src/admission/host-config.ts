@@ -3,7 +3,8 @@
  * repository the broker publishes to, which branches it never pushes, and where its credential comes from. It lives in
  * the broker's state dir, next to the policy, outside the candidate's reach, and is checked like the policy file.
  */
-import { z } from "zod";
+import { Effect, Schema, SchemaTransformation } from "effect";
+import { taggedUnion } from "#core/schemas/issues.js";
 
 const HOST_CONFIG_SCHEMA = "opengantry.admission-host.v1";
 
@@ -13,61 +14,63 @@ const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.1", "localhost", "[::1]"];
  * An https base URL, or plain http on a loopback address only (a local test API never leaves the host). No path, except
  * that an API base may name exactly `/api/v3`, where GitHub Enterprise Server serves its REST API.
  */
+function validBaseUrl(u: string, allowApiPath: boolean): boolean {
+  try {
+    const url = new URL(u);
+    if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "" || u.includes("?") || u.includes("#")) return false;
+    const p = url.pathname.replace(/\/+$/, "");
+    if (p !== "" && !(allowApiPath && p === "/api/v3")) return false;
+    return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK_HOSTS.includes(url.hostname));
+  } catch {
+    return false;
+  }
+}
+
 const baseUrl = (allowApiPath: boolean) =>
-  z
-    .string()
-    .max(256)
-    .refine(
-      (u) => {
-        try {
-          const url = new URL(u);
-          if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "" || u.includes("?") || u.includes("#")) return false;
-          const p = url.pathname.replace(/\/+$/, "");
-          if (p !== "" && !(allowApiPath && p === "/api/v3")) return false;
-          return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK_HOSTS.includes(url.hostname));
-        } catch {
-          return false;
-        }
-      },
-      allowApiPath
+  Schema.String.check(
+    Schema.isMaxLength(256),
+    Schema.makeFilter((u: string) =>
+      validBaseUrl(u, allowApiPath) ||
+      (allowApiPath
         ? "must be an https URL with no credentials or query and no path but /api/v3 (plain http only on a loopback address)"
-        : "must be an https URL with no path, credentials or query (plain http only on a loopback address)",
-    )
-    .transform((u) => u.replace(/\/+$/, ""));
+        : "must be an https URL with no path, credentials or query (plain http only on a loopback address)"),
+    ),
+  ).pipe(Schema.decodeTo(Schema.String, SchemaTransformation.transform({ decode: (u: string) => u.replace(/\/+$/, ""), encode: (u: string) => u })));
+
+/** A default, applied when the key is absent, as zod's .default was. */
+const withDefault =
+  <S extends Schema.Top>(value: S["Encoded"]) =>
+  (schema: S) =>
+    Schema.withDecodingDefaultKey<S>(Effect.succeed(value))(schema);
 
 /** One ref glob: `*` matches within a path segment, `**` across segments. */
-const branchPattern = z.string().regex(/^[A-Za-z0-9._/*-]{1,200}$/);
+const branchPattern = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._/*-]{1,200}$/u));
 
-const credential = z.discriminatedUnion("kind", [
-  z
-    .object({
-      kind: z.literal("github-app"),
-      appId: z.string().regex(/^\d{1,20}$/),
-      installationId: z.string().regex(/^\d{1,20}$/),
-      /** The App's private key (PEM): relative to `<state root>/admission/`, or absolute under it. */
-      privateKeyFile: z.string().min(1).max(1024),
-    })
-    .strict(),
-  z.object({ kind: z.literal("github-actions-oidc") }).strict(),
+const credential = taggedUnion("kind", [
+  Schema.Struct({
+    kind: Schema.Literal("github-app"),
+    appId: Schema.String.check(Schema.isPattern(/^\d{1,20}$/u)),
+    installationId: Schema.String.check(Schema.isPattern(/^\d{1,20}$/u)),
+    /** The App's private key (PEM): relative to `<state root>/admission/`, or absolute under it. */
+    privateKeyFile: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
+  }),
+  Schema.Struct({ kind: Schema.Literal("github-actions-oidc") }),
 ]);
 
-export const hostConfigSchema = z
-  .object({
-    schema: z.literal(HOST_CONFIG_SCHEMA),
-    github: z
-      .object({
-        repository: z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/),
-        /** `https://api.github.com`, or `https://<host>/api/v3` for GitHub Enterprise Server. */
-        apiBaseUrl: baseUrl(true).default("https://api.github.com"),
-        gitBaseUrl: baseUrl(false).default("https://github.com"),
-        /** Branches the broker never pushes, besides the remote's default branch (always refused). */
-        protectedBranches: z.array(branchPattern).max(64).default([]),
-        credential,
-      })
-      .strict(),
-  })
-  .strict();
-export type HostConfig = z.infer<typeof hostConfigSchema>;
+/** MSN-0440 (S2.8): Effect Schema; decode with decodeStrict (#core/schemas/issues.js), unknown keys refused. */
+export const hostConfigSchema = Schema.Struct({
+  schema: Schema.Literal(HOST_CONFIG_SCHEMA),
+  github: Schema.Struct({
+    repository: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/u)),
+    /** `https://api.github.com`, or `https://<host>/api/v3` for GitHub Enterprise Server. */
+    apiBaseUrl: baseUrl(true).pipe(withDefault("https://api.github.com")),
+    gitBaseUrl: baseUrl(false).pipe(withDefault("https://github.com")),
+    /** Branches the broker never pushes, besides the remote's default branch (always refused). */
+    protectedBranches: Schema.Array(branchPattern).check(Schema.isMaxLength(64)).pipe(withDefault([])),
+    credential,
+  }),
+});
+export type HostConfig = typeof hostConfigSchema.Type;
 
 /** A branch name the broker will name in a refspec: git's ref rules, conservatively. */
 export function validBranchName(b: string): boolean {

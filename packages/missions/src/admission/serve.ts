@@ -20,7 +20,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
-import { Effect, Exit, Scope } from "effect";
+import { Effect, Exit, Schema, Scope } from "effect";
 import { ADMISSION_HARNESSES, ADMISSION_PLATFORMS, ADMISSION_SCHEMA_IDS, type AdmissionHarness, type AdmissionPlatform, type AdmissionReceipt } from "#core/schemas/admission-schema.js";
 import { GANTRY_STATE_HOME_REL } from "#core/secret-paths.js";
 import { AdmissionBroker, denialBudgetResponse, malformed, policyFileProblem, tooManyConnectionsResponse, type BrokerConfig, type BrokerResponse } from "./broker.js";
@@ -34,8 +34,7 @@ import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { BrokerSocketLive } from "#git/broker-socket-live.js";
 import { BrokerSocket } from "#git/services.js";
-import { formatSchemaProblems } from "#core/schemas/issues.js";
-import { z } from "zod";
+import { decodeStrict, formatSchemaProblems, schemaProblems } from "#core/schemas/issues.js";
 import { hostConfigSchema } from "./host-config.js";
 import { brokerGitDir } from "./host-git-objects.js";
 import { GitHubAppCredentialProvider, HostCredentialError } from "./host-credentials.js";
@@ -233,9 +232,8 @@ function readHostConfiguration(file: string): unknown {
 }
 
 function githubHostBrokers(value: unknown, adminDir: string): Omit<HostBrokerContext, "gitDir"> {
-  const parsed = hostConfigSchema.safeParse(value);
-  if (!parsed.success) throw new BrokerSetupError("config", `the host config (opengantry.admission-host.v1): ${formatSchemaProblems(parsed.error.issues)}`);
-  const config = parsed.data;
+  const config = decodeStrict(hostConfigSchema, value);
+  if (config === null) throw new BrokerSetupError("config", `the host config (opengantry.admission-host.v1): ${formatSchemaProblems(schemaProblems(hostConfigSchema, value) ?? [])}`);
   const c = config.github.credential;
   if (c.kind === "github-actions-oidc") {
     throw new BrokerSetupError("config", "the github-actions-oidc credential is not implemented yet: GitHub does not exchange an Actions OIDC token for an installation token without a separate exchange service; use github-app");
@@ -249,16 +247,22 @@ function githubHostBrokers(value: unknown, adminDir: string): Omit<HostBrokerCon
   return { config, credentials };
 }
 
+/** The Linux dependency host's config (MSN-0440, S2.8: Effect Schema, unknown keys refused). */
+const dependencyHostSchema = Schema.Struct({
+  schema: Schema.Literal("opengantry.dependency-host.v1"),
+  base: Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u)),
+});
+
 function dispatchConfiguration(plan: BrokerPlan): Pick<BrokerConfig, "dependency" | "hostBrokers"> {
   if (plan.hostConfigFile === null) return {};
   const value = readHostConfiguration(plan.hostConfigFile);
   if (value && typeof value === "object" && "schema" in value && value.schema === "opengantry.dependency-host.v1") {
-    const parsed = z.object({ schema: z.literal("opengantry.dependency-host.v1"), base: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/) }).strict().safeParse(value);
-    if (!parsed.success || process.platform !== "linux") throw new BrokerSetupError("config", "invalid Linux dependency host configuration");
+    const parsed = decodeStrict(dependencyHostSchema, value);
+    if (parsed === null || process.platform !== "linux") throw new BrokerSetupError("config", "invalid Linux dependency host configuration");
     const bundle = path.join(path.dirname(plan.hostConfigFile), "dependency.bundle");
     const stat = fs.lstatSync(bundle, { throwIfNoEntry: false });
     if (!stat?.isFile() || stat.uid !== process.getuid?.() || (stat.mode & 0o022) !== 0) throw new BrokerSetupError("config", "dependency.bundle must be an operator-owned regular file outside the worktree");
-    return { dependency: { base: parsed.data.base, bundle } };
+    return { dependency: { base: parsed.base, bundle } };
   }
   return { hostBrokers: { ...githubHostBrokers(value, path.dirname(plan.stateDir)), gitDir: plan.gitDir } };
 }

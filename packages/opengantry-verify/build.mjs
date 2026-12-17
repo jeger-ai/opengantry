@@ -1,6 +1,6 @@
 // Build the slim @jeger-ai/opengantry-verify package (ADR-0051): one ESM bundle per entry with shared chunks, the CLI's
 // own `gantry-verify` bin (src/cli/verify-bin.ts) and the library API (src/cli/verify-lib.ts), plus the library's type
-// declarations. Third-party modules are inlined except zod (the public schema), commander (the bin's parser) and sigstore (loaded only by
+// declarations. Third-party modules are inlined except commander (the bin's parser) and sigstore (loaded only by
 // `--sign keyless` and `--certificate-identity`, ADR-0055), which stay runtime dependencies.
 import { build } from "esbuild";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -30,7 +30,7 @@ await build({
   platform: "node",
   format: "esm",
   target: "node24",
-  external: ["commander", "sigstore", "zod"],
+  external: ["commander", "sigstore"],
   minifyWhitespace: true,
   minifySyntax: true,
   minifyIdentifiers: false,
@@ -61,7 +61,8 @@ for (const pkg of ["core", "git", "verify"]) {
   const from = join(repoRoot, "dist", "packages", pkg, "src");
   const to = join(dist, "types", pkg);
   mkdirSync(to, { recursive: true });
-  cpSync(from, to, { recursive: true, filter: (src) => !src.endsWith(".js") && !src.endsWith(".map") && !src.endsWith(".tsbuildinfo") });
+  // The *Test layers under testing/ are for tests only and no tarball ships them (A1.10).
+  cpSync(from, to, { recursive: true, filter: (src) => !/[\\/]testing$/.test(src) && !src.endsWith(".js") && !src.endsWith(".map") && !src.endsWith(".tsbuildinfo") });
 }
 // A copied declaration that imports a package this package does not depend on cannot type-check for a consumer, nor can one that imports such a declaration.
 // index.d.ts reaches none of them (the package test walks it), so they are not published.

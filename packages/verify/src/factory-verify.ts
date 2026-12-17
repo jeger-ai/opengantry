@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { gitOutput, gitRunBytes } from "#git/git.js";
 import { verifyInput, type VerifyInput } from "./factory-input.js";
 
@@ -44,7 +45,8 @@ function checkHandoff(input: VerifyInput, report: (code: string, subject: string
 
 /** Called by a trusted runner with a fresh object store and authenticated input. Errors block merge. */
 export function verifyFactoryCandidate(root: string, raw: unknown) {
-  const input = verifyInput.parse(raw);
+  // Unknown keys are refused, as the strict zod objects did; invalid input throws, as zod's parse did.
+  const input = Schema.decodeUnknownSync(verifyInput)(raw, { onExcessProperty: "error" }) as VerifyInput;
   const { job, authorization, candidate, policy } = input;
   const findings: { code: string; subject: string }[] = [];
   const report = (code: string, subject: string) => findings.push({ code, subject });
