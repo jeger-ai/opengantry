@@ -17,9 +17,10 @@
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import type { Duplex } from "node:stream";
+import { Effect, Exit, Scope } from "effect";
 import { ADMISSION_HARNESSES, ADMISSION_PLATFORMS, ADMISSION_SCHEMA_IDS, type AdmissionHarness, type AdmissionPlatform, type AdmissionReceipt } from "#core/schemas/admission-schema.js";
 import { GANTRY_STATE_HOME_REL } from "#core/secret-paths.js";
 import { AdmissionBroker, denialBudgetResponse, malformed, policyFileProblem, tooManyConnectionsResponse, type BrokerConfig, type BrokerResponse } from "./broker.js";
@@ -27,6 +28,12 @@ import { recoverDescendantScopes } from "./dispatch.js";
 import { AdmissionInputSummary, type InputRefusalKind } from "./input-summary.js";
 import { AdmissionJournalFile, admissionJournalPath } from "./journal-file.js";
 import { admissionDigest } from "#core/admission.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
+import { runBridgePromise } from "#core/run-bridge.js";
+import { BrokerSocketLive } from "#git/broker-socket-live.js";
+import { BrokerSocket } from "#git/services.js";
 import { formatSchemaProblems } from "#core/schemas/issues.js";
 import { z } from "zod";
 import { hostConfigSchema } from "./host-config.js";
@@ -43,14 +50,29 @@ const BROKER_MAX_CONNECTIONS = 64;
 /** sun_path is 108 bytes on Linux, NUL included. */
 const MAX_SOCKET_PATH_BYTES = 107;
 
-export class BrokerSetupError extends Error {
-  constructor(
-    readonly code: "unsupported" | "config" | "locked" | "journal" | "not_running",
-    message: string,
-  ) {
-    super(message);
-  }
-}
+/** Each setup refusal's short code, the one callers test, and its GXT code (S2.6). */
+const SETUP_CODES = {
+  unsupported: GXT_ERROR.ADMISSION_BROKER_UNSUPPORTED,
+  config: GXT_ERROR.ADMISSION_BROKER_CONFIG_INVALID,
+  locked: GXT_ERROR.ADMISSION_BROKER_LOCKED,
+  journal: GXT_ERROR.ADMISSION_JOURNAL_INVALID,
+  not_running: GXT_ERROR.ADMISSION_BROKER_NOT_RUNNING,
+} as const;
+type SetupCode = keyof typeof SETUP_CODES;
+export type BrokerSetupError = Refusal & { readonly code: SetupCode };
+
+/**
+ * A broker setup refusal (S2.6). `new BrokerSetupError(code, message)` builds the refusal of `code`'s GXT code, in its
+ * family, carrying the short `code`; `instanceof BrokerSetupError` holds for exactly those. A bad configuration exits 2,
+ * every other setup refusal 1, as before.
+ */
+export const BrokerSetupError = Object.defineProperty(
+  function BrokerSetupError(code: SetupCode, message: string): BrokerSetupError {
+    return Object.assign(refusal(SETUP_CODES[code], message, { exitCode: code === "config" ? EXIT_CODE.USAGE : EXIT_CODE.FAILURE }), { code });
+  },
+  Symbol.hasInstance,
+  { value: (u: unknown): boolean => isRefusal(u) && "code" in u && SETUP_CODES[u.code as SetupCode] === u.gxtCode },
+) as unknown as { new (code: SetupCode, message: string): BrokerSetupError; [Symbol.hasInstance](u: unknown): u is BrokerSetupError };
 
 /** The physical path, also for one that does not exist yet: the nearest existing ancestor resolved, the rest appended. */
 function physicalPath(p: string): string {
@@ -372,7 +394,7 @@ function parseMessage(line: Buffer): unknown {
  * in `summary`. Once it starts, the deadline is off and every further byte is read and dropped: the only answer is the
  * broker's own, however long the dispatch takes. After the answer the connection gets another deadline to go away.
  */
-function serveConnection(socket: net.Socket, broker: AdmissionBroker, host: BrokerConfig["host"], summary: AdmissionInputSummary, timeoutMs: number): void {
+function serveConnection(socket: Duplex, broker: AdmissionBroker, host: BrokerConfig["host"], summary: AdmissionInputSummary, timeoutMs: number): void {
   const reader = new BrokerMessageReader(BROKER_MAX_MESSAGE_BYTES);
   let answered = false;
   // Set before the broker is called: a message is handled once, whether its newline or the end arrives first.
@@ -434,7 +456,7 @@ function serveConnection(socket: net.Socket, broker: AdmissionBroker, host: Brok
 }
 
 /** Over the connection cap: a fixed refusal, counted, and the connection dropped once it is flushed. */
-function refuseConnection(socket: net.Socket, summary: AdmissionInputSummary): void {
+function refuseConnection(socket: Duplex, summary: AdmissionInputSummary): void {
   summary.note("connection_limit");
   socket.on("error", () => socket.destroy());
   socket.resume();
@@ -452,18 +474,16 @@ async function preparePrivateDir(stateDir: string): Promise<string> {
   return dir;
 }
 
-interface RunningBroker {
-  broker: AdmissionBroker;
-  plan: ReturnType<typeof planBroker>;
-  close: () => Promise<void>;
-}
-
-/** Start the broker: plan, lock, open and recover the journal, then listen. Every step refuses on doubt. */
-export async function startBroker(opts: ServeOptions): Promise<RunningBroker> {
-  const plan = planBroker(opts);
-  const lock = acquireInstanceLock(plan.stateDir, { socket: plan.socket, root: plan.root }, plan.gitDir);
-  let server: net.Server | null = null;
-  try {
+/**
+ * The broker under a Scope (S2.6): plan, lock, open and recover the journal, then listen. Every step refuses on doubt.
+ * Closing the scope stops accepting and begins shutdown, waits for open connections, removes the socket file, drains
+ * running dispatches, stops the input summary and releases the lock; a startup that fails releases what started.
+ */
+const brokerScoped = (opts: ServeOptions) =>
+  Effect.gen(function* () {
+    const plan = planBroker(opts);
+    const lock = acquireInstanceLock(plan.stateDir, { socket: plan.socket, root: plan.root }, plan.gitDir);
+    yield* Effect.addFinalizer(() => Effect.sync(() => lock.release()));
     prepareSocketDir(plan.socket);
     let opened: ReturnType<typeof AdmissionJournalFile.open>;
     try {
@@ -474,6 +494,7 @@ export async function startBroker(opts: ServeOptions): Promise<RunningBroker> {
     } catch (err) {
       throw new BrokerSetupError("journal", err instanceof Error ? err.message : String(err));
     }
+    const privateDir = yield* Effect.promise(() => preparePrivateDir(plan.stateDir));
     const broker = new AdmissionBroker({
       root: plan.root,
       host: plan.host,
@@ -481,45 +502,43 @@ export async function startBroker(opts: ServeOptions): Promise<RunningBroker> {
       acceptedContractDigest: plan.contractDigest,
       journal: opened.journal,
       journalRecords: opened.records,
-      privateDir: await preparePrivateDir(plan.stateDir),
+      privateDir,
       ...dispatchConfiguration(plan),
       ...(opts.spawnTimeoutMs === undefined ? {} : { spawnTimeoutMs: opts.spawnTimeoutMs }),
     });
     const summary = new AdmissionInputSummary(plan.journalFile, opts.summaryWindowMs === undefined ? {} : { windowMs: opts.summaryWindowMs });
     summary.start();
+    yield* Effect.addFinalizer(() => Effect.sync(() => summary.stop()));
+    // A dispatch whose client hung up is still running: its effect and outcome record finish before the lock goes.
+    yield* Effect.addFinalizer(() => Effect.promise(() => broker.drain()));
     const timeoutMs = opts.connectionTimeoutMs ?? CONNECTION_TIMEOUT_MS;
     const maxConnections = opts.maxConnections ?? BROKER_MAX_CONNECTIONS;
     let open = 0;
-    const srv = net.createServer({ allowHalfOpen: true }, (s) => {
+    yield* (yield* BrokerSocket).listen(plan.socket, (s) => {
       if (open >= maxConnections) return refuseConnection(s, summary);
       open += 1;
       s.once("close", () => (open -= 1));
       serveConnection(s, broker, plan.host, summary, timeoutMs);
     });
-    server = srv;
-    const oldMask = process.umask(0o177);
-    try {
-      await new Promise<void>((resolve, reject) => {
-        srv.once("error", reject);
-        srv.listen(plan.socket, () => resolve());
-      });
-    } finally {
-      process.umask(oldMask);
-    }
-    fs.chmodSync(plan.socket, 0o600);
-    const close = async (): Promise<void> => {
-      broker.beginShutdown();
-      await new Promise<void>((resolve) => srv.close(() => resolve()));
-      // A dispatch whose client hung up is still running: its effect and outcome record finish before the lock goes.
-      await broker.drain();
-      summary.stop();
-      fs.rmSync(plan.socket, { force: true });
-      lock.release();
-    };
+    yield* Effect.addFinalizer(() => Effect.sync(() => broker.beginShutdown()));
+    return { broker, plan };
+  });
+
+interface RunningBroker {
+  broker: AdmissionBroker;
+  plan: ReturnType<typeof planBroker>;
+  close: () => Promise<void>;
+}
+
+/** Start the broker (`brokerScoped`); `close()` closes its scope. A refusal is thrown as itself. */
+export async function startBroker(opts: ServeOptions): Promise<RunningBroker> {
+  const scope = Scope.makeUnsafe();
+  const close = (): Promise<void> => Effect.runPromise(Scope.close(scope, Exit.void));
+  try {
+    const { broker, plan } = await runBridgePromise(Scope.provide(scope)(brokerScoped(opts)), BrokerSocketLive);
     return { broker, plan, close };
   } catch (err) {
-    server?.close();
-    lock.release();
+    await close();
     throw err;
   }
 }
