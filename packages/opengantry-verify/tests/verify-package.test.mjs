@@ -74,15 +74,15 @@ test("package.json: the gantry-verify bin, the library export with types, declar
   assert.equal(pkg.version, root.version, "released at the version of @jeger-ai/opengantry");
   assert.deepEqual(pkg.bin, { "gantry-verify": "dist/cli.js" });
   assert.deepEqual(pkg.exports, { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" } });
-  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ["commander", "sigstore", "zod"]);
+  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ["commander", "effect", "sigstore"]);
   assert.equal(pkg.dependencies.sigstore, root.dependencies.sigstore);
-  assert.equal(pkg.dependencies.zod, root.dependencies.zod);
+  assert.equal(pkg.dependencies.effect, root.dependencies.effect, "effect at the exact pin, for the types (the runtime is inlined)");
   assert.equal(pkg.dependencies.commander, root.dependencies.commander);
   for (const hook of ["preinstall", "install", "postinstall", "prepare"]) assert.equal(pkg.scripts[hook], undefined, `no ${hook} script`);
   assert.equal(pkg.engines.node, "^24.15.0 || >=26");
 });
 
-test("bundle: only zod, commander, sigstore (lazily) and Node built-ins are imported at runtime", () => {
+test("bundle: only commander, sigstore (lazily) and Node built-ins are imported at runtime", () => {
   const bare = new Map();
   const files = fs.readdirSync(path.join(pkgDir, "dist"), { recursive: true }).filter((f) => f.endsWith(".js"));
   for (const rel of files) {
@@ -95,7 +95,7 @@ test("bundle: only zod, commander, sigstore (lazily) and Node built-ins are impo
       if (!m[1].startsWith("node:") && !m[1].startsWith(".")) bare.set(m[1], bare.get(m[1]) ?? "dynamic");
     }
   }
-  assert.deepEqual(Object.fromEntries([...bare].sort()), { commander: "static", sigstore: "dynamic", zod: "static" });
+  assert.deepEqual(Object.fromEntries([...bare].sort()), { commander: "static", sigstore: "dynamic" });
   assert.ok(!files.some((f) => fs.readFileSync(path.join(pkgDir, "dist", f), "utf8").includes('from"#')), "no #core/#git/#verify specifier survives bundling");
 });
 
@@ -144,6 +144,7 @@ test("types: a consumer type-checks against dist/index.d.ts through the package 
   fs.mkdirSync(scope, { recursive: true });
   fs.symlinkSync(pkgDir, path.join(scope, "opengantry-verify"), "dir");
   fs.symlinkSync(path.join(repoRoot, "node_modules", "sigstore"), path.join(consumer, "node_modules", "sigstore"), "dir");
+  fs.symlinkSync(path.join(repoRoot, "node_modules", "effect"), path.join(consumer, "node_modules", "effect"), "dir");
   fs.symlinkSync(path.join(repoRoot, "node_modules", "@types"), path.join(consumer, "node_modules", "@types"), "dir");
   fs.writeFileSync(path.join(consumer, "package.json"), JSON.stringify({ type: "module" }));
   fs.writeFileSync(
@@ -155,7 +156,8 @@ test("types: a consumer type-checks against dist/index.d.ts through the package 
     [
       'import { runVerifyContract, verifyResultSarif, type VerifyContractResult, type KeylessSignature } from "@jeger-ai/opengantry-verify";',
       'import { verifyInput, verifyFactoryCandidate, type VerifyInput } from "@jeger-ai/opengantry-verify";',
-      'export const assess = (root: string, input: VerifyInput) => verifyFactoryCandidate(root, verifyInput.parse(input)).eligible;',
+      'import { Schema } from "effect";',
+      'export const assess = (root: string, input: VerifyInput) => verifyFactoryCandidate(root, Schema.decodeUnknownSync(verifyInput)(input)).eligible;',
       'const result: VerifyContractResult = runVerifyContract({ cwd: ".", base: "HEAD~1", mode: "quick" });',
       'const status: "pass" | "fail" = result.status;',
       "const sig = result.signature as KeylessSignature | undefined;",
@@ -186,7 +188,7 @@ test("types: the declarations index.d.ts reaches import no package the slim pack
   };
   visit("index.d.ts");
   assert.ok(seen.size > 5, "the walk follows the #core, #git and #verify imports");
-  assert.deepEqual([...bare].filter((d) => !["commander", "sigstore", "zod"].includes(d)), [], `bare imports reachable from index.d.ts: ${[...bare].join(", ")}`);
+  assert.deepEqual([...bare].filter((d) => !["commander", "effect", "sigstore"].includes(d)), [], `bare imports reachable from index.d.ts: ${[...bare].join(", ")}`);
 });
 
 test("types: no published declaration imports a package the slim package does not depend on, reachable or not (MSN-0383 review)", () => {
@@ -196,7 +198,7 @@ test("types: no published declaration imports a package the slim package does no
   assert.ok(declarations.includes("dist/types/verify/factory-input.d.ts"));
   const offenders = declarations.filter((f) =>
     [...fs.readFileSync(path.join(pkgDir, f), "utf8").matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].some(
-      ([, spec]) => !/^(\.|#|node:)/.test(spec) && !["commander", "sigstore", "zod"].includes(spec.split("/")[0]),
+      ([, spec]) => !/^(\.|#|node:)/.test(spec) && !["commander", "effect", "sigstore"].includes(spec.split("/")[0]),
     ),
   );
   assert.deepEqual(offenders, []);

@@ -16,8 +16,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Effect, Stream } from "effect";
-import { z } from "zod";
+import { Effect, Schema, Stream } from "effect";
 import { admissionDigest } from "#core/admission.js";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { PlatformLive } from "#git/platform.js";
@@ -49,16 +48,18 @@ const MAX_EXECUTABLE_BYTES = 512 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 
 /** The raw arguments of each family the broker dispatches; `argsDigest` is the digest of exactly this value. */
+// MSN-0440 (S2.8): Effect Schema; decode with decodeStrict (#core/schemas/issues.js), unknown keys refused.
+const noNul = Schema.isPattern(/^[^\0]*$/u);
 export const brokerArgsSchemas = {
-  "workspace.write": z.object({ contentBase64: z.string().max(Math.ceil(MAX_CONTENT_BYTES / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/) }).strict(),
-  "process.spawn": z
-    .object({
-      argv: z.array(z.string().min(1).max(4096).regex(/^[^\0]*$/)).min(1).max(256),
-      env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), z.string().max(8192).regex(/^[^\0]*$/)),
-    })
-    .strict(),
+  "workspace.write": Schema.Struct({
+    contentBase64: Schema.String.check(Schema.isMaxLength(Math.ceil(MAX_CONTENT_BYTES / 3) * 4), Schema.isPattern(/^[A-Za-z0-9+/]*={0,2}$/u)),
+  }),
+  "process.spawn": Schema.Struct({
+    argv: Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4096), noNul)).check(Schema.isMinLength(1), Schema.isMaxLength(256)),
+    env: Schema.Record(Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/u)), Schema.String.check(Schema.isMaxLength(8192), noNul)),
+  }),
 } as const;
-type BrokerArgs<K extends keyof typeof brokerArgsSchemas> = z.infer<(typeof brokerArgsSchemas)[K]>;
+type BrokerArgs<K extends keyof typeof brokerArgsSchemas> = (typeof brokerArgsSchemas)[K]["Type"];
 
 /** The environment names a spawned process may receive; nothing is inherited from the broker. */
 export const BROKER_SPAWN_ENV_ALLOWLIST: readonly string[] = ["HOME", "LANG", "LC_ALL", "PATH", "TMPDIR", "TZ", "USER"];
@@ -403,8 +404,10 @@ export async function recoverDescendantScopes(dir: string): Promise<void> {
   const problem = checkPrivateDir(dir);
   if (problem) throw new Error(problem);
   for (const name of fs.readdirSync(dir).filter(entry => /^gantry-spawn-[a-zA-Z0-9]{6}$/.test(entry))) {
-    const [boot, leaf, device, inode] = z.tuple([z.uuid(), z.string(), z.string().regex(/^\d+$/), z.string().regex(/^\d+$/)])
-      .parse(JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")));
+    const digits = Schema.String.check(Schema.isPattern(/^\d+$/u));
+    const [boot, leaf, device, inode] = Schema.decodeUnknownSync(Schema.Tuple([Schema.String.check(Schema.isUUID()), Schema.String, digits, digits]))(
+      JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")),
+    );
     if (boot !== fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()) continue;
     if (!leaf.startsWith("/sys/fs/cgroup/") || path.resolve(leaf) !== leaf || path.basename(leaf) !== name) {
       throw new Error("invalid recorded descendant scope");

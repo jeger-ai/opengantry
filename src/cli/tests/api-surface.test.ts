@@ -59,11 +59,15 @@ test("the distance is the symmetric difference, and --expect fails above 0", () 
   assert.match(bad.stderr, /- @jeger-ai\/opengantry\/kernel c /);
 });
 
-test("A1.11: api-surface.4x.txt is today's surface (until the first slice that changes the public API)", () => {
+test("A1.11, A2.13: today's surface is api-surface.4x.txt but for verifyInput, an Effect Schema since S2.8 as api-surface.5.0.txt lists it", () => {
   const r = run("--expect", "api-surface.4x.txt");
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 0 /);
-  assert.match(r.stdout, /distance to api-surface\.5\.0\.txt: [1-9]\d* /);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 2 \(1 only now, 1 only in the file\)/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify verifyInput const Schema\.Struct</);
+  assert.match(r.stderr, /- @jeger-ai\/opengantry-verify verifyInput const z\.ZodObject</);
+  const target = run("--expect", "api-surface.5.0.txt");
+  assert.doesNotMatch(target.stderr, /verifyInput const/);
+  assert.match(target.stdout, /distance to api-surface\.5\.0\.txt: [1-9]\d* /);
 });
 
 test("api-surface.5.0.txt follows §5: the S1.3 refusal families, isRefusal, the service tags and one runtime line; no GantryUserError", () => {

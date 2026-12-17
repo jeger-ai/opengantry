@@ -20,6 +20,7 @@ import { SecretToken, type HostCredentialProvider } from "#missions/admission/ho
 import { hostConfigSchema, type HostConfig } from "#missions/admission/host-config.js";
 import { AdmissionJournalFile, admissionJournalPath } from "#missions/admission/journal-file.js";
 import { CONTRACT_DIGEST, HOST, manualClock, template } from "./fixtures.js";
+import { Schema } from "effect";
 
 export const REPOSITORY = "acme/widgets";
 export const CANONICAL_REMOTE = "https://github.com/acme/widgets";
@@ -137,7 +138,7 @@ export function hostPolicy(file: string): string {
 }
 
 export function hostConfig(over: { apiBaseUrl?: string; gitBaseUrl?: string; protectedBranches?: string[] } = {}): HostConfig {
-  return hostConfigSchema.parse({
+  return Schema.decodeUnknownSync(hostConfigSchema)({
     schema: "opengantry.admission-host.v1",
     github: {
       repository: REPOSITORY,

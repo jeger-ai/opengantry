@@ -22,6 +22,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { Schema } from "effect";
 import {
   admissionDigest,
   consumePermit,
@@ -446,9 +447,9 @@ export class AdmissionBroker {
     }
     if (isHostRequest(r)) return this.cfg.hostBrokers === undefined ? null : bindHostArgs(r, args, this.cfg.hostBrokers);
     if (r.kind !== "workspace.write" && r.kind !== "process.spawn") return null;
-    const parsed = brokerArgsSchemas[r.kind].safeParse(args);
-    if (!parsed.success) return { reason: "request_malformed", rule: "broker-args-schema" };
-    if (admissionDigest(parsed.data) !== r.argsDigest) return { reason: "request_changed", rule: "broker-args-digest" };
+    const parsed = decodeStrict(brokerArgsSchemas[r.kind], args);
+    if (parsed === null) return { reason: "request_malformed", rule: "broker-args-schema" };
+    if (admissionDigest(parsed) !== r.argsDigest) return { reason: "request_changed", rule: "broker-args-digest" };
     if (r.kind === "workspace.write") {
       const res = r.resourceIdentity;
       if (!isUnder(res.path, this.cfg.root) || res.path === this.cfg.root) return { reason: "policy_denied", rule: "broker-workspace-scope" };
@@ -457,7 +458,7 @@ export class AdmissionBroker {
       return null;
     }
     const res = r.resourceIdentity;
-    const env = (parsed.data as { env: Record<string, string> }).env;
+    const env = (parsed as { env: Record<string, string> }).env;
     if (Object.keys(env).some((n) => !BROKER_SPAWN_ENV_ALLOWLIST.includes(n))) return { reason: "policy_denied", rule: "broker-env-allowlist" };
     if (environmentNamesDigest(env) !== res.environmentAllowlistDigest) return { reason: "request_changed", rule: "broker-env-digest" };
     if (!isUnder(res.cwd.path, this.cfg.root)) return { reason: "policy_denied", rule: "broker-workspace-scope" };
@@ -570,8 +571,8 @@ export class AdmissionBroker {
 
   private check(r: AdmissionRequest, args: unknown): DispatchCheck {
     if (r.kind === "dependency.materialize" && this.cfg.dependency) return dependencyDispatch(r, this.cfg.root, this.cfg.privateDir, this.cfg.dependency);
-    if (r.kind === "workspace.write") return checkWorkspaceWrite(r, brokerArgsSchemas["workspace.write"].parse(args));
-    if (r.kind === "process.spawn") return checkProcessSpawn(r, brokerArgsSchemas["process.spawn"].parse(args), this.cfg.spawnTimeoutMs ?? DEFAULT_SPAWN_TIMEOUT_MS, this.cfg.privateDir, this.cancellation.signal);
+    if (r.kind === "workspace.write") return checkWorkspaceWrite(r, Schema.decodeUnknownSync(brokerArgsSchemas["workspace.write"])(args, { onExcessProperty: "error" }));
+    if (r.kind === "process.spawn") return checkProcessSpawn(r, Schema.decodeUnknownSync(brokerArgsSchemas["process.spawn"])(args, { onExcessProperty: "error" }), this.cfg.spawnTimeoutMs ?? DEFAULT_SPAWN_TIMEOUT_MS, this.cfg.privateDir, this.cancellation.signal);
     return { ok: false, detail: `${r.kind} has no dispatcher` };
   }
 

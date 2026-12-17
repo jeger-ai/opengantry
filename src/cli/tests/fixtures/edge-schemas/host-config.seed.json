@@ -1,0 +1,18 @@
+{
+ "schema": "opengantry.admission-host.v1",
+ "github": {
+  "repository": "acme/app",
+  "apiBaseUrl": "https://ghe.example.com/api/v3",
+  "gitBaseUrl": "https://ghe.example.com",
+  "protectedBranches": [
+   "main",
+   "release/*"
+  ],
+  "credential": {
+   "kind": "github-app",
+   "appId": "12",
+   "installationId": "34",
+   "privateKeyFile": "app.pem"
+  }
+ }
+}

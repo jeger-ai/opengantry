@@ -6,7 +6,7 @@
  * (`redirect: "error"`), so the header is never replayed to another host, and errors carry the status and GitHub's
  * message only, never a header or a token.
  */
-import { z } from "zod";
+import { Option, Schema } from "effect";
 import type { SecretToken } from "./host-credentials.js";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -36,21 +36,27 @@ export class GitHubRefusedError extends Error {
   }
 }
 
-const pullSchema = z.object({
-  number: z.number().int().positive(),
-  html_url: z.string().max(512),
-  state: z.string().max(16),
-  title: z.string().max(1024),
-  body: z.string().max(262_144).nullable().optional(),
-  merged_at: z.string().max(64).nullable().optional(),
+// MSN-0440 (S2.8): Effect Schema. GitHub's answers carry many more keys; they are ignored and dropped, as zod's
+// default object did.
+const pullSchema = Schema.Struct({
+  number: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
+  html_url: Schema.String.check(Schema.isMaxLength(512)),
+  state: Schema.String.check(Schema.isMaxLength(16)),
+  title: Schema.String.check(Schema.isMaxLength(1024)),
+  body: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(262_144)))),
+  merged_at: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(64)))),
 });
-export type GitHubPull = z.infer<typeof pullSchema>;
+export type GitHubPull = typeof pullSchema.Type;
 
-const installationTokenSchema = z.object({
-  token: z.string().min(1).max(512),
-  expires_at: z.string().max(64),
-  permissions: z.record(z.string(), z.string()).optional(),
+const installationTokenSchema = Schema.Struct({
+  token: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
+  expires_at: Schema.String.check(Schema.isMaxLength(64)),
+  permissions: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
+
+/** The decoded answer, or null when it does not match. */
+// eslint-disable-next-line no-restricted-syntax -- refusal-ok: a malformed answer is the caller's GitHub error, not a refusal
+const answer = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, body: unknown): S["Type"] | null => Option.getOrNull(Schema.decodeUnknownOption(schema)(body));
 
 interface GitHubClientOptions {
   apiBaseUrl: string;
@@ -139,11 +145,11 @@ export class GitHubClient {
   }
 
   /** `POST /app/installations/{id}/access_tokens`, authenticated by the App's JWT, for one repository and these permissions. */
-  async createInstallationToken(jwt: string, installationId: string, repositoryName: string, permissions: Record<string, string>): Promise<z.infer<typeof installationTokenSchema>> {
+  async createInstallationToken(jwt: string, installationId: string, repositoryName: string, permissions: Record<string, string>): Promise<typeof installationTokenSchema.Type> {
     const body = await this.request("POST", `/app/installations/${encodeURIComponent(installationId)}/access_tokens`, `Bearer ${jwt}`, { repositories: [repositoryName], permissions });
-    const parsed = installationTokenSchema.safeParse(body);
-    if (!parsed.success) throw new GitHubRefusedError("the installation token answer is malformed", 0, "");
-    return parsed.data;
+    const parsed = answer(installationTokenSchema, body);
+    if (parsed === null) throw new GitHubRefusedError("the installation token answer is malformed", 0, "");
+    return parsed;
   }
 
   /**
@@ -157,17 +163,17 @@ export class GitHubClient {
     const [owner] = repository.split("/");
     const q = new URLSearchParams({ head: `${owner}:${head}`, base, state, per_page: String(PULLS_PER_PAGE) });
     const body = await this.request("GET", `/repos/${repository}/pulls?${q.toString()}`, `Bearer ${token.reveal()}`);
-    const parsed = z.array(pullSchema).max(PULLS_PER_PAGE).safeParse(body);
-    if (!parsed.success) throw new GitHubAmbiguousError("the pulls list is malformed", "lost-acknowledgement");
-    if (parsed.data.length === PULLS_PER_PAGE) throw new GitHubAmbiguousError(`the pulls list for ${head} -> ${base} filled one page (${PULLS_PER_PAGE}); more may exist, so the answer is ambiguous`, "lost-acknowledgement");
-    return parsed.data;
+    const parsed = answer(Schema.Array(pullSchema).check(Schema.isMaxLength(PULLS_PER_PAGE)), body);
+    if (parsed === null) throw new GitHubAmbiguousError("the pulls list is malformed", "lost-acknowledgement");
+    if (parsed.length === PULLS_PER_PAGE) throw new GitHubAmbiguousError(`the pulls list for ${head} -> ${base} filled one page (${PULLS_PER_PAGE}); more may exist, so the answer is ambiguous`, "lost-acknowledgement");
+    return [...parsed];
   }
 
   /** `POST /repos/{owner}/{repo}/pulls`. */
   async createPull(token: SecretToken, repository: string, pull: { head: string; base: string; title: string; body: string }): Promise<GitHubPull> {
     const body = await this.request("POST", `/repos/${repository}/pulls`, `Bearer ${token.reveal()}`, { head: pull.head, base: pull.base, title: pull.title, body: pull.body });
-    const parsed = pullSchema.safeParse(body);
-    if (!parsed.success) throw new GitHubAmbiguousError("the created pull request answer is malformed", "lost-acknowledgement");
-    return parsed.data;
+    const parsed = answer(pullSchema, body);
+    if (parsed === null) throw new GitHubAmbiguousError("the created pull request answer is malformed", "lost-acknowledgement");
+    return parsed;
   }
 }

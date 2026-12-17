@@ -122,7 +122,7 @@ const verifyOptions = () => ({
   platform: "node",
   format: "esm",
   target: "node24",
-  external: ["commander", "sigstore", "zod"],
+  external: ["commander", "sigstore"],
   minifyWhitespace: true,
   minifySyntax: true,
   minifyIdentifiers: false,

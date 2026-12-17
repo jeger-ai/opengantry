@@ -42,10 +42,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { execFile, spawn } from "node:child_process";
+import { Schema } from "effect";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { z } from "zod";
 import { admissionDigest } from "#core/admission.js";
+import { decodeStrict } from "#core/schemas/issues.js";
 import type { AdmissionReasonCode, AdmissionRequest } from "#core/schemas/admission-schema.js";
 import type { DispatchCheck, DispatchOutcome } from "./dispatch.js";
 import { GitHubAmbiguousError, GitHubClient, GitHubRefusedError, type GitHubPull } from "./github-client.js";
@@ -64,18 +65,23 @@ const DEFAULT_PUSH_TIMEOUT_MS = 120_000;
 const DEFAULT_READ_TIMEOUT_MS = 30_000;
 const MAX_GIT_OUTPUT_BYTES = 256 * 1024;
 
-const gitObject = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
-const branch = z.string().min(1).max(200).refine(validBranchName, "not a valid branch name");
+// MSN-0440 (S2.8): Effect Schema; decode with decodeStrict (#core/schemas/issues.js), unknown keys refused.
+const gitObject = Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u));
+const branch = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200), Schema.makeFilter((b: string) => validBranchName(b) || "not a valid branch name"));
+const noNul = Schema.isPattern(/^[^\0]*$/u);
 
 /** The raw arguments of each host family; `argsDigest` is the digest of exactly this value. */
-const hostArgsSchemas = {
-  "git.publish": z.object({ remote: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/), branch, commit: gitObject }).strict(),
-  "delivery.mutate": z
-    .object({ head: branch, base: branch, title: z.string().min(1).max(256).regex(/^[^\0]*$/), body: z.string().max(65_536).regex(/^[^\0]*$/) })
-    .strict(),
+export const hostArgsSchemas = {
+  "git.publish": Schema.Struct({ remote: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/u)), branch, commit: gitObject }),
+  "delivery.mutate": Schema.Struct({
+    head: branch,
+    base: branch,
+    title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256), noNul),
+    body: Schema.String.check(Schema.isMaxLength(65_536), noNul),
+  }),
 } as const;
-type PublishArgs = z.infer<(typeof hostArgsSchemas)["git.publish"]>;
-type PullArgs = z.infer<(typeof hostArgsSchemas)["delivery.mutate"]>;
+type PublishArgs = (typeof hostArgsSchemas)["git.publish"]["Type"];
+type PullArgs = (typeof hostArgsSchemas)["delivery.mutate"]["Type"];
 
 const sha256 = (s: string | Buffer): string => crypto.createHash("sha256").update(s).digest("hex");
 
@@ -107,10 +113,9 @@ type Refusal = { reason: AdmissionReasonCode; rule: string } | null;
  */
 export function bindHostArgs(r: HostRequest, args: unknown, ctx: HostBrokerContext): Refusal {
   if (r.kind === "git.publish") {
-    const parsed = hostArgsSchemas["git.publish"].safeParse(args);
-    if (!parsed.success) return { reason: "request_malformed", rule: "broker-args-schema" };
-    if (admissionDigest(parsed.data) !== r.argsDigest) return { reason: "request_changed", rule: "broker-args-digest" };
-    const a = parsed.data;
+    const a = decodeStrict(hostArgsSchemas["git.publish"], args);
+    if (a === null) return { reason: "request_malformed", rule: "broker-args-schema" };
+    if (admissionDigest(a) !== r.argsDigest) return { reason: "request_changed", rule: "broker-args-digest" };
     const res = r.resourceIdentity;
     if (res.ref !== `refs/heads/${a.branch}` || res.newHead !== a.commit) return { reason: "request_changed", rule: "broker-publish-binding" };
     if (res.remoteUrl !== configuredRemote(ctx.config)) return { reason: "policy_denied", rule: "broker-host-repository" };
@@ -118,10 +123,9 @@ export function bindHostArgs(r: HostRequest, args: unknown, ctx: HostBrokerConte
     if (branchMatches(a.branch, ctx.config.github.protectedBranches)) return { reason: "policy_denied", rule: "broker-protected-branch" };
     return null;
   }
-  const parsed = hostArgsSchemas["delivery.mutate"].safeParse(args);
-  if (!parsed.success) return { reason: "request_malformed", rule: "broker-args-schema" };
-  if (admissionDigest(parsed.data) !== r.argsDigest) return { reason: "request_changed", rule: "broker-args-digest" };
-  const a = parsed.data;
+  const a = decodeStrict(hostArgsSchemas["delivery.mutate"], args);
+  if (a === null) return { reason: "request_malformed", rule: "broker-args-schema" };
+  if (admissionDigest(a) !== r.argsDigest) return { reason: "request_changed", rule: "broker-args-digest" };
   const res = r.resourceIdentity;
   if (res.host !== configuredApiHost(ctx.config) || res.project !== ctx.config.github.repository) return { reason: "policy_denied", rule: "broker-host-repository" };
   if (res.objectType !== "pull-request" || res.mutation !== "create" || res.precondition.kind !== "absent") return { reason: "policy_denied", rule: "broker-host-operation" };
@@ -424,8 +428,8 @@ async function preflightPull(r: HostRequest, a: PullArgs, ctx: HostBrokerContext
 /** The asynchronous check before the permit is consumed: token, remote and repository reads only, no effect. */
 export async function preflightHost(r: HostRequest, args: unknown, privateDir: string, ctx: HostBrokerContext): Promise<DispatchCheck> {
   try {
-    if (r.kind === "git.publish") return await preflightPublish(r, hostArgsSchemas["git.publish"].parse(args), privateDir, ctx);
-    return await preflightPull(r, hostArgsSchemas["delivery.mutate"].parse(args), ctx);
+    if (r.kind === "git.publish") return await preflightPublish(r, Schema.decodeUnknownSync(hostArgsSchemas["git.publish"])(args, { onExcessProperty: "error" }), privateDir, ctx);
+    return await preflightPull(r, Schema.decodeUnknownSync(hostArgsSchemas["delivery.mutate"])(args, { onExcessProperty: "error" }), ctx);
   } catch (err) {
     return refuse(`the host check failed: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -462,7 +466,7 @@ export async function reconcileHost(r: HostRequest, args: unknown, privateDir: s
   const t = await token(ctx);
   if ("detail" in t) return inconclusive(t.detail);
   if (r.kind === "git.publish") {
-    const a = hostArgsSchemas["git.publish"].parse(args);
+    const a = Schema.decodeUnknownSync(hostArgsSchemas["git.publish"])(args, { onExcessProperty: "error" });
     const res = r.resourceIdentity;
     const s = await openGitSession(privateDir, ctx, t, null);
     if ("detail" in s) return inconclusive(s.detail);
@@ -480,7 +484,7 @@ export async function reconcileHost(r: HostRequest, args: unknown, privateDir: s
       s.remove();
     }
   }
-  const a = hostArgsSchemas["delivery.mutate"].parse(args);
+  const a = Schema.decodeUnknownSync(hostArgsSchemas["delivery.mutate"])(args, { onExcessProperty: "error" });
   const client = new GitHubClient({ apiBaseUrl: ctx.config.github.apiBaseUrl, timeoutMs: ctx.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS });
   let all: GitHubPull[];
   try {
@@ -529,7 +533,7 @@ function snapshotProject(root: string) {
   return { name, lock, manifest, digest: admissionDigest([name, sha256(lock), sha256(manifest)]) };
 }
 
-const workerResult = z.object({ verdict: z.enum(["installed", "refused"]), reason: z.string(), receiptDigest: z.string().regex(/^[0-9a-f]{64}$/).nullable() }).strict();
+const workerResult = Schema.Struct({ verdict: Schema.Literals(["installed", "refused"]), reason: Schema.String, receiptDigest: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))) });
 
 function dependencyOutcome(verdict: string, reason: string, receiptDigest: string | null): DispatchOutcome {
   const result = { verdict, reason, receiptDigest };
@@ -570,7 +574,7 @@ export function dependencyDispatch(r: DependencyRequest, root: string, privateDi
         "--setenv", "GIT_CONFIG_NOSYSTEM", "1", "--setenv", "GIT_TERMINAL_PROMPT", "0"];
       const output = await runFile("/usr/bin/bwrap", [...sandbox, "/tool/bin/node", "/gantry/dist/packages/missions/src/npm-ci/execute.js", config.base, JSON.stringify(r.resourceIdentity)],
         { cwd: work, env: {}, timeout: 120_000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 });
-      const result = workerResult.parse(JSON.parse(output.stdout));
+      const result = Schema.decodeUnknownSync(workerResult)(JSON.parse(output.stdout), { onExcessProperty: "error" });
       if (result.verdict === "installed") {
         if (fs.readlinkSync(held) !== root || inputs.digest !== snapshotProject(held).digest) return dependencyOutcome("refused", "inputs_changed", result.receiptDigest);
         // An atomic publication. A populated existing installation, or a different filesystem, refuses.
