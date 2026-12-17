@@ -16,9 +16,12 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { Effect, Stream } from "effect";
 import { z } from "zod";
 import { admissionDigest } from "#core/admission.js";
+import { runBridgePromise } from "#core/run-bridge.js";
+import { PlatformLive } from "#git/platform.js";
+import { type ProcHandle, ProcService } from "#git/services.js";
 import type { AdmissionRequest } from "#core/schemas/admission-schema.js";
 
 type WriteRequest = Extract<AdmissionRequest, { kind: "workspace.write" }>;
@@ -317,11 +320,13 @@ function holdExecutable(res: SpawnRequest["resourceIdentity"], privateDir: strin
   }
 }
 
-function collect(stream: NodeJS.ReadableStream | null, sink: { hash: crypto.Hash; bytes: number }): void {
-  stream?.on("data", (chunk: Buffer) => {
-    sink.bytes += chunk.length;
-    if (sink.bytes <= MAX_OUTPUT_BYTES) sink.hash.update(chunk);
-  });
+function collect(stream: ProcHandle["stdout"], sink: { hash: crypto.Hash; bytes: number }) {
+  return Stream.runForEach(stream, (chunk) =>
+    Effect.sync(() => {
+      sink.bytes += chunk.length;
+      if (sink.bytes <= MAX_OUTPUT_BYTES) sink.hash.update(chunk);
+    }),
+  );
 }
 
 // The private status pipe is never inherited by the workload. Node's spawn result distinguishes
@@ -420,25 +425,58 @@ export async function recoverDescendantScopes(dir: string): Promise<void> {
   }
 }
 
+/** The workload's process group under the caller's Scope (MSN-0439, S2.7): closing it SIGTERMs, then SIGKILLs, the group. */
 function launchWorkload(args: BrokerArgs<"process.spawn">, exeFd: number, cwdFd: number, scope: ReturnType<typeof openDescendantScope>) {
   const argv = scope ? ["-e", SCOPED_SPAWN_BOOTSTRAP, "--", ...args.argv] : args.argv.slice(1);
-  let child;
-  try {
-    child = spawn(scope ? process.execPath : "/proc/self/fd/3", argv, {
+  return Effect.flatMap(Effect.service(ProcService), (p) =>
+    p.spawnScoped(scope ? process.execPath : "/proc/self/fd/3", argv, {
       argv0: scope ? process.execPath : args.argv[0],
       cwd: "/proc/self/fd/4",
       env: scope ? {} : { ...args.env },
-      detached: true,
-      stdio: [scope ? "pipe" : "ignore", "pipe", "pipe", exeFd, cwdFd, ...(scope ? [scope.membership, "pipe" as const] : [])],
-    });
-  } catch (error) {
-    if (scope) { fs.rmdirSync(scope.leaf); fs.unlinkSync(scope.marker); }
-    return { detail: `spawn failed: ${errCode(error)}` };
-  } finally {
-    if (scope) closeQuietly(scope.membership);
-  }
-  child.stdin?.on("error", () => {}).end(JSON.stringify(args.env));
-  return child;
+      ...(scope ? { input: JSON.stringify(args.env) } : {}),
+      fds: [exeFd, cwdFd, ...(scope ? [scope.membership, "output" as const] : [])],
+    }),
+  ).pipe(Effect.ensuring(Effect.sync(() => scope && closeQuietly(scope.membership))));
+}
+
+/** The workload's output, status pipe and exit, as the dispatch outcome (S2.7: over the ProcService handle). */
+function observeWorkload(child: ProcHandle, scope: ReturnType<typeof openDescendantScope>, out: { hash: crypto.Hash; bytes: number }, onStatus: (text: string) => void) {
+  let status = "";
+  const exit = child.exit.pipe(
+    Effect.map((code): [number | null, NodeJS.Signals | null] => [code, null]),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a signal at exit is part of the outcome, not a failure
+    Effect.catchTag("ProcBroken", (e) => Effect.succeed<[number | null, NodeJS.Signals | null]>([null, e.signal ?? null])),
+  );
+  const readStatus = Stream.runForEach(child.output(6), (b) => Effect.sync(() => { const text = Buffer.from(b).toString(); status += text; onStatus(text); }));
+  return Effect.all([collect(child.stdout, out), collect(child.stderr, out), scope ? readStatus : Effect.void, exit], { concurrency: "unbounded" }).pipe(
+    Effect.map(([, , , [exitCode, exitSignal]]): DispatchOutcome => {
+      let code = exitCode;
+      let signal = exitSignal;
+      if (scope) {
+        if (status.startsWith("JE")) return failed(`spawn failed: ${status.slice(2)}`);
+        if (/^JC\d+$/.test(status)) { code = Number(status.slice(2)); signal = null; }
+        else if (/^JSSIG[A-Z0-9]+$/.test(status)) { code = null; signal = status.slice(2) as NodeJS.Signals; }
+        else return { state: "unknown", ambiguity: "lost-acknowledgement", evidenceDigest: null, detail: "workload status missing", result: {} };
+      }
+      const outputDigest = out.hash.digest("hex");
+      const evidence = admissionDigest({ exitCode: code, signal, outputDigest, outputBytes: out.bytes });
+      return { state: "confirmed", ambiguity: null, evidenceDigest: evidence, detail: `exited ${code ?? signal}`, result: { exitCode: code, signal, outputDigest, outputBytes: out.bytes } };
+    }),
+  );
+}
+
+/** "timeout" once `timeoutMs` pass, or "revoked" when `cancellation` aborts, whichever comes first. */
+function cancelledBy(timeoutMs: number, cancellation?: AbortSignal) {
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: neither side can fail
+  return Effect.race(
+    Effect.as(Effect.sleep(timeoutMs), "timeout"),
+    Effect.callback<string>((resume) => {
+      const abort = (): void => resume(Effect.succeed("revoked"));
+      if (cancellation?.aborted) return abort();
+      cancellation?.addEventListener("abort", abort, { once: true });
+      return Effect.sync(() => cancellation?.removeEventListener("abort", abort));
+    }),
+  );
 }
 
 /** Execute the held workload (fd 3) in the held directory (fd 4), preserving the bound argv and environment. */
@@ -457,62 +495,39 @@ export function checkProcessSpawn(request: SpawnRequest, args: BrokerArgs<"proce
     closeQuietly(cwd.fd);
     exe.remove();
   };
-  const run = (): Promise<DispatchOutcome> =>
-    new Promise((resolve) => {
-      const out = { hash: crypto.createHash("sha256"), bytes: 0 };
-      let scope: ReturnType<typeof openDescendantScope>;
-      try { scope = openDescendantScope(privateDir); }
-      catch (error) { return resolve(failed(`cannot record descendant scope: ${errCode(error)}`)); }
-      const child = launchWorkload(args, exe.fd, cwd.fd, scope);
-      if ("detail" in child) return resolve(failed(child.detail));
-      let status = "";
-      const acknowledgment = child.stdio.at(6);
-      if (acknowledgment && "readable" in acknowledgment) acknowledgment.on("data", (data: Buffer) => { status += data.toString(); });
-      let settled = false;
-      const finish = async (outcome: DispatchOutcome): Promise<void> => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        cancellation?.removeEventListener("abort", abort);
-        const empty = scope ? await stopDescendantScope(scope.leaf) : false;
-        if (empty && scope) {
-          // A stale record for a removed leaf is harmless and will be cleared on restart.
-          try { fs.unlinkSync(scope.marker); } catch { /* retry at restart */ }
-        }
-        if (scope || outcome.state === "unknown") {
-          outcome.result.descendantCleanup = empty && status.startsWith("J") ? "confirmed-scope-empty" : "unknown";
-          outcome.detail += `; local descendant cleanup: ${outcome.result.descendantCleanup}`;
-          outcome.evidenceDigest = admissionDigest({ evidence: outcome.evidenceDigest, ...outcome.result });
-        }
-        resolve(outcome);
-      };
-      collect(child.stdout, out);
-      collect(child.stderr, out);
-      const cancel = (reason: string): void => {
-        if (settled) return;
-        void finish({ state: "unknown", ambiguity: reason === "timeout" ? "timeout" : "lost-acknowledgement", evidenceDigest: null, detail: reason, result: {} });
-        try {
-          if (scope) child.kill("SIGKILL");
-          else if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-        } catch { /* already gone */ }
-      };
-      const abort = (): void => cancel("revoked");
-      const timer = setTimeout(() => cancel("timeout"), timeoutMs);
-      child.on("error", (err) => void finish(failed(`spawn failed: ${errCode(err)}`)));
-      cancellation?.addEventListener("abort", abort, { once: true });
-      if (cancellation?.aborted) abort();
-      child.on("close", (code, signal) => {
-        if (settled) return;
-        if (scope) {
-          if (status.startsWith("JE")) return void finish(failed(`spawn failed: ${status.slice(2)}`));
-          if (/^JC\d+$/.test(status)) { code = Number(status.slice(2)); signal = null; }
-          else if (/^JSSIG[A-Z0-9]+$/.test(status)) { code = null; signal = status.slice(2) as NodeJS.Signals; }
-          else return void finish({ state: "unknown", ambiguity: "lost-acknowledgement", evidenceDigest: null, detail: "workload status missing", result: {} });
-        }
-        const outputDigest = out.hash.digest("hex");
-        const evidence = admissionDigest({ exitCode: code, signal, outputDigest, outputBytes: out.bytes });
-        void finish({ state: "confirmed", ambiguity: null, evidenceDigest: evidence, detail: `exited ${code ?? signal}`, result: { exitCode: code, signal, outputDigest, outputBytes: out.bytes } });
-      });
-    });
+  const run = (): Promise<DispatchOutcome> => {
+    const out = { hash: crypto.createHash("sha256"), bytes: 0 };
+    let scope: ReturnType<typeof openDescendantScope>;
+    try { scope = openDescendantScope(privateDir); }
+    catch (error) { return Promise.resolve(failed(`cannot record descendant scope: ${errCode(error)}`)); }
+    let status = "";
+    const finish = async (outcome: DispatchOutcome): Promise<DispatchOutcome> => {
+      const empty = scope ? await stopDescendantScope(scope.leaf) : false;
+      if (empty && scope) {
+        // A stale record for a removed leaf is harmless and will be cleared on restart.
+        try { fs.unlinkSync(scope.marker); } catch { /* retry at restart */ }
+      }
+      if (scope || outcome.state === "unknown") {
+        outcome.result.descendantCleanup = empty && status.startsWith("J") ? "confirmed-scope-empty" : "unknown";
+        outcome.detail += `; local descendant cleanup: ${outcome.result.descendantCleanup}`;
+        outcome.evidenceDigest = admissionDigest({ evidence: outcome.evidenceDigest, ...outcome.result });
+      }
+      return outcome;
+    };
+    const dispatch = Effect.scoped(
+      Effect.gen(function* () {
+        const child = yield* launchWorkload(args, exe.fd, cwd.fd, scope);
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: both sides end in an outcome; neither fails with a refusal
+        return yield* Effect.raceFirst(
+          observeWorkload(child, scope, out, (b) => { status += b; }),
+          Effect.flatMap(cancelledBy(timeoutMs, cancellation), (reason) =>
+            Effect.as(child.signal("SIGKILL"), { state: "unknown", ambiguity: reason === "timeout" ? "timeout" : "lost-acknowledgement", evidenceDigest: null, detail: reason, result: {} } as DispatchOutcome),
+          ),
+        );
+      }),
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a workload that could not start is a failed dispatch, as before
+    ).pipe(Effect.catchTag("ProcBroken", (e) => Effect.succeed(failed(`spawn failed: ${e.code ?? e.message}`))));
+    return runBridgePromise(dispatch, PlatformLive).then(finish);
+  };
   return { ok: true, run, release };
 }

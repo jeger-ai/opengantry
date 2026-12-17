@@ -47,7 +47,7 @@ export function ProcTest(script: ProcScript, onKill: (command: string, signal: s
           const a = answer(command, args, options);
           if ("broken" in a) return Effect.fail(brokenOf(command, a.broken));
           if (!("runsUntilKilled" in a)) {
-            return Effect.succeed({ pid: 0, stdout: Stream.make(a.stdout), stderr: Stream.make(a.stderr), exit: Effect.succeed(a.status), kill: () => Effect.void });
+            return Effect.succeed({ pid: 0, stdout: Stream.make(a.stdout), stderr: Stream.make(a.stderr), exit: Effect.succeed(a.status), kill: () => Effect.void, signal: () => Effect.void, output: () => Stream.empty });
           }
           let killed: string | null = null;
           const kill = (signal: string) =>
@@ -62,6 +62,8 @@ export function ProcTest(script: ProcScript, onKill: (command: string, signal: s
             stderr: Stream.empty,
             exit: Effect.suspend(() => (killed !== null ? Effect.fail(brokenOf(command, `killed by ${killed}`)) : Effect.never)),
             kill: (signal: NodeJS.Signals = "SIGTERM") => kill(signal),
+            signal: (signal: NodeJS.Signals) => kill(signal),
+            output: () => Stream.empty,
           };
           // As the live layers: closing the scope kills a child that is still running.
           return Effect.acquireRelease(Effect.succeed(handle), () => kill("SIGTERM"));
