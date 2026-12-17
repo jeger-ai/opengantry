@@ -1,5 +1,5 @@
-// MSN-0421 (#400 S2.4, A2.6): the schema corpus the two equivalence harnesses run over, shared with
-// scripts/freeze-zod-verdicts.mjs (which S2.8b deletes). The corpus is spec F11 (the admission conformance files,
+// MSN-0421 (#400 S2.4, A2.6): the schema corpus the two equivalence harnesses run over (scripts/freeze-zod-verdicts.mjs
+// froze zod's verdicts over it; S2.8b, MSN-0441, deleted the script with zod). The corpus is spec F11 (the admission conformance files,
 // the missions, the generated JSON Schemas and their examples), a seed for each schema F11 has no document for, and
 // mutants: each document of a covering set with one key dropped, one value given the wrong type, or an unknown key
 // added. Run records are not in it: no schema parses them (run-record.ts checks them by hand), so the slice that ports

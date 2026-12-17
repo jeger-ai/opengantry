@@ -1,0 +1,473 @@
+[
+ {
+  "name": "gxt_interrogate",
+  "description": "Deterministic gap analysis before legislation. Returns one next_question (halt) or clear with interrogation_sha256. Do not fabricate operator_answer — quote operator chat verbatim.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "intent": {
+     "type": "string",
+     "description": "Planner intent summary"
+    },
+    "msn_id": {
+     "type": "string",
+     "description": "Mission id advisory label, e.g. MSN-0149"
+    },
+    "skill_key": {
+     "description": "Manifest skill key (default gantry)",
+     "type": "string"
+    },
+    "gate_command": {
+     "description": "Proposed gate command",
+     "type": "string"
+    },
+    "gate_success_substring": {
+     "description": "Proposed gate success substring",
+     "type": "string"
+    },
+    "paths": {
+     "description": "Declared paths for boundary analysis",
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "interrogation": {
+     "description": "Accumulated operator answers",
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "finding_id": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "risk_escalation",
+         "forbidden_zone",
+         "undefined_boundary",
+         "missing_test_criteria",
+         "adr_conflict"
+        ]
+       },
+       "question": {
+        "type": "string"
+       },
+       "hypothesis": {
+        "type": "string"
+       },
+       "operator_answer": {
+        "type": "string",
+        "description": "Quoted verbatim from operator — never fabricated"
+       },
+       "adr_refs": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "finding_id",
+       "kind",
+       "question",
+       "hypothesis",
+       "operator_answer"
+      ]
+     }
+    }
+   },
+   "required": [
+    "intent",
+    "msn_id"
+   ],
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ },
+ {
+  "name": "gxt_propose_contract",
+  "description": "Deterministically propose a mission contract from intent + repo (read-only). No LLM. Present the block to the operator, then pass the (possibly edited) contract to gxt_draft_legislation.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "intent": {
+     "type": "string",
+     "description": "Planner intent / story"
+    },
+    "skill_key": {
+     "type": "string",
+     "description": "Manifest skill key"
+    },
+    "paths": {
+     "description": "Declared path hints",
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "intent",
+    "skill_key"
+   ],
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ },
+ {
+  "name": "gxt_draft_legislation",
+  "description": "Preview proposed mission law without writing files. Requires complete interrogation (server recomputes). Returns draft_token for gxt_execute_legislation after human chat approval. Never fabricate operator_answer.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "Concise summary of the proposed law"
+    },
+    "msn_id": {
+     "type": "string",
+     "description": "Mission id, e.g. \"MSN-0010\""
+    },
+    "skill_key": {
+     "type": "string",
+     "description": "Manifest skill key (e.g. gantry, ui, logic)"
+    },
+    "gate_command": {
+     "type": "string",
+     "description": "Deterministic verification command"
+    },
+    "gate_success_substring": {
+     "description": "Optional gate success substring",
+     "type": "string"
+    },
+    "gate_adapter": {
+     "description": "Explicit gate output parser (ADR-0041): generic (default) | eslint (gate must run eslint --format json) | tsc.",
+     "type": "string",
+     "enum": [
+      "generic",
+      "eslint",
+      "tsc"
+     ]
+    },
+    "paths": {
+     "description": "Declared paths for gap analysis",
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "interrogation": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "finding_id": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "risk_escalation",
+         "forbidden_zone",
+         "undefined_boundary",
+         "missing_test_criteria",
+         "adr_conflict"
+        ]
+       },
+       "question": {
+        "type": "string"
+       },
+       "hypothesis": {
+        "type": "string"
+       },
+       "operator_answer": {
+        "type": "string",
+        "description": "Quoted verbatim from operator — never fabricated"
+       },
+       "adr_refs": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "finding_id",
+       "kind",
+       "question",
+       "hypothesis",
+       "operator_answer"
+      ]
+     },
+     "description": "Complete interrogation answers for all findings"
+    },
+    "contract": {
+     "description": "Optional Planner-sealed mission cage (ADR-0045)",
+     "type": "object",
+     "properties": {
+      "tmvc_roots": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "forbidden_zones": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "allowed_imports": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "banned_imports": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "allow_dynamic_specifiers": {
+       "type": "boolean"
+      },
+      "strict_relative_imports": {
+       "type": "boolean"
+      }
+     }
+    }
+   },
+   "required": [
+    "title",
+    "msn_id",
+    "skill_key",
+    "gate_command",
+    "interrogation"
+   ],
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ },
+ {
+  "name": "gxt_execute_legislation",
+  "description": "Execute gantry legislate using a valid draft_token after explicit human chat approval.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "draft_token": {
+     "type": "string",
+     "description": "Token from gxt_draft_legislation"
+    }
+   },
+   "required": [
+    "draft_token"
+   ],
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ },
+ {
+  "name": "gxt_check_signature",
+  "description": "Check whether Planner git signature exists for a mission file.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "mission_file_path": {
+     "type": "string",
+     "description": "Repo-relative mission YAML path"
+    }
+   },
+   "required": [
+    "mission_file_path"
+   ],
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ },
+ {
+  "name": "gxt_pin_mission",
+  "description": "Pin active mission for runtime env and Cursor sessionStart hooks.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "mission_file_path": {
+     "type": "string",
+     "description": "Repo-relative mission YAML path"
+    }
+   },
+   "required": [
+    "mission_file_path"
+   ],
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ },
+ {
+  "name": "gxt_runtime_env",
+  "description": "Return GXT runtime env payload for a mission (GXT_* variables).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "mission_file_path": {
+     "type": "string",
+     "description": "Repo-relative mission path"
+    }
+   },
+   "required": [
+    "mission_file_path"
+   ],
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ },
+ {
+  "name": "gxt_verify",
+  "description": "Run gantry verify phases for a mission and return structured result.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "mission_file_path": {
+     "type": "string",
+     "description": "Repo-relative mission path"
+    },
+    "pre_push": {
+     "description": "Use pre-push legislative stub semantics",
+     "type": "boolean"
+    },
+    "skip_stale_evidence": {
+     "description": "Skip TMVC stale-evidence binding",
+     "type": "boolean"
+    },
+    "ci": {
+     "description": "Authoritative CI mode (perimeter and interrogation fail closed)",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "mission_file_path"
+   ],
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ },
+ {
+  "name": "gxt_runtime_exec",
+  "description": "Run executor command with mission env + forbidden-zone enforcement.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "mission_file_path": {
+     "type": "string",
+     "description": "Repo-relative mission path"
+    },
+    "command": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Executor argv (after --)"
+    },
+    "cwd": {
+     "type": "string"
+    },
+    "timeout_ms": {
+     "type": "integer",
+     "exclusiveMinimum": 0,
+     "maximum": 9007199254740991
+    }
+   },
+   "required": [
+    "mission_file_path",
+    "command"
+   ],
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ },
+ {
+  "name": "gxt_resolve_mission",
+  "description": "Resolve the active mission: an explicit path, GANTRY_MISSION, GANTRY_MISSION_FILE, the gantry mission pin file, then the legacy ACTIVE_MISSION files.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "mission_file_path": {
+     "description": "Optional explicit mission path override",
+     "type": "string"
+    }
+   },
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ },
+ {
+  "name": "gxt_doctor",
+  "description": "Readiness check: manifest and skills sync, Planner identity, hooks, substrate version, law-file form. Read-only.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ },
+ {
+  "name": "gxt_admission_request",
+  "description": "Send one message to this session's operation admission broker (GANTRY_BROKER_SOCKET, set by gantry admission launch) and return its answer: {type:'capabilities'}, {type:'prepare',kind}, or {type:'dispatch',request,args}. The broker decides and journals; fails closed when no broker serves the session.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "message": {
+     "type": "object",
+     "propertyNames": {
+      "type": "string"
+     },
+     "additionalProperties": {},
+     "description": "One broker message (opengantry admission broker protocol)"
+    }
+   },
+   "required": [
+    "message"
+   ],
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ },
+ {
+  "name": "gxt_last_error",
+  "description": "Read machine-oriented remediation from GANTRY_LAST_ERROR_FILE.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "$schema": "http://json-schema.org/draft-07/schema#"
+  },
+  "execution": {
+   "taskSupport": "forbidden"
+  }
+ }
+]

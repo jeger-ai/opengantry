@@ -32,10 +32,6 @@ entries:
     scope: runtime
     range: ^2.6.1
     since: MSN-0010
-  - name: zod
-    scope: runtime
-    range: ^4.6.7
-    since: MSN-9000
   - name: "@eslint/js"
     scope: dev
     range: ^10.0.1

@@ -8,10 +8,9 @@ import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import type { Command } from "commander";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getRepoRoot } from "#git/git.js";
 import { buildProgram } from "../program.js";
-import { registerGxtMcpTools } from "../mcp/mcp-tools-register.js";
+import { listGxtTools } from "../mcp/mcp-tools-register.js";
 
 interface CommandEntry {
   name: string;
@@ -67,8 +66,7 @@ test("the Commander tree is exactly the commands registry, hidden flags included
 });
 
 test("the MCP registration is exactly the tools registry, and every fronted subcommand is registered", () => {
-  const registered: string[] = [];
-  registerGxtMcpTools({ tool: (name: string) => void registered.push(name) } as unknown as McpServer);
+  const registered = listGxtTools().map((t) => t.name);
   const tools = registry<ToolEntry>("mcp-tools.yaml");
   assert.deepEqual(registered.sort(), tools.map((t) => t.name).sort());
   const commands = new Set(registry<CommandEntry>("commands.yaml").map((e) => e.name));

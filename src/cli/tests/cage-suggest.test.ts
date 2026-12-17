@@ -4,7 +4,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getRepoRoot, gitChildEnv } from "#git/git.js";
 import { runCage } from "#cage/cage-run.js";
 import { loadCageConfig } from "#cage/cage-config.js";
@@ -15,7 +14,7 @@ import {
   formatCageSuggestionsYaml,
   suggestCageRules,
 } from "#cage/cage-suggest.js";
-import { registerGxtMcpTools } from "../mcp/mcp-tools-register.js";
+import { listGxtTools } from "../mcp/mcp-tools-register.js";
 import { isCageSubcommandInvocation } from "../program-cage.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
@@ -189,13 +188,7 @@ test("cage suggest: cage marks its session and suggest refuses to run inside it 
 });
 
 test("cage suggest: no gxt_* MCP tool exposes cage rule authoring (MSN-0240 DoD 5)", () => {
-  const tools: { name: string; description: string }[] = [];
-  const fakeServer = {
-    tool: (name: string, description: string) => {
-      tools.push({ name, description });
-    },
-  } as unknown as McpServer;
-  registerGxtMcpTools(fakeServer);
+  const tools = listGxtTools();
   assert.ok(tools.length > 10, "registry was read");
   for (const t of tools) {
     assert.doesNotMatch(t.name, /cage|suggest/i, t.name);

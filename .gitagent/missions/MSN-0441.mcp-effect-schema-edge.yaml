@@ -1,0 +1,365 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0441]. Executor must not run until the [MSN-0441] legislation commit + pin.
+#
+# Legislated intent: issue 400 slice S2.8b on release/5.0, after S2.8 (MSN-0440). The MCP tools move to Effect Schema
+# behind the SDK's low-level Server with one exported dispatch, callGxtTool; tools/list is frozen before the port and
+# stays equivalent; invalid arguments, an unknown tool and a handler that throws return isError; zod leaves
+# package.json and the registry, and freeze-zod-verdicts.mjs is deleted (A2.14 to A2.16b, L4).
+#
+# Owner request (2026-12-17). No trace rows: the evidence is .gitagent/runs/MSN-0441.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0441
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 &&
+  ./scripts/validate-mcp-dogfood.sh && node dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 09266262993a
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: delete. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0441.mcp-effect-schema-edge.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/dependencies.yaml, .gitagent/runs/MSN-0441.json,
+      docs/CHANGELOG.md, package-lock.json, package.json,
+      packages/core/tests/schema-corpus.ts,
+      packages/core/tests/schema-equivalence.test.ts,
+      scripts/freeze-zod-verdicts.mjs, scripts/gen-admission-schemas.mjs,
+      scripts/validate-mcp-dogfood.mjs, scripts/validate-mcp-dogfood.sh,
+      templates/scripts/validate-mcp-dogfood.mjs, src/cli/commands/mcp-serve.ts,
+      src/cli/mcp/mcp-tools-register.ts, src/cli/tests/admission/relay.test.ts,
+      src/cli/tests/cage-suggest.test.ts, src/cli/tests/mcp-server.test.ts,
+      src/cli/tests/mcp-tools-register.test.ts,
+      src/cli/tests/registry-surface.test.ts,
+      src/cli/tests/fixtures/mcp-corpus/. Changed:
+      src/cli/mcp/mcp-tools-register.ts (the tool table on Effect Schema with
+      the same names, descriptions and field descriptions, unknown argument keys
+      still ignored; the low-level SDK Server with a tools/list handler
+      returning each tool's inputSchema generated from its Effect Schema and a
+      tools/call handler through one exported dispatch, callGxtTool, that
+      decodes the arguments, runs the handler and returns its JSON text; invalid
+      arguments, an unknown tool and a handler that throws return isError: true,
+      and a handler is never invoked on invalid arguments);
+      src/cli/commands/mcp-serve.ts (new Server with capabilities tools);
+      src/cli/tests/fixtures/mcp-corpus/ (new: today's tools/list output and an
+      argument corpus per tool, a valid sample and its S2.4 mutants, frozen
+      before the port); src/cli/tests/mcp-server.test.ts (new: A2.15, A2.16 and
+      A2.16b through the SDK's in-memory transport and Client, and no zod import
+      in the CLI's MCP code); mcp-tools-register.test.ts,
+      registry-surface.test.ts, cage-suggest.test.ts and admission/relay.test.ts
+      (callGxtTool and the tool list instead of a fake McpServer, the same
+      cases); package.json, package-lock.json and
+      .gitagent/registry/dependencies.yaml (zod removed; it stays only as the
+      MCP SDK's transitive dependency, P2''); scripts/freeze-zod-verdicts.mjs
+      (deleted), scripts/gen-admission-schemas.mjs,
+      packages/core/tests/schema-corpus.ts and schema-equivalence.test.ts (the
+      stale zod and freeze-script wording only);
+      scripts/validate-mcp-dogfood.mjs, its template and validate-mcp-dogfood.sh
+      (the tools through callGxtTool, L4); docs/CHANGELOG.md; ADR-0064 (an S2.8b
+      note); ARCH_BASELINE.json (only if a layer moves, by gantry arch check
+      --ratchet --allow-raise). Not changed: the handlers (S5.9), the C2 fields
+      (S2.8c), RUNNER_CONFIG (S2.8d), TARGET_ARCHITECTURE.yaml. Owner decisions
+      (2026-12-17, approved with this draft): (1) the MCP tool table moves to
+      Effect Schema: each tool's input is an Effect Struct with the same field
+      descriptions, and unknown argument keys are still ignored, as zod's
+      default object did; names, descriptions and handlers are unchanged; (2)
+      the SDK's low-level Server (A2.16b, new Server with capabilities tools)
+      with two handlers: tools/list returns each tool's inputSchema generated
+      from its Effect Schema; tools/call goes through one exported dispatch,
+      callGxtTool(name, args), which decodes the arguments, runs the handler and
+      returns the JSON text as today; invalid arguments, an unknown tool and a
+      handler that throws each return isError: true with a message, and the
+      handler is not invoked on invalid arguments (A2.16); (3) equivalence first
+      (A2.15): before porting, today's tools/list output and an argument corpus
+      per tool (a valid sample and its S2.4 mutants) are frozen into
+      src/cli/tests/fixtures/mcp-corpus/; after the port every tool keeps its
+      name, description, property names and descriptions and required list, and
+      the old and new input schemas give the same ajv verdict on every corpus
+      case; (4) zod leaves package.json and .gitagent/registry/dependencies.yaml
+      and stays only as the MCP SDK's own transitive dependency (P2'');
+      scripts/freeze-zod-verdicts.mjs is deleted and the stale zod wording in
+      gen-admission-schemas.mjs and the S2.4 harness comments is corrected
+      (A2.14); (5) scripts/validate-mcp-dogfood.mjs and its template call the
+      tools through callGxtTool, the decode path the server uses, instead of
+      deep-importing five handlers (L4); (6) the four tests that capture
+      handlers through a fake McpServer use callGxtTool and the tool list
+      instead, keeping their cases; the new mcp-server.test.ts drives a real
+      Server through the SDK's in-memory transport and Client for A2.15, A2.16
+      and A2.16b, and checks that the CLI's MCP code imports no zod; (7) the
+      gate runs CI's suites and scripts/validate-mcp-dogfood.sh; (8) not in
+      scope: making the handlers Effect (S5.9), the C2 fields (S2.8c),
+      RUNNER_CONFIG (S2.8d). Budget: at most 250 changed lines (spec S2.8b). No
+      trace rows: the evidence is .gitagent/runs/MSN-0441.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 234b6c1d85f3
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 &&
+      ./scripts/validate-mcp-dogfood.sh && node dist/cli/index.js arch check"
+      with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 &&
+      ./scripts/validate-mcp-dogfood.sh && node dist/cli/index.js arch check`
+      runs ./scripts/dev-validate-core.sh (the substrate allowlist gate)
+      followed by the named commands, each of which must exit 0; success is exit
+      0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept: this is slice S2.8b of the plan (spec v5.3 as amended
+      by v5.4, which leaves S2.8b unchanged), after S2.8 (MSN-0440). P2'':
+      Effect Schema at the MCP edge through the SDK's low-level Server, zod only
+      as the SDK's transitive dependency; A2.14 to A2.16b; L4, the dogfood
+      script."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 75019c8bcde2
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0441.mcp-effect-schema-edge.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/dependencies.yaml, .gitagent/runs/MSN-0441.json,
+      docs/CHANGELOG.md, package-lock.json, package.json,
+      packages/core/tests/schema-corpus.ts,
+      packages/core/tests/schema-equivalence.test.ts,
+      scripts/freeze-zod-verdicts.mjs, scripts/gen-admission-schemas.mjs,
+      scripts/validate-mcp-dogfood.mjs, scripts/validate-mcp-dogfood.sh,
+      templates/scripts/validate-mcp-dogfood.mjs, src/cli/commands/mcp-serve.ts,
+      src/cli/mcp/mcp-tools-register.ts, src/cli/tests/admission/relay.test.ts,
+      src/cli/tests/cage-suggest.test.ts, src/cli/tests/mcp-server.test.ts,
+      src/cli/tests/mcp-tools-register.test.ts,
+      src/cli/tests/registry-surface.test.ts,
+      src/cli/tests/fixtures/mcp-corpus/. Changed:
+      src/cli/mcp/mcp-tools-register.ts (the tool table on Effect Schema with
+      the same names, descriptions and field descriptions, unknown argument keys
+      still ignored; the low-level SDK Server with a tools/list handler
+      returning each tool's inputSchema generated from its Effect Schema and a
+      tools/call handler through one exported dispatch, callGxtTool, that
+      decodes the arguments, runs the handler and returns its JSON text; invalid
+      arguments, an unknown tool and a handler that throws return isError: true,
+      and a handler is never invoked on invalid arguments);
+      src/cli/commands/mcp-serve.ts (new Server with capabilities tools);
+      src/cli/tests/fixtures/mcp-corpus/ (new: today's tools/list output and an
+      argument corpus per tool, a valid sample and its S2.4 mutants, frozen
+      before the port); src/cli/tests/mcp-server.test.ts (new: A2.15, A2.16 and
+      A2.16b through the SDK's in-memory transport and Client, and no zod import
+      in the CLI's MCP code); mcp-tools-register.test.ts,
+      registry-surface.test.ts, cage-suggest.test.ts and admission/relay.test.ts
+      (callGxtTool and the tool list instead of a fake McpServer, the same
+      cases); package.json, package-lock.json and
+      .gitagent/registry/dependencies.yaml (zod removed; it stays only as the
+      MCP SDK's transitive dependency, P2''); scripts/freeze-zod-verdicts.mjs
+      (deleted), scripts/gen-admission-schemas.mjs,
+      packages/core/tests/schema-corpus.ts and schema-equivalence.test.ts (the
+      stale zod and freeze-script wording only);
+      scripts/validate-mcp-dogfood.mjs, its template and validate-mcp-dogfood.sh
+      (the tools through callGxtTool, L4); docs/CHANGELOG.md; ADR-0064 (an S2.8b
+      note); ARCH_BASELINE.json (only if a layer moves, by gantry arch check
+      --ratchet --allow-raise). Not changed: the handlers (S5.9), the C2 fields
+      (S2.8c), RUNNER_CONFIG (S2.8d), TARGET_ARCHITECTURE.yaml."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0027 is the verify SARIF and JUnit
+      export formats; the overlap is the word verify. gxt_verify returns the
+      same payload, and no export format changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: a7bb97b7d55a
+    kind: adr_conflict
+    question: Intent may relate to ADR-0022. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0022 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Enforcement stays at the gxt_* tool
+      boundaries, in the handlers and mcp-write-guard; the new dispatch only
+      decodes arguments before a handler runs. GXT_MCP_WRITE_DENIED and its
+      payload are unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0022
+  - finding_id: b4974aa295c5
+    kind: adr_conflict
+    question: Intent may relate to ADR-0057. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0057 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Removing zod from package.json is more than
+      a version bump, so it goes through this mission, as ADR-0057 requires.
+    adr_refs:
+      - ADR-0052
+      - ADR-0057
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: "Accept, unchanged. MCP keeps exactly today's tool set: no tool
+      is added or removed, and names and descriptions stay. The hand-written MCP
+      shell gets a little smaller."
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: e286de98af5d
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0441.mcp-effect-schema-edge.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/dependencies.yaml, .gitagent/runs/MSN-0441.json,
+      docs/CHANGELOG.md, package-lock.json, package.json,
+      packages/core/tests/schema-corpus.ts,
+      packages/core/tests/schema-equivalence.test.ts,
+      scripts/freeze-zod-verdicts.mjs, scripts/gen-admission-schemas.mjs,
+      scripts/validate-mcp-dogfood.mjs, scripts/validate-mcp-dogfood.sh,
+      templates/scripts/validate-mcp-dogfood.mjs, src/cli/commands/mcp-serve.ts,
+      src/cli/mcp/mcp-tools-register.ts, src/cli/tests/admission/relay.test.ts,
+      src/cli/tests/cage-suggest.test.ts, src/cli/tests/mcp-server.test.ts,
+      src/cli/tests/mcp-tools-register.test.ts,
+      src/cli/tests/registry-surface.test.ts,
+      src/cli/tests/fixtures/mcp-corpus/. Changed:
+      src/cli/mcp/mcp-tools-register.ts (the tool table on Effect Schema with
+      the same names, descriptions and field descriptions, unknown argument keys
+      still ignored; the low-level SDK Server with a tools/list handler
+      returning each tool's inputSchema generated from its Effect Schema and a
+      tools/call handler through one exported dispatch, callGxtTool, that
+      decodes the arguments, runs the handler and returns its JSON text; invalid
+      arguments, an unknown tool and a handler that throws return isError: true,
+      and a handler is never invoked on invalid arguments);
+      src/cli/commands/mcp-serve.ts (new Server with capabilities tools);
+      src/cli/tests/fixtures/mcp-corpus/ (new: today's tools/list output and an
+      argument corpus per tool, a valid sample and its S2.4 mutants, frozen
+      before the port); src/cli/tests/mcp-server.test.ts (new: A2.15, A2.16 and
+      A2.16b through the SDK's in-memory transport and Client, and no zod import
+      in the CLI's MCP code); mcp-tools-register.test.ts,
+      registry-surface.test.ts, cage-suggest.test.ts and admission/relay.test.ts
+      (callGxtTool and the tool list instead of a fake McpServer, the same
+      cases); package.json, package-lock.json and
+      .gitagent/registry/dependencies.yaml (zod removed; it stays only as the
+      MCP SDK's transitive dependency, P2''); scripts/freeze-zod-verdicts.mjs
+      (deleted), scripts/gen-admission-schemas.mjs,
+      packages/core/tests/schema-corpus.ts and schema-equivalence.test.ts (the
+      stale zod and freeze-script wording only);
+      scripts/validate-mcp-dogfood.mjs, its template and validate-mcp-dogfood.sh
+      (the tools through callGxtTool, L4); docs/CHANGELOG.md; ADR-0064 (an S2.8b
+      note); ARCH_BASELINE.json (only if a layer moves, by gantry arch check
+      --ratchet --allow-raise). Not changed: the handlers (S5.9), the C2 fields
+      (S2.8c), RUNNER_CONFIG (S2.8d), TARGET_ARCHITECTURE.yaml."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0047 is the config file format; the
+      overlap is JSON. tools/list's JSON Schema is protocol output, not a config
+      file, and no config format changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+interrogation_sha256: e2d154199bdc2e7ec542b947921b49fa6db1b36972e8e38a5802cc3ed5352d88
+declared_paths:
+  - .gitagent/missions/MSN-0441.mcp-effect-schema-edge.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/dependencies.yaml
+  - .gitagent/runs/MSN-0441.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - package-lock.json
+  - package.json
+  - packages/core/tests/schema-corpus.ts
+  - packages/core/tests/schema-equivalence.test.ts
+  - scripts/freeze-zod-verdicts.mjs
+  - scripts/gen-admission-schemas.mjs
+  - scripts/validate-mcp-dogfood.mjs
+  - scripts/validate-mcp-dogfood.sh
+  - src/cli/commands/mcp-serve.ts
+  - src/cli/mcp/mcp-tools-register.ts
+  - src/cli/tests/admission/relay.test.ts
+  - src/cli/tests/cage-suggest.test.ts
+  - src/cli/tests/fixtures/mcp-corpus/
+  - src/cli/tests/mcp-server.test.ts
+  - src/cli/tests/mcp-tools-register.test.ts
+  - src/cli/tests/registry-surface.test.ts
+  - templates/scripts/validate-mcp-dogfood.mjs
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0441.mcp-effect-schema-edge.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/dependencies.yaml
+    - .gitagent/runs/MSN-0441.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - package-lock.json
+    - package.json
+    - packages/core/tests/schema-corpus.ts
+    - packages/core/tests/schema-equivalence.test.ts
+    - scripts/freeze-zod-verdicts.mjs
+    - scripts/gen-admission-schemas.mjs
+    - scripts/validate-mcp-dogfood.mjs
+    - scripts/validate-mcp-dogfood.sh
+    - src/cli/commands/mcp-serve.ts
+    - src/cli/mcp/mcp-tools-register.ts
+    - src/cli/tests/admission/relay.test.ts
+    - src/cli/tests/cage-suggest.test.ts
+    - src/cli/tests/fixtures/mcp-corpus/
+    - src/cli/tests/mcp-server.test.ts
+    - src/cli/tests/mcp-tools-register.test.ts
+    - src/cli/tests/registry-surface.test.ts
+    - templates/scripts/validate-mcp-dogfood.mjs
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 07ba3502560397f3d79205b80c0b0cf35b6a270f4c76279a7fde8ea6b1f73af1

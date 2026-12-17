@@ -1,7 +1,7 @@
 // MSN-0421 (#400 S2.4, A2.6): today's decoders give the frozen verdicts and issue paths over the whole schema corpus.
 // S2.5 ports each schema to Effect Schema and swaps its row in schema-corpus.ts; this test then holds the port to
-// zod's verdicts. "Equivalent" is the same verdict and the same set of issue paths. To change a frozen verdict on
-// purpose: one ledger row in CHANGES-5.0.md, and refreeze while zod is there (scripts/freeze-zod-verdicts.mjs).
+// zod's verdicts. "Equivalent" is the same verdict and the same set of issue paths. zod is gone (S2.8b, MSN-0441), so the
+// frozen files are the record: change a verdict only on purpose, by hand, with one ledger row in CHANGES-5.0.md.
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
