@@ -6,7 +6,15 @@ import type { Duplex } from "node:stream";
 import { Context, Data, type Effect, type Scope, type Stream } from "effect";
 
 /** A child process that did not run to an exit code: spawn failed, output overflowed maxBuffer, or a signal killed it. */
-export class ProcBroken extends Data.TaggedError("ProcBroken")<{ readonly command: string; readonly message: string; readonly stderr: string }> {}
+export class ProcBroken extends Data.TaggedError("ProcBroken")<{
+  readonly command: string;
+  readonly message: string;
+  readonly stderr: string;
+  /** The signal that killed the child (spawnScoped). */
+  readonly signal?: NodeJS.Signals;
+  /** The errno code when the spawn itself failed (spawnScoped), such as ENOENT. */
+  readonly code?: string;
+}> {}
 /** A streaming or long-lived child asked of PlatformSyncLive; raised as a defect (use runBridgePromise and PlatformLive). */
 export class SyncUnsupported extends Data.TaggedError("SyncUnsupported")<{ readonly operation: string }> {}
 /** git did not run to an exit code (the `broken` run of gitRunBytes, MSN-0389). */
@@ -35,7 +43,17 @@ export interface ProcOptions {
   readonly input?: string;
   /** Bytes per output stream before the run counts as broken (default 32 MiB, as git's). */
   readonly maxBuffer?: number;
+  /** spawnScoped: the child leads its own process group, which closing the scope kills as a whole (default true). */
+  readonly group?: boolean;
+  /** spawnScoped: stdin, stdout and stderr (default pipe; stdin ignore without input). */
+  readonly stdio?: readonly [ProcStdio, ProcStdio, ProcStdio];
+  /** spawnScoped: the child's fds from 3 on, each a held fd of this process or "output", a pipe read through output(n). */
+  readonly fds?: ReadonlyArray<number | "output">;
+  /** spawnScoped: the child's argv[0] (default the command). */
+  readonly argv0?: string;
 }
+
+export type ProcStdio = "pipe" | "inherit" | "ignore";
 
 export interface ProcResult {
   readonly status: number;
@@ -54,6 +72,10 @@ export interface ProcHandle {
   /** The exit code; a child killed by a signal fails with ProcBroken. */
   readonly exit: Effect.Effect<number, ProcBroken>;
   readonly kill: (signal?: NodeJS.Signals) => Effect.Effect<void, ProcBroken>;
+  /** Send `signal` to the child (its group when it leads one), without escalating to SIGKILL. */
+  readonly signal: (signal: NodeJS.Signals) => Effect.Effect<void, ProcBroken>;
+  /** What the child writes to fd `fd`, an "output" entry of ProcOptions.fds. */
+  readonly output: (fd: number) => Stream.Stream<Uint8Array, ProcBroken>;
 }
 
 /** Every child process. `stream` and `spawnScoped` exist on PlatformLive only; PlatformSyncLive dies with SyncUnsupported. */
