@@ -169,10 +169,10 @@ No other lockfile entry changed. A later version or a new transitive package is 
 | family | codes |
 |---|---|
 | `MissionRefusal` | `GXT_MISSION_UNSTAMPED`, `GXT_MISSION_SCHEMA_INVALID`, `GXT_PLANNER_STAMP_UNSIGNED`, `GXT_INTERROGATION_STUB`, `GXT_INTERROGATION_MISMATCH`, `GXT_INTERROGATION_PATH_DRIFT`, `GXT_INTERROGATION_REQUIRED`, `GXT_INTERROGATION_SHALLOW_HISTORY`, `GXT_FINDINGS_RECURRED` |
-| `TraceRefusal` | `GXT_TRACE_MISSING`, `GXT_TRACE_AMBIGUOUS`, `GXT_TRACE_PENDING`, `GXT_TRACE_STALE`, `GXT_RUN_RECORD_MISSING`, `GXT_RUN_RECORD_STALE`, `GXT_RUN_RECORD_MISMATCH` |
+| `TraceRefusal` | `GXT_TRACE_MISSING`, `GXT_TRACE_AMBIGUOUS`, `GXT_TRACE_PENDING`, `GXT_TRACE_STALE`, `GXT_RUN_RECORD_MISSING`, `GXT_RUN_RECORD_STALE`, `GXT_RUN_RECORD_MISMATCH`, `GXT_ADMISSION_JOURNAL_INVALID` |
 | `LawRefusal` | `GXT_IMPORT_LAYER_VIOLATION`, `GXT_ARCH_BOUNDARY_VIOLATION`, `GXT_PERIMETER_VIOLATION`, `GXT_PERIMETER_SHALLOW_HISTORY`, `GXT_DEFENSIVE_GUARD_FAILED`, `GXT_LAW_FILE_AMBIGUOUS`, `GXT_FORBIDDEN_ZONE`, `GXT_MCP_WRITE_DENIED` |
-| `GateRefusal` | `GXT_GATE_FAILED`, `GXT_GATE_ADAPTER_MISCONFIG`, `GXT_RUNTIME_EXEC_FAILED`, `GXT_VERIFY_FAILED` |
-| `InputRefusal` | `GXT_PARSE_ERROR`, `GXT_INVALID_ARGUMENT` |
+| `GateRefusal` | `GXT_GATE_FAILED`, `GXT_GATE_ADAPTER_MISCONFIG`, `GXT_RUNTIME_EXEC_FAILED`, `GXT_VERIFY_FAILED`, `GXT_ADMISSION_BROKER_LOCKED`, `GXT_ADMISSION_BROKER_NOT_RUNNING` |
+| `InputRefusal` | `GXT_PARSE_ERROR`, `GXT_INVALID_ARGUMENT`, `GXT_ADMISSION_BROKER_CONFIG_INVALID`, `GXT_ADMISSION_BROKER_UNSUPPORTED` |
 | `PolicyRefusal` | `GXT_POLICY_UNPINNED`, `GXT_POLICY_DRIFT`, `GXT_POLICY_SIGNATURE_INVALID`, `GXT_POLICY_FLOOR_VIOLATION`, `GXT_LEDGER_CAS_EXHAUSTED`, `GXT_LEDGER_CHAIN_BROKEN`, `GXT_LEDGER_UNSIGNED` |
 | `DependencyRefusal` | `GXT_DEPENDENCY_UNFETCHED`, `GXT_DEPENDENCY_UNSATISFIED`, `GXT_DEPENDENCY_UNSIGNED`, `GXT_DEPENDENCY_STALE` |
 | `ScopeRefusal` | `GXT_CONTRACT_TAMPERED`, `GXT_CONTRACT_SCOPE_ESCAPE`, `GXT_CONTRACT_IMPORT_BANNED`, `GXT_CONTRACT_IMPORT_UNLISTED`, `GXT_CONTRACT_IMPORT_DYNAMIC` |
@@ -229,6 +229,9 @@ No other lockfile entry changed. A later version or a new transitive package is 
   - a `.nullable()` value that is not null reports the problems of the schema inside it;
   - any other union whose members all fail reports one problem at the union (the policy's two rule shapes), where effect reported inside the member it picked.
   - Effect's union issues carry no input, so the rewrite follows the issue's paths through the decoded value. Records the code builds itself (the capability reports, the broker's decisions) go through `builtRecord`, which keeps schema key order and throws on a problem as zod's `parse` did; `decodeStrict` reads a key holding `undefined` as absent, as zod's `.optional()` did, because the broker's decide context can hold `approvals: undefined`.
+- **The broker socket under Scope (S2.6, MSN-0438).** `BrokerSocket` (`packages/git/src/services.ts`) has two scoped operations, `listen` and `connect`; `BrokerSocketLive` in `platform.ts` is raw `node:net`, the one network exception D1 allows, and only the broker and its client provide it. `BrokerSocketTest` (`packages/git/src/testing/`) is in-memory stream pairs. `broker-scope.test.ts` holds trust row "admission broker socket peers" and A2.10b (an esbuild metafile of `serve.js` with no `ws`, `NodeSocket` or `NodeSocketServer`).
+  - `startBroker` opens a `Scope` and `close()` closes it. One step moved: the socket file now goes when the listener closes, before running dispatches drain; it went after them. Node removes a Unix socket's file when its server closes anyway, so `fs.rmSync` there is a second guard, and the tests detect a listener left open, not a file alone.
+  - `BrokerSetupError` is no longer a class of its own: `new BrokerSetupError(code, message)` returns the refusal of the code's GXT code with the short `code` attached, and `instanceof BrokerSetupError` matches exactly those (`Symbol.hasInstance`), so every caller and test kept its form. `GXT_ADMISSION_BROKER_CONFIG_INVALID` and `_UNSUPPORTED` are `InputRefusal`, `_LOCKED` and `_NOT_RUNNING` `GateRefusal`, `GXT_ADMISSION_JOURNAL_INVALID` `TraceRefusal`; exit codes are unchanged (config 2, the others 1).
 
 ### Budgets
 

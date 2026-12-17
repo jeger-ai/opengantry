@@ -2,6 +2,7 @@
 // Two live layers implement them (packages/git/src/platform.ts): PlatformSyncLive while sync callers remain,
 // PlatformLive on platform-node-shared. Test layers live in packages/git/src/testing/. The errors are service
 // failures, not refusals: the porting slice maps them to its GXT_* refusal (S2.1, S2.2).
+import type { Duplex } from "node:stream";
 import { Context, Data, type Effect, type Scope, type Stream } from "effect";
 
 /** A child process that did not run to an exit code: spawn failed, output overflowed maxBuffer, or a signal killed it. */
@@ -115,6 +116,26 @@ export class FsService extends Context.Service<
     readonly lockScoped: (path: string) => Effect.Effect<void, Locked | FsError, Scope.Scope>;
   }
 >()("@jeger-ai/opengantry/FsService") {}
+
+/** A broker socket that could not be listened on or connected to: node's error code and message. */
+export class SocketFailed extends Data.TaggedError("SocketFailed")<{ readonly path: string; readonly code: string | undefined; readonly message: string }> {}
+
+/**
+ * The admission broker's local Unix socket (S2.6, D1): the only network code, raw node:net in platform.ts. Connections
+ * are plain Duplex streams. Not part of the Platform layers: only the broker and its client provide BrokerSocketLive.
+ */
+export class BrokerSocket extends Context.Service<
+  BrokerSocket,
+  {
+    /**
+     * Listen at `path` (created under umask 0177, then mode 0600); `onConnection` gets each connection. When the scope
+     * closes: stop accepting, wait for open connections to close, remove the socket file.
+     */
+    readonly listen: (path: string, onConnection: (connection: Duplex) => void) => Effect.Effect<void, SocketFailed, Scope.Scope>;
+    /** A connection to the socket at `path`, destroyed when the scope closes. */
+    readonly connect: (path: string) => Effect.Effect<Duplex, SocketFailed, Scope.Scope>;
+  }
+>()("@jeger-ai/opengantry/BrokerSocket") {}
 
 /** Every service a ported module may need from the platform. */
 export type Platform = GitService | FsService | ProcService;

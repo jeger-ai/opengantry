@@ -62,6 +62,11 @@ export const REFUSAL_FAMILY = {
   [E.UPGRADE_STAGING_DRIFT]: "UpgradeRefusal",
   [E.UPGRADE_HASH_MISMATCH]: "UpgradeRefusal",
   [E.UPGRADE_EMPTY_MANIFEST]: "UpgradeRefusal",
+  [E.ADMISSION_BROKER_CONFIG_INVALID]: "InputRefusal",
+  [E.ADMISSION_BROKER_UNSUPPORTED]: "InputRefusal",
+  [E.ADMISSION_BROKER_LOCKED]: "GateRefusal",
+  [E.ADMISSION_BROKER_NOT_RUNNING]: "GateRefusal",
+  [E.ADMISSION_JOURNAL_INVALID]: "TraceRefusal",
 } as const satisfies Record<GxtErrorCode, string>;
 
 type Family = typeof REFUSAL_FAMILY;

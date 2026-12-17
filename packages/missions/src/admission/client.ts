@@ -4,8 +4,12 @@
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
-import net from "node:net";
+import type { Duplex } from "node:stream";
+import { Effect } from "effect";
 import { admissionDigest } from "#core/admission.js";
+import { runBridgePromise } from "#core/run-bridge.js";
+import { BrokerSocketLive } from "#git/platform.js";
+import { BrokerSocket } from "#git/services.js";
 import type { RequestTemplate } from "./broker.js";
 
 /** A canonical path and its POSIX identity (device, inode), as a request's `resourceIdentity` binds them. */
@@ -27,16 +31,27 @@ export function sendBrokerMessage(socketPath: string, message: unknown, timeoutM
   return sendBrokerRaw(socketPath, `${JSON.stringify(message)}\n`, timeoutMs).then((text) => JSON.parse(text) as unknown);
 }
 
-/** Send raw bytes (tests send malformed and oversized input) and return the raw answer. */
+/**
+ * Send raw bytes (tests send malformed and oversized input) and return the raw answer. The connection is scoped (S2.6):
+ * it is destroyed when the exchange ends, answered, failed or timed out. A connect failure rejects with SocketFailed,
+ * whose message is node's.
+ */
 export function sendBrokerRaw(socketPath: string, payload: string | Buffer, timeoutMs = 30_000): Promise<string> {
+  const exchangeScoped = Effect.gen(function* () {
+    const socket = yield* (yield* BrokerSocket).connect(socketPath);
+    return yield* Effect.promise(() => exchange(socket, payload, timeoutMs));
+  });
+  return runBridgePromise(Effect.scoped(exchangeScoped), BrokerSocketLive);
+}
+
+/** Write the payload, then read until the broker closes the connection. */
+function exchange(sock: Duplex, payload: string | Buffer, timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    const sock = net.createConnection(socketPath);
     const timer = setTimeout(() => {
       sock.destroy();
       reject(new Error("broker did not answer in time"));
     }, timeoutMs);
-    sock.on("connect", () => sock.end(payload));
     sock.on("data", (c: Buffer) => chunks.push(c));
     sock.on("error", (err) => {
       // The broker may close early on an oversized message after answering; keep what arrived.
@@ -48,5 +63,6 @@ export function sendBrokerRaw(socketPath: string, payload: string | Buffer, time
       clearTimeout(timer);
       resolve(Buffer.concat(chunks).toString("utf8"));
     });
+    sock.end(payload);
   });
 }

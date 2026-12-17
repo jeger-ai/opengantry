@@ -195,17 +195,10 @@ export async function runAdmissionProbe(opts: { json?: boolean; runtime?: string
   });
 }
 
-const SETUP_CODES: Record<BrokerSetupError["code"], string> = {
-  unsupported: "GXT_ADMISSION_BROKER_UNSUPPORTED",
-  config: "GXT_ADMISSION_BROKER_CONFIG_INVALID",
-  locked: "GXT_ADMISSION_BROKER_LOCKED",
-  journal: "GXT_ADMISSION_JOURNAL_INVALID",
-  not_running: "GXT_ADMISSION_BROKER_NOT_RUNNING",
-};
-
 function asUserError(e: unknown, command: string): unknown {
   if (!(e instanceof BrokerSetupError)) return e;
-  return new GantryUserError(SETUP_CODES[e.code], `admission ${command}: ${e.message}`, undefined, e.code === "config" ? 2 : 1);
+  // A setup refusal (S2.6) keeps its GXT code and exit code; the CLI's own refusal handling comes with S5.
+  return new GantryUserError(e.gxtCode, `admission ${command}: ${e.message}`, undefined, e.exitCode);
 }
 
 interface ServeCliOptions {
