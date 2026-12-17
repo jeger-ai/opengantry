@@ -1,0 +1,341 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0440]. Executor must not run until the [MSN-0440] legislation commit + pin.
+#
+# Legislated intent: issue 400 slice S2.8 on release/5.0, after S2.7 (MSN-0439). The remaining zod users outside MCP
+# move to Effect Schema: the admission broker-args, host-args, host-config, dependency-host and GitHub response schemas,
+# and the verify package's public verifyInput (spec §5), checked against their zod verdicts frozen first. The verify
+# package drops zod (A2.12, A2.13).
+#
+# Owner request (2026-12-17). No trace rows: the evidence is .gitagent/runs/MSN-0440.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0440
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 1362fca0b3bc
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: schema. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0440.zod-users-effect-schema.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0440.json, docs/CHANGELOG.md,
+      docs/reference/factory-acceptance.md, package-lock.json,
+      packages/missions/src/admission/broker.ts,
+      packages/missions/src/admission/dispatch.ts,
+      packages/missions/src/admission/github-client.ts,
+      packages/missions/src/admission/host-config.ts,
+      packages/missions/src/admission/host-dispatch.ts,
+      packages/missions/src/admission/serve.ts,
+      packages/opengantry-verify/README.md,
+      packages/opengantry-verify/build.mjs,
+      packages/opengantry-verify/package.json,
+      packages/opengantry-verify/tests/verify-package.test.mjs,
+      packages/verify/src/factory-input.ts,
+      packages/verify/src/factory-verify.ts, scripts/bundle-net-check.mjs,
+      src/cli/tests/admission/host-fixtures.ts,
+      src/cli/tests/api-surface.test.ts,
+      src/cli/tests/edge-schema-equivalence.test.ts,
+      src/cli/tests/fixtures/edge-schemas/. Changed:
+      packages/missions/src/admission/dispatch.ts (brokerArgsSchemas and the
+      descendant-scope record tuple), host-dispatch.ts (hostArgsSchemas),
+      host-config.ts (hostConfigSchema, protectedBranches still defaulting to
+      []), github-client.ts (the GitHub response shapes, which still ignore
+      unknown keys) and serve.ts (the dependency-host schema) on Effect Schema,
+      and broker.ts decoding brokerArgsSchemas; every rejection reason and rule
+      and the host-config refusal text format are unchanged;
+      packages/verify/src/factory-input.ts (verifyInput an Effect Schema;
+      VerifyInput the deeply mutable type of verifyInput.Type, as
+      api-surface.5.0.txt lists it) and factory-verify.ts (decodes with
+      Schema.decodeUnknownSync and still throws on invalid input);
+      packages/opengantry-verify (build.mjs and package.json drop zod; README
+      and verify-package.test.mjs show the decode call);
+      scripts/bundle-net-check.mjs (zod leaves the verify bundle's external
+      list); package-lock.json (the verify workspace's zod entry);
+      src/cli/tests/edge-schema-equivalence.test.ts and
+      src/cli/tests/fixtures/edge-schemas/ (new: a seed per schema, mutants from
+      the S2.4 corpus generator, and the zod verdicts and issue paths frozen
+      before the port; the Effect schemas must match them);
+      src/cli/tests/admission/host-fixtures.ts (decodes the host config);
+      src/cli/tests/api-surface.test.ts (A1.11 now expects the verifyInput row
+      as the one difference from api-surface.4x.txt, A2.13); docs/CHANGELOG.md
+      and docs/reference/factory-acceptance.md (the verifyInput change);
+      ADR-0064 (an S2.8 note); ARCH_BASELINE.json (only if a layer moves, by
+      gantry arch check --ratchet --allow-raise). Not changed: the MCP tools and
+      zod in the root package.json (S2.8b), the C2 test-evidence fields (S2.8c),
+      RUNNER_CONFIG (S2.8d), every other existing test. Owner decisions
+      (2026-12-17, approved with this draft): (1) the admission schemas move to
+      Effect Schema: strict shapes still reject unknown keys and the GitHub
+      response shapes still ignore them; defaults, the branch-name refine and
+      every rejection reason and rule are unchanged; the host-config refusal
+      keeps its text format through core's issue helpers (S2.5); (2) equivalence
+      first: before porting, today's zod verdicts and issue paths for the host
+      config, both host-args schemas, both broker-args schemas and verifyInput
+      are frozen over a seed per schema and its mutants (the S2.4 corpus
+      generator) into src/cli/tests/fixtures/edge-schemas/, and the Effect
+      schemas must match them (same verdict, same set of issue paths); the
+      GitHub response shapes are internal and not frozen; the edge schemas get
+      their own harness in src/cli/tests because the S2.4 corpus in
+      packages/core/tests reads core schemas only; (3) verifyInput becomes an
+      Effect Schema (spec §5); VerifyInput is the deeply mutable type of
+      verifyInput.Type, as api-surface.5.0.txt lists it;
+      verifyFactoryCandidate(root, raw) still throws on invalid input, now
+      Effect's schema error instead of a ZodError; callers decode with
+      Schema.decodeUnknownSync(verifyInput) instead of verifyInput.parse, a 5.0
+      breaking change recorded in the CHANGELOG, the verify README and
+      docs/reference/factory-acceptance.md; the verify package drops zod
+      (package.json, the bundle's external list, the checker's external list)
+      (A2.12, A2.13); (4) tests keep their cases; only the host-fixture helper
+      (decode instead of parse), the verify-package test (the decode call) and
+      api-surface.test.ts (A1.11 expects the verifyInput row as the one
+      difference from api-surface.4x.txt) change; (5) the gate runs CI's suites
+      (the full CLI suite, test:packages, test:cage, test:verify) besides lint,
+      build, the cage bundle-net test, pack:check, conformance, the ledger check
+      and arch check; (6) not in scope: the MCP tools and zod in the root
+      package.json (S2.8b), the C2 test-evidence fields (S2.8c), RUNNER_CONFIG
+      (S2.8d). Budget: at most 250 changed lines (spec S2.8). No trace rows: the
+      evidence is .gitagent/runs/MSN-0440.json written by gantry verify --record
+      (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept: this is slice S2.8 of the plan (spec v5.3 as amended
+      by v5.4, which leaves S2.8 unchanged), after S2.7 (MSN-0439). §5:
+      verifyInput becomes an Effect Schema and VerifyInput its deeply mutable
+      type. A2.12 (only the MCP zod importer remains) and A2.13 (the api-surface
+      distance shrinks by the verifyInput rows). The edge schemas' zod verdicts
+      are frozen before the port, in a harness of their own in src/cli/tests."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 301c9f75ca46
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0440.zod-users-effect-schema.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0440.json, docs/CHANGELOG.md,
+      docs/reference/factory-acceptance.md, package-lock.json,
+      packages/missions/src/admission/broker.ts,
+      packages/missions/src/admission/dispatch.ts,
+      packages/missions/src/admission/github-client.ts,
+      packages/missions/src/admission/host-config.ts,
+      packages/missions/src/admission/host-dispatch.ts,
+      packages/missions/src/admission/serve.ts,
+      packages/opengantry-verify/README.md,
+      packages/opengantry-verify/build.mjs,
+      packages/opengantry-verify/package.json,
+      packages/opengantry-verify/tests/verify-package.test.mjs,
+      packages/verify/src/factory-input.ts,
+      packages/verify/src/factory-verify.ts, scripts/bundle-net-check.mjs,
+      src/cli/tests/admission/host-fixtures.ts,
+      src/cli/tests/api-surface.test.ts,
+      src/cli/tests/edge-schema-equivalence.test.ts,
+      src/cli/tests/fixtures/edge-schemas/. Changed:
+      packages/missions/src/admission/dispatch.ts (brokerArgsSchemas and the
+      descendant-scope record tuple), host-dispatch.ts (hostArgsSchemas),
+      host-config.ts (hostConfigSchema, protectedBranches still defaulting to
+      []), github-client.ts (the GitHub response shapes, which still ignore
+      unknown keys) and serve.ts (the dependency-host schema) on Effect Schema,
+      and broker.ts decoding brokerArgsSchemas; every rejection reason and rule
+      and the host-config refusal text format are unchanged;
+      packages/verify/src/factory-input.ts (verifyInput an Effect Schema;
+      VerifyInput the deeply mutable type of verifyInput.Type, as
+      api-surface.5.0.txt lists it) and factory-verify.ts (decodes with
+      Schema.decodeUnknownSync and still throws on invalid input);
+      packages/opengantry-verify (build.mjs and package.json drop zod; README
+      and verify-package.test.mjs show the decode call);
+      scripts/bundle-net-check.mjs (zod leaves the verify bundle's external
+      list); package-lock.json (the verify workspace's zod entry);
+      src/cli/tests/edge-schema-equivalence.test.ts and
+      src/cli/tests/fixtures/edge-schemas/ (new: a seed per schema, mutants from
+      the S2.4 corpus generator, and the zod verdicts and issue paths frozen
+      before the port; the Effect schemas must match them);
+      src/cli/tests/admission/host-fixtures.ts (decodes the host config);
+      src/cli/tests/api-surface.test.ts (A1.11 now expects the verifyInput row
+      as the one difference from api-surface.4x.txt, A2.13); docs/CHANGELOG.md
+      and docs/reference/factory-acceptance.md (the verifyInput change);
+      ADR-0064 (an S2.8 note); ARCH_BASELINE.json (only if a layer moves, by
+      gantry arch check --ratchet --allow-raise). Not changed: the MCP tools and
+      zod in the root package.json (S2.8b), the C2 test-evidence fields (S2.8c),
+      RUNNER_CONFIG (S2.8d), every other existing test."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 876976182e3c
+    kind: adr_conflict
+    question: Intent may relate to ADR-0044. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0044 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0044 is cross-repository mission
+      dependencies; the overlap is the word dependency, here the admission
+      broker's dependency-host config. depends_on and gantry deps are unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0044
+  - finding_id: 95083290c452
+    kind: adr_conflict
+    question: Intent may relate to ADR-0034. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0034 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0034 is the Hub and Spoke metadata
+      plane. No receipt, attestation or telemetry changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0034
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0027 is the verify SARIF and JUnit
+      export formats; the overlap is the word verify. No export format or GXT_*
+      rule id changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: a7bb97b7d55a
+    kind: adr_conflict
+    question: Intent may relate to ADR-0022. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0022 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0022 is MCP write containment at the
+      gxt_* tool boundaries; the overlap is MCP. The MCP tools and
+      mcp-write-guard are unchanged; MCP moves to Effect Schema in S2.8b.
+    adr_refs:
+      - ADR-0052
+      - ADR-0022
+  - finding_id: bbbb95bd011b
+    kind: adr_conflict
+    question: Intent may relate to ADR-0063. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0063 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Every broker-args and host-args rejection
+      reason and rule, the host-config refusal, the journal and the reason codes
+      are unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0063
+  - finding_id: bd21bb80f529
+    kind: adr_conflict
+    question: Intent may relate to ADR-0054. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0054 before
+      legislation proceeds.
+    operator_answer: "Accept, unchanged. No package edge changes: missions still
+      depends on core and git, verify on core. The verify package's runtime
+      dependencies lose zod, because its public schema is now an Effect Schema,
+      whose runtime its bundle already inlines. Decision 1's core depends on zod
+      and yaml no longer describes core since S2.5c (MSN-0437); this slice does
+      not touch it."
+    adr_refs:
+      - ADR-0052
+      - ADR-0054
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 7bee9a22f6c207b4cf9ea59c8900db6606280b2ab03a0396df56ecec6e4d992f
+declared_paths:
+  - .gitagent/missions/MSN-0440.zod-users-effect-schema.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0440.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/reference/factory-acceptance.md
+  - package-lock.json
+  - packages/missions/src/admission/broker.ts
+  - packages/missions/src/admission/dispatch.ts
+  - packages/missions/src/admission/github-client.ts
+  - packages/missions/src/admission/host-config.ts
+  - packages/missions/src/admission/host-dispatch.ts
+  - packages/missions/src/admission/serve.ts
+  - packages/opengantry-verify/README.md
+  - packages/opengantry-verify/build.mjs
+  - packages/opengantry-verify/package.json
+  - packages/opengantry-verify/tests/verify-package.test.mjs
+  - packages/verify/src/factory-input.ts
+  - packages/verify/src/factory-verify.ts
+  - scripts/bundle-net-check.mjs
+  - src/cli/tests/admission/host-fixtures.ts
+  - src/cli/tests/api-surface.test.ts
+  - src/cli/tests/edge-schema-equivalence.test.ts
+  - src/cli/tests/fixtures/edge-schemas/
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0440.zod-users-effect-schema.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0440.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/reference/factory-acceptance.md
+    - package-lock.json
+    - packages/missions/src/admission/broker.ts
+    - packages/missions/src/admission/dispatch.ts
+    - packages/missions/src/admission/github-client.ts
+    - packages/missions/src/admission/host-config.ts
+    - packages/missions/src/admission/host-dispatch.ts
+    - packages/missions/src/admission/serve.ts
+    - packages/opengantry-verify/README.md
+    - packages/opengantry-verify/build.mjs
+    - packages/opengantry-verify/package.json
+    - packages/opengantry-verify/tests/verify-package.test.mjs
+    - packages/verify/src/factory-input.ts
+    - packages/verify/src/factory-verify.ts
+    - scripts/bundle-net-check.mjs
+    - src/cli/tests/admission/host-fixtures.ts
+    - src/cli/tests/api-surface.test.ts
+    - src/cli/tests/edge-schema-equivalence.test.ts
+    - src/cli/tests/fixtures/edge-schemas/
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 4ca48e856be03110723908f884d495f67854a620851dd7ffcd969bd136b30cf8
