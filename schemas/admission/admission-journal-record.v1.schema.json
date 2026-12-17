@@ -1,12 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://opengantry.local/schemas/opengantry.admission-journal-record.v1.json",
-  "$comment": "Generated from packages/core/src/schemas/admission-schema.ts (ADR-0063, owner decision Q9). Do not edit. Cross-field rules this JSON Schema cannot express: recordDigest is the sha256 of the canonical record without recordDigest; seq counts from 0 and prevDigest chains to the record before, 64 zeros first (verifyAdmissionJournal). Validate with the zod schema or the reference validator in packages/core/src/admission*.ts as well; JSON Schema alone accepts records that break these rules.",
+  "$comment": "Generated from packages/core/src/schemas/admission-schema.ts (ADR-0063, owner decision Q9). Do not edit. Cross-field rules this JSON Schema cannot express: recordDigest is the sha256 of the canonical record without recordDigest; seq counts from 0 and prevDigest chains to the record before, 64 zeros first (verifyAdmissionJournal). Validate with the Effect Schema decoder or the reference validator in packages/core/src/admission*.ts as well; JSON Schema alone accepts records that break these rules.",
   "type": "object",
   "properties": {
     "schema": {
       "type": "string",
-      "const": "opengantry.admission-journal-record.v1"
+      "enum": [
+        "opengantry.admission-journal-record.v1"
+      ]
     },
     "seq": {
       "type": "integer",
@@ -18,13 +20,15 @@
       "pattern": "^[0-9a-f]{64}$"
     },
     "receipt": {
-      "oneOf": [
+      "anyOf": [
         {
           "type": "object",
           "properties": {
             "schema": {
               "type": "string",
-              "const": "opengantry.admission-receipt.v1"
+              "enum": [
+                "opengantry.admission-receipt.v1"
+              ]
             },
             "operationId": {
               "type": "string",
@@ -90,7 +94,9 @@
             },
             "receiptKind": {
               "type": "string",
-              "const": "decision"
+              "enum": [
+                "decision"
+              ]
             },
             "decision": {
               "type": "string",
@@ -106,15 +112,14 @@
               "pattern": "^[0-9a-f]{64}$"
             },
             "policyRuleIds": {
-              "maxItems": 320,
               "type": "array",
               "items": {
                 "type": "string",
                 "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
-              }
+              },
+              "maxItems": 320
             },
             "reasonCodes": {
-              "maxItems": 32,
               "type": "array",
               "items": {
                 "anyOf": [
@@ -146,7 +151,8 @@
                     "pattern": "^dependency\\.[a-z0-9_]{1,64}$"
                   }
                 ]
-              }
+              },
+              "maxItems": 32
             },
             "resolvedPolicyDigest": {
               "anyOf": [
@@ -187,7 +193,9 @@
           "properties": {
             "schema": {
               "type": "string",
-              "const": "opengantry.admission-receipt.v1"
+              "enum": [
+                "opengantry.admission-receipt.v1"
+              ]
             },
             "operationId": {
               "type": "string",
@@ -253,7 +261,9 @@
             },
             "receiptKind": {
               "type": "string",
-              "const": "effect"
+              "enum": [
+                "effect"
+              ]
             },
             "state": {
               "type": "string",

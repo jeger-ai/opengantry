@@ -59,21 +59,21 @@ const effect = (schema: Schema.ConstraintDecoder<unknown>): SafeParse & { readon
   },
 });
 
-/** Today's decoders. S2.5 swaps each row for its Effect Schema decoder (S2.5a: mission, org-policy; S2.5b: decision, permit); the frozen verdicts stay. */
+/** The decoders, each an Effect Schema since S2.5 (S2.5a: mission, org-policy; S2.5b: decision, permit; S2.5c: the rest); the frozen verdicts stay. */
 const ZOD: Record<SchemaName, SafeParse> = {
   mission: effect(schemas.missionSchema),
   "org-policy": effect(schemas.orgPolicySchema),
-  "admission-request": schemas.admissionRequestSchema,
+  "admission-request": effect(schemas.admissionRequestSchema),
   "admission-decision": effect(schemas.admissionDecisionSchema),
   "admission-permit": effect(schemas.admissionPermitSchema),
-  "admission-receipt": schemas.admissionReceiptSchema,
-  "admission-journal-record": schemas.admissionJournalRecordSchema,
-  "admission-policy": schemas.admissionPolicySchema,
-  "admission-advisory": schemas.admissionAdvisorySchema,
-  "admission-capabilities": schemas.admissionCapabilityReportSchema,
-  "admission-capability-row": schemas.admissionCapabilityRowSchema,
-  "dependency-install": schemas.dependencyInstallSchema,
-  "verify-dependencies": schemas.verifyDependenciesSchema,
+  "admission-receipt": effect(schemas.admissionReceiptSchema),
+  "admission-journal-record": effect(schemas.admissionJournalRecordSchema),
+  "admission-policy": effect(schemas.admissionPolicySchema),
+  "admission-advisory": effect(schemas.admissionAdvisorySchema),
+  "admission-capabilities": effect(schemas.admissionCapabilityReportSchema),
+  "admission-capability-row": effect(schemas.admissionCapabilityRowSchema),
+  "dependency-install": effect(schemas.dependencyInstallSchema),
+  "verify-dependencies": effect(schemas.verifyDependenciesSchema),
 };
 
 /** The rows whose decoder is an Effect Schema, read from the table above so each port extends it (MSN-0435). */

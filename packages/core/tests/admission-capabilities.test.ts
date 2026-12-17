@@ -8,6 +8,9 @@ import {
   ADMISSION_PLATFORMS,
   admissionCapabilityRowSchema,
 } from "../src/schemas/admission-schema.js";
+import { schemaProblems } from "../src/schemas/issues.js";
+
+const valid = (schema: Parameters<typeof schemaProblems>[0], value: unknown): boolean => schemaProblems(schema, value) === null;
 
 const report = admissionCapabilityReport();
 
@@ -57,10 +60,10 @@ test("capabilities: a missing, duplicated or forged cell makes the report unusab
   assert.equal(dup.ok, false);
   const first = report.rows[0];
   assert.equal(checkCapabilityReport({ ...report, rows: [{ ...first, level: "prevention" }, ...report.rows.slice(1)] }).ok, false);
-  assert.equal(admissionCapabilityRowSchema.safeParse({ ...first, level: "prevention" }).success, false, "prevention needs a canary");
+  assert.equal(valid(admissionCapabilityRowSchema, { ...first, level: "prevention" }), false, "prevention needs a canary");
   const canary = { kind: "canary", ref: "test/canary/x.sh", probeDigest: "a".repeat(64), harnessVersion: "2.1.0" };
-  assert.equal(admissionCapabilityRowSchema.safeParse({ ...first, level: "prevention", evidence: canary }).success, true);
-  assert.equal(admissionCapabilityRowSchema.safeParse({ ...first, capabilityId: "windows-11-x64/claude-code/artifact.read" }).success, false);
+  assert.equal(valid(admissionCapabilityRowSchema, { ...first, level: "prevention", evidence: canary }), true);
+  assert.equal(valid(admissionCapabilityRowSchema, { ...first, capabilityId: "windows-11-x64/claude-code/artifact.read" }), false);
   assert.equal(checkCapabilityReport({ ...report, rows: report.rows.map((r) => ({ ...r, platform: "wsl2" })) }).ok, false);
   assert.equal(checkCapabilityReport(null).ok, false);
 });

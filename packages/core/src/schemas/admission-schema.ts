@@ -1,12 +1,12 @@
 /**
  * Operation admission records (ADR-0063 decisions 2-4, 6 and 8; issue #356 R1 ADM02, ADM03, ADM06, ADM08; owner
- * decision Q9). Every object is closed (`.strict()`): an unknown field, kind, level or state is rejected, never
- * ignored. `schemas/admission/*.schema.json` is generated from this module by `npm run gen:admission-schemas`; a test
+ * decision Q9). Every object is closed: decode with `onExcessProperty: "error"` (schemaProblems does), so an unknown
+ * field, kind, level or state is rejected, never ignored. `schemas/admission/*.schema.json` is generated from this module by `npm run gen:admission-schemas`; a test
  * fails when the committed files drift. These are records, not authority: a serialized decision or permit grants
  * nothing (ADR-0063 decision 4).
  */
 import { Schema } from "effect";
-import { z } from "zod";
+import { taggedUnion } from "./issues.js";
 
 /** The seven operation families (ADR-0063 decision 2, ADM01). */
 export const ADMISSION_FAMILIES = [
@@ -92,9 +92,8 @@ export const ADMISSION_REQUEST_MAX_BYTES = 64 * 1024;
 export const ADMISSION_PERMIT_MAX_LIFETIME_MS = 30_000;
 
 /**
- * Patterns shared by the zod schemas and the Effect Schemas until S2.5c ports the rest (S2.5b, MSN-0434). The `u` flag
- * matters: effect exports a pattern to JSON Schema only for a Unicode RegExp and silently drops it otherwise. These
- * patterns are ASCII, so `u` changes nothing they match.
+ * Patterns. The `u` flag matters: effect exports a pattern to JSON Schema only for a Unicode RegExp and silently drops
+ * it otherwise (MSN-0435). Every pattern here means the same with and without it.
  */
 const SHA256 = /^[0-9a-f]{64}$/u;
 /** Broker-assigned identifiers: printable, no whitespace or path separators. */
@@ -106,13 +105,20 @@ const DEPENDENCY_REASON = /^dependency\.[a-z0-9_]{1,64}$/u;
 const ISO_UTC =
   /^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$/u;
 
-const sha256 = z.string().regex(SHA256);
-const id = z.string().regex(ID);
-const ruleId = z.string().regex(RULE_ID);
+const pattern = (re: RegExp) => Schema.String.check(Schema.isPattern(re));
+const sha256 = pattern(SHA256);
+const id = pattern(ID);
+const ruleId = pattern(RULE_ID);
+const capabilityId = pattern(CAPABILITY_ID);
+const isoUtc = pattern(ISO_UTC);
 /** 128-bit broker nonce, lower-case hex. Prevents replay; not a secret. */
-const nonce = z.string().regex(/^[0-9a-f]{32}$/);
-const gitObject = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
-const hostName = z.string().regex(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$|^\[[0-9a-f:.]+\]$/);
+const nonce = pattern(/^[0-9a-f]{32}$/u);
+const gitObject = pattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u);
+const hostName = pattern(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$|^\[[0-9a-f:.]+\]$/u);
+const int = (min: number, max = Number.MAX_SAFE_INTEGER) => Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(min), Schema.isLessThanOrEqualTo(max));
+const fraction = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(1));
+const level = Schema.Literals(ADMISSION_LEVELS);
+const harness = Schema.Literals(ADMISSION_HARNESSES);
 
 /**
  * A canonical absolute path: POSIX (`/a/b`) or a Windows drive path (`C:\a\b`). No `.`, `..` or empty segment, no
@@ -120,75 +126,60 @@ const hostName = z.string().regex(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a
  * ranges stay in the regex, not a refine, as schemas/admission/ publishes it to JSON Schema users (MSN-0390). The `..`
  * lookahead scans with `[\s\S]` so a newline cannot hide a later segment. The broker resolves symlinks, not the candidate.
  */
-const canonicalPath = z
-  .string()
-  .max(4096)
-  .regex(
-    /^(?![\s\S]*(?:^|[\\/])\.{1,2}(?:[\\/]|$))(?:\/|(?:\/[^/\x00-\x1f\x7f-\x9f\u2028\u2029]+)+|[A-Z]:\\|[A-Z]:(?:\\[^\\/:*?"<>|\x00-\x1f\x7f-\x9f\u2028\u2029]+)+)$/, // eslint-disable-line no-control-regex -- intended, see above
-  );
+const canonicalPath = Schema.String.check(
+  Schema.isMaxLength(4096),
+  Schema.isPattern(
+    /^(?![\s\S]*(?:^|[\\/])\.{1,2}(?:[\\/]|$))(?:\/|(?:\/[^/\x00-\x1f\x7f-\x9f\u2028\u2029]+)+|[A-Z]:\\|[A-Z]:(?:\\[^\\/:*?"<>|\x00-\x1f\x7f-\x9f\u2028\u2029]+)+)$/u, // eslint-disable-line no-control-regex -- intended, see above
+  ),
+);
 
 /** Stable file identity: device+inode on POSIX, volume serial plus file id on Windows (decimal or hex strings). */
-const fileIdentity = z.discriminatedUnion("scheme", [
-  z.object({ scheme: z.literal("posix"), device: z.string().regex(/^\d{1,20}$/), inode: z.string().regex(/^\d{1,20}$/) }).strict(),
-  z
-    .object({ scheme: z.literal("windows"), volumeSerial: z.string().regex(/^[0-9a-f]{8,16}$/), fileId: z.string().regex(/^[0-9a-f]{16,32}$/) })
-    .strict(),
+const fileIdentity = taggedUnion("scheme", [
+  Schema.Struct({ scheme: Schema.Literal("posix"), device: pattern(/^\d{1,20}$/u), inode: pattern(/^\d{1,20}$/u) }),
+  Schema.Struct({ scheme: Schema.Literal("windows"), volumeSerial: pattern(/^[0-9a-f]{8,16}$/u), fileId: pattern(/^[0-9a-f]{16,32}$/u) }),
 ]);
-const fileRef = z.object({ path: canonicalPath, identity: fileIdentity.nullable() }).strict();
+const fileRef = Schema.Struct({ path: canonicalPath, identity: Schema.NullOr(fileIdentity) });
 
-const artifactReadResource = z.discriminatedUnion("target", [
-  z.object({ target: z.literal("file"), path: canonicalPath, identity: fileIdentity.nullable() }).strict(),
-  z.object({ target: z.literal("secret"), secretRef: z.string().regex(/^[a-z0-9][a-z0-9._/-]{0,127}$/) }).strict(),
+const artifactReadResource = taggedUnion("target", [
+  Schema.Struct({ target: Schema.Literal("file"), path: canonicalPath, identity: Schema.NullOr(fileIdentity) }),
+  Schema.Struct({ target: Schema.Literal("secret"), secretRef: pattern(/^[a-z0-9][a-z0-9._/-]{0,127}$/u) }),
 ]);
-const workspaceWriteResource = z
-  .object({ path: canonicalPath, parent: fileRef, priorContentDigest: z.union([sha256, z.literal("absent")]) })
-  .strict();
-const processSpawnResource = z
-  .object({ executable: fileRef, executableDigest: sha256, cwd: fileRef, environmentAllowlistDigest: sha256 })
-  .strict();
+const workspaceWriteResource = Schema.Struct({ path: canonicalPath, parent: fileRef, priorContentDigest: Schema.Union([sha256, Schema.Literal("absent")]) });
+const processSpawnResource = Schema.Struct({ executable: fileRef, executableDigest: sha256, cwd: fileRef, environmentAllowlistDigest: sha256 });
 /** Supplied by #355 (ADR-0062): the normalized graph and the admitted artifact set, as digests. */
-const dependencyMaterializeResource = z
-  .object({ ecosystem: z.literal("npm"), graphDigest: sha256, artifactSetDigest: sha256, permittedScriptsDigest: sha256 })
-  .strict();
+const dependencyMaterializeResource = Schema.Struct({ ecosystem: Schema.Literal("npm"), graphDigest: sha256, artifactSetDigest: sha256, permittedScriptsDigest: sha256 });
 /** Canonical origin, resolved by the broker. */
-const networkConnectResource = z
-  .object({ scheme: z.enum(["https", "http", "ssh", "git", "tcp"]), host: hostName, port: z.number().int().min(1).max(65535) })
-  .strict();
+const networkConnectResource = Schema.Struct({ scheme: Schema.Literals(["https", "http", "ssh", "git", "tcp"]), host: hostName, port: int(1, 65535) });
 /** `remoteUrl` carries no credentials: https/ssh URL without a password, or `user@host:path`; no control character. */
-const remoteUrl = z
-  .string()
-  .max(2048)
-  .regex(/^(?:(?:https|ssh):\/\/(?:[A-Za-z0-9._-]+@)?[a-z0-9.-]+(?::\d{1,5})?\/[^\s@:\x00-\x1f\x7f-\x9f]+|[A-Za-z0-9._-]+@[a-z0-9.-]+:[^\s@:\x00-\x1f\x7f-\x9f]+)$/); // eslint-disable-line no-control-regex -- intended, as canonicalPath
-const gitPublishResource = z
-  .object({
-    remoteUrl,
-    ref: z.string().regex(/^refs\/(?:heads|tags|notes)\/[A-Za-z0-9._/-]{1,200}$/),
-    expectedOldHead: gitObject.nullable(),
-    newHead: gitObject,
-  })
-  .strict();
-const precondition = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("head-sha"), value: gitObject }).strict(),
-  z.object({ kind: z.literal("etag"), value: z.string().regex(/^[\x21-\x7e]{1,256}$/) }).strict(),
-  z.object({ kind: z.literal("absent") }).strict(),
+const remoteUrl = Schema.String.check(
+  Schema.isMaxLength(2048),
+  Schema.isPattern(/^(?:(?:https|ssh):\/\/(?:[A-Za-z0-9._-]+@)?[a-z0-9.-]+(?::\d{1,5})?\/[^\s@:\x00-\x1f\x7f-\x9f]+|[A-Za-z0-9._-]+@[a-z0-9.-]+:[^\s@:\x00-\x1f\x7f-\x9f]+)$/u), // eslint-disable-line no-control-regex -- intended, as canonicalPath
+);
+const gitPublishResource = Schema.Struct({
+  remoteUrl,
+  ref: pattern(/^refs\/(?:heads|tags|notes)\/[A-Za-z0-9._/-]{1,200}$/u),
+  expectedOldHead: Schema.NullOr(gitObject),
+  newHead: gitObject,
+});
+const precondition = taggedUnion("kind", [
+  Schema.Struct({ kind: Schema.Literal("head-sha"), value: gitObject }),
+  Schema.Struct({ kind: Schema.Literal("etag"), value: pattern(/^[\x21-\x7e]{1,256}$/u) }),
+  Schema.Struct({ kind: Schema.Literal("absent") }),
 ]);
-const deliveryMutateResource = z
-  .object({
-    host: hostName,
-    project: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/),
-    objectType: ruleId,
-    objectId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/),
-    mutation: ruleId,
-    precondition,
-  })
-  .strict();
+const deliveryMutateResource = Schema.Struct({
+  host: hostName,
+  project: pattern(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/u),
+  objectType: ruleId,
+  objectId: pattern(/^[A-Za-z0-9._:-]{1,128}$/u),
+  mutation: ruleId,
+  precondition,
+});
 
-const actorIdentity = z.object({ harness: z.enum(ADMISSION_HARNESSES), sessionId: id, taskId: id }).strict();
-const capabilityId = z.string().regex(CAPABILITY_ID);
-const capabilityEvidence = z.object({ capabilityId, level: z.enum(ADMISSION_LEVELS), probeDigest: sha256.nullable() }).strict();
+const actorIdentity = Schema.Struct({ harness, sessionId: id, taskId: id });
+const capabilityEvidence = Schema.Struct({ capabilityId, level, probeDigest: Schema.NullOr(sha256) });
 
 const requestBase = {
-  schema: z.literal(ADMISSION_SCHEMA_IDS.request),
+  schema: Schema.Literal(ADMISSION_SCHEMA_IDS.request),
   operationId: id,
   attemptId: id,
   acceptedContractDigest: sha256,
@@ -198,57 +189,48 @@ const requestBase = {
   capabilityEvidence,
   nonce,
 };
-const requestFor = <K extends AdmissionFamily, R extends z.ZodType>(kind: K, resourceIdentity: R) =>
-  z.object({ ...requestBase, kind: z.literal(kind), resourceIdentity }).strict();
+const requestFor = <K extends AdmissionFamily, R extends Schema.Top>(kind: K, resourceIdentity: R) =>
+  Schema.Struct({ ...requestBase, kind: Schema.Literal(kind), resourceIdentity });
 
-/** ADM02. The per-kind `resourceIdentity` shape is selected by `kind`; an unknown kind matches no branch. */
-export const admissionRequestSchema = z
-  .discriminatedUnion("kind", [
-    requestFor("artifact.read", artifactReadResource),
-    requestFor("workspace.write", workspaceWriteResource),
-    requestFor("process.spawn", processSpawnResource),
-    requestFor("dependency.materialize", dependencyMaterializeResource),
-    requestFor("network.connect", networkConnectResource),
-    requestFor("git.publish", gitPublishResource),
-    requestFor("delivery.mutate", deliveryMutateResource),
-  ])
-  .describe("OpenGantryAdmissionRequest");
-export type AdmissionRequest = z.infer<typeof admissionRequestSchema>;
+/**
+ * ADM02. The per-kind `resourceIdentity` shape is selected by `kind`; an unknown kind matches no branch. Every object
+ * here is closed: decode with `onExcessProperty: "error"` (schemaProblems does).
+ */
+export const admissionRequestSchema = taggedUnion("kind", [
+  requestFor("artifact.read", artifactReadResource),
+  requestFor("workspace.write", workspaceWriteResource),
+  requestFor("process.spawn", processSpawnResource),
+  requestFor("dependency.materialize", dependencyMaterializeResource),
+  requestFor("network.connect", networkConnectResource),
+  requestFor("git.publish", gitPublishResource),
+  requestFor("delivery.mutate", deliveryMutateResource),
+], "OpenGantryAdmissionRequest");
+export type AdmissionRequest = typeof admissionRequestSchema.Type;
 
 /** Policy limits, and the longest legal `policyRuleIds`: every rule plus every advisory rule. Never truncated. */
 const ADMISSION_MAX_RULES = 256;
 const ADMISSION_MAX_ADVISORY_RULES = 64;
 const ADMISSION_MAX_RULE_IDS = ADMISSION_MAX_RULES + ADMISSION_MAX_ADVISORY_RULES;
 
-const reasonCode = z.union([z.enum(ADMISSION_REASON_CODES), z.string().regex(DEPENDENCY_REASON)]);
+const reasonCode = Schema.Union([Schema.Literals(ADMISSION_REASON_CODES), pattern(DEPENDENCY_REASON)]);
 
-/** The Effect Schema building blocks of the decision and permit (S2.5b); the same patterns as the zod ones above. */
-const eSha256 = Schema.String.check(Schema.isPattern(SHA256));
-const eId = Schema.String.check(Schema.isPattern(ID));
-const eRuleId = Schema.String.check(Schema.isPattern(RULE_ID));
-const eCapabilityId = Schema.String.check(Schema.isPattern(CAPABILITY_ID));
-const eIsoUtc = Schema.String.check(Schema.isPattern(ISO_UTC));
-const eLevel = Schema.Literals(ADMISSION_LEVELS);
-const eReasonCode = Schema.Union([Schema.Literals(ADMISSION_REASON_CODES), Schema.String.check(Schema.isPattern(DEPENDENCY_REASON))]);
-const eMs = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
-
-/** ADM03. `decisionDigest` is the sha256 of the canonical decision without that field. Decode it with `onExcessProperty: "error"`. */
+/** ADM03. `decisionDigest` is the sha256 of the canonical decision without that field. */
 export const admissionDecisionSchema = Schema.Struct({
   schema: Schema.Literal(ADMISSION_SCHEMA_IDS.decision),
   decision: Schema.Literals(ADMISSION_DECISIONS),
-  requestDigest: eSha256,
-  operationId: Schema.NullOr(eId),
-  attemptId: Schema.NullOr(eId),
-  policyRuleIds: Schema.Array(eRuleId).check(Schema.isMaxLength(ADMISSION_MAX_RULE_IDS)),
-  reasonCodes: Schema.Array(eReasonCode).check(Schema.isMaxLength(32)),
-  resolvedPolicyDigest: Schema.NullOr(eSha256),
-  capabilityId: Schema.NullOr(eCapabilityId),
+  requestDigest: sha256,
+  operationId: Schema.NullOr(id),
+  attemptId: Schema.NullOr(id),
+  policyRuleIds: Schema.Array(ruleId).check(Schema.isMaxLength(ADMISSION_MAX_RULE_IDS)),
+  reasonCodes: Schema.Array(reasonCode).check(Schema.isMaxLength(32)),
+  resolvedPolicyDigest: Schema.NullOr(sha256),
+  capabilityId: Schema.NullOr(capabilityId),
   /** The matched cell's level from the capability report, never from the request; null when no cell matched. */
-  capabilityLevel: Schema.NullOr(eLevel),
-  advisoryDigest: Schema.NullOr(eSha256),
+  capabilityLevel: Schema.NullOr(level),
+  advisoryDigest: Schema.NullOr(sha256),
   /** Null only on a `context_invalid` deny, when the broker's own clock reading was not an ISO UTC time. */
-  decidedAt: Schema.NullOr(eIsoUtc),
-  decisionDigest: eSha256,
+  decidedAt: Schema.NullOr(isoUtc),
+  decisionDigest: sha256,
 })
   .check(
     Schema.makeFilter((d: { capabilityId: string | null; capabilityLevel: string | null }) =>
@@ -264,17 +246,17 @@ export type AdmissionDecision = typeof admissionDecisionSchema.Type;
  */
 export const admissionPermitSchema = Schema.Struct({
   schema: Schema.Literal(ADMISSION_SCHEMA_IDS.permit),
-  requestDigest: eSha256,
-  decisionDigest: eSha256,
-  resolvedPolicyDigest: eSha256,
-  capabilityId: eCapabilityId,
-  capabilityLevel: eLevel,
-  operationId: eId,
-  attemptId: eId,
-  authority: Schema.Struct({ brokerId: eId, epoch: eMs }),
-  clock: Schema.Struct({ kind: Schema.Literal("monotonic"), clockId: eId }),
-  issuedAtMs: eMs,
-  expiresAtMs: eMs,
+  requestDigest: sha256,
+  decisionDigest: sha256,
+  resolvedPolicyDigest: sha256,
+  capabilityId,
+  capabilityLevel: level,
+  operationId: id,
+  attemptId: id,
+  authority: Schema.Struct({ brokerId: id, epoch: int(0) }),
+  clock: Schema.Struct({ kind: Schema.Literal("monotonic"), clockId: id }),
+  issuedAtMs: int(0),
+  expiresAtMs: int(0),
 })
   .check(
     Schema.makeFilter((p: { issuedAtMs: number; expiresAtMs: number }) =>
@@ -286,176 +268,156 @@ export const admissionPermitSchema = Schema.Struct({
   .annotate({ description: "OpenGantryAdmissionPermit" });
 export type AdmissionPermit = typeof admissionPermitSchema.Type;
 
+/** What the broker resolves for `decide` (S2.5c): an ISO UTC time, its own host cell, and the approvals it verified. */
+export const admissionDecideContextSchema = Schema.Struct({
+  decidedAt: isoUtc,
+  host: Schema.Struct({ platform: Schema.Literals(ADMISSION_PLATFORMS), harness }),
+  approvals: Schema.optionalKey(Schema.Array(Schema.Struct({ requestDigest: sha256 }))),
+});
+
 /** Redacted provenance: who observed, and a digest of what they observed. Never raw output or secrets. */
-const provenance = z.object({ observer: id, evidenceDigest: sha256.nullable() }).strict();
+const provenance = Schema.Struct({ observer: id, evidenceDigest: Schema.NullOr(sha256) });
 const receiptBase = {
-  schema: z.literal(ADMISSION_SCHEMA_IDS.receipt),
+  schema: Schema.Literal(ADMISSION_SCHEMA_IDS.receipt),
   operationId: id,
   attemptId: id,
   requestDigest: sha256,
   actorIdentity,
-  capabilityId: capabilityId.nullable(),
-  observedLevel: z.enum(ADMISSION_LEVELS),
+  capabilityId: Schema.NullOr(capabilityId),
+  observedLevel: level,
 };
 
 /** ADM08. A decision or an effect; no field can claim a rollback (ADM-T05). */
-export const admissionReceiptSchema = z
-  .discriminatedUnion("receiptKind", [
-    z
-      .object({
-        ...receiptBase,
-        receiptKind: z.literal("decision"),
-        decision: z.enum(ADMISSION_DECISIONS),
-        decisionDigest: sha256,
-        policyRuleIds: z.array(ruleId).max(ADMISSION_MAX_RULE_IDS),
-        reasonCodes: z.array(reasonCode).max(32),
-        resolvedPolicyDigest: sha256.nullable(),
-        acceptedContractDigest: sha256,
-      })
-      .strict(),
-    z
-      .object({
-        ...receiptBase,
-        receiptKind: z.literal("effect"),
-        state: z.enum(["dispatch-intent", "confirmed", "failed", "unknown", "reconciled-confirmed", "reconciled-failed", "expired"]),
-        ambiguity: z.enum(["crash", "timeout", "lost-acknowledgement"]).nullable(),
-        provenance,
-      })
-      .strict(),
-  ])
-  .describe("OpenGantryAdmissionReceipt");
-export type AdmissionReceipt = z.infer<typeof admissionReceiptSchema>;
+export const admissionReceiptSchema = taggedUnion("receiptKind", [
+  Schema.Struct({
+    ...receiptBase,
+    receiptKind: Schema.Literal("decision"),
+    decision: Schema.Literals(ADMISSION_DECISIONS),
+    decisionDigest: sha256,
+    policyRuleIds: Schema.Array(ruleId).check(Schema.isMaxLength(ADMISSION_MAX_RULE_IDS)),
+    reasonCodes: Schema.Array(reasonCode).check(Schema.isMaxLength(32)),
+    resolvedPolicyDigest: Schema.NullOr(sha256),
+    acceptedContractDigest: sha256,
+  }),
+  Schema.Struct({
+    ...receiptBase,
+    receiptKind: Schema.Literal("effect"),
+    state: Schema.Literals(["dispatch-intent", "confirmed", "failed", "unknown", "reconciled-confirmed", "reconciled-failed", "expired"]),
+    ambiguity: Schema.NullOr(Schema.Literals(["crash", "timeout", "lost-acknowledgement"])),
+    provenance,
+  }),
+], "OpenGantryAdmissionReceipt");
+export type AdmissionReceipt = typeof admissionReceiptSchema.Type;
 
 /** One line of the append-only journal (owner decision Q6). `prevDigest` chains; 64 zeros starts the chain. */
-export const admissionJournalRecordSchema = z
-  .object({
-    schema: z.literal(ADMISSION_SCHEMA_IDS.journalRecord),
-    seq: z.number().int().min(0),
-    prevDigest: sha256,
-    receipt: admissionReceiptSchema,
-    recordDigest: sha256,
-  })
-  .strict()
-  .describe("OpenGantryAdmissionJournalRecord");
-export type AdmissionJournalRecord = z.infer<typeof admissionJournalRecordSchema>;
+export const admissionJournalRecordSchema = Schema.Struct({
+  schema: Schema.Literal(ADMISSION_SCHEMA_IDS.journalRecord),
+  seq: int(0),
+  prevDigest: sha256,
+  receipt: admissionReceiptSchema,
+  recordDigest: sha256,
+}).annotate({ description: "OpenGantryAdmissionJournalRecord" });
+export type AdmissionJournalRecord = typeof admissionJournalRecordSchema.Type;
 
 /** A level a contract may require. Q4: nothing is required by default. */
-const requiredLevel = z.enum(["prevention", "detection", "audit-only"]);
+const requiredLevel = Schema.Literals(["prevention", "detection", "audit-only"]);
 
-const policyRule = z.strictObject({
+const policyRule = {
   id: ruleId,
-  harness: z.enum(ADMISSION_HARNESSES).optional(),
-  effect: z.enum(["allow", "deny"]),
-  requireApproval: z.boolean(),
-});
+  harness: Schema.optionalKey(harness),
+  effect: Schema.Literals(["allow", "deny"]),
+  requireApproval: Schema.Boolean,
+};
+const NON_SPAWN_FAMILIES = ADMISSION_FAMILIES.filter((f): f is Exclude<AdmissionFamily, "process.spawn"> => f !== "process.spawn");
 
 /**
  * The resolved, tighten-only admission policy the evaluator reads (ADR-0063 decision 4). Rules match by family and,
  * optionally, harness and (for process.spawn) executable digest. Advisory rules may only tighten (Q5).
  */
-export const admissionPolicySchema = z
-  .object({
-    schema: z.literal(ADMISSION_SCHEMA_IDS.policy),
-    requirements: z.partialRecord(z.enum(ADMISSION_FAMILIES), requiredLevel),
-    rules: z.array(z.union([
-      policyRule.extend({ kind: z.literal("process.spawn"), executableDigest: sha256.optional() }),
-      policyRule.extend({ kind: z.enum(ADMISSION_FAMILIES).exclude(["process.spawn"]) }),
-    ])).max(ADMISSION_MAX_RULES),
-    advisoryRules: z
-      .array(
-        z
-          .object({
-            id: ruleId,
-            signal: ruleId,
-            atLeast: z.number().min(0).max(1),
-            effect: z.enum(["held", "deny", "require-approval"]),
-          })
-          .strict(),
-      )
-      .max(ADMISSION_MAX_ADVISORY_RULES),
-  })
-  .strict()
-  .describe("OpenGantryAdmissionPolicy");
-export type AdmissionPolicy = z.infer<typeof admissionPolicySchema>;
+export const admissionPolicySchema = Schema.Struct({
+  schema: Schema.Literal(ADMISSION_SCHEMA_IDS.policy),
+  requirements: Schema.Struct(Object.fromEntries(ADMISSION_FAMILIES.map((f) => [f, Schema.optionalKey(requiredLevel)])) as {
+    readonly [F in AdmissionFamily]: Schema.optionalKey<typeof requiredLevel>;
+  }),
+  rules: Schema.Array(
+    Schema.Union([
+      Schema.Struct({ ...policyRule, kind: Schema.Literal("process.spawn"), executableDigest: Schema.optionalKey(sha256) }),
+      Schema.Struct({ ...policyRule, kind: Schema.Literals(NON_SPAWN_FAMILIES) }),
+    ]),
+  ).check(Schema.isMaxLength(ADMISSION_MAX_RULES)),
+  advisoryRules: Schema.Array(
+    Schema.Struct({ id: ruleId, signal: ruleId, atLeast: fraction, effect: Schema.Literals(["held", "deny", "require-approval"]) }),
+  ).check(Schema.isMaxLength(ADMISSION_MAX_ADVISORY_RULES)),
+}).annotate({ description: "OpenGantryAdmissionPolicy" });
+export type AdmissionPolicy = typeof admissionPolicySchema.Type;
 
 /** AI output (ADR-0063 decision 7): recorded and digested, read only to tighten. */
-export const admissionAdvisorySchema = z
-  .object({
-    schema: z.literal(ADMISSION_SCHEMA_IDS.advisory),
-    source: id,
-    signals: z.array(z.object({ name: ruleId, value: z.number().min(0).max(1) }).strict()).max(32),
-  })
-  .strict()
-  .describe("OpenGantryAdmissionAdvisory");
+export const admissionAdvisorySchema = Schema.Struct({
+  schema: Schema.Literal(ADMISSION_SCHEMA_IDS.advisory),
+  source: id,
+  signals: Schema.Array(Schema.Struct({ name: ruleId, value: fraction })).check(Schema.isMaxLength(32)),
+}).annotate({ description: "OpenGantryAdmissionAdvisory" });
 
-const capabilityEvidenceRef = z.discriminatedUnion("kind", [
-  z
-    .object({
-      kind: z.literal("inventory"),
-      ref: z.string().regex(/^[A-Za-z0-9._/-]{1,200}$/),
-      inventoryLevel: z.string().regex(/^[a-z/ -]{1,64}$/),
-      note: z.string().max(400).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      kind: z.literal("canary"),
-      ref: z.string().regex(/^[A-Za-z0-9._/-]{1,200}$/),
-      probeDigest: sha256,
-      harnessVersion: z.string().regex(/^[A-Za-z0-9._+-]{1,64}$/),
-      /** sha256 of the sandbox runtime package the probe actually ran (MSN-0391). */
-      runtimeDigest: sha256.optional(),
-      /** The host the probe ran on (MSN-0391); the probe digest binds the full record. */
-      host: z
-        .object({
-          kernel: z.string().regex(/^[A-Za-z0-9._+-]{1,64}$/),
-          apparmorRestrictUserns: z.enum(["0", "1", "absent"]),
-          bwrap: z.string().regex(/^[A-Za-z0-9._+-]{1,32}$/).nullable(),
-          /** A process inside bwrap could create a user namespace with capabilities (MSN-0395, PR #379 review). */
-          nestedUserns: z.boolean().optional(),
-          /** The AppArmor profile files for bwrap on the host: `/etc/apparmor.d/bwrap`, and Ubuntu's bwrap-userns-restrict. */
-          apparmorBwrapProfile: z.enum(["installed", "absent"]).optional(),
-          apparmorUsernsRestrictProfile: z.enum(["enabled", "disabled", "absent"]).optional(),
-        })
-        .strict()
-        .optional(),
-      note: z.string().max(400).optional(),
-    })
-    .strict(),
+const evidenceRef = pattern(/^[A-Za-z0-9._/-]{1,200}$/u);
+const token = (max: number) => pattern(new RegExp(`^[A-Za-z0-9._+-]{1,${max}}$`, "u"));
+const note = Schema.optionalKey(Schema.String.check(Schema.isMaxLength(400)));
+const capabilityEvidenceRef = taggedUnion("kind", [
+  Schema.Struct({ kind: Schema.Literal("inventory"), ref: evidenceRef, inventoryLevel: pattern(/^[a-z/ -]{1,64}$/u), note }),
+  Schema.Struct({
+    kind: Schema.Literal("canary"),
+    ref: evidenceRef,
+    probeDigest: sha256,
+    harnessVersion: token(64),
+    /** sha256 of the sandbox runtime package the probe actually ran (MSN-0391). */
+    runtimeDigest: Schema.optionalKey(sha256),
+    /** The host the probe ran on (MSN-0391); the probe digest binds the full record. */
+    host: Schema.optionalKey(
+      Schema.Struct({
+        kernel: token(64),
+        apparmorRestrictUserns: Schema.Literals(["0", "1", "absent"]),
+        bwrap: Schema.NullOr(token(32)),
+        /** A process inside bwrap could create a user namespace with capabilities (MSN-0395, PR #379 review). */
+        nestedUserns: Schema.optionalKey(Schema.Boolean),
+        /** The AppArmor profile files for bwrap on the host: `/etc/apparmor.d/bwrap`, and Ubuntu's bwrap-userns-restrict. */
+        apparmorBwrapProfile: Schema.optionalKey(Schema.Literals(["installed", "absent"])),
+        apparmorUsernsRestrictProfile: Schema.optionalKey(Schema.Literals(["enabled", "disabled", "absent"])),
+      }),
+    ),
+    note,
+  }),
 ]);
 
 /** One cell of the capability matrix. `prevention` requires canary evidence (ADR-0063 decision 1). */
-export const admissionCapabilityRowSchema = z
-  .object({
-    capabilityId,
-    platform: z.enum(ADMISSION_PLATFORMS),
-    harness: z.enum(ADMISSION_HARNESSES),
-    family: z.enum(ADMISSION_FAMILIES),
-    level: z.enum(ADMISSION_LEVELS),
-    evidence: capabilityEvidenceRef,
-  })
-  .strict()
-  .refine((r) => r.capabilityId === `${r.platform}/${r.harness}/${r.family}`, { message: "capabilityId must be platform/harness/family" })
-  .refine((r) => r.level !== "prevention" || r.evidence.kind === "canary", { message: "prevention needs canary evidence" });
-export type AdmissionCapabilityRow = z.infer<typeof admissionCapabilityRowSchema>;
+export const admissionCapabilityRowSchema = Schema.Struct({
+  capabilityId,
+  platform: Schema.Literals(ADMISSION_PLATFORMS),
+  harness,
+  family: Schema.Literals(ADMISSION_FAMILIES),
+  level,
+  evidence: capabilityEvidenceRef,
+}).check(
+  Schema.makeFilter((r: { capabilityId: string; platform: string; harness: string; family: string }) =>
+    r.capabilityId === `${r.platform}/${r.harness}/${r.family}` ? true : { path: [], issue: "capabilityId must be platform/harness/family" },
+  ),
+  Schema.makeFilter((r: { level: string; evidence: { kind: string } }) =>
+    r.level !== "prevention" || r.evidence.kind === "canary" ? true : { path: [], issue: "prevention needs canary evidence" },
+  ),
+);
+export type AdmissionCapabilityRow = typeof admissionCapabilityRowSchema.Type;
 
-export const admissionCapabilityReportSchema = z
-  .object({
-    schema: z.literal(ADMISSION_SCHEMA_IDS.capabilities),
-    inventoryCommit: z.string().regex(/^[0-9a-f]{7,40}$/),
-    rows: z.array(admissionCapabilityRowSchema).max(1024),
-  })
-  .strict()
-  .describe("OpenGantryAdmissionCapabilityReport");
-export type AdmissionCapabilityReport = z.infer<typeof admissionCapabilityReportSchema>;
+export const admissionCapabilityReportSchema = Schema.Struct({
+  schema: Schema.Literal(ADMISSION_SCHEMA_IDS.capabilities),
+  inventoryCommit: pattern(/^[0-9a-f]{7,40}$/u),
+  rows: Schema.Array(admissionCapabilityRowSchema).check(Schema.isMaxLength(1024)),
+}).annotate({ description: "OpenGantryAdmissionCapabilityReport" });
+export type AdmissionCapabilityReport = typeof admissionCapabilityReportSchema.Type;
 
 /**
  * The schemas published as JSON Schema, keyed by output file name, with the cross-field rules JSON Schema cannot express.
  * A consumer that validates only against the JSON Schema accepts records that break these rules; it must also run the
- * schema (zod, or Effect Schema for the decision and permit since S2.5b) or the reference validator in
- * packages/core/src/admission*.ts.
+ * Effect Schema decoder or the reference validator in packages/core/src/admission*.ts.
  */
-const ADMISSION_JSON_SCHEMA_SOURCES: readonly (readonly [string, string, z.ZodType | Schema.Top, readonly string[]])[] = [
+const ADMISSION_JSON_SCHEMA_SOURCES: readonly (readonly [string, string, Schema.Top, readonly string[]])[] = [
   ["admission-request.v1.schema.json", ADMISSION_SCHEMA_IDS.request, admissionRequestSchema, ["the canonical JSON of the request is at most 65536 bytes (parseAdmissionRequest)"]],
   [
     "admission-decision.v1.schema.json",
@@ -486,7 +448,7 @@ const ADMISSION_JSON_SCHEMA_SOURCES: readonly (readonly [string, string, z.ZodTy
   ],
 ];
 
-/** An Effect Schema as JSON Schema, objects closed as the decoder reads them (S2.5b). */
+/** An Effect Schema as JSON Schema, objects closed as the decoder reads them. */
 function effectJsonSchema(schema: Schema.Top): Record<string, unknown> {
   const { schema: json, definitions } = Schema.toJsonSchemaDocument(schema, { onExcessProperty: "error" });
   return { ...(json as Record<string, unknown>), ...(Object.keys(definitions).length > 0 ? { $defs: definitions } : {}) };
@@ -499,13 +461,12 @@ function effectJsonSchema(schema: Schema.Top): Record<string, unknown> {
 export function admissionJsonSchemas(): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [file, schemaId, schema, rules] of ADMISSION_JSON_SCHEMA_SOURCES) {
-    const effect = Schema.isSchema(schema);
-    const json = effect ? effectJsonSchema(schema) : (z.toJSONSchema(schema, { target: "draft-2020-12", io: "input", unrepresentable: "any" }) as Record<string, unknown>);
+    const json = effectJsonSchema(schema);
     const crossField = rules.length === 0 ? "No cross-field rules beyond this structure." : `Cross-field rules this JSON Schema cannot express: ${rules.join("; ")}.`;
     out[file] = {
       $schema: "https://json-schema.org/draft/2020-12/schema",
       $id: `https://opengantry.local/schemas/${schemaId}.json`,
-      $comment: `Generated from packages/core/src/schemas/admission-schema.ts (ADR-0063, owner decision Q9). Do not edit. ${crossField} Validate with the zod schema or the reference validator in packages/core/src/admission*.ts as well; JSON Schema alone accepts records that break these rules.`,
+      $comment: `Generated from packages/core/src/schemas/admission-schema.ts (ADR-0063, owner decision Q9). Do not edit. ${crossField} Validate with the Effect Schema decoder or the reference validator in packages/core/src/admission*.ts as well; JSON Schema alone accepts records that break these rules.`,
       ...Object.fromEntries(Object.entries(json).filter(([k]) => k !== "$schema")),
     };
   }

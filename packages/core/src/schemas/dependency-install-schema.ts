@@ -5,70 +5,70 @@
  * `preventive_capability` and `direct_installers_blocked` are fixed values, so claiming prevention needs a new
  * schema version, not a different value.
  */
-import * as z from "zod/mini";
+import { Schema } from "effect";
+import { firstProblems } from "./issues.js";
 import { verifyDependenciesSchema } from "./verify-dependencies-schema.js";
 
-const sha256 = z.string().check(z.regex(/^[0-9a-f]{64}$/));
-const commit = z.string().check(z.regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/));
-const code = z.string().check(z.regex(/^[a-z][a-z0-9_]*$/));
+const sha256 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
+const commit = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}([0-9a-f]{24})?$/u));
+const code = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]*$/u));
+const installScript = Schema.Literals(["install", "postinstall", "preinstall"]);
 
-export const dependencyInstallSchema = z.strictObject({
-  schema: z.literal("opengantry.dependency-install.v1"),
-  outcome: z.enum(["installed", "refused"]),
+export const dependencyInstallSchema = Schema.Struct({
+  schema: Schema.Literal("opengantry.dependency-install.v1"),
+  outcome: Schema.Literals(["installed", "refused"]),
   /** `audit` when the policy is in audit mode or a lifecycle script ran unconfined. */
-  enforcement: z.enum(["enforce", "audit"]),
-  prevention: z.literal(false),
-  preventive_capability: z.null(),
-  direct_installers_blocked: z.literal(false),
-  base: z.nullable(commit),
-  head: z.nullable(commit),
+  enforcement: Schema.Literals(["enforce", "audit"]),
+  prevention: Schema.Literal(false),
+  preventive_capability: Schema.Null,
+  direct_installers_blocked: Schema.Literal(false),
+  base: Schema.NullOr(commit),
+  head: Schema.NullOr(commit),
   /** The repository-relative directory installed into (`.` is the root). */
-  directory: z.string(),
-  lockfile: z.nullable(z.string()),
-  inputs: z.nullable(
-    z.strictObject({
+  directory: Schema.String,
+  lockfile: Schema.NullOr(Schema.String),
+  inputs: Schema.NullOr(
+    Schema.Struct({
       verify_yaml: sha256,
       policy_revision: sha256,
       lockfile: sha256,
-      manifest: z.nullable(sha256),
+      manifest: Schema.NullOr(sha256),
       approvals: sha256,
-      allowed_signers: z.nullable(sha256),
+      allowed_signers: Schema.NullOr(sha256),
     }),
   ),
-  npm: z.nullable(z.strictObject({ pinned: z.string(), found: z.nullable(z.string()) })),
-  admission: z.nullable(verifyDependenciesSchema),
-  packages: z.array(
-    z.strictObject({
-      location: z.string(),
-      name: z.string(),
-      version: z.string(),
-      integrity: z.string(),
-      outcome: z.enum(["verified", "materialized", "skipped", "refused"]),
-      install_scripts: z.array(z.enum(["install", "postinstall", "preinstall"])),
+  npm: Schema.NullOr(Schema.Struct({ pinned: Schema.String, found: Schema.NullOr(Schema.String) })),
+  admission: Schema.NullOr(verifyDependenciesSchema),
+  packages: Schema.Array(
+    Schema.Struct({
+      location: Schema.String,
+      name: Schema.String,
+      version: Schema.String,
+      integrity: Schema.String,
+      outcome: Schema.Literals(["verified", "materialized", "skipped", "refused"]),
+      install_scripts: Schema.Array(installScript),
     }),
   ),
-  scripts: z.array(
-    z.strictObject({
-      location: z.string(),
-      scripts: z.array(z.enum(["install", "postinstall", "preinstall"])),
-      status: z.enum(["refused", "ran", "failed"]),
+  scripts: Schema.Array(
+    Schema.Struct({
+      location: Schema.String,
+      scripts: Schema.Array(installScript),
+      status: Schema.Literals(["refused", "ran", "failed"]),
     }),
   ),
-  reasons: z.array(
-    z.strictObject({
+  reasons: Schema.Array(
+    Schema.Struct({
       code,
-      severity: z.enum(["fail", "hold", "info"]),
-      location: z.nullable(z.string()),
-      detail: z.string(),
+      severity: Schema.Literals(["fail", "hold", "info"]),
+      location: Schema.NullOr(Schema.String),
+      detail: Schema.String,
     }),
   ),
 });
 
-export type DependencyInstallReceiptSchema = z.infer<typeof dependencyInstallSchema>;
+export type DependencyInstallReceiptSchema = typeof dependencyInstallSchema.Type;
 
 /** Why a value is not a valid `opengantry.dependency-install.v1` receipt, or null when it is. */
 export function dependencyInstallProblem(value: unknown): string | null {
-  const r = dependencyInstallSchema.safeParse(value);
-  if (r.success) return null;
-  return r.error.issues.map((i) => `${i.path.length > 0 ? i.path.join(".") : "(receipt)"}: ${i.message}`).slice(0, 3).join("; ");
+  return firstProblems(dependencyInstallSchema, value, "(receipt)");
 }
