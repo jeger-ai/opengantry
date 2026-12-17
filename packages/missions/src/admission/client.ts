@@ -8,7 +8,7 @@ import type { Duplex } from "node:stream";
 import { Effect } from "effect";
 import { admissionDigest } from "#core/admission.js";
 import { runBridgePromise } from "#core/run-bridge.js";
-import { BrokerSocketLive } from "#git/platform.js";
+import { BrokerSocketLive } from "#git/broker-socket-live.js";
 import { BrokerSocket } from "#git/services.js";
 import type { RequestTemplate } from "./broker.js";
 

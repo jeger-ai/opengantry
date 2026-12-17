@@ -75,10 +75,10 @@ export const EFFECT_DATA_MODULES = [
 export const NET_IMPORT_EXCEPTIONS = {
   "packages/cage/src/sandbox-probe/probe.ts": ["net", "dgram"],
   "packages/missions/src/npm-ci/fetch.ts": ["https", "tls"],
-  // Until S2.6 (the local admission broker socket); from S2.6, packages/git/src/platform.ts.
+  // Until S2.6 (the local admission broker socket); from S2.6, packages/git/src/broker-socket-live.ts (not platform.ts, which the cage bundles).
   "packages/missions/src/admission/client.ts": ["net"],
   "packages/missions/src/admission/serve.ts": ["net"],
-  "packages/git/src/platform.ts": ["net"],
+  "packages/git/src/broker-socket-live.ts": ["net"],
 };
 
 function loadNetGlobalsRule() {

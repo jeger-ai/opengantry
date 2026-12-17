@@ -1,6 +1,6 @@
 // MSN-0438 (#400 S2.6): the admission broker's socket lives in a Scope (A2.9, trust row "admission broker socket
 // peers": no listener or socket file survives the scope, and no request is served after close), on raw node:net in
-// packages/git/src/platform.ts only, so nothing reachable from serve.ts loads ws, NodeSocket or NodeSocketServer (A2.10b).
+// packages/git/src/broker-socket-live.ts only (the cage bundles platform.ts), so nothing reachable from serve.ts loads ws, NodeSocket or NodeSocketServer (A2.10b).
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Effect, Exit, Fiber, type Layer, Scope } from "effect";
 import { gitChildEnv } from "#git/git.js";
-import { BrokerSocketLive } from "#git/platform.js";
+import { BrokerSocketLive } from "#git/broker-socket-live.js";
 import { BrokerSocket, SocketFailed } from "#git/services.js";
 import { BrokerSocketTest } from "#git/testing/broker-socket-test.js";
 import { admissionJournalPath } from "#missions/admission/journal-file.js";
@@ -134,6 +134,6 @@ test("A2.10b: nothing reachable from serve.ts loads ws, NodeSocket or NodeSocket
     logLevel: "silent",
   });
   const inputs = Object.keys(result.metafile.inputs);
-  assert.ok(inputs.some((i) => i.endsWith("packages/git/src/platform.js")), "the broker socket's platform module is reached");
+  assert.ok(inputs.some((i) => i.endsWith("packages/git/src/broker-socket-live.js")), "the broker socket's live module is reached");
   assert.deepEqual(inputs.filter((i) => /node_modules\/ws\/|NodeSocket(Server)?\.js$/.test(i)), []);
 });

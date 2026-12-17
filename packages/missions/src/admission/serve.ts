@@ -32,7 +32,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { runBridgePromise } from "#core/run-bridge.js";
-import { BrokerSocketLive } from "#git/platform.js";
+import { BrokerSocketLive } from "#git/broker-socket-live.js";
 import { BrokerSocket } from "#git/services.js";
 import { formatSchemaProblems } from "#core/schemas/issues.js";
 import { z } from "zod";
