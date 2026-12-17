@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import type { Types } from "effect";
 import { canonicalJson } from "#core/canonical-json.js";
 import { evaluateDependencyAdmission } from "#core/dependency-admission.js";
 import { diffNpmGraphs, parseNpmLockfile, type NpmGraph, type NpmGraphLimits, type NpmGraphResult } from "#core/dependency-graph.js";
@@ -68,10 +69,10 @@ export interface VerifyDependencies {
   reasons: Reason[];
 }
 
-const sameShape: [(x: SchemaDependencies) => VerifyDependencies, (x: VerifyDependencies) => SchemaDependencies] = [(x) => x, (x) => x];
+const sameShape: [(x: Types.DeepMutable<SchemaDependencies>) => VerifyDependencies, (x: VerifyDependencies) => SchemaDependencies] = [(x) => x, (x) => x];
 void sameShape;
 
-/** Why a value is not a valid `opengantry.verify-dependencies.v1` section (the strict zod schema), or null. */
+/** Why a value is not a valid `opengantry.verify-dependencies.v1` section (the strict schema), or null. */
 export function verifyDependenciesProblem(value: unknown): string | null {
   return schemaProblem(value);
 }

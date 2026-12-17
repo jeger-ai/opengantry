@@ -224,6 +224,11 @@ No other lockfile entry changed. A later version or a new transitive package is 
   - Effect exports a `pattern` to JSON Schema only for a Unicode RegExp (the `u` flag) and drops it silently otherwise. The shared patterns carry `u`, which changes nothing for ASCII patterns.
   - zod ran an object's cross-field rule even when the object held unknown keys. Effect skips a struct's check once anything in it fails, so `schemaProblems` decodes a second time, ignoring unknown keys, whenever the strict pass found some, and adds those problems.
   - The broker's own decisions go through `builtDecision` (`admission.ts`), which decodes them so their keys come out in schema order, as zod's `parse` gave them for the committed goldens.
+- **No zod in core (S2.5c, MSN-0437).** Every schema in `packages/core` is an Effect Schema, and `core-purity.test.ts` fails on any `zod` import there (A2.8). Three more of zod's reporting habits are kept in `schemaProblems`, so the frozen S2.4 paths hold:
+  - a `discriminatedUnion` (now `taggedUnion(tag, members)`, which marks the union with an annotation) reports a missing or unknown tag at the tag, and otherwise only the problems of the member the tag names. Effect tries the members, and its candidate index also treats the shared `schema` literal as a discriminant, so a wrong `schema` failed at the union instead of at `/schema`;
+  - a `.nullable()` value that is not null reports the problems of the schema inside it;
+  - any other union whose members all fail reports one problem at the union (the policy's two rule shapes), where effect reported inside the member it picked.
+  - Effect's union issues carry no input, so the rewrite follows the issue's paths through the decoded value. Records the code builds itself (the capability reports, the broker's decisions) go through `builtRecord`, which keeps schema key order and throws on a problem as zod's `parse` did; `decodeStrict` reads a key holding `undefined` as absent, as zod's `.optional()` did, because the broker's decide context can hold `approvals: undefined`.
 
 ### Budgets
 

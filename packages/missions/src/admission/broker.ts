@@ -56,6 +56,7 @@ import {
   type AdmissionRequest,
   type AdmissionState,
 } from "#core/schemas/admission-schema.js";
+import { decodeStrict } from "#core/schemas/issues.js";
 import { AdmissionJournalFile, AdmissionJournalFileError } from "./journal-file.js";
 import { BROKER_SPAWN_ENV_ALLOWLIST, brokerArgsSchemas, checkProcessSpawn, checkWorkspaceWrite, environmentNamesDigest, type DispatchCheck, type DispatchOutcome } from "./dispatch.js";
 import { HOST_FAMILIES, dependencyDispatch, bindHostArgs, isHostRequest, preflightHost, reconcileHost, type HostBrokerContext } from "./host-dispatch.js";
@@ -330,8 +331,8 @@ export class AdmissionBroker {
       this.setPolicy(null, null, read.key);
       return;
     }
-    const parsed = admissionPolicySchema.safeParse(value);
-    this.setPolicy(parsed.success ? parsed.data : null, parsed.success ? admissionDigest(parsed.data) : null, read.key);
+    const parsed = decodeStrict(admissionPolicySchema, value);
+    this.setPolicy(parsed, parsed === null ? null : admissionDigest(parsed), read.key);
   }
 
   private setPolicy(policy: AdmissionPolicy | null, digest: string | null, key: string | null): void {
@@ -476,9 +477,8 @@ export class AdmissionBroker {
       observedLevel: d.capabilityLevel ?? "unsupported",
       decision: d.decision,
       decisionDigest: d.decisionDigest,
-      // The receipt stays on zod until S2.5c and takes mutable arrays; the decision's are readonly (S2.5b).
-      policyRuleIds: [...d.policyRuleIds],
-      reasonCodes: [...d.reasonCodes],
+      policyRuleIds: d.policyRuleIds,
+      reasonCodes: d.reasonCodes,
       resolvedPolicyDigest: d.resolvedPolicyDigest,
       acceptedContractDigest: r.acceptedContractDigest,
     };

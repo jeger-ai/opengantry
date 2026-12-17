@@ -7,6 +7,7 @@ import {
   type AdmissionFamily,
   type AdmissionPlatform,
 } from "./schemas/admission-schema.js";
+import { builtRecord } from "./schemas/issues.js";
 
 /**
  * Sandbox canaries, pure part (ADR-0063 decision 1, ADM-T01; issue #356 slice 4, MSN-0391). The probe in
@@ -284,5 +285,5 @@ export function probedCapabilityReport(base: AdmissionCapabilityReport, r: Probe
     if (row.level !== "unproven") return row;
     return { ...row, evidence: { ...evidence, note: clip(`not proven: ${v.reasons.join("; ")}`) } };
   });
-  return admissionCapabilityReportSchema.parse({ ...base, rows });
+  return builtRecord(admissionCapabilityReportSchema, { ...base, rows }, "admission: the canary capability report");
 }

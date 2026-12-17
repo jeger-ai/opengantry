@@ -1,15 +1,12 @@
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./canonical-json.js";
 import { checkCapabilityReport } from "./admission-capabilities.js";
-import { Result, Schema } from "effect";
-import { z } from "zod";
 import {
-  ADMISSION_HARNESSES,
   ADMISSION_PERMIT_MAX_LIFETIME_MS,
-  ADMISSION_PLATFORMS,
   ADMISSION_REQUEST_MAX_BYTES,
   ADMISSION_SCHEMA_IDS,
   admissionAdvisorySchema,
+  admissionDecideContextSchema,
   admissionDecisionSchema,
   admissionPermitSchema,
   admissionPolicySchema,
@@ -26,7 +23,7 @@ import {
   type AdmissionRequest,
   type AdmissionState,
 } from "./schemas/admission-schema.js";
-import { formatSchemaIssues, formatSchemaProblems, schemaProblems } from "./schemas/issues.js";
+import { builtRecord, decodeStrict, formatSchemaProblems, schemaProblems } from "./schemas/issues.js";
 
 /**
  * Operation admission, pure part (ADR-0063 decisions 3, 4 and 6; issue #356 slice 2). No fs, process, network or
@@ -84,9 +81,9 @@ export function parseAdmissionRequest(value: unknown): RequestParse {
     return { ok: false, reason: "request_malformed", detail: "request does not serialize" };
   }
   if (size > ADMISSION_REQUEST_MAX_BYTES) return { ok: false, reason: "request_malformed", detail: `request exceeds ${ADMISSION_REQUEST_MAX_BYTES} bytes` };
-  const parsed = admissionRequestSchema.safeParse(value);
-  if (!parsed.success) return { ok: false, reason: "request_malformed", detail: formatSchemaIssues(parsed.error) };
-  return { ok: true, request: parsed.data };
+  const request = decodeStrict(admissionRequestSchema, value);
+  if (request === null) return { ok: false, reason: "request_malformed", detail: formatSchemaProblems(schemaProblems(admissionRequestSchema, value) ?? []) };
+  return { ok: true, request };
 }
 
 const LEVEL_SATISFIES: Record<"prevention" | "detection" | "audit-only", readonly AdmissionLevel[]> = {
@@ -121,14 +118,6 @@ export interface DecideContext {
   approvals?: readonly AdmissionApproval[];
 }
 
-const decideContextSchema = z
-  .object({
-    decidedAt: z.iso.datetime(),
-    host: z.object({ platform: z.enum(ADMISSION_PLATFORMS), harness: z.enum(ADMISSION_HARNESSES) }).strict(),
-    approvals: z.array(z.object({ requestDigest: z.string().regex(/^[0-9a-f]{64}$/) }).strict()).optional(),
-  })
-  .strict();
-
 /** The cell id a request must name on this host: `platform/harness/family`. */
 const hostCapabilityId = (host: DecideContext["host"], kind: AdmissionRequest["kind"]): string => `${host.platform}/${host.harness}/${kind}`;
 
@@ -154,23 +143,11 @@ const out = (decision: AdmissionDecisionValue, reason: AdmissionReasonCode, poli
 });
 
 /**
- * A decision or permit as the broker reads it: every key known and none extra (S2.5b, MSN-0434). Null when it does not
- * decode; the caller turns that into its reason code.
- */
-function decodeRecord<S extends Schema.ConstraintDecoder<unknown>>(schema: S, value: unknown): S["Type"] | null {
-  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a malformed decision or permit is a reason code, not a failure
-  const result = Schema.decodeUnknownResult(schema)(value, { onExcessProperty: "error" });
-  return Result.isSuccess(result) ? result.success : null;
-}
-
-/**
  * A decision the broker built itself, decoded so its keys come out in schema order as zod's parse gave them (the
  * committed goldens are byte for byte). A problem is a broker bug and throws, as zod's parse did (S2.5b).
  */
 export function builtDecision(decision: unknown): AdmissionDecision {
-  const decoded = decodeRecord(admissionDecisionSchema, decision);
-  if (decoded === null) throw new Error(`admission: the broker built a malformed decision: ${formatSchemaProblems(schemaProblems(admissionDecisionSchema, decision) ?? [])}`);
-  return decoded;
+  return builtRecord(admissionDecisionSchema, decision, "admission: the broker built a malformed decision");
 }
 
 type DecisionFields = Omit<AdmissionDecision, "schema" | "decision" | "reasonCodes" | "policyRuleIds" | "decisionDigest" | "capabilityId" | "capabilityLevel">;
@@ -220,11 +197,11 @@ function judgeRules(e: Evaluation, advisory: unknown, approvals: readonly Admiss
   const allows = matching.filter((r) => r.effect === "allow");
   if (allows.length === 0) return out("deny", "policy_denied", ["default-deny"]);
   const ids = allows.map((r) => r.id);
-  let signals: { name: string; value: number }[] = [];
+  let signals: readonly { name: string; value: number }[] = [];
   if (advisory !== undefined) {
-    const parsed = admissionAdvisorySchema.safeParse(advisory);
-    if (!parsed.success) return out("held", "evidence_missing", ids);
-    signals = parsed.data.signals;
+    const parsed = decodeStrict(admissionAdvisorySchema, advisory);
+    if (parsed === null) return out("held", "evidence_missing", ids);
+    signals = parsed.signals;
   }
   const fired = policy.advisoryRules.filter((a) => signals.some((s) => s.name === a.signal && s.value >= a.atLeast));
   const firedDeny = fired.filter((a) => a.effect === "deny");
@@ -247,24 +224,24 @@ function judgeRules(e: Evaluation, advisory: unknown, approvals: readonly Admiss
  */
 export function decide(request: unknown, policy: unknown, capabilities: unknown, advisory: unknown, ctx: DecideContext): AdmissionDecision {
   const advisoryDigest = advisory === undefined ? null : digestOrNull(advisory);
-  const context = decideContextSchema.safeParse(ctx);
-  const decidedAt = context.success ? context.data.decidedAt : null;
+  const context = decodeStrict(admissionDecideContextSchema, ctx);
+  const decidedAt = context?.decidedAt ?? null;
   const req = parseAdmissionRequest(request);
-  if (!req.ok || !context.success) {
+  if (!req.ok || context === null) {
     const fields = { requestDigest: req.ok ? requestDigest(req.request) : digestOrNull(request), operationId: null, attemptId: null, resolvedPolicyDigest: null };
     return finish(out("deny", req.ok ? "context_invalid" : "request_malformed"), { ...fields, advisoryDigest, decidedAt });
   }
   const r = req.request;
   const base = { requestDigest: requestDigest(r), operationId: r.operationId, attemptId: r.attemptId, advisoryDigest, decidedAt };
-  const pol = admissionPolicySchema.safeParse(policy);
-  if (!pol.success) return finish(out("deny", "policy_invalid"), { ...base, resolvedPolicyDigest: null });
-  const policyDigest = admissionDigest(pol.data);
+  const pol = decodeStrict(admissionPolicySchema, policy);
+  if (pol === null) return finish(out("deny", "policy_invalid"), { ...base, resolvedPolicyDigest: null });
+  const policyDigest = admissionDigest(pol);
   const withPolicy = { ...base, resolvedPolicyDigest: policyDigest };
   if (policyDigest !== r.resolvedPolicyDigest) return finish(out("deny", "policy_changed"), withPolicy);
-  const e: Evaluation = { request: r, digest: base.requestDigest, policy: pol.data, policyDigest, row: null, advisoryDigest };
-  const cap = judgeCapability(e, capabilities, context.data.host);
+  const e: Evaluation = { request: r, digest: base.requestDigest, policy: pol, policyDigest, row: null, advisoryDigest };
+  const cap = judgeCapability(e, capabilities, context.host);
   if ("decision" in cap) return finish(cap, withPolicy);
-  return finish(judgeRules({ ...e, row: cap }, advisory, context.data.approvals ?? []), withPolicy, cap);
+  return finish(judgeRules({ ...e, row: cap }, advisory, context.approvals ?? []), withPolicy, cap);
 }
 
 // --- permits ---------------------------------------------------------------------------------------------------
@@ -327,7 +304,7 @@ export function issuePermit(input: IssuePermitInput): PermitResult {
   const { request, decision, ledger } = input;
   const lifetime = input.lifetimeMs ?? ADMISSION_PERMIT_MAX_LIFETIME_MS;
   if (!isLedger(ledger)) return { ok: false, reason: "evidence_missing" };
-  if (decodeRecord(admissionDecisionSchema, decision) === null || decisionDigest(decision) !== decision.decisionDigest) return { ok: false, reason: "evidence_missing" };
+  if (decodeStrict(admissionDecisionSchema, decision) === null || decisionDigest(decision) !== decision.decisionDigest) return { ok: false, reason: "evidence_missing" };
   if (decision.decision !== "allow") return { ok: false, reason: "policy_denied" };
   if (decision.requestDigest !== requestDigest(request) || decision.operationId !== request.operationId || decision.attemptId !== request.attemptId) {
     return { ok: false, reason: "request_changed" };
@@ -336,7 +313,7 @@ export function issuePermit(input: IssuePermitInput): PermitResult {
   if (decision.capabilityId === null || decision.capabilityLevel === null) return { ok: false, reason: "capability_absent" };
   const keys = operationKeys({ requestDigest: decision.requestDigest, operationId: request.operationId, attemptId: request.attemptId });
   if (keys.some((k) => ledger.claimed.has(k) || ledger.consumed.has(k))) return { ok: false, reason: "permit_reused" };
-  const permit = decodeRecord(admissionPermitSchema, {
+  const permit = decodeStrict(admissionPermitSchema, {
     schema: ADMISSION_SCHEMA_IDS.permit,
     requestDigest: decision.requestDigest,
     decisionDigest: decision.decisionDigest,
@@ -384,7 +361,7 @@ function permitTimeValid(p: AdmissionPermit, ctx: PermitCheckContext): boolean {
  * or changed capability all refuse.
  */
 export function checkPermit(permit: unknown, ctx: PermitCheckContext): PermitCheck {
-  const p = decodeRecord(admissionPermitSchema, permit);
+  const p = decodeStrict(admissionPermitSchema, permit);
   if (p === null) return { ok: false, reason: "permit_malformed" };
   const digest = permitDigest(p);
   if (!isLedger(ctx.ledger)) return { ok: false, reason: "permit_unknown" };

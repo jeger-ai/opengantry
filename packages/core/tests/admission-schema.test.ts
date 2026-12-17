@@ -13,7 +13,10 @@ import {
   admissionPolicySchema,
   admissionReceiptSchema,
 } from "../src/schemas/admission-schema.js";
+import { schemaProblems } from "../src/schemas/issues.js";
 import { D, RESOURCES, policy, request } from "./admission-fixtures.js";
+
+const valid = (schema: Parameters<typeof schemaProblems>[0], value: unknown): boolean => schemaProblems(schema, value) === null;
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
@@ -173,15 +176,15 @@ test("admission request: 64 KiB bound on the bytes received and on the canonical
 });
 
 test("admission policy, advisory and receipt schemas are closed", () => {
-  assert.equal(admissionPolicySchema.safeParse(policy()).success, true);
-  assert.equal(admissionPolicySchema.safeParse({ ...policy(), extra: 1 }).success, false);
-  assert.equal(admissionPolicySchema.safeParse(policy({ requirements: { "network.connect": "unproven" } as never })).success, false);
-  assert.equal(admissionPolicySchema.safeParse(policy({ rules: [{ id: "r", kind: "workspace.write", effect: "allow" }] as never })).success, false);
-  assert.equal(admissionPolicySchema.safeParse(policy({ advisoryRules: [{ id: "a", signal: "risk", atLeast: 0.5, effect: "allow" }] as never })).success, false);
+  assert.equal(valid(admissionPolicySchema, policy()), true);
+  assert.equal(valid(admissionPolicySchema, { ...policy(), extra: 1 }), false);
+  assert.equal(valid(admissionPolicySchema, policy({ requirements: { "network.connect": "unproven" } as never })), false);
+  assert.equal(valid(admissionPolicySchema, policy({ rules: [{ id: "r", kind: "workspace.write", effect: "allow" }] as never })), false);
+  assert.equal(valid(admissionPolicySchema, policy({ advisoryRules: [{ id: "a", signal: "risk", atLeast: 0.5, effect: "allow" }] as never })), false);
   const adv = { schema: "opengantry.admission-advisory.v1", source: "model-x", signals: [{ name: "risk", value: 0.2 }] };
-  assert.equal(admissionAdvisorySchema.safeParse(adv).success, true);
-  assert.equal(admissionAdvisorySchema.safeParse({ ...adv, grant: true }).success, false);
-  assert.equal(admissionAdvisorySchema.safeParse({ ...adv, signals: [{ name: "risk", value: 2 }] }).success, false);
+  assert.equal(valid(admissionAdvisorySchema, adv), true);
+  assert.equal(valid(admissionAdvisorySchema, { ...adv, grant: true }), false);
+  assert.equal(valid(admissionAdvisorySchema, { ...adv, signals: [{ name: "risk", value: 2 }] }), false);
   const effect = {
     schema: "opengantry.admission-receipt.v1",
     receiptKind: "effect",
@@ -195,11 +198,11 @@ test("admission policy, advisory and receipt schemas are closed", () => {
     ambiguity: "crash",
     provenance: { observer: "broker-1", evidenceDigest: null },
   };
-  assert.equal(admissionReceiptSchema.safeParse(effect).success, true);
-  assert.equal(admissionReceiptSchema.safeParse({ ...effect, state: "rolled-back" }).success, false, "no rollback state (ADM-T05)");
-  assert.equal(admissionReceiptSchema.safeParse({ ...effect, rollback: true }).success, false, "no rollback field (ADM-T05)");
-  assert.equal(admissionReceiptSchema.safeParse({ ...effect, schema: "opengantry.admission-receipt.v2" }).success, false, "version-bound");
-  assert.equal(admissionReceiptSchema.safeParse({ ...effect, provenance: { observer: "b", evidenceDigest: null, stdout: "secret" } }).success, false);
+  assert.equal(valid(admissionReceiptSchema, effect), true);
+  assert.equal(valid(admissionReceiptSchema, { ...effect, state: "rolled-back" }), false, "no rollback state (ADM-T05)");
+  assert.equal(valid(admissionReceiptSchema, { ...effect, rollback: true }), false, "no rollback field (ADM-T05)");
+  assert.equal(valid(admissionReceiptSchema, { ...effect, schema: "opengantry.admission-receipt.v2" }), false, "version-bound");
+  assert.equal(valid(admissionReceiptSchema, { ...effect, provenance: { observer: "b", evidenceDigest: null, stdout: "secret" } }), false);
 });
 
 test("JSON Schema: schemas/admission/ matches the zod schemas (regenerate with npm run gen:admission-schemas)", () => {

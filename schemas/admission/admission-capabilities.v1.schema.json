@@ -1,19 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://opengantry.local/schemas/opengantry.admission-capabilities.v1.json",
-  "$comment": "Generated from packages/core/src/schemas/admission-schema.ts (ADR-0063, owner decision Q9). Do not edit. Cross-field rules this JSON Schema cannot express: each row's capabilityId is platform/harness/family; a prevention row needs canary evidence; every platform x harness x family cell appears exactly once (checkCapabilityReport). Validate with the zod schema or the reference validator in packages/core/src/admission*.ts as well; JSON Schema alone accepts records that break these rules.",
+  "$comment": "Generated from packages/core/src/schemas/admission-schema.ts (ADR-0063, owner decision Q9). Do not edit. Cross-field rules this JSON Schema cannot express: each row's capabilityId is platform/harness/family; a prevention row needs canary evidence; every platform x harness x family cell appears exactly once (checkCapabilityReport). Validate with the Effect Schema decoder or the reference validator in packages/core/src/admission*.ts as well; JSON Schema alone accepts records that break these rules.",
   "type": "object",
   "properties": {
     "schema": {
       "type": "string",
-      "const": "opengantry.admission-capabilities.v1"
+      "enum": [
+        "opengantry.admission-capabilities.v1"
+      ]
     },
     "inventoryCommit": {
       "type": "string",
       "pattern": "^[0-9a-f]{7,40}$"
     },
     "rows": {
-      "maxItems": 1024,
       "type": "array",
       "items": {
         "type": "object",
@@ -63,13 +64,15 @@
             ]
           },
           "evidence": {
-            "oneOf": [
+            "anyOf": [
               {
                 "type": "object",
                 "properties": {
                   "kind": {
                     "type": "string",
-                    "const": "inventory"
+                    "enum": [
+                      "inventory"
+                    ]
                   },
                   "ref": {
                     "type": "string",
@@ -96,7 +99,9 @@
                 "properties": {
                   "kind": {
                     "type": "string",
-                    "const": "canary"
+                    "enum": [
+                      "canary"
+                    ]
                   },
                   "ref": {
                     "type": "string",
@@ -191,7 +196,8 @@
           "evidence"
         ],
         "additionalProperties": false
-      }
+      },
+      "maxItems": 1024
     }
   },
   "required": [

@@ -12,7 +12,7 @@ import {
   type AdmissionLevel,
   type AdmissionPlatform,
 } from "./schemas/admission-schema.js";
-import { formatSchemaIssues } from "./schemas/issues.js";
+import { builtRecord, decodeStrict, formatSchemaProblems, schemaProblems } from "./schemas/issues.js";
 
 /**
  * The initial capability matrix (ADR-0063 decision 1, ADM05, ADM-T06 groundwork): every platform × harness × family
@@ -87,7 +87,7 @@ export function admissionCapabilityReport(): AdmissionCapabilityReport {
       for (const family of ADMISSION_FAMILIES) rows.push(row(platform, harness, family, INVENTORY[family][harness][col]));
     }
   });
-  return admissionCapabilityReportSchema.parse({ schema: ADMISSION_SCHEMA_IDS.capabilities, inventoryCommit: INVENTORY_COMMIT, rows });
+  return builtRecord(admissionCapabilityReportSchema, { schema: ADMISSION_SCHEMA_IDS.capabilities, inventoryCommit: INVENTORY_COMMIT, rows }, "admission: the initial capability report");
 }
 
 type CapabilityReportCheck = { ok: true; report: AdmissionCapabilityReport } | { ok: false; problems: string[] };
@@ -97,11 +97,11 @@ type CapabilityReportCheck = { ok: true; report: AdmissionCapabilityReport } | {
  * family is silently missing (ADM-T06). A `prevention` cell without canary evidence is refused by the schema.
  */
 export function checkCapabilityReport(value: unknown): CapabilityReportCheck {
-  const parsed = admissionCapabilityReportSchema.safeParse(value);
-  if (!parsed.success) return { ok: false, problems: [formatSchemaIssues(parsed.error)] };
+  const parsed = decodeStrict(admissionCapabilityReportSchema, value);
+  if (parsed === null) return { ok: false, problems: [formatSchemaProblems(schemaProblems(admissionCapabilityReportSchema, value) ?? [])] };
   const problems: string[] = [];
   const seen = new Set<string>();
-  for (const r of parsed.data.rows) {
+  for (const r of parsed.rows) {
     if (seen.has(r.capabilityId)) problems.push(`duplicate cell ${r.capabilityId}`);
     seen.add(r.capabilityId);
   }
@@ -110,7 +110,7 @@ export function checkCapabilityReport(value: unknown): CapabilityReportCheck {
       for (const f of ADMISSION_FAMILIES) if (!seen.has(`${p}/${h}/${f}`)) problems.push(`missing cell ${p}/${h}/${f}`);
     }
   }
-  return problems.length === 0 ? { ok: true, report: parsed.data } : { ok: false, problems };
+  return problems.length === 0 ? { ok: true, report: parsed } : { ok: false, problems };
 }
 
 /** Count of cells per level, for the capability command's summary. */

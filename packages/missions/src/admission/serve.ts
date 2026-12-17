@@ -27,7 +27,7 @@ import { recoverDescendantScopes } from "./dispatch.js";
 import { AdmissionInputSummary, type InputRefusalKind } from "./input-summary.js";
 import { AdmissionJournalFile, admissionJournalPath } from "./journal-file.js";
 import { admissionDigest } from "#core/admission.js";
-import { formatSchemaIssues } from "#core/schemas/issues.js";
+import { formatSchemaProblems } from "#core/schemas/issues.js";
 import { z } from "zod";
 import { hostConfigSchema } from "./host-config.js";
 import { brokerGitDir } from "./host-git-objects.js";
@@ -212,7 +212,7 @@ function readHostConfiguration(file: string): unknown {
 
 function githubHostBrokers(value: unknown, adminDir: string): Omit<HostBrokerContext, "gitDir"> {
   const parsed = hostConfigSchema.safeParse(value);
-  if (!parsed.success) throw new BrokerSetupError("config", `the host config (opengantry.admission-host.v1): ${formatSchemaIssues(parsed.error)}`);
+  if (!parsed.success) throw new BrokerSetupError("config", `the host config (opengantry.admission-host.v1): ${formatSchemaProblems(parsed.error.issues)}`);
   const config = parsed.data;
   const c = config.github.credential;
   if (c.kind === "github-actions-oidc") {
