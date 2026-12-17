@@ -78,8 +78,6 @@ function collect(stream: Stream.Stream<Uint8Array, ProcBroken>, max: number, wha
   ).pipe(Effect.map(({ parts }) => new Uint8Array(Buffer.concat(parts))));
 }
 
-const FORCE_KILL_MS = 3000;
-
 /** A long-lived child under a Scope: closing it signals the child (its group, when it leads one) as `kill` does. */
 export function spawnScopedNode(cmd: string, args: ReadonlyArray<string>, options: ProcOptions = {}): Effect.Effect<ProcHandle, ProcBroken, Scope.Scope> {
   const what = described(cmd, args);
@@ -118,16 +116,14 @@ export function spawnScopedNode(cmd: string, args: ReadonlyArray<string>, option
       // ESRCH: nothing left in the group.
     }
   };
-  // The signal, then SIGKILL once FORCE_KILL_MS pass without the child exiting; a group gets SIGKILL either way, for
+  // The signal, then SIGKILL once FORCE_KILL_AFTER passes without the child exiting; a group gets SIGKILL either way, for
   // the descendants that outlive their leader.
   const terminate = (child: NodeChild, exited: Promise<unknown>, signal: NodeJS.Signals) =>
-    Effect.promise(async () => {
+    Effect.gen(function* () {
       send(child, signal);
-      let timer: NodeJS.Timeout | undefined;
-      await Promise.race([exited, new Promise((r) => (timer = setTimeout(r, FORCE_KILL_MS)))]);
-      clearTimeout(timer);
+      yield* Effect.raceFirst(Effect.promise(() => exited), Effect.sleep(FORCE_KILL_AFTER));
       if (group || (child.exitCode === null && child.signalCode === null)) send(child, "SIGKILL");
-      await exited;
+      yield* Effect.promise(() => exited);
     });
   const read = (r: Readable | null | undefined): Stream.Stream<Uint8Array, ProcBroken> =>
     r ? Stream.fromAsyncIterable(r as AsyncIterable<Buffer>, (e) => broken(messageOf(e))).pipe(Stream.map((b) => bytes(b))) : Stream.empty;
