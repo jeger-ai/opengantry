@@ -267,11 +267,14 @@ npm deprecate @jeger-ai/opengantry-verify@0.0.0-bootstrap.0 "placeholder for the
 
 On npmjs.com the trusted publisher form allows only `npm stage publish` unless **Allow npm publish** is checked; `npm-publish.yml` runs `npm publish`, so check it (dist-tags are not needed: the publish moves `latest`).
 - **Once releases publish from CI:** set both packages to disallow tokens on npmjs.com and delete any `NPM_TOKEN` repository secret.
-- **Partial release:** if one package published and the other failed, do not re-run the tag run (it uses the workflow file at the tagged commit) and never move the tag. Fix the cause, then start a run from `main` with the tag. It refuses unless the tag matches `package.json` and everything that gets published on `main` is identical to the tag; the package already on npm is skipped. Provenance for that run names the `main` commit it used.
+- **Partial release:** if one package published and the other failed, do not re-run the tag run (it uses the workflow file at the tagged commit) and never move the tag. Fix the cause, then start a run with the tag from the branch that carries it: `main`, or the `release/*` branch of a prerelease. It refuses unless the tag matches `package.json` and everything that gets published on that branch is identical to the tag; the package already on npm is skipped. Provenance for that run names the branch commit it used.
 
 ```bash
-gh workflow run npm-publish.yml -f tag=v<version>
+gh workflow run npm-publish.yml -f tag=v<version>                      # a release from main
+gh workflow run npm-publish.yml --ref release/5.0 -f tag=v<version>   # a prerelease from release/5.0
 ```
+
+- **Prereleases (MSN-0444, MSN-0445):** a version with a `-` part (`5.0.0-next.1`) publishes under the npm dist-tag `next`, never `latest`. Its tag sits on a `release/*` branch, so the workflow validates against the remote branch that contains the tagged commit (`origin/main` first, then `origin/release/*`), not always `origin/main`.
 
 - **Emergency local publish** (no provenance): from a clean checkout of the tag, after `npm run build`, run `npm publish --access public` for the root package or add `--workspace @jeger-ai/opengantry-cage` (or `@jeger-ai/opengantry-verify`). `publishConfig` no longer forces provenance, so this works outside CI; npm asks for two-factor approval in the browser or for `--otp <code>`.
 
