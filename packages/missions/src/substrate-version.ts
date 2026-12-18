@@ -29,7 +29,18 @@ function parseSemverParts(version: string): [number, number, number] {
   ];
 }
 
-/** Compare semver core (major.minor.patch). Returns negative if a < b, 0 if equal, positive if a > b. */
+/** The prerelease identifiers after the first `-` (build metadata after `+` dropped); empty for a release. */
+function prereleaseOf(version: string): string[] {
+  const rest = version.trim().split("+")[0]!;
+  const dash = rest.indexOf("-");
+  return dash < 0 ? [] : rest.slice(dash + 1).split(".");
+}
+
+/**
+ * Compare by semver precedence. Returns negative if a < b, 0 if equal, positive if a > b. A prerelease is below its
+ * release (5.0.0-next.1 < 5.0.0); prerelease identifiers compare numerically when both are numbers, else lexically,
+ * a number below a word, and a shorter list below a longer one it starts (MSN-0444: next.1 < next.2 < 5.0.0).
+ */
 export function compareSemver(a: string, b: string): number {
   const pa = parseSemverParts(a);
   const pb = parseSemverParts(b);
@@ -37,7 +48,17 @@ export function compareSemver(a: string, b: string): number {
     if (pa[i]! < pb[i]!) return -1;
     if (pa[i]! > pb[i]!) return 1;
   }
-  return 0;
+  const ra = prereleaseOf(a);
+  const rb = prereleaseOf(b);
+  if (ra.length === 0 || rb.length === 0) return rb.length - ra.length;
+  for (let i = 0; i < Math.min(ra.length, rb.length); i++) {
+    const [x, y] = [ra[i]!, rb[i]!];
+    const [nx, ny] = [/^\d+$/.test(x), /^\d+$/.test(y)];
+    if (nx && ny && Number(x) !== Number(y)) return Number(x) < Number(y) ? -1 : 1;
+    if (nx !== ny) return nx ? -1 : 1;
+    if (!nx && x !== y) return x < y ? -1 : 1;
+  }
+  return Math.sign(ra.length - rb.length);
 }
 
 function readRepoCompatVersion(repoRoot: string): string | null {
