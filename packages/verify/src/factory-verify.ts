@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { isRunnerConfig } from "#core/runner-config.js";
 import { gitOutput, gitRunBytes } from "#git/git.js";
 import { verifyInput, type VerifyInput } from "./factory-input.js";
 
@@ -73,6 +74,8 @@ export function verifyFactoryCandidate(root: string, raw: unknown) {
     if (matches(path, policy.forbidden)) report("forbidden", path);
     if (matches(path, policy.tier3)) report("tier3_review", path);
     else if (matches(path, policy.tier2)) report("tier2_trace_review", path);
+    // Runner config needs a human whatever the policy says (spec v5.4 C1); the policy's prefix lists are unchanged.
+    if (isRunnerConfig(path)) report("runner_config", path);
     if (after === "120000" || after === "160000") report("restricted_entry", path);
     if ((after === "100755" || before === "100755" && after === "100644") &&
         before !== after && !policy.executableChanges.includes(path)) report("executable_change", path);
