@@ -261,3 +261,25 @@ test("A2.20: without testGates the reports are not judged; reports, test gates a
     assert.throws(() => verifyFactoryCandidate(f.root, v));
   }
 });
+
+// MSN-0443 (#400 S2.8d, spec v5.4 C1): runner config needs a human whatever the policy says.
+test("A2.21: every runner config file, at the root and nested, reports runner_config; near misses and a prefix policy do not change", t => {
+  const files = ["pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml", "conftest.py", "vitest.config.ts", "vitest.workspace.json", "jest.config.mjs", ".mocharc.yml"];
+  for (const dir of ["", "ui/pkg/"]) {
+    for (const file of files) {
+      const f = fixture(t);
+      f.write(`${dir}${file}`, "changed");
+      const v = f.input(f.commit());
+      v.authorization.allowed.push(`${dir}${file}`);
+      assert.deepEqual(verifyFactoryCandidate(f.root, v).findings, [{ code: "runner_config", subject: `${dir}${file}` }], `${dir}${file}`);
+    }
+  }
+  const f = fixture(t);
+  for (const near of ["ui/jest.config", "pyproject.toml.bak", "ui/xconftest.py"]) f.write(near, "changed");
+  f.write("src/cli/conftest.py", "changed");
+  const v = f.input(f.commit());
+  v.authorization.allowed.push("ui/jest.config", "pyproject.toml.bak", "ui/xconftest.py", "src/cli/conftest.py");
+  assert.deepEqual(verifyFactoryCandidate(f.root, v).findings, [
+    { code: "tier2_trace_review", subject: "src/cli/conftest.py" }, { code: "runner_config", subject: "src/cli/conftest.py" },
+  ], "near misses pass, and the prefix policy keeps its own finding beside runner_config");
+});
