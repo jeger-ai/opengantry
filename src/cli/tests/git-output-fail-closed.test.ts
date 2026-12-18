@@ -18,6 +18,8 @@ import { discoverChangedMissions } from "#missions/mission-changed.js";
 import { discoverChangedMissionFiles } from "#missions/mission-verify/engine.js";
 import { evaluateTrustedAutomationCommit } from "#missions/trusted-automation.js";
 import { verifyLedgerChain } from "#plane/ledger-chain.js";
+import { runTest } from "#core/testing/run-test.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { parseVerifyYaml } from "#verify/contract.js";
 import { runVerifyContract, type VerifyContractResult } from "#verify/run.js";
 import { runVerifyCheck } from "#verify/checks.js";
@@ -298,7 +300,7 @@ test("mission discovery: a failed diff or log is an error, not 'no missions chan
 
 // --- ledger chain -------------------------------------------------------------------------------------------------
 
-test("ledger chain: a failed commit listing is reported, not read as an empty valid chain (MSN-0389)", () => {
+test("ledger chain: a failed commit listing is reported, not read as an empty valid chain (MSN-0389)", async () => {
   const dest = tmp("og-trunc-ledger-");
   git(dest, "init", "-q", "-b", "main");
   // The ledger appends with git commit-tree, which reads the repository's own identity (CI has no global one).
@@ -307,10 +309,10 @@ test("ledger chain: a failed commit listing is reported, not read as an empty va
   commit(dest, { "README.md": "r\n" }, "init");
   appendLedgerFixture(dest, { msn_id: "MSN-0100" });
   appendLedgerFixture(dest, { msn_id: "MSN-0101" });
-  assert.equal(verifyLedgerChain(dest).count, 2);
+  assert.equal((await runTest(verifyLedgerChain(dest), bridgePlatform())).count, 2);
 
   inject(has("rev-list"), "truncate", () => Buffer.alloc(0));
-  const r = verifyLedgerChain(dest);
+  const r = await runTest(verifyLedgerChain(dest), bridgePlatform());
   assert.equal(r.ok, false);
   assert.ok(r.errors.length > 0);
 });
@@ -323,19 +325,19 @@ test("verify check: a run killed by a signal is never judged against the baselin
   assert.match(r.result.reason, /killed by SIGKILL/);
 });
 
-test("ledger chain: an unreadable tip is a broken chain, a missing ledger ref is still empty and valid (MSN-0389 review)", () => {
+test("ledger chain: an unreadable tip is a broken chain, a missing ledger ref is still empty and valid (MSN-0389 review)", async () => {
   const dest = tmp("og-trunc-ledger-tip-");
   git(dest, "init", "-q", "-b", "main");
   git(dest, "config", "user.email", "fixture@example.com");
   git(dest, "config", "user.name", "Fixture");
   commit(dest, { "README.md": "r\n" }, "init");
-  const none = verifyLedgerChain(dest);
+  const none = await runTest(verifyLedgerChain(dest), bridgePlatform());
   assert.equal(none.ok, true);
   assert.equal(none.count, 0);
 
   appendLedgerFixture(dest, { msn_id: "MSN-0100" });
   inject(has("rev-parse"), "fail");
-  const r = verifyLedgerChain(dest);
+  const r = await runTest(verifyLedgerChain(dest), bridgePlatform());
   assert.equal(r.ok, false);
   assert.match(r.errors.join("\n"), /cannot read the ledger tip/);
 });

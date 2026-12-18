@@ -6,6 +6,7 @@ import type { ParsedMission } from "#core/mission-types.js";
 import type { VerifyOptions } from "./verify-options.js";
 import { CLI_NAME } from "#core/constants.js";
 import { runBreakGlassAuditFlow } from "#missions/break-glass.js";
+import { asGantryUserError } from "#core/refusal.js";
 import { errorMessage, isGantryUserError } from "#core/user-error.js";
 import { Reporter } from "../output/reporter.js";
 import { loadPrompts } from "./prompts-loader.js";
@@ -171,9 +172,10 @@ export function presentJsonInitFailure(
 
 export function presentHumanInitFailure(
   ctx: VerifyPresentContext,
-  error: unknown,
+  thrown: unknown,
 ): VerifyPresentResult {
   const reporter = ctx.reporter;
+  const error = asGantryUserError(thrown);
   const payload = persistedInitFailure(ctx, error);
   if (isGantryUserError(error)) {
     reporter.error(`[${error.gxtCode}] ${error.message}`);

@@ -7,6 +7,8 @@ import { getRepoRoot } from "#git/git.js";
 import { runPolicyDiff } from "../commands/policy.js";
 import { collectDoctorReport } from "../doctor/doctor-core.js";
 import { computeWorkingDigests } from "#plane/digests.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { loadManifest } from "#missions/manifest.js";
 import { gitInitCommit, writeMiniGantryRepo } from "./test-fixtures.js";
 import { captureConsole, PLANNER_EMAIL } from "./test-shared.js";
@@ -31,10 +33,10 @@ test("doctor and policy digest sources never clone or fetch", () => {
   }
 });
 
-function policyDiff(expectedManifestSha: (dest: string) => string): { status: number; stdout: string } {
+async function policyDiff(expectedManifestSha: (dest: string) => string | Promise<string>): Promise<{ status: number; stdout: string }> {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-policy-diff-"));
   writeMiniGantryRepo(dest, getRepoRoot());
-  writeOrgPolicyRepo(dest, getRepoRoot(), `expected_digests:\n  manifest_sha256: "${expectedManifestSha(dest)}"\n`);
+  writeOrgPolicyRepo(dest, getRepoRoot(), `expected_digests:\n  manifest_sha256: "${await expectedManifestSha(dest)}"\n`);
   gitInitCommit(dest, "chore: init", PLANNER_EMAIL);
   const prevCwd = process.cwd();
   process.chdir(dest);
@@ -48,12 +50,12 @@ function policyDiff(expectedManifestSha: (dest: string) => string): { status: nu
   }
 }
 
-test("policy diff: the org bundle's expected_digests must match the working tree, else GXT_POLICY_DRIFT exit 1", () => {
-  const ok = policyDiff((dest) => computeWorkingDigests(dest).manifest_sha256 ?? "");
+test("policy diff: the org bundle's expected_digests must match the working tree, else GXT_POLICY_DRIFT exit 1", async () => {
+  const ok = await policyDiff(async (dest) => (await runTest(computeWorkingDigests(dest), PlatformLive)).manifest_sha256 ?? "");
   assert.equal(ok.status, 0, ok.stdout);
   assert.equal((JSON.parse(ok.stdout) as { status: string }).status, "ok");
 
-  const drift = policyDiff(() => "0".repeat(64));
+  const drift = await policyDiff(() => "0".repeat(64));
   assert.equal(drift.status, 1, drift.stdout);
   const envelope = JSON.parse(drift.stdout) as { status: string; error_code: string; message: string };
   assert.equal(envelope.status, "failed");

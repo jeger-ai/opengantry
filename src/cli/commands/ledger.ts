@@ -11,6 +11,8 @@ import { parseMissionFile } from "#missions/mission/parser.js";
 import { resolveMissionArg } from "../flows/mission-arg.js";
 import { msnIdOrDefault } from "#core/mission-types.js";
 import { runUserCommand } from "../output/command-boundary.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 
 export function runLedgerAppend(opts: {
   fromEnvelope?: string;
@@ -27,7 +29,7 @@ export function runLedgerAppend(opts: {
       msnId = msnIdOrDefault(mission);
     }
     if (opts.fromEnvelope) {
-      const record = readExportEnvelope(fs.readFileSync(opts.fromEnvelope, "utf8"));
+      const record = runBridgeSync(readExportEnvelope(fs.readFileSync(opts.fromEnvelope, "utf8")), bridgePlatform());
       msnId = record.msn_id;
       payload = { verify_status: "passed", run_record_sha256: runRecordDigest(record) };
     }
@@ -42,9 +44,7 @@ export function runLedgerAppend(opts: {
 export function runLedgerVerify(opts: { json?: boolean; requireSignatures?: boolean }): void {
   runUserCommand({ json: opts.json }, () => {
     const { root } = loadWorkspace();
-    const report = verifyLedgerChain(root, LEDGER_REF, {
-      requireSignatures: opts.requireSignatures === true,
-    });
+    const report = runBridgeSync(verifyLedgerChain(root, LEDGER_REF, { requireSignatures: opts.requireSignatures === true }), bridgePlatform());
     return {
       json: report,
       human: [
@@ -58,7 +58,7 @@ export function runLedgerVerify(opts: { json?: boolean; requireSignatures?: bool
 export function runLedgerList(opts: { json?: boolean }): void {
   runUserCommand({ json: opts.json }, () => {
     const { root } = loadWorkspace();
-    const entries = verifyLedgerChain(root).entries;
+    const entries = runBridgeSync(verifyLedgerChain(root), bridgePlatform()).entries;
     return {
       json: { status: "ok", entries },
       human: entries.map((e) => `${e.issued_at} ${e.entry_kind} ${e.msn_id}`),
@@ -70,7 +70,7 @@ export function runLedgerExport(opts: { format?: string; out?: string; json?: bo
   runUserCommand({ json: opts.json }, () => {
     const { root } = loadWorkspace();
     const out = opts.out?.trim() || ".gitagent/history/ledger-export";
-    const dest = opts.format === "soc2-pack" ? exportSoc2Pack(root, out) : exportLedgerJson(root, out);
+    const dest = runBridgeSync(opts.format === "soc2-pack" ? exportSoc2Pack(root, out) : exportLedgerJson(root, out), bridgePlatform());
     return { json: { status: "ok", out: dest }, human: `gantry ledger export: ${dest}` };
   });
 }

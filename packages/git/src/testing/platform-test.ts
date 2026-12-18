@@ -2,6 +2,7 @@
 // (OWNER-TESTING-LAYERS), and no tarball ships it (A1.10). They pass the same contract suite as the live layers
 // (packages/git/tests/platform-contract.test.ts).
 import { Effect, Layer, type Scope, Stream } from "effect";
+import { ClockSyncLive } from "../clock-sync.js";
 import { FsSyncLive } from "../fs-service.js";
 import { GitServiceLive } from "../git-service.js";
 import { makeProcSync, type SpawnSyncFn } from "../proc-service.js";
@@ -89,6 +90,19 @@ export function FsTest(files: Map<string, string> = new Map()): Layer.Layer<FsSe
         const t = files.get(path);
         return t === undefined ? Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` })) : Effect.succeed(t);
       },
+      readBytes: (path) => {
+        const t = files.get(path);
+        return t === undefined ? Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` })) : Effect.succeed(new TextEncoder().encode(t));
+      },
+      makeDirectory: (path) =>
+        Effect.sync(() => {
+          for (let d = path; d !== "" && !dirs.has(d); d = parent(d)) dirs.add(d);
+        }),
+      readDirectory: (path) => {
+        if (!hasDir(path)) return Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }));
+        const names = [...files.keys(), ...dirs].filter((k) => parent(k) === path).map((k) => k.slice(path.length + 1));
+        return Effect.succeed([...new Set(names)].sort());
+      },
       writeAtomic: (path, data) =>
         hasDir(parent(path)) ? Effect.sync(() => void files.set(path, text(data))) : Effect.fail(new NotFound({ path, message: `ENOENT: ${parent(path)}` })),
       mkdtempScoped: (prefix, directory = "/tmp") =>
@@ -129,6 +143,6 @@ export function PlatformTest(script: ProcScript, files?: Map<string, string>, on
  * getRepoRoot's `rev-parse --show-toplevel` included, so a broad fault matcher also breaks repository-root lookups.
  */
 export function PlatformSyncWith(spawn: SpawnSyncFn) {
-  return Layer.mergeAll(GitServiceLive.pipe(Layer.provideMerge(Layer.succeed(ProcService, makeProcSync(spawn)))), FsSyncLive);
+  return Layer.mergeAll(GitServiceLive.pipe(Layer.provideMerge(Layer.succeed(ProcService, makeProcSync(spawn)))), FsSyncLive, ClockSyncLive);
 }
 

@@ -1,5 +1,6 @@
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { CLI_NAME } from "#core/constants.js";
+import { asGantryUserError } from "#core/refusal.js";
 import { errorMessage, isGantryUserError } from "#core/user-error.js";
 import { logError, logInfo, setExitCode, writeStdout } from "./cli-io.js";
 import { getRepoRoot } from "#git/git.js";
@@ -41,7 +42,8 @@ export interface CommandRunOptions {
   exitCode?: number;
 }
 
-function exitCodeFor(e: unknown, fallback: number): number {
+function exitCodeFor(thrown: unknown, fallback: number): number {
+  const e = asGantryUserError(thrown);
   if (isGantryUserError(e)) return e.exitCode;
   return fallback;
 }

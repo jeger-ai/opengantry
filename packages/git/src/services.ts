@@ -127,6 +127,12 @@ export class FsService extends Context.Service<
   FsService,
   {
     readonly readText: (path: string) => Effect.Effect<string, FsError>;
+    /** The file's bytes as stored (a digest hashes bytes, never decoded text). */
+    readonly readBytes: (path: string) => Effect.Effect<Uint8Array, FsError>;
+    /** The directory and any missing parents; one that exists already is fine. */
+    readonly makeDirectory: (path: string) => Effect.Effect<void, FsError>;
+    /** The names in a directory, sorted. */
+    readonly readDirectory: (path: string) => Effect.Effect<ReadonlyArray<string>, FsError>;
     /** Temp file in the same directory, then rename; `durable` fsyncs before the rename. */
     readonly writeAtomic: (path: string, data: string | Uint8Array, options?: { readonly mode?: number; readonly durable?: boolean }) => Effect.Effect<void, FsError>;
     /** A new directory under `directory` (default: the OS temp dir), removed with its contents when the scope closes. */

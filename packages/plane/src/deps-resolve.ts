@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { gitRun } from "#git/git.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { readLedgerTip, verifyLedgerChain, type LedgerChainReport } from "./ledger-chain.js";
@@ -36,11 +38,11 @@ function newestReceipt(root: string, chain: LedgerChainReport, msnId: string): {
  */
 export function checkMissionDependency(root: string, dep: MissionDependencySpec): DependencyCheckResult {
   const ref = depsRefForRepo(dep.repo);
-  const tip = readLedgerTip(root, ref);
+  const tip = runBridgeSync(readLedgerTip(root, ref), bridgePlatform());
   if (!tip) {
     return fail(dep, GXT_ERROR.DEPENDENCY_UNFETCHED, `${ref} is not fetched`);
   }
-  const chain = verifyLedgerChain(root, ref);
+  const chain = runBridgeSync(verifyLedgerChain(root, ref), bridgePlatform());
   if (!chain.ok) {
     return fail(dep, GXT_ERROR.DEPENDENCY_UNSATISFIED, chain.errors[0] ?? "dependency ledger chain broken");
   }

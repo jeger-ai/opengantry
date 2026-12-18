@@ -3,7 +3,9 @@ import path from "node:path";
 import YAML from "yaml";
 import { formatSchemaProblems, orgPolicySchema, schemaProblems } from "#core/schemas/index.js";
 import { REL_POLICY_CACHE } from "#core/constants.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import { GantryUserError } from "#core/user-error.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { sha256File } from "./digests.js";
 import type { OrgPolicyBundle, PolicyPointer } from "./policy-types.js";
@@ -64,7 +66,7 @@ export function loadCachedBundle(root: string, pointer: PolicyPointer): OrgPolic
       1,
     );
   }
-  const actual = sha256File(abs);
+  const actual = runBridgeSync(sha256File(abs), bridgePlatform());
   if (actual !== pointer.bundle_sha256) {
     throw new GantryUserError(
       GXT_ERROR.POLICY_DRIFT,

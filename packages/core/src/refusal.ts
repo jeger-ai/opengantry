@@ -4,7 +4,7 @@
 import { Data } from "effect";
 import { GXT_ERROR, type GxtErrorCode } from "./error-codes.js";
 import { EXIT_CODE } from "./exit-codes.js";
-import type { GantryUserError } from "./user-error.js";
+import { GantryUserError } from "./user-error.js";
 
 const E = GXT_ERROR;
 
@@ -139,4 +139,13 @@ const CLASS_LIST: ReadonlyArray<Classes[RefusalTag]> = Object.values(CLASSES);
 /** True for an instance of any refusal family. */
 export function isRefusal(u: unknown): u is Refusal {
   return CLASS_LIST.some((C) => u instanceof C);
+}
+
+/**
+ * A refusal that crossed a bridge (ADR-0064 §4a) as the GantryUserError it replaced: the same GXT code, message, hint
+ * and exit code. The boundaries that still test for GantryUserError report refusals through it (MSN-0446); anything
+ * else is returned unchanged. S3.8 makes GantryUserError an alias over Refusal and deletes this.
+ */
+export function asGantryUserError(e: unknown): unknown {
+  return isRefusal(e) ? new GantryUserError(e.gxtCode, e.message, e.hint, e.exitCode) : e;
 }
