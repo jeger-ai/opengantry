@@ -1,6 +1,9 @@
+// MSN-0447 (#400 S3.1b): the policy pointer and the offline resolution over FsService. Floor rules stay pure.
+import { Cause, Effect, Exit } from "effect";
 import { parseLawFileDocument, type LawFileSource } from "#core/law-file.js";
-import { readLawFileAt } from "#git/repo-text.js";
-import { GantryUserError, isGantryUserError } from "#core/user-error.js";
+import { isRefusal, type Refusal, type RefusalOf, refusal } from "#core/refusal.js";
+import { readLawFileAtEffect } from "#git/repo-text.js";
+import type { FsError, FsService } from "#git/services.js";
 import type { FlightTelemetryBodyMode, LedgerMode, SignatureTier } from "#core/config.js";
 import { GXT_ERROR, type GxtErrorCode } from "#core/error-codes.js";
 import { loadCachedBundle } from "./policy-bundle.js";
@@ -100,66 +103,43 @@ function isPinnedPointer(pointer: PolicyPointer): boolean {
   return pointer.source.url.trim().length > 0 && /^[0-9a-f]{40,64}$/i.test(pointer.pinned_commit.trim());
 }
 
+type Drift = RefusalOf<typeof GXT_ERROR.POLICY_DRIFT>;
+const drift = (message: string, hint?: string): Drift => refusal(GXT_ERROR.POLICY_DRIFT, message, hint === undefined ? {} : { hint });
+
 /** A pointer document validated; `rel` names the file in the messages. */
-export function parsePolicyPointerDocument(rel: string, parsed: unknown): PolicyPointer {
-  if (typeof parsed !== "object" || parsed === null) {
-    throw new GantryUserError(GXT_ERROR.POLICY_DRIFT, `${rel} must be an object`, undefined, 1);
-  }
+export function parsePolicyPointerDocument(rel: string, parsed: unknown): Effect.Effect<PolicyPointer, Drift> {
+  if (typeof parsed !== "object" || parsed === null) return Effect.fail(drift(`${rel} must be an object`));
   const rec = parsed as Record<string, unknown>;
   const source = rec.source as Record<string, unknown> | undefined;
-  if (rec.schema_version !== POLICY_POINTER_SCHEMA_VERSION) {
-    throw new GantryUserError(
-      GXT_ERROR.POLICY_DRIFT,
-      `${rel} schema_version must be ${POLICY_POINTER_SCHEMA_VERSION}`,
-      undefined,
-      1,
-    );
-  }
+  if (rec.schema_version !== POLICY_POINTER_SCHEMA_VERSION) return Effect.fail(drift(`${rel} schema_version must be ${POLICY_POINTER_SCHEMA_VERSION}`));
   if (!source || source.kind !== "git" || typeof source.url !== "string" || typeof source.ref !== "string") {
-    throw new GantryUserError(
-      GXT_ERROR.POLICY_DRIFT,
-      `${rel} source must be {kind:git,url,ref}`,
-      undefined,
-      1,
-    );
+    return Effect.fail(drift(`${rel} source must be {kind:git,url,ref}`));
   }
   if (typeof rec.bundle_path !== "string" || typeof rec.pinned_commit !== "string" || typeof rec.bundle_sha256 !== "string") {
-    throw new GantryUserError(
-      GXT_ERROR.POLICY_DRIFT,
-      `${rel} missing bundle_path, pinned_commit, or bundle_sha256`,
-      undefined,
-      1,
-    );
+    return Effect.fail(drift(`${rel} missing bundle_path, pinned_commit, or bundle_sha256`));
   }
-  return {
+  return Effect.succeed({
     schema_version: POLICY_POINTER_SCHEMA_VERSION,
     source: { kind: "git", url: source.url, ref: source.ref },
     bundle_path: rec.bundle_path,
     pinned_commit: rec.pinned_commit,
     bundle_sha256: rec.bundle_sha256,
-  };
+  });
 }
 
 /** The state a pointer file describes: pinned when its url and commit are set, else scaffold. */
-export function policyPointerState(file: LawFileSource): Exclude<PolicyPointerState, { kind: "absent" }> {
-  let parsed: unknown;
-  try {
-    parsed = parseLawFileDocument(file);
-  } catch {
-    throw new GantryUserError(
-      GXT_ERROR.POLICY_DRIFT,
-      `${file.rel} is not valid ${file.kind.toUpperCase()}`,
-      "fix the policy pointer or remove it",
-      1,
-    );
-  }
-  const pointer = parsePolicyPointerDocument(file.rel, parsed);
-  return isPinnedPointer(pointer) ? { kind: "pinned", pointer } : { kind: "scaffold", pointer };
+export function policyPointerState(file: LawFileSource): Effect.Effect<Exclude<PolicyPointerState, { kind: "absent" }>, Drift> {
+  return Effect.try({
+    try: () => parseLawFileDocument(file),
+    catch: () => drift(`${file.rel} is not valid ${file.kind.toUpperCase()}`, "fix the policy pointer or remove it"),
+  }).pipe(
+    Effect.flatMap((parsed) => parsePolicyPointerDocument(file.rel, parsed)),
+    Effect.map((pointer) => (isPinnedPointer(pointer) ? { kind: "pinned" as const, pointer } : { kind: "scaffold" as const, pointer })),
+  );
 }
 
-export function loadPolicyPointer(root: string): PolicyPointerState {
-  const file = readLawFileAt(root, "policy-pointer");
-  return file ? policyPointerState(file) : { kind: "absent" };
+export function loadPolicyPointer(root: string): Effect.Effect<PolicyPointerState, Drift | Refusal | FsError, FsService> {
+  return Effect.flatMap(readLawFileAtEffect(root, "policy-pointer"), (file): Effect.Effect<PolicyPointerState, Drift> => (file ? policyPointerState(file) : Effect.succeed({ kind: "absent" })));
 }
 
 export type OrgPolicyOk = {
@@ -187,44 +167,31 @@ export function orgPolicySnapshot(resolved: OrgPolicyOk): OrgPolicySnapshot {
   return { present: resolved.present, pointer: resolved.pointer, bundle: resolved.bundle };
 }
 
-function failFromUnknown(e: unknown): OrgPolicyFail {
-  if (isGantryUserError(e)) {
-    return { ok: false, code: e.gxtCode as GxtErrorCode, message: e.message };
-  }
-  return {
-    ok: false,
-    code: GXT_ERROR.POLICY_DRIFT,
-    message: e instanceof Error ? e.message : String(e),
-  };
+/** Any failure of the resolution, refusal or not, as the fail result 4.x's catch-all made of it. */
+function failFromCause(cause: Cause.Cause<unknown>): OrgPolicyFail {
+  const found = Cause.findErrorOption(cause);
+  const e: unknown = found._tag === "Some" ? found.value : Cause.squash(cause);
+  if (isRefusal(e)) return { ok: false, code: e.gxtCode as GxtErrorCode, message: e.message };
+  return { ok: false, code: GXT_ERROR.POLICY_DRIFT, message: e instanceof Error ? e.message : String(e) };
 }
 
-/** Offline: pointer + cache only. Never fetches. */
-export function resolveOrgPolicy(root: string): OrgPolicyResolveResult {
-  const state = loadPolicyPointer(root);
-  switch (state.kind) {
-    case "absent":
-      return { ok: true, present: false, pointer: null, bundle: null };
-    case "scaffold":
-      return { ok: true, present: false, pointer: state.pointer, bundle: null };
-    case "pinned": {
-      try {
-        const bundle = loadCachedBundle(root, state.pointer);
-        return { ok: true, present: true, pointer: state.pointer, bundle };
-      } catch (e) {
-        return failFromUnknown(e);
-      }
+/** Offline: pointer + cache only. Never fetches. A failure is the `ok: false` result, never a refusal. */
+export function resolveOrgPolicy(root: string): Effect.Effect<OrgPolicyResolveResult, never, FsService> {
+  const resolved = Effect.gen(function* () {
+    const state = yield* loadPolicyPointer(root);
+    switch (state.kind) {
+      case "absent":
+        return { ok: true, present: false, pointer: null, bundle: null } satisfies OrgPolicyOk;
+      case "scaffold":
+        return { ok: true, present: false, pointer: state.pointer, bundle: null } satisfies OrgPolicyOk;
+      case "pinned":
+        return { ok: true, present: true, pointer: state.pointer, bundle: yield* loadCachedBundle(root, state.pointer) } satisfies OrgPolicyOk;
     }
-    default: {
-      const _never: never = state;
-      return _never;
-    }
-  }
+  });
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: every failure, a defect too, becomes the ok: false result 4.x's catch-all returned
+  return Effect.map(Effect.exit(resolved), (exit): OrgPolicyResolveResult => (Exit.isSuccess(exit) ? exit.value : failFromCause(exit.cause)));
 }
 
-export function resolveOrgPolicyOrThrow(root: string): OrgPolicyOk {
-  const resolved = resolveOrgPolicy(root);
-  if (!resolved.ok) {
-    throw new GantryUserError(resolved.code, resolved.message, undefined, 1);
-  }
-  return resolved;
+export function resolveOrgPolicyOrThrow(root: string): Effect.Effect<OrgPolicyOk, Refusal, FsService> {
+  return Effect.flatMap(resolveOrgPolicy(root), (resolved) => (resolved.ok ? Effect.succeed(resolved) : Effect.fail(refusal(resolved.code, resolved.message))));
 }

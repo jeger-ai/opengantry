@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import path from "node:path";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { toPosixRel } from "#core/posix-path.js";
@@ -31,7 +33,7 @@ export const SHALLOW_HISTORY_HINT =
 
 /** The perimeter law from the manifest and the org floor; an unreadable floor is an error, so callers fail closed. */
 export function perimeterLawFor(repoRoot: string, manifest: Manifest): { law: PathLaw; error: string | null } {
-  const org = resolveOrgPolicy(repoRoot);
+  const org = runBridgeSync(resolveOrgPolicy(repoRoot), bridgePlatform());
   if (!org.ok) return { law: perimeterLaw(manifest, null), error: `org policy floor unreadable: ${org.message}` };
   return { law: perimeterLaw(manifest, org.bundle), error: null };
 }

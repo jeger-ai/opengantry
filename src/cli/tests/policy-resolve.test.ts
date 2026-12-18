@@ -7,7 +7,9 @@ import { configFloorViolations, FLOOR_RULES } from "#plane/policy-resolve.js";
 import { pullOrgPolicy } from "#plane/policy-fetch.js";
 import { parseOrgPolicyBundle } from "#plane/policy-bundle.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { isGantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
+import { expectRefusal, runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import type { PolicyConfigFloor } from "#plane/policy-types.js";
 import { REL_POLICY_POINTER_JSON } from "#core/constants.js";
 import { getRepoRoot } from "#git/git.js";
@@ -28,13 +30,13 @@ test("FLOOR_RULES: table covers signature, ledger, telemetry, and break-glass", 
   );
 });
 
-test("org policy: a bundle that still sets config_floor.receipt_signature is refused as removed in 4.0 (ADR-0061)", () => {
+test("org policy: a bundle that still sets config_floor.receipt_signature is refused as removed in 4.0 (ADR-0061)", async () => {
   const yaml = sampleOrgPolicyYaml().replace("  planner_signature: warn\n", "  planner_signature: warn\n  receipt_signature: warn\n");
-  assert.throws(
-    () => parseOrgPolicyBundle("", yaml),
-    (e: unknown) => isGantryUserError(e) && e.gxtCode === GXT_ERROR.POLICY_DRIFT && /config_floor\.receipt_signature was removed in 4\.0 \(ADR-0061\)/.test(e.message),
+  await assert.rejects(
+    runTest(parseOrgPolicyBundle("", yaml)),
+    (e: unknown) => isRefusal(e) && e.gxtCode === GXT_ERROR.POLICY_DRIFT && /config_floor\.receipt_signature was removed in 4\.0 \(ADR-0061\)/.test(e.message),
   );
-  assert.equal(parseOrgPolicyBundle("", sampleOrgPolicyYaml()).config_floor?.planner_signature, "warn");
+  assert.equal((await runTest(parseOrgPolicyBundle("", sampleOrgPolicyYaml()))).config_floor?.planner_signature, "warn");
 });
 
 test("configFloorViolations: reports only when local is weaker than floor", () => {
@@ -67,7 +69,7 @@ test("policy-fetch: uses git init + fetch --depth 1 and has no copyTree", () => 
   assert.doesNotMatch(src, /function copyTree/);
 });
 
-test("pullOrgPolicy: caches only the bundle file", () => {
+test("pullOrgPolicy: caches only the bundle file", async () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "og-policy-pull-"));
   const policyRepo = path.join(base, "policy");
   const consumer = path.join(base, "consumer");
@@ -99,10 +101,24 @@ test("pullOrgPolicy: caches only the bundle file", () => {
     "utf8",
   );
 
-  const result = pullOrgPolicy(consumer);
+  const result = await runTest(pullOrgPolicy(consumer), PlatformLive);
   assert.ok(fs.existsSync(result.cache_path));
   const cacheDir = path.dirname(result.cache_path);
   assert.equal(fs.existsSync(path.join(cacheDir, "EXTRA.md")), false);
   assert.equal(fs.existsSync(path.join(cacheDir, ".git")), false);
   assert.ok(result.pinned_commit.length >= 40);
+});
+
+test("pullOrgPolicy: a failed fetch refuses GXT_POLICY_UNPINNED and leaves no scratch clone behind (MSN-0447)", async () => {
+  const consumer = fs.mkdtempSync(path.join(os.tmpdir(), "og-policy-pull-fail-"));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "og-policy-pull-work-"));
+  fs.mkdirSync(path.join(consumer, ".gitagent", "foreman"), { recursive: true });
+  fs.writeFileSync(
+    path.join(consumer, REL_POLICY_POINTER_JSON),
+    `${JSON.stringify({ schema_version: "1.0.0", source: { kind: "git", url: path.join(consumer, "no-such-repo"), ref: "HEAD" }, bundle_path: "ORG-POLICY.yaml", pinned_commit: "", bundle_sha256: "" }, null, 2)}\n`,
+    "utf8",
+  );
+  const refused = await expectRefusal(pullOrgPolicy(consumer, work), GXT_ERROR.POLICY_UNPINNED, PlatformLive);
+  assert.match(refused.message, /git fetch failed/);
+  assert.deepEqual(fs.readdirSync(work), []);
 });

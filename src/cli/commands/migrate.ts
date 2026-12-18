@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import fs from "node:fs";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { REL_MANIFEST_JSON, REL_MANIFEST_YAML, CLI_NAME } from "#core/constants.js";
@@ -46,7 +48,7 @@ const PREPARE: Readonly<Record<LawFileId, (doc: unknown) => Migrated>> = {
     return { doc, changes: [] };
   },
   "architecture-pointer": (doc) => ({ doc: validateArchitecturePointer(doc), changes: [] }),
-  "policy-pointer": (doc) => ({ doc: parsePolicyPointerDocument(LAW_FILES["policy-pointer"].json, doc), changes: [] }),
+  "policy-pointer": (doc) => ({ doc: runBridgeSync(parsePolicyPointerDocument(LAW_FILES["policy-pointer"].json, doc), bridgePlatform()), changes: [] }),
 };
 
 /**

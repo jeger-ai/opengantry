@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -36,7 +38,7 @@ export function runDepsFetch(opts: { mission?: string; json?: boolean }): void {
   runUserCommand({ json: opts.json }, () => {
     const { root } = loadWorkspace();
     const { mission } = loadMissionDeps(root, opts.mission);
-    const refs = mission.dependsOn.map((d) => fetchMissionDependency(root, d));
+    const refs = mission.dependsOn.map((d) => runBridgeSync(fetchMissionDependency(root, d), bridgePlatform()));
     return { json: { status: "ok", refs }, human: `gantry deps fetch: ${refs.length} ref(s)` };
   });
 }
@@ -49,7 +51,7 @@ export function runDepsCheck(opts: { mission?: string; since?: string; json?: bo
   runUserCommand({ json: opts.json }, () => {
     const { root } = loadWorkspace();
     const { mission } = loadMissionDeps(root, opts.mission);
-    return reportDependencyResults(checkMissionDependencies(root, mission), { headline: "gantry deps check" });
+    return reportDependencyResults(runBridgeSync(checkMissionDependencies(root, mission), bridgePlatform()), { headline: "gantry deps check" });
   });
 }
 
@@ -76,7 +78,7 @@ function runDepsCheckSince(since: string, json: boolean | undefined): void {
     for (const rel of files) {
       const abs = path.join(root, rel);
       if (!fs.existsSync(abs)) continue;
-      results.push(...checkMissionDependencies(root, parseMissionFile(root, rel)));
+      results.push(...runBridgeSync(checkMissionDependencies(root, parseMissionFile(root, rel)), bridgePlatform()));
     }
     return reportDependencyResults(results, { headline: "gantry deps check" });
   });

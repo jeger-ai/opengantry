@@ -1,14 +1,18 @@
-import fs from "node:fs";
+// MSN-0447 (#400 S3.1b): the org policy bundle over FsService. A bad, missing or drifted bundle refuses with today's
+// GXT codes and messages.
 import path from "node:path";
+import { Effect } from "effect";
 import YAML from "yaml";
 import { formatSchemaProblems, orgPolicySchema, schemaProblems } from "#core/schemas/index.js";
 import { REL_POLICY_CACHE } from "#core/constants.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { GantryUserError } from "#core/user-error.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { GXT_ERROR } from "#core/error-codes.js";
+import { type RefusalOf, refusal } from "#core/refusal.js";
+import { type FsError, FsService } from "#git/services.js";
 import { sha256File } from "./digests.js";
 import type { OrgPolicyBundle, PolicyPointer } from "./policy-types.js";
+
+type Drift = RefusalOf<typeof GXT_ERROR.POLICY_DRIFT>;
+type Unpinned = RefusalOf<typeof GXT_ERROR.POLICY_UNPINNED>;
 
 export function policyCacheDir(root: string, commit: string): string {
   return path.join(root, REL_POLICY_CACHE, commit.trim());
@@ -29,51 +33,39 @@ function hasKeyPath(data: unknown, dotted: string): boolean {
   return true;
 }
 
-export function parseOrgPolicyBundle(_root: string, raw: string): OrgPolicyBundle {
-  const data = YAML.parse(raw) as unknown;
-  // ADR-0061: a bundle that still names a removed key must not pass with it silently dropped.
-  const removed = REMOVED_IN_4_0.filter((dotted) => hasKeyPath(data, dotted));
-  if (removed.length > 0) {
-    throw new GantryUserError(
-      GXT_ERROR.POLICY_DRIFT,
-      `org policy bundle: ${removed.join(" and ")} ${removed.length === 1 ? "was" : "were"} removed in 4.0 (ADR-0061)`,
-      "remove them from the bundle; a KPI producer belongs in a gate command or a verify contract check, and the committed run record replaced the signed receipt",
-      1,
-    );
-  }
-  const problems = schemaProblems(orgPolicySchema, data);
-  if (problems !== null) {
-    throw new GantryUserError(GXT_ERROR.POLICY_DRIFT, `org policy bundle: ${formatSchemaProblems(problems)}`, undefined, 1);
-  }
-  return data as OrgPolicyBundle;
+export function parseOrgPolicyBundle(_root: string, raw: string): Effect.Effect<OrgPolicyBundle, Drift> {
+  return Effect.suspend(() => {
+    // A YAML syntax error stays a plain error (a defect), as it was thrown in 4.x.
+    const data = YAML.parse(raw) as unknown;
+    // ADR-0061: a bundle that still names a removed key must not pass with it silently dropped.
+    const removed = REMOVED_IN_4_0.filter((dotted) => hasKeyPath(data, dotted));
+    if (removed.length > 0) {
+      return Effect.fail(
+        refusal(GXT_ERROR.POLICY_DRIFT, `org policy bundle: ${removed.join(" and ")} ${removed.length === 1 ? "was" : "were"} removed in 4.0 (ADR-0061)`, {
+          hint: "remove them from the bundle; a KPI producer belongs in a gate command or a verify contract check, and the committed run record replaced the signed receipt",
+        }),
+      );
+    }
+    const problems = schemaProblems(orgPolicySchema, data);
+    if (problems !== null) return Effect.fail(refusal(GXT_ERROR.POLICY_DRIFT, `org policy bundle: ${formatSchemaProblems(problems)}`));
+    return Effect.succeed(data as OrgPolicyBundle);
+  });
 }
 
-export function loadCachedBundle(root: string, pointer: PolicyPointer): OrgPolicyBundle {
-  if (!pointer.pinned_commit.trim() || !pointer.bundle_sha256.trim()) {
-    throw new GantryUserError(
-      GXT_ERROR.POLICY_UNPINNED,
-      "the policy pointer is present but unpinned (empty pinned_commit or bundle_sha256)",
-      "gantry policy pull",
-      1,
+export function loadCachedBundle(root: string, pointer: PolicyPointer): Effect.Effect<OrgPolicyBundle, Drift | Unpinned | FsError, FsService> {
+  return Effect.gen(function* () {
+    if (!pointer.pinned_commit.trim() || !pointer.bundle_sha256.trim()) {
+      return yield* Effect.fail(refusal(GXT_ERROR.POLICY_UNPINNED, "the policy pointer is present but unpinned (empty pinned_commit or bundle_sha256)", { hint: "gantry policy pull" }));
+    }
+    const abs = cachedBundlePath(root, pointer);
+    const actual = yield* sha256File(abs).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: NotFound is a service failure, not a refusal; a missing cache is the POLICY_UNPINNED refusal, as in 4.x
+      Effect.catchTag("NotFound", () => Effect.fail(refusal(GXT_ERROR.POLICY_UNPINNED, `policy cache missing: ${path.relative(root, abs)}`, { hint: "gantry policy pull" }))),
     );
-  }
-  const abs = cachedBundlePath(root, pointer);
-  if (!fs.existsSync(abs)) {
-    throw new GantryUserError(
-      GXT_ERROR.POLICY_UNPINNED,
-      `policy cache missing: ${path.relative(root, abs)}`,
-      "gantry policy pull",
-      1,
-    );
-  }
-  const actual = runBridgeSync(sha256File(abs), bridgePlatform());
-  if (actual !== pointer.bundle_sha256) {
-    throw new GantryUserError(
-      GXT_ERROR.POLICY_DRIFT,
-      `policy bundle sha drift (pointer ${pointer.bundle_sha256}, cache ${actual})`,
-      "gantry policy pull",
-      1,
-    );
-  }
-  return parseOrgPolicyBundle(root, fs.readFileSync(abs, "utf8"));
+    if (actual !== pointer.bundle_sha256) {
+      return yield* Effect.fail(refusal(GXT_ERROR.POLICY_DRIFT, `policy bundle sha drift (pointer ${pointer.bundle_sha256}, cache ${actual})`, { hint: "gantry policy pull" }));
+    }
+    const fs = yield* FsService;
+    return yield* parseOrgPolicyBundle(root, yield* fs.readText(abs));
+  });
 }
