@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { GXT_ERROR, type GxtErrorCode } from "#core/error-codes.js";
 import { lawFileRelAt } from "#git/repo-text.js";
 import {
@@ -36,7 +38,7 @@ function policyFailure(input: PhaseContext, code: GxtErrorCode, message: string)
 
 export function evaluatePolicyPhase(
   input: PhaseContext,
-  resolve: (root: string) => OrgPolicyResolveResult = resolveOrgPolicy,
+  resolve: (root: string) => OrgPolicyResolveResult = (root) => runBridgeSync(resolveOrgPolicy(root), bridgePlatform()),
 ): PolicyPhaseOutcome {
   const resolved = resolve(input.root);
   if (!resolved.ok) {
@@ -54,7 +56,7 @@ export function evaluatePolicyPhase(
 }
 
 export function evaluateDependenciesPhase(input: PhaseContext): DependenciesPhaseOutcome {
-  const failed = checkMissionDependencies(input.root, input.mission).find(
+  const failed = runBridgeSync(checkMissionDependencies(input.root, input.mission), bridgePlatform()).find(
     (r): r is Extract<DependencyCheckResult, { code: Exclude<DependencyCheckResult["code"], "ok"> }> =>
       r.code !== "ok",
   );

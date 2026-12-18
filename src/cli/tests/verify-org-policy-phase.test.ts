@@ -8,6 +8,8 @@ import { evaluatePolicyPhase } from "#missions/mission-verify/org-phases.js";
 import type { PhaseContext } from "#missions/mission-verify/phase-steps.js";
 import type { OrgPolicyFail } from "#plane/policy-resolve.js";
 import { loadPolicyPointer, resolveOrgPolicy } from "#plane/policy-resolve.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { getRepoRoot } from "#git/git.js";
 import { writeOrgPolicyRepo } from "./test-org-fixtures.js";
 import { REL_POLICY_POINTER_JSON } from "#core/constants.js";
@@ -60,9 +62,9 @@ test("evaluatePolicyPhase: SIGNATURE_INVALID code reaches VerifyPhaseFailure wit
   assert.doesNotMatch(fail.message, /UNPINNED/);
 });
 
-test("loadPolicyPointer: absent vs scaffold vs pinned", () => {
+test("loadPolicyPointer: absent vs scaffold vs pinned", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-pointer-state-"));
-  assert.equal(loadPolicyPointer(dest).kind, "absent");
+  assert.equal((await runTest(loadPolicyPointer(dest), PlatformLive)).kind, "absent");
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
   fs.writeFileSync(
     path.join(dest, REL_POLICY_POINTER_JSON),
@@ -75,8 +77,8 @@ test("loadPolicyPointer: absent vs scaffold vs pinned", () => {
     }),
     "utf8",
   );
-  assert.equal(loadPolicyPointer(dest).kind, "scaffold");
-  const resolved = resolveOrgPolicy(dest);
+  assert.equal((await runTest(loadPolicyPointer(dest), PlatformLive)).kind, "scaffold");
+  const resolved = await runTest(resolveOrgPolicy(dest), PlatformLive);
   assert.equal(resolved.ok, true);
   if (resolved.ok) assert.equal(resolved.present, false);
 });

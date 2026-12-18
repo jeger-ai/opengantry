@@ -15,7 +15,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 export function runPolicyPull(opts: { json?: boolean }): void {
   runUserCommand({ json: opts.json }, () => {
     const { root } = loadWorkspace();
-    const result = pullOrgPolicy(root);
+    const result = runBridgeSync(pullOrgPolicy(root), bridgePlatform());
     reportLedger(appendLedgerIfEnabled(root, "policy_pin", msnIdOrDefault(undefined), {
       policy_id: result.pointer.bundle_sha256,
       bundle_sha256: result.bundle_sha256,
@@ -31,7 +31,7 @@ export function runPolicyPull(opts: { json?: boolean }): void {
 export function runPolicyStatus(opts: { json?: boolean }): void {
   runUserCommand({ json: opts.json }, () => {
     const { root } = loadWorkspace();
-    const resolved = resolveOrgPolicyOrThrow(root);
+    const resolved = runBridgeSync(resolveOrgPolicyOrThrow(root), bridgePlatform());
     const effective = orgPolicySnapshot(resolved);
     return {
       json: { status: "ok", effective },
@@ -45,7 +45,7 @@ export function runPolicyStatus(opts: { json?: boolean }): void {
 export function runPolicyDiff(opts: { json?: boolean }): void {
   runUserCommand({ json: opts.json }, () => {
     const { root } = loadWorkspace();
-    const resolved = resolveOrgPolicyOrThrow(root);
+    const resolved = runBridgeSync(resolveOrgPolicyOrThrow(root), bridgePlatform());
     const effective = orgPolicySnapshot(resolved);
     const drift = runBridgeSync(expectedDigestDrift(root, effective.bundle?.expected_digests), bridgePlatform());
     if (drift.length > 0) throw new GantryUserError(GXT_ERROR.POLICY_DRIFT, drift.join("; "), undefined, 1);

@@ -20,11 +20,11 @@ test("ledger entries chain by canonical hash from the genesis prev hash", async 
   assert.equal(first.payload_sha256.length, 64);
 });
 
-test("dependency slugs and refs are canonical and safe", () => {
-  assert.equal(depsSlug("git@github.com:Jeger-AI/OpenGantry.git"), "github-com-jeger-ai-opengantry");
-  assert.equal(depsRefForRepo("github.com/jeger-ai/opengantry"), "refs/gxt/deps/github-com-jeger-ai-opengantry");
-  assert.equal(gitUrlForRepo("github.com/jeger-ai/opengantry"), "https://github.com/jeger-ai/opengantry.git");
-  assert.throws(() => gitUrlForRepo("https://evil.example/x;rm -rf /"), /unsafe repository identifier/);
+test("dependency slugs and refs are canonical and safe", async () => {
+  assert.equal(await runTest(depsSlug("git@github.com:Jeger-AI/OpenGantry.git")), "github-com-jeger-ai-opengantry");
+  assert.equal(await runTest(depsRefForRepo("github.com/jeger-ai/opengantry")), "refs/gxt/deps/github-com-jeger-ai-opengantry");
+  assert.equal(await runTest(gitUrlForRepo("github.com/jeger-ai/opengantry")), "https://github.com/jeger-ai/opengantry.git");
+  await assert.rejects(runTest(gitUrlForRepo("https://evil.example/x;rm -rf /")), /unsafe repository identifier/);
 });
 
 test("policy floor: the org floor may only tighten the local config", () => {

@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { GantryUserError } from "#core/user-error.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import type { OrgPolicyBundle } from "#plane/policy-types.js";
@@ -20,7 +22,7 @@ interface ResolveEffectiveScopeInput {
 
 /** Best-effort offline policy bundle; verify's policy phase owns failure reporting. */
 export function loadPolicyBundleQuiet(root: string): OrgPolicyBundle | null {
-  const resolved = resolveOrgPolicy(root);
+  const resolved = runBridgeSync(resolveOrgPolicy(root), bridgePlatform());
   if (!resolved.ok || !resolved.present) return null;
   return resolved.bundle;
 }
