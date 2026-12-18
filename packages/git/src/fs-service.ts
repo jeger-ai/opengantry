@@ -43,6 +43,7 @@ export function makeFsSync(): FsService["Service"] {
     readBytes: (path) => attempt(path, () => new Uint8Array(fs.readFileSync(path))),
     makeDirectory: (path) => attempt(path, () => void fs.mkdirSync(path, { recursive: true })),
     readDirectory: (path) => attempt(path, () => fs.readdirSync(path).sort()),
+    realPath: (path) => attempt(path, () => fs.realpathSync(path)),
     writeAtomic: (path, data, options = {}) =>
       attempt(path, () => {
         const tmp = tempNameFor(path);
@@ -117,6 +118,7 @@ export const FsAsyncLive = Layer.effect(
           Effect.mapError((e) => fromPlatform(path, e)),
         ),
       makeDirectory: (path) => fsys.makeDirectory(path, { recursive: true }).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      realPath: (path) => fsys.realPath(path).pipe(Effect.mapError((e) => fromPlatform(path, e))),
       readDirectory: (path) =>
         fsys.readDirectory(path).pipe(
           Effect.map((names) => [...names].sort()),

@@ -158,6 +158,8 @@ for (const { name, layer, async, live } of LAYERS) {
           yield* fsys.writeAtomic(`${dir}/d/a.json`, "a");
           assert.deepEqual(yield* fsys.readDirectory(`${dir}/d`), ["a.json", "b.json", "e"]);
           assert.equal((yield* Effect.flip(fsys.readDirectory(`${dir}/none`)))._tag, "NotFound");
+          assert.equal(yield* fsys.realPath(`${dir}/d/a.json`), `${yield* fsys.realPath(dir)}/d/a.json`);
+          assert.equal((yield* Effect.flip(fsys.realPath(`${dir}/none`)))._tag, "NotFound");
           assert.equal((yield* Effect.flip(fsys.writeAtomic(`${dir}/missing/x.txt`, "x")))._tag, "NotFound");
           const lock = `${dir}/l.lock`;
           yield* Effect.scoped(

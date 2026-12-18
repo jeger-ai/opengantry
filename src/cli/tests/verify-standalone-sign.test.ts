@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -55,7 +57,7 @@ function save(file: string, value: unknown): void {
 
 test("verify --sign: the result carries the receipt-signing envelope and verifies against an allowed-signers file (MSN-0279 DoD 7, 8)", NEEDS_SSH, () => {
   const { dest, base, signers, keys } = makeRepo("og-verify-sign-");
-  const r = runVerifyContract({ cwd: dest, base, sign: true });
+  const r = runBridgeSync(runVerifyContract({ cwd: dest, base, sign: true }), bridgePlatform());
   assert.equal(r.status, "pass");
   assert.deepEqual(Object.keys(r.signature ?? {}).sort(), ["key_fingerprint", "kind", "payload_encoding", "signature_b64", "verify_status"]);
   assert.equal(r.signature?.kind, "ssh");
@@ -64,22 +66,22 @@ test("verify --sign: the result carries the receipt-signing envelope and verifie
 
   const out = path.join(keys, "result.json");
   save(out, r);
-  const { ok, problems, signer } = checkVerifyResult(out, { cwd: dest, base, allowedSigners: signers });
+  const { ok, problems, signer } = runBridgeSync(checkVerifyResult(out, { cwd: dest, base, allowedSigners: signers }), bridgePlatform());
   assert.deepEqual({ ok, problems, signer }, { ok: true, problems: [], signer: "ci@example.com" });
 
   save(out, { ...r, size: { ...r.size, added: 0 } });
-  assert.match(checkVerifyResult(out, { cwd: dest, base, allowedSigners: signers }).problems.join(), /the signature does not verify against .* \(bad\)/, "tampered result");
+  assert.match(runBridgeSync(checkVerifyResult(out, { cwd: dest, base, allowedSigners: signers }), bridgePlatform()).problems.join(), /the signature does not verify against .* \(bad\)/, "tampered result");
 
   const other = keypair(keys, "other");
   const otherSigners = path.join(keys, "other_signers");
   fs.writeFileSync(otherSigners, `someone@example.com ${other.pub}\n`);
   save(out, r);
-  assert.match(checkVerifyResult(out, { cwd: dest, base, allowedSigners: otherSigners }).problems.join(), /does not verify/, "a key not on the list");
+  assert.match(runBridgeSync(checkVerifyResult(out, { cwd: dest, base, allowedSigners: otherSigners }), bridgePlatform()).problems.join(), /does not verify/, "a key not on the list");
 
   const { signature: _drop, ...unsigned } = r;
   save(out, unsigned);
-  assert.deepEqual(checkVerifyResult(out, { cwd: dest, base, allowedSigners: signers }).problems, ["the result is not signed"]);
-  assert.equal(checkVerifyResult(out, { cwd: dest, base }).ok, true, "without --allowed-signers a signature is not required");
+  assert.deepEqual(runBridgeSync(checkVerifyResult(out, { cwd: dest, base, allowedSigners: signers }), bridgePlatform()).problems, ["the result is not signed"]);
+  assert.equal(runBridgeSync(checkVerifyResult(out, { cwd: dest, base }), bridgePlatform()).ok, true, "without --allowed-signers a signature is not required");
 });
 
 test("verify --sign: no signing key fails closed; flag misuse exits 2; the CLI signs and verifies end to end (MSN-0279 DoD 7)", NEEDS_SSH, () => {
@@ -125,7 +127,7 @@ test("verify --sign keyless: a Sigstore bundle over the canonical result; --cert
   const { dest, base, keys } = makeRepo("og-verify-keyless-");
   const workflow = "https://github.com/acme/app/.github/workflows/ci.yml@refs/heads/main";
   const sigstore = fakeSigstore(workflow);
-  const r = await signVerifyResultKeyless(runVerifyContract({ cwd: dest, base }), sigstore, { SIGSTORE_ID_TOKEN: "token" });
+  const r = await signVerifyResultKeyless(runBridgeSync(runVerifyContract({ cwd: dest, base }), bridgePlatform()), sigstore, { SIGSTORE_ID_TOKEN: "token" });
   assert.equal(r.signature?.kind, "sigstore");
   assert.equal(r.signature?.payload_encoding, "canonical_json_utf8");
   assert.equal(sigstore.signed.length, 1);
@@ -133,20 +135,20 @@ test("verify --sign keyless: a Sigstore bundle over the canonical result; --cert
 
   const out = path.join(keys, "keyless.json");
   save(out, r);
-  const checked = checkVerifyResult(out, { cwd: dest, base });
+  const checked = runBridgeSync(checkVerifyResult(out, { cwd: dest, base }), bridgePlatform());
   assert.equal(checked.ok, true);
   const check = { identity: "^https://github\\.com/acme/app/", issuer: GITHUB_ACTIONS_ISSUER };
   assert.deepEqual(await checkKeylessSignature(checked.result, check, sigstore), { problem: null, signer: workflow });
   assert.match((await checkKeylessSignature({ ...checked.result, size: { added: 0, max: null, files: 0 } }, check, sigstore)).problem ?? "", /does not verify for .* \(signature mismatch\)/, "tampered result");
   assert.match((await checkKeylessSignature(checked.result, { ...check, identity: "^https://github\\.com/evil/" }, sigstore)).problem ?? "", /identity mismatch/);
-  assert.deepEqual(checkVerifyResult(out, { cwd: dest, base, allowedSigners: path.join(keys, "allowed_signers") }).problems, ["the result is signed keyless (Sigstore): check it with --certificate-identity"]);
+  assert.deepEqual(runBridgeSync(checkVerifyResult(out, { cwd: dest, base, allowedSigners: path.join(keys, "allowed_signers") }), bridgePlatform()).problems, ["the result is signed keyless (Sigstore): check it with --certificate-identity"]);
   const { signature: _drop, ...unsigned } = r;
   assert.equal((await checkKeylessSignature(unsigned, check, sigstore)).problem, "the result is not signed");
 });
 
 test("verify --sign keyless: no OIDC identity fails closed with exit 2 before any network call; flag misuse exits 2 (MSN-0341)", NEEDS_SSH, async () => {
   const { dest, base, keys } = makeRepo("og-verify-keyless-cli-");
-  await assert.rejects(signVerifyResultKeyless(runVerifyContract({ cwd: dest, base }), fakeSigstore("x"), {}), (e: Error & { code?: string }) => e.code === "GXT_VERIFY_SIGN_NO_IDENTITY");
+  await assert.rejects(signVerifyResultKeyless(runBridgeSync(runVerifyContract({ cwd: dest, base }), bridgePlatform()), fakeSigstore("x"), {}), (e: Error & { code?: string; gxtCode?: string }) => (e.code ?? e.gxtCode) === "GXT_VERIFY_SIGN_NO_IDENTITY");
   const env = { ...gitChildEnv() };
   for (const name of ["SIGSTORE_ID_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"]) delete env[name];
   const run = (...args: string[]) => spawnSync(process.execPath, [CLI, "verify", ...args], { cwd: dest, encoding: "utf8", env });

@@ -41,13 +41,15 @@ Exit `0` when the change passes, `1` when it does not, `2` when verify cannot ru
 As a library:
 
 ```ts
-import { runVerifyContract, verifyResultSarif } from "@jeger-ai/opengantry-verify";
+import { Effect, VerifyLive, runVerifyContract } from "@jeger-ai/opengantry-verify";
 
-const result = runVerifyContract({ cwd: repo, base: "origin/main" });
+const result = await Effect.runPromise(runVerifyContract({ cwd: repo, base: "origin/main" }).pipe(Effect.provide(VerifyLive)));
 if (result.status === "fail") console.error(result.problems.join("\n"));
 ```
 
-The API: `runVerifyContract`, `checkVerifyResult`, `writeVerifyBaseline`, `parseVerifyContract`, `adaptPlan` (another framework's plan to a `verify.yaml`), `verifyResultSarif`, `verifyResultJUnit`, `signVerifyResultKeyless`, `checkKeylessSignature`, `verifyDependenciesProblem` (checks the dependency section of an `opengantry.verify-result.v2` result against its strict schema), `contentDigestAt` (the content digest a `file:` dependency approval names), the schema constants and the result types. A contract with a `dependencies` section produces `opengantry.verify-result.v2`; a reader that only knows v1 must refuse it. See [the dependency verdict downstream](https://github.com/jeger-ai/opengantry/blob/main/docs/guides/verify-dependencies.md#using-the-verdict-downstream). Errors are `GantryUserError` with a `GXT_VERIFY_*` code.
+`runVerifyContract`, `checkVerifyResult` and `writeVerifyBaseline` return Effects (5.0). Run them with the `Effect` and `VerifyLive` this package exports, never with another copy of `effect`. Their errors are refusals: `isRefusal(e)` is true, and `e.gxtCode`, `e.message`, `e.hint` and `e.exitCode` carry what `GantryUserError` carried; a usage problem is an `InputRefusal` with a `GXT_VERIFY_*` code.
+
+The rest of the API: `parseVerifyContract`, `adaptPlan` (another framework's plan to a `verify.yaml`), `verifyResultSarif`, `verifyResultJUnit`, `signVerifyResultKeyless`, `checkKeylessSignature`, `verifyDependenciesProblem` (checks the dependency section of an `opengantry.verify-result.v2` result against its strict schema), `contentDigestAt` (the content digest a `file:` dependency approval names), the schema constants and the result types. A contract with a `dependencies` section produces `opengantry.verify-result.v2`; a reader that only knows v1 must refuse it. See [the dependency verdict downstream](https://github.com/jeger-ai/opengantry/blob/main/docs/guides/verify-dependencies.md#using-the-verdict-downstream). The functions that are not Effects yet throw `GantryUserError` with a `GXT_VERIFY_*` code.
 
 Results never hold file contents or command output. The only network use is keyless signing and its check, and only when you ask for it.
 

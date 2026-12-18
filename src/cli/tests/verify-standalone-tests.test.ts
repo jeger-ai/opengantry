@@ -1,3 +1,6 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import type { Effect } from "effect";
+import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -45,7 +48,7 @@ const JS_TEST = [
 const PY_TEST = ["def test_add():", "    assert add(1, 2) == 3", "    assert add(2, 2) == 4", ""].join("\n");
 
 /** A repo whose verify.yaml covers TS and Python tests; each case changes the files and commits. */
-function judge(change: (dest: string) => void, contract = CONTRACT): ReturnType<typeof runVerifyContract> {
+function judge(change: (dest: string) => void, contract = CONTRACT): Effect.Success<ReturnType<typeof runVerifyContract>> {
   const dest = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-tests-")));
   git(dest, "init", "-q", "-b", "main");
   write(dest, "verify.yaml", contract);
@@ -55,7 +58,7 @@ function judge(change: (dest: string) => void, contract = CONTRACT): ReturnType<
   const base = commit(dest);
   change(dest);
   commit(dest);
-  return runVerifyContract({ cwd: dest, base });
+  return runBridgeSync(runVerifyContract({ cwd: dest, base }), bridgePlatform());
 }
 
 test("test integrity: signals are counted on code, not in comments (MSN-0348)", () => {

@@ -17,7 +17,28 @@ export {
   type VerifyContractResult,
   type VerifyContractOptions,
   type VerifyBaselineReport,
+  type VerifyRefusal,
+  type VerifyEnv,
 } from "#verify/run.js";
+// MSN-0448 (#400 S3.2a): runVerifyContract, writeVerifyBaseline and checkVerifyResult return Effects (owner decision,
+// ahead of S6.1). A consumer runs them with `Effect.runPromise(op.pipe(Effect.provide(VerifyLive)))`, using this
+// package's Effect (the runtime it bundles), never another copy of effect.
+export { VerifyLive } from "#verify/live.js";
+export { GitService, FsService, ProcService, type FsError } from "#git/services.js";
+export {
+  isRefusal,
+  type Refusal,
+  MissionRefusal,
+  TraceRefusal,
+  LawRefusal,
+  GateRefusal,
+  InputRefusal,
+  PolicyRefusal,
+  DependencyRefusal,
+  ScopeRefusal,
+  UpgradeRefusal,
+} from "#core/refusal.js";
+export { Effect, Exit, Layer, Cause } from "effect";
 export {
   parseVerifyContract,
   VERIFY_CONTRACT_SCHEMA,

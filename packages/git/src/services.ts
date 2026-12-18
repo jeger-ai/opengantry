@@ -131,6 +131,8 @@ export class FsService extends Context.Service<
     readonly readBytes: (path: string) => Effect.Effect<Uint8Array, FsError>;
     /** The directory and any missing parents; one that exists already is fine. */
     readonly makeDirectory: (path: string) => Effect.Effect<void, FsError>;
+    /** The path with every symbolic link resolved (realpath); a missing path is NotFound. */
+    readonly realPath: (path: string) => Effect.Effect<string, FsError>;
     /** The names in a directory, sorted. */
     readonly readDirectory: (path: string) => Effect.Effect<ReadonlyArray<string>, FsError>;
     /** Temp file in the same directory, then rename; `durable` fsyncs before the rename. */
