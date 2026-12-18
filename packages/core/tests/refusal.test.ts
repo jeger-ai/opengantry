@@ -58,7 +58,8 @@ test("fromGantryUserError keeps the GXT code, message, hint and exit code of eve
 });
 
 test("fromGantryUserError names a thrown GXT code that has no family yet instead of failing obscurely", () => {
-  assert.throws(() => fromGantryUserError(new GantryUserError("GXT_VERIFY_NOT_GIT", "x", undefined, 2)), /GXT_VERIFY_NOT_GIT has no refusal family/);
+  // GXT_VERIFY_NOT_GIT has a family since S3.2a (MSN-0448); the contract loader's code joins with S3.2c.
+  assert.throws(() => fromGantryUserError(new GantryUserError("GXT_VERIFY_CONTRACT_NOT_AT_BASE", "x", undefined, 2)), /GXT_VERIFY_CONTRACT_NOT_AT_BASE has no refusal family/);
   assert.throws(() => fromGantryUserError(new GantryUserError("GXT_toString", "x")), /has no refusal family/);
 });
 

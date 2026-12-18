@@ -67,6 +67,19 @@ export const REFUSAL_FAMILY = {
   [E.ADMISSION_BROKER_LOCKED]: "GateRefusal",
   [E.ADMISSION_BROKER_NOT_RUNNING]: "GateRefusal",
   [E.ADMISSION_JOURNAL_INVALID]: "TraceRefusal",
+  [E.VERIFY_GIT_FAILED]: "InputRefusal",
+  [E.VERIFY_NOT_GIT]: "InputRefusal",
+  [E.VERIFY_NO_HEAD]: "InputRefusal",
+  [E.VERIFY_BASE_REQUIRED]: "InputRefusal",
+  [E.VERIFY_BASE_MISSING]: "InputRefusal",
+  [E.VERIFY_BASE_INVALID]: "InputRefusal",
+  [E.VERIFY_BASELINE_INVALID]: "InputRefusal",
+  [E.VERIFY_BASELINE_STALE]: "InputRefusal",
+  [E.VERIFY_BASELINE_DIRTY]: "InputRefusal",
+  [E.VERIFY_BASELINE_NOT_AT_BASE]: "InputRefusal",
+  [E.VERIFY_RESULT_UNREADABLE]: "InputRefusal",
+  [E.VERIFY_SIGN_NO_KEY]: "InputRefusal",
+  [E.VERIFY_CONTRACT_INVALID]: "InputRefusal",
 } as const satisfies Record<GxtErrorCode, string>;
 
 type Family = typeof REFUSAL_FAMILY;

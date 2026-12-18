@@ -98,6 +98,7 @@ export function FsTest(files: Map<string, string> = new Map()): Layer.Layer<FsSe
         Effect.sync(() => {
           for (let d = path; d !== "" && !dirs.has(d); d = parent(d)) dirs.add(d);
         }),
+      realPath: (path) => (hasDir(path) || files.has(path) ? Effect.succeed(path) : Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }))),
       readDirectory: (path) => {
         if (!hasDir(path)) return Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }));
         const names = [...files.keys(), ...dirs].filter((k) => parent(k) === path).map((k) => k.slice(path.length + 1));

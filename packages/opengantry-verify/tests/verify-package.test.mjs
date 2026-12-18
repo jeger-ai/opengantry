@@ -22,20 +22,38 @@ const BIN = path.join(pkgDir, "dist", "cli.js");
 /** The library API, in the order src/cli/verify-lib.ts exports it (runtime values only). */
 const API = [
   "COMMITLY_GATE_SCHEMA",
+  "Cause",
   "DEFAULT_VERIFY_BASELINE",
   "DEFAULT_VERIFY_CONTRACT",
+  "DependencyRefusal",
+  "Effect",
+  "Exit",
+  "FsService",
   "GATE_SCHEMA",
   "GITHUB_ACTIONS_ISSUER",
   "GantryUserError",
+  "GateRefusal",
+  "GitService",
+  "InputRefusal",
+  "LawRefusal",
+  "Layer",
+  "MissionRefusal",
+  "PolicyRefusal",
+  "ProcService",
+  "ScopeRefusal",
+  "TraceRefusal",
+  "UpgradeRefusal",
   "VERIFY_BASELINE_SCHEMA",
   "VERIFY_CONTRACT_SCHEMA",
   "VERIFY_DEPENDENCIES_SCHEMA",
   "VERIFY_RESULT_SCHEMA",
   "VERIFY_RESULT_SCHEMA_V2",
+  "VerifyLive",
   "adaptPlan",
   "checkKeylessSignature",
   "checkVerifyResult",
   "contentDigestAt",
+  "isRefusal",
   "parseVerifyContract",
   "runVerifyContract",
   "signVerifyResultKeyless",
@@ -131,11 +149,13 @@ test("library: the documented API, and runVerifyContract judges a change in proc
   const lib = await import("@jeger-ai/opengantry-verify");
   assert.deepEqual(Object.keys(lib).sort(), API);
   const { dir, base } = repo({ "app/a.py": "b\n" });
-  const result = lib.runVerifyContract({ cwd: dir, base });
+  // MSN-0448: the contract engine returns Effects, run with the package's own Effect and VerifyLive.
+  const run = (opts) => lib.Effect.runPromise(lib.runVerifyContract(opts).pipe(lib.Effect.provide(lib.VerifyLive)));
+  const result = await run({ cwd: dir, base });
   assert.equal(result.schema, lib.VERIFY_RESULT_SCHEMA);
   assert.equal(result.status, "pass");
   assert.match(lib.verifyResultJUnit(result), /<testsuite name="gantry-verify-contract"/);
-  assert.throws(() => lib.runVerifyContract({ cwd: dir, base: "no-such-ref" }), (e) => e instanceof lib.GantryUserError && e.code === "GXT_VERIFY_BASE_INVALID");
+  await assert.rejects(run({ cwd: dir, base: "no-such-ref" }), (e) => lib.isRefusal(e) && e._tag === "InputRefusal" && e.gxtCode === "GXT_VERIFY_BASE_INVALID" && e.exitCode === 2);
 });
 
 test("types: a consumer type-checks against dist/index.d.ts through the package exports (MSN-0342)", () => {
@@ -154,11 +174,11 @@ test("types: a consumer type-checks against dist/index.d.ts through the package 
   fs.writeFileSync(
     path.join(consumer, "use.ts"),
     [
-      'import { runVerifyContract, verifyResultSarif, type VerifyContractResult, type KeylessSignature } from "@jeger-ai/opengantry-verify";',
+      'import { Effect, VerifyLive, runVerifyContract, verifyResultSarif, type VerifyContractResult, type KeylessSignature } from "@jeger-ai/opengantry-verify";',
       'import { verifyInput, verifyFactoryCandidate, type VerifyInput } from "@jeger-ai/opengantry-verify";',
       'import { Schema } from "effect";',
       'export const assess = (root: string, input: VerifyInput) => verifyFactoryCandidate(root, Schema.decodeUnknownSync(verifyInput)(input)).eligible;',
-      'const result: VerifyContractResult = runVerifyContract({ cwd: ".", base: "HEAD~1", mode: "quick" });',
+      'const result: VerifyContractResult = await Effect.runPromise(runVerifyContract({ cwd: ".", base: "HEAD~1", mode: "quick" }).pipe(Effect.provide(VerifyLive)));',
       'const status: "pass" | "fail" = result.status;',
       "const sig = result.signature as KeylessSignature | undefined;",
       'export const out = [status, sig?.kind, verifyResultSarif(result, "1").version];',

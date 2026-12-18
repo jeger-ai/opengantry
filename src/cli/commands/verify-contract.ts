@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -142,7 +144,7 @@ function writeResult(file: string, result: VerifyContractResult): void {
 
 /** `--check-result`: the stored result against HEAD, the base and the contract, and its signature when asked. */
 async function runCheckResult(o: VerifyContractCliOptions, file: string, base: { contract?: string; base?: string; baselineFile?: string }, json: boolean): Promise<void> {
-  const checked = checkVerifyResult(file, { ...base, allowedSigners: o.allowedSigners });
+  const checked = runBridgeSync(checkVerifyResult(file, { ...base, allowedSigners: o.allowedSigners }), bridgePlatform());
   const { problems } = checked;
   let { signer } = checked;
   if (o.certificateIdentity) {
@@ -167,7 +169,7 @@ export async function runVerifyContractCommand(o: VerifyContractCliOptions): Pro
     const base = { contract: o.contract === true ? undefined : o.contract, base: o.base, baselineFile: o.baselineFile };
     const onCheck = json ? undefined : printCheck;
     if (o.baseline) {
-      const report = writeVerifyBaseline({ ...base, onCheck: json ? undefined : printBaselineCheck });
+      const report = runBridgeSync(writeVerifyBaseline({ ...base, onCheck: json ? undefined : printBaselineCheck }), bridgePlatform());
       if (json) emitCliJson(report);
       else console.error(`verify: baseline of ${String(Object.keys(report.checks).length)} check(s) written to ${report.file}`);
       return;
@@ -176,7 +178,7 @@ export async function runVerifyContractCommand(o: VerifyContractCliOptions): Pro
       await runCheckResult(o, o.checkResult, base, json);
       return;
     }
-    const run = runVerifyContract({ ...base, mode: modeOf(o), onCheck, sign: o.sign === true, recordDir: o.criticalityRecord });
+    const run = runBridgeSync(runVerifyContract({ ...base, mode: modeOf(o), onCheck, sign: o.sign === true, recordDir: o.criticalityRecord }), bridgePlatform());
     const result = o.sign === "keyless" ? await signVerifyResultKeyless(run) : run;
     if (o.out) writeResult(o.out, result);
     if (json) emitCliJson(result);

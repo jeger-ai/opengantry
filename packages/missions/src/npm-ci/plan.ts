@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -191,7 +193,7 @@ export function planNpmCi(req: NpmCiRequest): NpmCiPlanned {
   const inputs = inputsAt(top, base, policy, verifyYaml, before.lockText, before.manifestText);
   const enforcement = policy.mode === "audit" ? "audit" : "enforce";
   const now = req.now ?? new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-  const admission = judgeDependencies({ root: top, base, head, worktree: true, changed: changedFiles(top, base, true), policy, now, judge: [lockfile] });
+  const admission = judgeDependencies({ root: top, base, head, worktree: true, changed: runBridgeSync(changedFiles(top, base, true), bridgePlatform()), policy, now, judge: [lockfile] });
   const fields = { ...at, lockfile, inputs, admission, enforcement } as const;
   const after = read();
   if (after.lockText !== before.lockText || after.manifestText !== before.manifestText) {

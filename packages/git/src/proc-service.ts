@@ -47,7 +47,7 @@ export function makeProcSync(spawn: SpawnSyncFn = spawnSync): ProcService["Servi
           return Effect.fail(new ProcBroken({ command: what, message: messageOf(e), stderr: "" }));
         }
         const broken = r.error ? r.error.message : r.signal ? `${command} killed by ${r.signal}` : r.status === null ? "no exit status" : null;
-        if (broken !== null || r.status === null) return Effect.fail(new ProcBroken({ command: what, message: broken ?? "no exit status", stderr: text(r.stderr) }));
+        if (broken !== null || r.status === null) return Effect.fail(new ProcBroken({ command: what, message: broken ?? "no exit status", stderr: text(r.stderr), ...(r.signal ? { signal: r.signal } : {}) }));
         return Effect.succeed({ status: r.status, stdout: bytes(r.stdout), stderr: bytes(r.stderr) });
       }),
     stream: () => Stream.die(unsupported("ProcService.stream")),

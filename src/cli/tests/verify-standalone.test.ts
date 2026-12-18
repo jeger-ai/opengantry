@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -149,7 +151,7 @@ test("verify run: scope, forbidden paths, size budget and rules each fail with w
   write(dest, "README.md", "changed\n");
   write(dest, "tests/test_a.py", "a\nb\nc\nd\ne\nf\n");
   commit(dest, "work");
-  const r = runVerifyContract({ cwd: dest, base });
+  const r = runBridgeSync(runVerifyContract({ cwd: dest, base }), bridgePlatform());
   assert.equal(r.status, "fail");
   assert.equal(r.mode, "full");
   assert.equal(r.base, base);
@@ -168,7 +170,7 @@ test("verify trust: a tracked contract is read from the base commit, so a change
   write(dest, "README.md", "changed\n");
   write(dest, "verify.yaml", "schema: opengantry.verify.v1\n");
   commit(dest, "weaken the contract and wander");
-  const r = runVerifyContract({ cwd: dest, base, mode: "quick" });
+  const r = runBridgeSync(runVerifyContract({ cwd: dest, base, mode: "quick" }), bridgePlatform());
   assert.equal(r.contract.source, "base");
   assert.equal(r.contract.path, "verify.yaml");
   assert.ok(r.paths.outside.includes("README.md"), "the base contract's allowed_paths still apply");
@@ -178,58 +180,58 @@ test("verify trust: a tracked contract is read from the base commit, so a change
   const freshBase = commit(fresh.dest, "no contract at base");
   write(fresh.dest, "verify.yaml", "schema: opengantry.verify.v1\n");
   commit(fresh.dest, "add a contract");
-  assert.throws(() => runVerifyContract({ cwd: fresh.dest, base: freshBase }), (e: Error & { code?: string }) => e.code === "GXT_VERIFY_CONTRACT_NOT_AT_BASE");
+  assert.throws(() => runBridgeSync(runVerifyContract({ cwd: fresh.dest, base: freshBase }), bridgePlatform()), (e: Error & { code?: string; gxtCode?: string }) => (e.code ?? e.gxtCode) === "GXT_VERIFY_CONTRACT_NOT_AT_BASE");
 
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-handover-"));
   write(outside, "gate.json", JSON.stringify({ schema: "opengantry.gate.v1", base, allowed_paths: ["."], forbidden_paths: [], checks: [] }));
-  const h = runVerifyContract({ cwd: dest, contract: path.join(outside, "gate.json") });
+  const h = runBridgeSync(runVerifyContract({ cwd: dest, contract: path.join(outside, "gate.json") }), bridgePlatform());
   assert.equal(h.contract.source, "disk");
   assert.equal(h.contract.format, "gate");
   assert.equal(h.status, "pass", h.problems.join("\n"));
 
-  assert.throws(() => runVerifyContract({ cwd: dest }), (e: Error & { code?: string }) => e.code === "GXT_VERIFY_BASE_REQUIRED");
+  assert.throws(() => runBridgeSync(runVerifyContract({ cwd: dest }), bridgePlatform()), (e: Error & { code?: string; gxtCode?: string }) => (e.code ?? e.gxtCode) === "GXT_VERIFY_BASE_REQUIRED");
   // A branch that sets base: HEAD in its tracked contract does not get to pick the commit its contract comes from.
   write(dest, "verify.yaml", `${CONTRACT}base: HEAD\n`);
   commit(dest, "pick my own base");
-  assert.throws(() => runVerifyContract({ cwd: dest }), (e: Error & { code?: string }) => e.code === "GXT_VERIFY_BASE_REQUIRED");
+  assert.throws(() => runBridgeSync(runVerifyContract({ cwd: dest }), bridgePlatform()), (e: Error & { code?: string; gxtCode?: string }) => (e.code ?? e.gxtCode) === "GXT_VERIFY_BASE_REQUIRED");
   // The same repository reached through a symlinked directory: the committed contract is still read from base.
   const link = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-link-")), "repo");
   fs.symlinkSync(dest, link);
-  assert.throws(() => runVerifyContract({ cwd: link, contract: "verify.yaml" }), (e: Error & { code?: string }) => e.code === "GXT_VERIFY_BASE_REQUIRED");
-  assert.equal(runVerifyContract({ cwd: link, contract: path.join(link, "verify.yaml"), base, mode: "quick" }).contract.source, "base");
+  assert.throws(() => runBridgeSync(runVerifyContract({ cwd: link, contract: "verify.yaml" }), bridgePlatform()), (e: Error & { code?: string; gxtCode?: string }) => (e.code ?? e.gxtCode) === "GXT_VERIFY_BASE_REQUIRED");
+  assert.equal(runBridgeSync(runVerifyContract({ cwd: link, contract: path.join(link, "verify.yaml"), base, mode: "quick" }), bridgePlatform()).contract.source, "base");
   const noBase = path.join(outside, "nobase.json");
   write(outside, "nobase.json", JSON.stringify({ schema: "opengantry.gate.v1", allowed_paths: ["."], forbidden_paths: [], checks: [] }));
-  assert.throws(() => runVerifyContract({ cwd: dest, contract: noBase }), (e: Error & { code?: string }) => e.code === "GXT_VERIFY_BASE_MISSING");
-  assert.throws(() => runVerifyContract({ cwd: dest, base: "no-such-ref" }), (e: Error & { code?: string }) => e.code === "GXT_VERIFY_BASE_INVALID");
+  assert.throws(() => runBridgeSync(runVerifyContract({ cwd: dest, contract: noBase }), bridgePlatform()), (e: Error & { code?: string; gxtCode?: string }) => (e.code ?? e.gxtCode) === "GXT_VERIFY_BASE_MISSING");
+  assert.throws(() => runBridgeSync(runVerifyContract({ cwd: dest, base: "no-such-ref" }), bridgePlatform()), (e: Error & { code?: string; gxtCode?: string }) => (e.code ?? e.gxtCode) === "GXT_VERIFY_BASE_INVALID");
 });
 
 test("verify checks: expect empty, heavy checks in full, quick and worktree modes (MSN-0277 DoD 4, 5)", () => {
   const { dest, base } = makeRepo("og-verify-modes-");
   write(dest, "app/a.py", "# TODO later\n");
   commit(dest, "todo");
-  const full = runVerifyContract({ cwd: dest, base });
+  const full = runBridgeSync(runVerifyContract({ cwd: dest, base }), bridgePlatform());
   const byName = new Map(full.checks.map((c) => [c.name, c]));
   assert.equal(byName.get("no TODO")?.ok, false);
   assert.equal(byName.get("no TODO")?.reason, "prints something");
   assert.equal(fs.readFileSync(path.join(dest, "ran-full"), "utf8"), "full\n");
 
-  const quick = runVerifyContract({ cwd: dest, base, mode: "quick" });
+  const quick = runBridgeSync(runVerifyContract({ cwd: dest, base, mode: "quick" }), bridgePlatform());
   assert.match(quick.checks.find((c) => c.name === "slow suite")?.skipped ?? "", /--quick/);
 
   write(dest, "app/a.py", "clean\n");
   write(dest, "app/untracked.py", "u\n");
-  const wt = runVerifyContract({ cwd: dest, base, mode: "worktree" });
+  const wt = runBridgeSync(runVerifyContract({ cwd: dest, base, mode: "worktree" }), bridgePlatform());
   assert.equal(wt.mode, "worktree");
   assert.ok(wt.paths.changed.includes("app/untracked.py"), "untracked, not ignored: counted");
   assert.equal(wt.checks.find((c) => c.name === "no TODO")?.ok, true, "the uncommitted fix counts in worktree mode");
   assert.equal(fs.readFileSync(path.join(dest, "ran-quick"), "utf8"), "quick\n", "heavy check runs quick_run");
   assert.ok(!wt.problems.some((p) => p.includes("uncommitted")));
-  assert.ok(runVerifyContract({ cwd: dest, base, mode: "quick" }).problems.some((p) => p.includes("uncommitted changes")), "full and quick need a clean tree");
+  assert.ok(runBridgeSync(runVerifyContract({ cwd: dest, base, mode: "quick" }), bridgePlatform()).problems.some((p) => p.includes("uncommitted changes")), "full and quick need a clean tree");
 });
 
 test("verify baseline: failures the base already has pass; a new failure fails (MSN-0277 DoD 4, 5)", () => {
   const { dest, base: base0 } = makeRepo("og-verify-baseline-");
-  const report = writeVerifyBaseline({ cwd: dest, base: base0 });
+  const report = runBridgeSync(writeVerifyBaseline({ cwd: dest, base: base0 }), bridgePlatform());
   assert.deepEqual(report.checks.tests, { exit: 1, failures: ["tests/test_old.py::test_legacy"] });
   assert.equal(report.file, path.join(dest, "verify-baseline.json"));
   git(dest, "add", "-f", "verify-baseline.json");
@@ -237,14 +239,14 @@ test("verify baseline: failures the base already has pass; a new failure fails (
 
   write(dest, "app/x.py", "x\n");
   commit(dest, "work");
-  assert.throws(() => writeVerifyBaseline({ cwd: dest, base }), (e: Error & { code?: string }) => e.code === "GXT_VERIFY_BASELINE_NOT_AT_BASE");
-  const known = runVerifyContract({ cwd: dest, base, mode: "quick" }).checks.find((c) => c.name === "tests")!;
+  assert.throws(() => runBridgeSync(writeVerifyBaseline({ cwd: dest, base }), bridgePlatform()), (e: Error & { code?: string; gxtCode?: string }) => (e.code ?? e.gxtCode) === "GXT_VERIFY_BASELINE_NOT_AT_BASE");
+  const known = runBridgeSync(runVerifyContract({ cwd: dest, base, mode: "quick" }), bridgePlatform()).checks.find((c) => c.name === "tests")!;
   assert.equal(known.ok, true);
   assert.equal(known.reason, "only the 1 failure(s) the baseline lists");
 
   write(dest, "app/new_bug", "1\n");
   commit(dest, "break something");
-  const fresh = runVerifyContract({ cwd: dest, base, mode: "quick" }).checks.find((c) => c.name === "tests")!;
+  const fresh = runBridgeSync(runVerifyContract({ cwd: dest, base, mode: "quick" }), bridgePlatform()).checks.find((c) => c.name === "tests")!;
   assert.equal(fresh.ok, false);
   assert.deepEqual(fresh.new_failures, ["tests/test_new.py::test_new"]);
 
@@ -254,7 +256,7 @@ test("verify baseline: failures the base already has pass; a new failure fails (
   write(dest, "verify-baseline.json", JSON.stringify(doc));
   git(dest, "add", "-f", "verify-baseline.json");
   commit(dest, "accept my own failure");
-  assert.equal(runVerifyContract({ cwd: dest, base, mode: "quick" }).checks.find((c) => c.name === "tests")!.ok, false);
+  assert.equal(runBridgeSync(runVerifyContract({ cwd: dest, base, mode: "quick" }), bridgePlatform()).checks.find((c) => c.name === "tests")!.ok, false);
 });
 
 test("verify baseline: a disk baseline must be valid and written for this contract (MSN-0277 DoD 4)", () => {
@@ -262,13 +264,13 @@ test("verify baseline: a disk baseline must be valid and written for this contra
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-handover-"));
   const contract = path.join(dir, "verify.yaml");
   fs.writeFileSync(contract, `${CONTRACT}base: ${base}\n`);
-  const report = writeVerifyBaseline({ cwd: dest, contract });
+  const report = runBridgeSync(writeVerifyBaseline({ cwd: dest, contract }), bridgePlatform());
   assert.equal(report.file, path.join(dir, "verify-baseline.json"));
-  assert.equal(runVerifyContract({ cwd: dest, contract, mode: "quick" }).checks.find((c) => c.name === "tests")!.ok, true);
+  assert.equal(runBridgeSync(runVerifyContract({ cwd: dest, contract, mode: "quick" }), bridgePlatform()).checks.find((c) => c.name === "tests")!.ok, true);
   fs.appendFileSync(contract, "# edited\n");
-  assert.throws(() => runVerifyContract({ cwd: dest, contract }), (e: Error & { code?: string; exitCode?: number }) => e.code === "GXT_VERIFY_BASELINE_STALE" && e.exitCode === 2);
+  assert.throws(() => runBridgeSync(runVerifyContract({ cwd: dest, contract }), bridgePlatform()), (e: Error & { code?: string; gxtCode?: string; exitCode?: number }) => (e.code ?? e.gxtCode) === "GXT_VERIFY_BASELINE_STALE" && e.exitCode === 2);
   fs.writeFileSync(report.file, "{oops");
-  assert.throws(() => runVerifyContract({ cwd: dest, contract }), (e: Error & { code?: string }) => e.code === "GXT_VERIFY_BASELINE_INVALID");
+  assert.throws(() => runBridgeSync(runVerifyContract({ cwd: dest, contract }), bridgePlatform()), (e: Error & { code?: string; gxtCode?: string }) => (e.code ?? e.gxtCode) === "GXT_VERIFY_BASELINE_INVALID");
 });
 
 test("verify paths: unusual file names and an added line starting with ++ are judged, not skipped (MSN-0277 DoD 3)", () => {
@@ -276,12 +278,12 @@ test("verify paths: unusual file names and an added line starting with ++ are ju
   write(dest, "app/secret/\u00e4 \"q\".txt", "k\n");
   write(dest, "app/api/r\u00f6utes.py", "++ x\ndb.query(1)\n");
   commit(dest, "odd names");
-  const r = runVerifyContract({ cwd: dest, base, mode: "quick" });
+  const r = runBridgeSync(runVerifyContract({ cwd: dest, base, mode: "quick" }), bridgePlatform());
   assert.deepEqual(r.paths.forbidden, ["app/secret/\u00e4 \"q\".txt"]);
   assert.equal(r.size.added, 3, "both files' lines count");
   assert.deepEqual(r.rules[0]!.violations, [{ file: "app/api/r\u00f6utes.py", line: 2 }]);
   fs.mkdirSync(path.join(dest, "app", "sub"), { recursive: true });
-  assert.equal(runVerifyContract({ cwd: path.join(dest, "app", "sub"), base, mode: "quick" }).contract.path, "verify.yaml", "the default contract is at the root");
+  assert.equal(runBridgeSync(runVerifyContract({ cwd: path.join(dest, "app", "sub"), base, mode: "quick" }), bridgePlatform()).contract.path, "verify.yaml", "the default contract is at the root");
 });
 
 test("verify --check-result: only a passing full run for this HEAD and this contract on a clean tree verifies (MSN-0277 DoD 5)", () => {
@@ -290,22 +292,22 @@ test("verify --check-result: only a passing full run for this HEAD and this cont
   commit(dest, "work");
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-out-")), "result.json");
   const save = (r: unknown): void => fs.writeFileSync(out, JSON.stringify(r));
-  save(runVerifyContract({ cwd: dest, base }));
-  const { ok, problems, signer } = checkVerifyResult(out, { cwd: dest, base });
+  save(runBridgeSync(runVerifyContract({ cwd: dest, base }), bridgePlatform()));
+  const { ok, problems, signer } = runBridgeSync(checkVerifyResult(out, { cwd: dest, base }), bridgePlatform());
   assert.deepEqual({ ok, problems, signer }, { ok: true, problems: [], signer: null });
-  assert.match(checkVerifyResult(out, { cwd: dest, base: "HEAD" }).problems.join(), /the result was measured from [0-9a-f]{12}, the base is/);
+  assert.match(runBridgeSync(checkVerifyResult(out, { cwd: dest, base: "HEAD" }), bridgePlatform()).problems.join(), /the result was measured from [0-9a-f]{12}, the base is/);
 
-  save(runVerifyContract({ cwd: dest, base, mode: "quick" }));
-  assert.match(checkVerifyResult(out, { cwd: dest, base }).problems.join(), /a quick run, not a full run/);
+  save(runBridgeSync(runVerifyContract({ cwd: dest, base, mode: "quick" }), bridgePlatform()));
+  assert.match(runBridgeSync(checkVerifyResult(out, { cwd: dest, base }), bridgePlatform()).problems.join(), /a quick run, not a full run/);
 
-  save(runVerifyContract({ cwd: dest, base }));
+  save(runBridgeSync(runVerifyContract({ cwd: dest, base }), bridgePlatform()));
   write(dest, "app/y.py", "y\n");
   commit(dest, "later");
-  assert.match(checkVerifyResult(out, { cwd: dest, base }).problems.join(), /the result is for [0-9a-f]{12}, HEAD is/);
+  assert.match(runBridgeSync(checkVerifyResult(out, { cwd: dest, base }), bridgePlatform()).problems.join(), /the result is for [0-9a-f]{12}, HEAD is/);
 
   const contract = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-c-")), "verify.yaml");
   fs.writeFileSync(contract, `schema: opengantry.verify.v1\nbase: ${base}\n`);
-  save(runVerifyContract({ cwd: dest, contract }));
+  save(runBridgeSync(runVerifyContract({ cwd: dest, contract }), bridgePlatform()));
   fs.appendFileSync(contract, "scope: { allowed_paths: [app] }\n");
-  assert.match(checkVerifyResult(out, { cwd: dest, contract }).problems.join(), /the contract changed after the result was written/);
+  assert.match(runBridgeSync(checkVerifyResult(out, { cwd: dest, contract }), bridgePlatform()).problems.join(), /the contract changed after the result was written/);
 });

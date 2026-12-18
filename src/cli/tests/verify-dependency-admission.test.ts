@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -188,7 +190,7 @@ function repo(mode: "audit" | "enforce", extra: Record<string, string> = {}): { 
 
 const ADD_B = { "package.json": manifest(ADDED_DEPS), "package-lock.json": lock(ADDED_DEPS, ADDED_PKGS) };
 const run = (dest: string, base: string, extra: Partial<Parameters<typeof runVerifyContract>[0]> = {}): VerifyContractResult =>
-  runVerifyContract({ cwd: dest, base, now: NOW, ...extra });
+  runBridgeSync(runVerifyContract({ cwd: dest, base, now: NOW, ...extra }), bridgePlatform());
 const codes = (r: VerifyContractResult) => r.dependencies!.reasons.map((x) => x.code);
 
 // --- tests ----------------------------------------------------------------------------------------------------
@@ -343,8 +345,8 @@ test("verify --contract: a task contract cannot supply a dependencies policy wit
   const task = path.join(tmp("og-verify-depadm-taskfile-"), "task.yaml");
   fs.writeFileSync(task, policyYaml("audit", null));
   assert.throws(
-    () => runVerifyContract({ cwd: dest, base, contract: task, now: NOW }),
-    (e: unknown) => (e as { code?: string }).code === "GXT_VERIFY_CONTRACT_INVALID" && /cannot supply a dependencies policy/.test((e as Error).message),
+    () => runBridgeSync(runVerifyContract({ cwd: dest, base, contract: task, now: NOW }), bridgePlatform()),
+    (e: unknown) => ((e as { code?: string }).code ?? (e as { gxtCode?: string }).gxtCode) === "GXT_VERIFY_CONTRACT_INVALID" && /cannot supply a dependencies policy/.test((e as Error).message),
   );
   assert.throws(
     () => mergeRepositoryLaw(parseVerifyYaml(policyYaml("enforce", null)), parseVerifyYaml("schema: opengantry.verify.v1\n")),
@@ -749,7 +751,7 @@ test("verify --check-result: a v2 result binds its dependency section; malformed
   const r = run(dest, base);
   const out = path.join(tmp("og-verify-depadm-out-"), "result.json");
   const save = (v: unknown) => fs.writeFileSync(out, `${JSON.stringify(v, null, 2)}\n`);
-  const check = () => checkVerifyResult(out, { cwd: dest, base });
+  const check = () => runBridgeSync(checkVerifyResult(out, { cwd: dest, base }), bridgePlatform());
 
   save(r);
   assert.deepEqual(check().problems, []);
@@ -858,7 +860,7 @@ test("verify --sign: the signature covers the dependency section; tampering with
   assert.equal(r.signature?.kind, "ssh");
   const out = path.join(keys, "result.json");
   const save = (v: unknown) => fs.writeFileSync(out, `${JSON.stringify(v, null, 2)}\n`);
-  const problems = () => checkVerifyResult(out, { cwd: dest, base, allowedSigners: signers }).problems;
+  const problems = () => runBridgeSync(checkVerifyResult(out, { cwd: dest, base, allowedSigners: signers }), bridgePlatform()).problems;
   save(r);
   assert.deepEqual(problems(), []);
   save({ ...r, dependencies: { ...r.dependencies!, outcome: "pass" } });

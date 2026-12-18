@@ -1,3 +1,4 @@
+import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -92,7 +93,8 @@ function newRepo(prefix: string, files: Record<string, string>): { dest: string;
   return { dest, base: commit(dest, files, "base") };
 }
 
-const gitFailed = (code: string) => (err: unknown) => (err as { code?: string }).code === code;
+// A ported verify function refuses (gxtCode); an unported one throws a GantryUserError (code) (MSN-0448).
+const gitFailed = (code: string) => (err: unknown) => ((err as { code?: string }).code ?? (err as { gxtCode?: string }).gxtCode) === code;
 const mentionsGit = (err: unknown) => /git .*failed|injected failure|ENOBUFS/.test((err as Error).message);
 
 // --- dependency approvals (verify --contract) -------------------------------------------------------------------
@@ -192,7 +194,7 @@ test("verify --contract: a truncated approvals listing that drops a revocation h
     ".gitagent/dependency-approvals/z-revoke-b.json": revocation,
   });
   commit(dest, { "package.json": manifest(ADDED.deps), "package-lock.json": lock(ADDED.deps, ADDED.pkgs) }, "add b");
-  const run = (): VerifyContractResult => runVerifyContract({ cwd: dest, base, now: "2026-11-17T12:00:00Z" });
+  const run = (): VerifyContractResult => runBridgeSync(runVerifyContract({ cwd: dest, base, now: "2026-11-17T12:00:00Z" }), bridgePlatform());
 
   const honest = run();
   assert.equal(honest.status, "fail", "the revocation is honoured when the listing is complete");
@@ -221,7 +223,7 @@ const LOOSE = ["schema: opengantry.verify.v1", "scope:", "  allowed_paths: [app]
 test("verify --contract: a failed tracking check does not let a tracked contract be read from the change (MSN-0389)", () => {
   const { dest, base } = newRepo("og-trunc-tracked-", { "ci/strict.yaml": STRICT, "app/x.txt": "x\n" });
   commit(dest, { "ci/strict.yaml": LOOSE, "app/secret/key.txt": "k\n" }, "loosen the contract and touch the forbidden path");
-  const run = () => runVerifyContract({ cwd: dest, base, contract: "ci/strict.yaml" });
+  const run = () => runBridgeSync(runVerifyContract({ cwd: dest, base, contract: "ci/strict.yaml" }), bridgePlatform());
   assert.equal(run().status, "fail", "the base contract forbids app/secret");
 
   inject(has("ls-files"), "fail");
@@ -233,7 +235,7 @@ test("verify --contract: a failed read of the base verify.yaml is an error, not 
   commit(dest, { "app/secret/key.txt": "k\n" }, "touch the forbidden path");
   const outside = tmp("og-trunc-task-");
   fs.writeFileSync(path.join(outside, "gate.json"), JSON.stringify({ schema: "opengantry.gate.v1", base, allowed_paths: ["."], forbidden_paths: [], checks: [] }));
-  const run = () => runVerifyContract({ cwd: dest, contract: path.join(outside, "gate.json") });
+  const run = () => runBridgeSync(runVerifyContract({ cwd: dest, contract: path.join(outside, "gate.json") }), bridgePlatform());
   assert.equal(run().status, "fail", "the base verify.yaml forbids app/secret under any task contract");
 
   inject(has(`${base}:verify.yaml`), "fail");
@@ -320,7 +322,7 @@ test("ledger chain: a failed commit listing is reported, not read as an empty va
 test("verify check: a run killed by a signal is never judged against the baseline (MSN-0389 review)", () => {
   const dest = tmp("og-trunc-signal-");
   const check = { name: "unit", run: "echo 'FAIL known-flake'; kill -9 $$", expect: "exit0" as const, heavy: false, quickRun: null, failures: "^FAIL (\\S+)" };
-  const r = runVerifyCheck(dest, check, "full", { unit: ["known-flake"] });
+  const r = runBridgeSync(runVerifyCheck(dest, check, "full", { unit: ["known-flake"] }), bridgePlatform());
   assert.equal(r.result.ok, false, r.result.reason);
   assert.match(r.result.reason, /killed by SIGKILL/);
 });
