@@ -37,17 +37,22 @@ type PassOptions = { readonly errors: "all"; readonly onExcessProperty: "error" 
 const TAG = "opengantry/taggedUnion";
 
 /** The literal each member holds at `tag`, in member order. */
-function tagValues(members: readonly SchemaAST.AST[], tag: string): SchemaAST.LiteralValue[] {
-  return members.map((ast) => {
+/** Each member's literal at `tag`; null for the one member allowed to have no `tag` field (S2.8c). */
+function tagValues(members: readonly SchemaAST.AST[], tag: string): (SchemaAST.LiteralValue | null)[] {
+  const values = members.map((ast) => {
     const field = SchemaAST.isObjects(ast) ? ast.propertySignatures.find((p) => p.name === tag) : undefined;
+    if (field === undefined && SchemaAST.isObjects(ast)) return null;
     if (field === undefined || !SchemaAST.isLiteral(field.type)) throw new Error(`taggedUnion: a member has no literal ${tag}`);
     return field.type.literal;
   });
+  if (values.filter((v) => v === null).length > 1) throw new Error(`taggedUnion: more than one member has no ${tag}`);
+  return values;
 }
 
 /**
  * A union whose member is named by the literal at `tag` (zod's `discriminatedUnion`, S2.5c). Problems read as zod's
  * did: a missing or unknown tag is one problem at the tag; otherwise the problems are those of the member it names.
+ * One member may have no `tag` field (S2.8c, MSN-0442): a value without the tag is that member's, and reports as it.
  */
 export function taggedUnion<const M extends ReadonlyArray<Schema.Constraint>>(tag: string, members: M, description?: string): Schema.Union<M> {
   tagValues(members.map((m) => m.ast), tag);
@@ -70,9 +75,11 @@ function zodUnion(ast: SchemaAST.Union, issue: SchemaIssue.Issue, input: unknown
   if (typeof tag === "string") {
     if (input === null || typeof input !== "object" || Array.isArray(input)) return issue;
     const values = tagValues(ast.types, tag);
-    const i = values.indexOf((input as Record<string, SchemaAST.LiteralValue>)[tag]);
+    const own = (input as Record<string, SchemaAST.LiteralValue | undefined>)[tag];
+    const i = own === undefined ? values.indexOf(null) : values.indexOf(own);
     if (i >= 0) return decodeIssue(ast.types[i], input, options) ?? issue;
-    return decodeIssue(Schema.Struct({ [tag]: Schema.Literals(values) }).ast, input, { ...options, onExcessProperty: "ignore" }) ?? issue;
+    const tags = values.filter((v): v is SchemaAST.LiteralValue => v !== null);
+    return decodeIssue(Schema.Struct({ [tag]: Schema.Literals(tags) }).ast, input, { ...options, onExcessProperty: "ignore" }) ?? issue;
   }
   const inner = ast.types.filter((t) => !SchemaAST.isNull(t));
   if (input !== null && inner.length === 1 && inner.length < ast.types.length) return decodeIssue(inner[0], input, options) ?? issue;

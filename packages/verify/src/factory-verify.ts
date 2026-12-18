@@ -18,7 +18,7 @@ function blob(root: string, oid: string): Buffer {
 
 function approvedLiteral(root: string, input: VerifyInput, path: string, before: string, after: string): boolean {
   return input.amendments.some(a => {
-    if (a.record !== input.job.record || a.path !== path || a.baseBlob !== before) return false;
+    if ("kind" in a || a.record !== input.job.record || a.path !== path || a.baseBlob !== before) return false;
     const bytes = blob(root, before);
     const original = bytes.toString("utf8");
     if (!bytes.equals(Buffer.from(original, "utf8"))) return false;
@@ -37,10 +37,23 @@ function checkHandoff(input: VerifyInput, report: (code: string, subject: string
   if (job.base !== policy.base) report("policy_mismatch", policy.base);
   if (candidate !== input.inventory.candidate) report("stale_inventory", input.inventory.candidate);
   for (const path of input.inventory.dirty) report("dirty_handoff", path);
+  const testGates = new Set(authorization.testGates ?? []);
   for (const gate of authorization.gates) {
     const receipts = input.evidence.filter(e => e.gate === gate && e.candidate === candidate && e.record === job.record);
-    if (receipts.length !== 1 || !receipts[0]?.passed) report("gate_unsatisfied", gate);
+    const receipt = receipts.length === 1 && receipts[0]?.passed ? receipts[0] : undefined;
+    if (receipt === undefined || (testGates.has(gate) && receipt.report === undefined)) report("gate_unsatisfied", gate);
+    else if (receipt.report !== undefined && testGates.has(gate)) checkTestCounts(input, gate, receipt.report.executed, report);
   }
+}
+
+/** Rules R1 and R2 for one test gate (spec v5.4 C2, ADR-0065). */
+function checkTestCounts(input: VerifyInput, gate: string, executed: number, report: (code: string, subject: string) => void) {
+  if (executed === 0) report("gate_no_tests", gate);
+  const base = (input.baseEvidence ?? []).filter(e => e.gate === gate && e.candidate === input.policy.base);
+  if (base.length !== 1) return report("test_count_unknown", gate);
+  if (executed >= base[0]!.report.executed) return;
+  const floor = input.amendments.some(a => "kind" in a && a.record === input.job.record && a.gate === gate && a.floor <= executed);
+  if (!floor) report("test_count_drop", gate);
 }
 
 /** Called by a trusted runner with a fresh object store and authenticated input. Errors block merge. */

@@ -211,3 +211,53 @@ test("an invalid UTF-8 base cannot authorize a text amendment", t => {
     baseBlob: f.git("rev-parse", f.base + ":" + assertion), offset: 1, oldLiteral: "a", newLiteral: "b" });
   assert.equal(verifyFactoryCandidate(f.root, v).findings[0]?.code, "protected_check");
 });
+
+// MSN-0442 (#400 S2.8c, spec v5.4 C2, ADR-0065): structured test evidence for the gates in authorization.testGates.
+test("A2.19: a test gate needs a report; R1 nothing ran; R2 a drop needs a testCount floor, and no base report fails closed", t => {
+  const f = fixture(t);
+  f.write(label, "Preferences");
+  const input = f.input(f.commit());
+  const report = (executed: number) => ({ collected: executed + 2, executed, passed: executed - 1, failed: 1, skipped: 2 });
+  const judge = (baseExecuted: number, executed: number, mutate: (v: VerifyInput) => void = () => {}) => {
+    const v = structuredClone(input);
+    v.authorization.testGates = [gate];
+    v.evidence[0]!.report = executed === 0 ? { collected: 0, executed: 0, passed: 0, failed: 0, skipped: 0 } : report(executed);
+    v.baseEvidence = [{ gate, candidate: f.base, report: baseExecuted === 0 ? { collected: 0, executed: 0, passed: 0, failed: 0, skipped: 0 } : report(baseExecuted) }];
+    mutate(v);
+    return verifyFactoryCandidate(f.root, v).findings.map(row => row.code);
+  };
+  const floor = (value: number, record = "approval") => (v: VerifyInput) => {
+    v.amendments.push({ kind: "testCount", record, approver: "owner", gate, floor: value });
+  };
+  assert.deepEqual(judge(10, 10), [], "same count: eligible");
+  assert.deepEqual(judge(10, 12), [], "more tests: eligible");
+  assert.deepEqual(judge(10, 10, v => { delete v.evidence[0]!.report; }), ["gate_unsatisfied"], "a test gate without a report");
+  assert.deepEqual(judge(10, 10, v => { v.evidence[0]!.passed = false; }), ["gate_unsatisfied"], "reported once, not judged further");
+  assert.deepEqual(judge(0, 0), ["gate_no_tests"], "R1: nothing ran");
+  assert.deepEqual(judge(10, 8), ["test_count_drop"], "R2: fewer tests than at the base");
+  assert.deepEqual(judge(10, 8, floor(8)), [], "an approved floor at or below the count");
+  assert.deepEqual(judge(10, 8, floor(9)), ["test_count_drop"], "a floor above the count does not cover it");
+  assert.deepEqual(judge(10, 8, floor(8, "another")), ["test_count_drop"], "a floor for another record does not count");
+  assert.deepEqual(judge(10, 10, v => { delete v.baseEvidence; }), ["test_count_unknown"], "no base report: fail closed");
+  assert.deepEqual(judge(10, 10, v => { v.baseEvidence![0]!.candidate = v.candidate; }), ["test_count_unknown"], "a base report not bound to policy.base");
+});
+
+test("A2.20: without testGates the reports are not judged; reports, test gates and floors are validated as input", t => {
+  const f = fixture(t);
+  f.write(label, "Preferences");
+  const input = f.input(f.commit());
+  const nothingRan = structuredClone(input);
+  nothingRan.evidence[0]!.report = { collected: 0, executed: 0, passed: 0, failed: 0, skipped: 0 };
+  assert.deepEqual(verifyFactoryCandidate(f.root, nothingRan).findings, []);
+  const invalid: ((v: VerifyInput) => void)[] = [
+    v => { v.evidence[0]!.report = { collected: 5, executed: 3, passed: 1, failed: 1, skipped: 0 }; },
+    v => { v.evidence[0]!.report = { collected: 2, executed: 2, passed: 2, failed: 0, skipped: 1 }; },
+    v => { v.authorization.testGates = ["b".repeat(64)]; },
+    v => { v.amendments.push({ kind: "testCount", record: "approval", approver: "owner", gate, floor: -1 }); },
+  ];
+  for (const mutate of invalid) {
+    const v = structuredClone(input);
+    mutate(v);
+    assert.throws(() => verifyFactoryCandidate(f.root, v));
+  }
+});
