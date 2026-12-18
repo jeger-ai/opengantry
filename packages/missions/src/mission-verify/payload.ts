@@ -3,6 +3,7 @@ import { toPosixRel } from "#core/posix-path.js";
 import type { Manifest } from "#core/manifest.js";
 import type { ParsedMission } from "#core/mission-types.js";
 import { GXT_ERROR, gxtCodeFromGantryUserError, type GxtErrorCode } from "#core/error-codes.js";
+import { asGantryUserError } from "#core/refusal.js";
 import { errorMessage, isGantryUserError } from "#core/user-error.js";
 import { extractImportLayerGateReport } from "../repair.js";
 import type { ExportFinding, JUnitCase } from "#verify/export.js";
@@ -138,7 +139,8 @@ export function verifyFailure(root: string, mission: ParsedMission, failure: Ver
 }
 
 /** Init/pre-phase errors (mission load, envelope export) as a failed payload. */
-export function initFailurePayload(e: unknown): VerifyFailedPayload {
+export function initFailurePayload(thrown: unknown): VerifyFailedPayload {
+  const e = asGantryUserError(thrown);
   const userError = isGantryUserError(e) ? e : null;
   const message = userError ? userError.message : errorMessage(e);
   const fixHints = userError?.hint ? [userError.hint] : [];

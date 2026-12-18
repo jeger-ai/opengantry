@@ -9,7 +9,7 @@ import { canonicalJson } from "#core/canonical-json.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "./bridge-platform.js";
 import { gitConfigGet } from "./git.js";
-import { FsService, type FsError, type ProcBroken, type ProcOptions, type ProcResult, ProcService } from "./services.js";
+import { FsService, type FsError, GitService, type ProcBroken, ProcService } from "./services.js";
 
 export type ReceiptSignatureKind = "ssh" | "gpg" | "none";
 export type ReceiptSignatureVerifyStatus = "good" | "bad" | "unknown";
@@ -50,16 +50,6 @@ function withTempDir<A>(prefix: string, fallback: A, f: (dir: string, fs: FsServ
   return runBridgeSync(program, bridgePlatform());
 }
 
-/** One run outside a temp directory; a broken run is `fallback`. */
-function runOnce<A>(command: string, args: string[], options: ProcOptions, fallback: A, f: (r: ProcResult) => A): A {
-  const program = Effect.flatMap(Effect.service(ProcService), (proc) => proc.run(command, args, options)).pipe(
-    Effect.map(f),
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: ProcBroken is a service failure, not a refusal; a failed spawnSync was the fallback in 4.x
-    Effect.catchTag("ProcBroken", () => Effect.succeed(fallback)),
-  );
-  return runBridgeSync(program, bridgePlatform());
-}
-
 function expandHome(value: string): string {
   if (value.startsWith("~/")) {
     return path.join(os.homedir(), value.slice(2));
@@ -90,14 +80,6 @@ function sshPrivateKeyPath(repoRoot: string, signingKey: string): string {
 function sshPublicKeyPath(repoRoot: string, signingKey: string): string {
   const file = signingKeyFile(repoRoot, signingKey);
   return file.endsWith(".pub") ? file : `${file}.pub`;
-}
-
-function sshKeyFingerprint(pubPath: string): string | undefined {
-  return runOnce("ssh-keygen", ["-l", "-f", pubPath], { maxBuffer: MAX_BUFFER }, undefined, (r) => {
-    if (r.status !== 0) return undefined;
-    const match = /SHA256:([A-Za-z0-9+/=]+)/.exec(utf8(r.stdout).trim());
-    return match ? `SHA256:${match[1]}` : undefined;
-  });
 }
 
 /** `ssh-keygen -Y sign` over `message` in `dir`, with the key file `keyFile` (a public key signs through ssh-agent), or null. */
@@ -144,38 +126,68 @@ export function canonicalReceiptUtf8(signed: object): string {
   return canonicalJson(body);
 }
 
-export function signReceiptMessage(
+/** `git config --get key`, trimmed; null when unset, empty or the run broke (as gitConfigGet). */
+function configGet(repoRoot: string, key: string): Effect.Effect<string | null, never, GitService> {
+  return Effect.flatMap(Effect.service(GitService), (git) => git.run(repoRoot, ["config", "--get", key])).pipe(
+    Effect.map((r) => (r.ok && r.stdout.trim() ? r.stdout.trim() : null)),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: GitBroken is a service failure, not a refusal; a broken run read as unset in 4.x
+    Effect.catchTag("GitBroken", () => Effect.succeed(null)),
+  );
+}
+
+/** A run whose child did not reach an exit code is `fallback`, as a failed spawnSync was. */
+const orFallback = <A, B>(fallback: B) => (run: Effect.Effect<A, ProcBroken | FsError, FsService | ProcService>) =>
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: ProcBroken is a service failure, not a refusal; a failed spawnSync was the fallback in 4.x
+  run.pipe(Effect.catchTag("ProcBroken", () => Effect.succeed(fallback)));
+
+/**
+ * The signature {@link signReceiptMessage} returns, as an Effect for ported callers (MSN-0446): the same steps, temp
+ * directory and fallbacks.
+ */
+export function signReceiptMessageEffect(
   repoRoot: string,
   message: string,
   payloadEncoding: ReceiptPayloadEncoding,
-): ReceiptSignature | null {
-  const signingKey = resolveSigningKey(repoRoot);
-  if (!signingKey) return null;
-
-  if (resolveSigningFormat(repoRoot) === "ssh") {
-    const keyPath = sshPrivateKeyPath(repoRoot, signingKey);
-    const sig = sshSign(keyPath, RECEIPT_SIGN_NAMESPACE, message);
-    if (!sig) return null;
+): Effect.Effect<ReceiptSignature | null, FsError, GitService | FsService | ProcService> {
+  return Effect.gen(function* () {
+    const signingKey = yield* configGet(repoRoot, "user.signingkey");
+    if (!signingKey) return null;
+    const fs = yield* FsService;
+    const proc = yield* ProcService;
+    if ((yield* configGet(repoRoot, "gpg.format"))?.toLowerCase() === "ssh") {
+      const keyPath = sshPrivateKeyPath(repoRoot, signingKey);
+      const sig = yield* Effect.scoped(Effect.flatMap(fs.mkdtempScoped("gxt-sign-"), (dir) => sshSignIn(dir, fs, proc, keyPath, RECEIPT_SIGN_NAMESPACE, message))).pipe(orFallback(null));
+      if (!sig) return null;
+      const fingerprint = yield* proc.run("ssh-keygen", ["-l", "-f", sshPublicKeyPath(repoRoot, signingKey)], { maxBuffer: MAX_BUFFER }).pipe(
+        Effect.map((r) => (r.status === 0 ? /SHA256:([A-Za-z0-9+/=]+)/.exec(utf8(r.stdout).trim()) : null)),
+        Effect.map((match) => (match ? `SHA256:${match[1]}` : undefined)),
+        orFallback(undefined),
+      );
+      return {
+        kind: "ssh",
+        signature_b64: sig.toString("base64"),
+        payload_encoding: payloadEncoding,
+        key_fingerprint: fingerprint ?? path.basename(keyPath),
+        verify_status: "unknown",
+      };
+    }
+    const stdout = yield* proc.run("gpg", ["--detach-sign", "--armor", "--local-user", signingKey, "--output", "-"], { input: message, maxBuffer: MAX_BUFFER }).pipe(
+      Effect.map((r) => (r.status === 0 ? utf8(r.stdout).trim() : null)),
+      orFallback(null),
+    );
+    if (!stdout) return null;
     return {
-      kind: "ssh",
-      signature_b64: sig.toString("base64"),
+      kind: "gpg",
+      signature_b64: Buffer.from(stdout, "utf8").toString("base64"),
       payload_encoding: payloadEncoding,
-      key_fingerprint: sshKeyFingerprint(sshPublicKeyPath(repoRoot, signingKey)) ?? path.basename(keyPath),
+      key_fingerprint: signingKey,
       verify_status: "unknown",
     };
-  }
+  });
+}
 
-  const stdout = runOnce("gpg", ["--detach-sign", "--armor", "--local-user", signingKey, "--output", "-"], { input: message, maxBuffer: MAX_BUFFER }, null, (r) =>
-    r.status === 0 ? utf8(r.stdout).trim() : null,
-  );
-  if (!stdout) return null;
-  return {
-    kind: "gpg",
-    signature_b64: Buffer.from(stdout, "utf8").toString("base64"),
-    payload_encoding: payloadEncoding,
-    key_fingerprint: signingKey,
-    verify_status: "unknown",
-  };
+export function signReceiptMessage(repoRoot: string, message: string, payloadEncoding: ReceiptPayloadEncoding): ReceiptSignature | null {
+  return runBridgeSync(signReceiptMessageEffect(repoRoot, message, payloadEncoding), bridgePlatform());
 }
 
 /**

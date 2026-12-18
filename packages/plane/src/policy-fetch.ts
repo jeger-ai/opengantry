@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { gitRun } from "#git/git.js";
 import { GantryUserError } from "#core/user-error.js";
 import { GXT_ERROR } from "#core/error-codes.js";
@@ -94,7 +96,7 @@ export function pullOrgPolicy(root: string, workRoot?: string): PolicyPullResult
     const principals = (bundle.signers ?? []).map((s) => s.principal);
     verifySignedCommit(scratch, commit, principals);
     const dest = writeCachedBundle(root, pointer, commit, shown.stdout);
-    const sha = sha256File(dest);
+    const sha = runBridgeSync(sha256File(dest), bridgePlatform());
     const next: PolicyPointer = {
       ...pointer,
       pinned_commit: commit,

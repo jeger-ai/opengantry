@@ -5,12 +5,16 @@ import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChild
 import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem";
 import * as NodePath from "@effect/platform-node-shared/NodePath";
 import { Layer } from "effect";
+import { ClockSyncLive } from "./clock-sync.js";
 import { FsAsyncLive, FsSyncLive } from "./fs-service.js";
 import { GitServiceLive } from "./git-service.js";
 import { ProcAsyncLive, ProcSyncLive } from "./proc-service.js";
 
-/** spawnSync and node:fs: `Effect.runSync` works over it. ProcService.stream and spawnScoped die with SyncUnsupported. */
-export const PlatformSyncLive = Layer.mergeAll(GitServiceLive.pipe(Layer.provideMerge(ProcSyncLive)), FsSyncLive);
+/**
+ * spawnSync, node:fs and a parking sleep: `Effect.runSync` works over it. ProcService.stream and spawnScoped die with
+ * SyncUnsupported.
+ */
+export const PlatformSyncLive = Layer.mergeAll(GitServiceLive.pipe(Layer.provideMerge(ProcSyncLive)), FsSyncLive, ClockSyncLive);
 
 const NodeBase = Layer.merge(NodeFileSystem.layer, NodePath.layer);
 const NodeSpawner = NodeChildProcessSpawner.layer.pipe(Layer.provide(NodeBase));

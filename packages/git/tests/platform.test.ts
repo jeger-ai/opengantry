@@ -27,6 +27,13 @@ test("A1.8: runBridgeSync over PlatformSyncLive returns the value; over Platform
   assert.throws(() => runBridgeSync(repoRootOf(ROOT), PlatformLive), (e: unknown) => Cause.isAsyncFiberError(e));
 });
 
+test("PlatformSyncLive's Clock sleeps by parking the thread, so a delay runs under runBridgeSync; the default Clock cannot (MSN-0446)", () => {
+  const started = Date.now();
+  assert.equal(runBridgeSync(Effect.as(Effect.sleep("40 millis"), "woke"), PlatformSyncLive), "woke");
+  assert.ok(Date.now() - started >= 40, "the sleep was not skipped");
+  assert.throws(() => runBridgeSync(Effect.sleep("1 millis"), Layer.empty), /async|fiber/i);
+});
+
 test("A1.8: runBridgePromise over PlatformLive returns the value, and both bridges rethrow the original refusal", async () => {
   assert.equal(await runBridgePromise(repoRootOf(ROOT), PlatformLive), realpathSync(ROOT).replace(/\/$/, ""));
   const r = refusal(GXT_ERROR.VERIFY_FAILED, "no");

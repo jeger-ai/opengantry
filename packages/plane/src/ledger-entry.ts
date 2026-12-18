@@ -1,5 +1,8 @@
+// MSN-0446 (#400 S3.1a): issued_at defaults to effect's Clock, so a test drives it with TestClock.
 import crypto from "node:crypto";
+import { Effect } from "effect";
 import { canonicalJson } from "#core/canonical-json.js";
+import { nowIso } from "#core/clock.js";
 import { LEDGER_GENESIS_HASH } from "#core/constants.js";
 
 export const LEDGER_ENTRY_SCHEMA_VERSION = "1.0.0" as const;
@@ -90,16 +93,15 @@ export function buildLedgerEntry<K extends LedgerEntryKind>(input: {
   payload: LedgerPayloadFor<K>;
   prev_entry_hash: string;
   issued_at?: string;
-}): Extract<LedgerEntry, { entry_kind: K }> {
-  const payload_sha256 = sha256Utf8(canonicalJson(input.payload));
-  return {
+}): Effect.Effect<Extract<LedgerEntry, { entry_kind: K }>> {
+  return Effect.map(input.issued_at === undefined ? nowIso : Effect.succeed(input.issued_at), (issued_at) => ({
     schema_version: LEDGER_ENTRY_SCHEMA_VERSION,
     entry_kind: input.kind,
     msn_id: input.msn_id,
     git_head: input.git_head,
-    payload_sha256,
+    payload_sha256: sha256Utf8(canonicalJson(input.payload)),
     payload: input.payload,
     prev_entry_hash: input.prev_entry_hash,
-    issued_at: input.issued_at ?? new Date().toISOString(),
-  } as Extract<LedgerEntry, { entry_kind: K }>;
+    issued_at,
+  }) as Extract<LedgerEntry, { entry_kind: K }>);
 }

@@ -6,6 +6,8 @@ import test from "node:test";
 import { canonicalJson } from "#core/canonical-json.js";
 import { runRecordDigest, type RunRecord } from "#core/run-record.js";
 import { verifyLedgerChain } from "#plane/ledger-chain.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import { PlatformSyncLive } from "#git/platform.js";
 import { getRepoRoot } from "#git/git.js";
 import { runVerifyCore } from "../flows/verify-run.js";
 import { runLedgerAppend } from "../commands/ledger.js";
@@ -19,7 +21,7 @@ import { PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
 import { writeLedgerEnabledConfig } from "./test-org-fixtures.js";
 
 function ledgerKinds(dest: string): string[] {
-  return verifyLedgerChain(dest).entries.map((e) => e.entry_kind);
+  return runBridgeSync(verifyLedgerChain(dest), PlatformSyncLive).entries.map((e) => e.entry_kind);
 }
 
 test("runVerifyCore: returns typed result without setting process.exitCode on success", async () => {
@@ -128,7 +130,7 @@ test("verify --export: envelope 2.0 over the run record round-trips into ledger 
       assert.equal(envelope.signature, undefined);
 
       runLedgerAppend({ fromEnvelope: envelopePath });
-      const entries = verifyLedgerChain(dest).entries;
+      const entries = runBridgeSync(verifyLedgerChain(dest), PlatformSyncLive).entries;
       const passed = { verify_status: "passed", run_record_sha256: runRecordDigest(record) };
       assert.deepEqual(entries.map((e) => e.entry_kind), ["verify_findings", "receipt", "receipt", "receipt"]);
       for (const e of entries.slice(1)) {

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { REL_AGENT_ERROR_FILE } from "#core/constants.js";
+import { asGantryUserError } from "#core/refusal.js";
 import { errorMessage, isGantryUserError } from "#core/user-error.js";
 import type { ContractImportViolation } from "#core/contract-types.js";
 import type { ForbiddenViolation } from "./forbidden-scan.js";
@@ -16,7 +17,8 @@ interface UserFacingErrorJson {
   exit_code: number;
 }
 
-export function userFacingErrorToJson(e: unknown): UserFacingErrorJson {
+export function userFacingErrorToJson(thrown: unknown): UserFacingErrorJson {
+  const e = asGantryUserError(thrown);
   if (isGantryUserError(e)) {
     return {
       error_code: e.gxtCode,

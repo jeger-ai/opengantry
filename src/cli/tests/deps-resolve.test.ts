@@ -10,6 +10,8 @@ import { checkMissionDependency } from "#plane/deps-resolve.js";
 import { depsRefForRepo } from "#plane/deps-slug.js";
 import { buildLedgerEntry, genesisPrevHash, type ReceiptLedgerPayload } from "#plane/ledger-entry.js";
 import { casUpdateLedgerRef, commitLedgerEntry, readLedgerTip, verifyLedgerChain } from "#plane/ledger-chain.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { evaluateDependenciesPhase } from "#missions/mission-verify/org-phases.js";
 import type { ParsedMission } from "#core/mission-types.js";
 import { runDepsCheck } from "../commands/deps.js";
@@ -152,17 +154,17 @@ test("deps-resolve: stale max_age_days", () => {
   assert.equal(checkMissionDependency(consumer, dep({ max_age_days: 1 })).code, GXT_ERROR.DEPENDENCY_STALE);
 });
 
-test("deps-resolve: forked chain is unsatisfied", () => {
+test("deps-resolve: forked chain is unsatisfied", async () => {
   const { producer, consumer } = satisfiedPair("og-deps-fork-");
-  const tip = readLedgerTip(producer);
-  const bad = buildLedgerEntry({
+  const tip = await runTest(readLedgerTip(producer), PlatformLive);
+  const bad = await runTest(buildLedgerEntry({
     kind: "receipt",
     msn_id: "MSN-0100",
     git_head: "deadbeef",
     payload: { verify_status: "passed" },
     prev_entry_hash: genesisPrevHash(),
-  });
-  casUpdateLedgerRef(producer, commitLedgerEntry(producer, bad, tip, false), tip);
+  }));
+  await runTest(casUpdateLedgerRef(producer, await runTest(commitLedgerEntry(producer, bad, tip, false), PlatformLive), tip), PlatformLive);
   fetchLedger(producer, consumer, true);
   assert.equal(checkMissionDependency(consumer, dep()).code, GXT_ERROR.DEPENDENCY_UNSATISFIED);
 });
@@ -184,7 +186,7 @@ test("deps-resolve: verify phase emits v3 finding and mapped code", () => {
   assert.equal(outcome.failure.findings?.[0]?.rule_id, GXT_ERROR.DEPENDENCY_UNFETCHED);
 });
 
-test("deps-resolve: a passing dependency check writes no ledger entry (ADR-0061)", () => {
+test("deps-resolve: a passing dependency check writes no ledger entry (ADR-0061)", async () => {
   const { consumer } = satisfiedPair("og-deps-noentry-");
   writeLedgerEnabledConfig(consumer);
   const outcome = evaluateDependenciesPhase({
@@ -195,8 +197,8 @@ test("deps-resolve: a passing dependency check writes no ledger entry (ADR-0061)
     mission: missionWith([dep()]),
   });
   assert.equal(outcome.kind, "ok");
-  assert.equal(readLedgerTip(consumer), null);
-  assert.equal(verifyLedgerChain(consumer).count, 0);
+  assert.equal(await runTest(readLedgerTip(consumer), PlatformLive), null);
+  assert.equal((await runTest(verifyLedgerChain(consumer), PlatformLive)).count, 0);
 });
 
 function captureStdout<T>(fn: () => T): { result: T; stdout: string } {

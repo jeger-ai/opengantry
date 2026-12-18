@@ -40,6 +40,9 @@ function writeSync(file: string, data: string | Uint8Array, mode: number | undef
 export function makeFsSync(): FsService["Service"] {
   return {
     readText: (path) => attempt(path, () => fs.readFileSync(path, "utf8")),
+    readBytes: (path) => attempt(path, () => new Uint8Array(fs.readFileSync(path))),
+    makeDirectory: (path) => attempt(path, () => void fs.mkdirSync(path, { recursive: true })),
+    readDirectory: (path) => attempt(path, () => fs.readdirSync(path).sort()),
     writeAtomic: (path, data, options = {}) =>
       attempt(path, () => {
         const tmp = tempNameFor(path);
@@ -107,6 +110,18 @@ export const FsAsyncLive = Layer.effect(
       );
     return FsService.of({
       readText: (path) => fsys.readFileString(path).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      readBytes: (path) =>
+        fsys.readFile(path).pipe(
+          // A plain Uint8Array over the same bytes, as the sync layer returns (node's reader gives a Buffer).
+          Effect.map((b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength)),
+          Effect.mapError((e) => fromPlatform(path, e)),
+        ),
+      makeDirectory: (path) => fsys.makeDirectory(path, { recursive: true }).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      readDirectory: (path) =>
+        fsys.readDirectory(path).pipe(
+          Effect.map((names) => [...names].sort()),
+          Effect.mapError((e) => fromPlatform(path, e)),
+        ),
       writeAtomic: (path, data, options = {}) => {
         const tmp = tempNameFor(path);
         return write(tmp, bytesOf(data), options.mode, options.durable === true).pipe(

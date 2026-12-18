@@ -1,5 +1,8 @@
 // The append lives in packages/plane; this adds the configured signing and the ledger mode.
+import { runBridgeSync } from "#core/run-bridge.js";
+import { asGantryUserError } from "#core/refusal.js";
 import { errorMessage, isGantryUserError } from "#core/user-error.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { loadGxtConfig } from "../gxt-config.js";
 import { resolveLedgerMode, resolveLedgerSignatureTier } from "#core/config.js";
 import { GXT_ERROR } from "#core/error-codes.js";
@@ -16,7 +19,7 @@ export function appendLedgerEntry<K extends LedgerEntryKind>(
   root: string,
   input: { kind: K; msn_id: string; payload: LedgerPayloadFor<K>; sign?: boolean; issued_at?: string },
 ): Extract<LedgerEntry, { entry_kind: K }> {
-  return appendWithSign(root, { ...input, sign: ledgerSignRequested(root, input.sign) });
+  return runBridgeSync(appendWithSign(root, { ...input, sign: ledgerSignRequested(root, input.sign) }), bridgePlatform());
 }
 
 /** What an append did: the entry, nothing because the ledger is off, or why it failed (the caller reports it). */
@@ -34,7 +37,8 @@ export function appendLedgerIfEnabled<K extends LedgerEntryKind>(
   if (resolveLedgerMode(loadGxtConfig(root)) !== "local") return { kind: "disabled" };
   try {
     return { kind: "appended", entry: appendLedgerEntry(root, { kind, msn_id: msnId, payload }) };
-  } catch (e) {
+  } catch (thrown) {
+    const e = asGantryUserError(thrown);
     const code = isGantryUserError(e) ? e.gxtCode : GXT_ERROR.LEDGER_CHAIN_BROKEN;
     return { kind: "failed", code, message: errorMessage(e) };
   }
