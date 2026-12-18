@@ -26,88 +26,102 @@ interrogation:
     hypothesis: Operator authorizes work within declared TMVC and documents boundary
       decision on the record.
     operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
-      contract.tmvc_roots: EXECUTOR_LOG.md,
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      docs/reference/release-notes.md, EXECUTOR_LOG.md,
       .gitagent/foreman/SUBSTRATE.version.json,
       .gitagent/missions/MSN-0444.release-5-0-0-next-1.yaml,
-      .gitagent/runs/MSN-0444.json, docs/CHANGELOG.md,
-      docs/reference/release-notes.md, package-lock.json, package.json,
+      .gitagent/runs/MSN-0444.json, package.json, package-lock.json,
       packages/cage/package.json, packages/core/package.json,
       packages/git/package.json, packages/missions/package.json,
       packages/missions/src/substrate-version.ts,
       packages/opengantry-cage/package.json,
+      packages/opengantry-cage/tests/behaviour-parity.test.mjs,
       packages/opengantry-verify/package.json, packages/plane/package.json,
       packages/verify/package.json, scripts/npm-publish-if-new.sh,
+      src/cli/tests/authority-hook-shim.test.ts,
       src/cli/tests/npm-publish-if-new.test.ts,
       src/cli/tests/substrate-version.test.ts,
       templates/.gitagent/foreman/SUBSTRATE.version.json,
       templates/integrations/compatibility.json,
       test/conformance/CHANGES-5.0.md,
       test/conformance/golden/upgrade-plan.fresh-init.json,
-      test/conformance/golden/verify.sarif.mission-pass.json. Changed: the
-      version sites (package.json and package-lock.json, the eight package
-      manifests, both SUBSTRATE.version.json,
-      templates/integrations/compatibility.json) move from 4.1.1 to
-      5.0.0-next.1; the two version goldens (upgrade-plan.fresh-init,
-      verify.sarif.mission-pass) follow, with one ledger row each in
-      test/conformance/CHANGES-5.0.md; docs/CHANGELOG.md turns the Unreleased
-      section into From v4.1.1 (the Effect migration through phase 2 —
-      v5.0.0-next.1) with npm install -g @jeger-ai/opengantry@next, and
-      docs/reference/release-notes.md gains a 5.0.0-next.1 (prerelease) entry;
-      scripts/npm-publish-if-new.sh publishes a version with a prerelease part
-      under --tag next, never as latest, and npm-publish-if-new.test.ts covers
-      it; packages/missions/src/substrate-version.ts compareSemver follows
-      semver precedence for prerelease parts (a prerelease is below its release;
+      test/conformance/golden/verify.sarif.mission-pass.json,
+      test/conformance/run.test.mjs. Changed: the version sites (package.json
+      and package-lock.json, the eight package manifests, both
+      SUBSTRATE.version.json, templates/integrations/compatibility.json) move
+      from 4.1.1 to 5.0.0-next.1; the two version goldens
+      (upgrade-plan.fresh-init, verify.sarif.mission-pass) follow, with one
+      ledger row each in test/conformance/CHANGES-5.0.md; docs/CHANGELOG.md
+      turns the Unreleased section into From v4.1.1 (the Effect migration
+      through phase 2 — v5.0.0-next.1) with npm install -g
+      @jeger-ai/opengantry@next, and docs/reference/release-notes.md gains a
+      5.0.0-next.1 (prerelease) entry; scripts/npm-publish-if-new.sh publishes a
+      version with a prerelease part under --tag next, never as latest, and
+      npm-publish-if-new.test.ts covers it;
+      packages/missions/src/substrate-version.ts compareSemver follows semver
+      precedence for prerelease parts (a prerelease is below its release;
       identifiers compare numerically or lexically), and
-      substrate-version.test.ts covers it. Not changed: .github/workflows/
-      (npm-publish.yml already runs on v* tags), the GitHub release (marked
-      prerelease by the owner's go-ahead after merge), the tag, the npm
-      publish."
+      substrate-version.test.ts covers it; the tests that assumed a release
+      version accept a prerelease: authority-hook-shim.test.ts (a prerelease CLI
+      passes only for its exact pin), behaviour-parity.test.mjs (the cage
+      --version pattern), run.test.mjs (the <SEMVER> normalizers, with a harness
+      ledger row); ARCH_BASELINE.json raises the missions layer by the
+      compareSemver lines. Not changed: .github/workflows/ (npm-publish.yml
+      already runs on v* tags), the GitHub release (marked prerelease by the
+      owner's go-ahead after merge), the tag, the npm publish."
     adr_refs:
       - ADR-0052
       - ADR-0024
-  - finding_id: 6fbded29839b
+  - finding_id: 764d2d48444a
     kind: undefined_boundary
     question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
       Confirm boundary for all listed paths.
     hypothesis: Operator authorizes work within declared TMVC and documents boundary
       decision on the record.
     operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
-      contract.tmvc_roots: EXECUTOR_LOG.md,
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      docs/reference/release-notes.md, EXECUTOR_LOG.md,
       .gitagent/foreman/SUBSTRATE.version.json,
       .gitagent/missions/MSN-0444.release-5-0-0-next-1.yaml,
-      .gitagent/runs/MSN-0444.json, docs/CHANGELOG.md,
-      docs/reference/release-notes.md, package-lock.json, package.json,
+      .gitagent/runs/MSN-0444.json, package.json, package-lock.json,
       packages/cage/package.json, packages/core/package.json,
       packages/git/package.json, packages/missions/package.json,
       packages/missions/src/substrate-version.ts,
       packages/opengantry-cage/package.json,
+      packages/opengantry-cage/tests/behaviour-parity.test.mjs,
       packages/opengantry-verify/package.json, packages/plane/package.json,
       packages/verify/package.json, scripts/npm-publish-if-new.sh,
+      src/cli/tests/authority-hook-shim.test.ts,
       src/cli/tests/npm-publish-if-new.test.ts,
       src/cli/tests/substrate-version.test.ts,
       templates/.gitagent/foreman/SUBSTRATE.version.json,
       templates/integrations/compatibility.json,
       test/conformance/CHANGES-5.0.md,
       test/conformance/golden/upgrade-plan.fresh-init.json,
-      test/conformance/golden/verify.sarif.mission-pass.json. Changed: the
-      version sites (package.json and package-lock.json, the eight package
-      manifests, both SUBSTRATE.version.json,
-      templates/integrations/compatibility.json) move from 4.1.1 to
-      5.0.0-next.1; the two version goldens (upgrade-plan.fresh-init,
-      verify.sarif.mission-pass) follow, with one ledger row each in
-      test/conformance/CHANGES-5.0.md; docs/CHANGELOG.md turns the Unreleased
-      section into From v4.1.1 (the Effect migration through phase 2 —
-      v5.0.0-next.1) with npm install -g @jeger-ai/opengantry@next, and
-      docs/reference/release-notes.md gains a 5.0.0-next.1 (prerelease) entry;
-      scripts/npm-publish-if-new.sh publishes a version with a prerelease part
-      under --tag next, never as latest, and npm-publish-if-new.test.ts covers
-      it; packages/missions/src/substrate-version.ts compareSemver follows
-      semver precedence for prerelease parts (a prerelease is below its release;
+      test/conformance/golden/verify.sarif.mission-pass.json,
+      test/conformance/run.test.mjs. Changed: the version sites (package.json
+      and package-lock.json, the eight package manifests, both
+      SUBSTRATE.version.json, templates/integrations/compatibility.json) move
+      from 4.1.1 to 5.0.0-next.1; the two version goldens
+      (upgrade-plan.fresh-init, verify.sarif.mission-pass) follow, with one
+      ledger row each in test/conformance/CHANGES-5.0.md; docs/CHANGELOG.md
+      turns the Unreleased section into From v4.1.1 (the Effect migration
+      through phase 2 — v5.0.0-next.1) with npm install -g
+      @jeger-ai/opengantry@next, and docs/reference/release-notes.md gains a
+      5.0.0-next.1 (prerelease) entry; scripts/npm-publish-if-new.sh publishes a
+      version with a prerelease part under --tag next, never as latest, and
+      npm-publish-if-new.test.ts covers it;
+      packages/missions/src/substrate-version.ts compareSemver follows semver
+      precedence for prerelease parts (a prerelease is below its release;
       identifiers compare numerically or lexically), and
-      substrate-version.test.ts covers it. Not changed: .github/workflows/
-      (npm-publish.yml already runs on v* tags), the GitHub release (marked
-      prerelease by the owner's go-ahead after merge), the tag, the npm
-      publish."
+      substrate-version.test.ts covers it; the tests that assumed a release
+      version accept a prerelease: authority-hook-shim.test.ts (a prerelease CLI
+      passes only for its exact pin), behaviour-parity.test.mjs (the cage
+      --version pattern), run.test.mjs (the <SEMVER> normalizers, with a harness
+      ledger row); ARCH_BASELINE.json raises the missions layer by the
+      compareSemver lines. Not changed: .github/workflows/ (npm-publish.yml
+      already runs on v* tags), the GitHub release (marked prerelease by the
+      owner's go-ahead after merge), the tag, the npm publish."
     adr_refs:
       - ADR-0052
       - ADR-0024
@@ -135,11 +149,12 @@ interrogation:
     adr_refs:
       - ADR-0052
       - ADR-0039
-interrogation_sha256: cbed10dde324ec0b224ca2fe1f22303c9772a3a25a7cf34ece8f842dabb562a0
+interrogation_sha256: 0207804ee861230dcd96999c1f8aa634a831315c7b5b45b0fb0dfa5edc2b9a13
 declared_paths:
   - .gitagent/foreman/SUBSTRATE.version.json
   - .gitagent/missions/MSN-0444.release-5-0-0-next-1.yaml
   - .gitagent/runs/MSN-0444.json
+  - ARCH_BASELINE.json
   - EXECUTOR_LOG.md
   - docs/CHANGELOG.md
   - docs/reference/release-notes.md
@@ -151,10 +166,12 @@ declared_paths:
   - packages/missions/package.json
   - packages/missions/src/substrate-version.ts
   - packages/opengantry-cage/package.json
+  - packages/opengantry-cage/tests/behaviour-parity.test.mjs
   - packages/opengantry-verify/package.json
   - packages/plane/package.json
   - packages/verify/package.json
   - scripts/npm-publish-if-new.sh
+  - src/cli/tests/authority-hook-shim.test.ts
   - src/cli/tests/npm-publish-if-new.test.ts
   - src/cli/tests/substrate-version.test.ts
   - templates/.gitagent/foreman/SUBSTRATE.version.json
@@ -162,11 +179,13 @@ declared_paths:
   - test/conformance/CHANGES-5.0.md
   - test/conformance/golden/upgrade-plan.fresh-init.json
   - test/conformance/golden/verify.sarif.mission-pass.json
+  - test/conformance/run.test.mjs
 contract:
   tmvc_roots:
     - .gitagent/foreman/SUBSTRATE.version.json
     - .gitagent/missions/MSN-0444.release-5-0-0-next-1.yaml
     - .gitagent/runs/MSN-0444.json
+    - ARCH_BASELINE.json
     - EXECUTOR_LOG.md
     - docs/CHANGELOG.md
     - docs/reference/release-notes.md
@@ -178,10 +197,12 @@ contract:
     - packages/missions/package.json
     - packages/missions/src/substrate-version.ts
     - packages/opengantry-cage/package.json
+    - packages/opengantry-cage/tests/behaviour-parity.test.mjs
     - packages/opengantry-verify/package.json
     - packages/plane/package.json
     - packages/verify/package.json
     - scripts/npm-publish-if-new.sh
+    - src/cli/tests/authority-hook-shim.test.ts
     - src/cli/tests/npm-publish-if-new.test.ts
     - src/cli/tests/substrate-version.test.ts
     - templates/.gitagent/foreman/SUBSTRATE.version.json
@@ -189,9 +210,10 @@ contract:
     - test/conformance/CHANGES-5.0.md
     - test/conformance/golden/upgrade-plan.fresh-init.json
     - test/conformance/golden/verify.sarif.mission-pass.json
+    - test/conformance/run.test.mjs
   forbidden_zones:
     - .gitagent/foreman/MANIFEST.yaml
     - .github/workflows/
     - TARGET_ARCHITECTURE.yaml
   allow_dynamic_specifiers: true
-contract_sha256: 9a8bc61efe60f6b0abcafda76bf63b12d21a07ce2fb11c8c4aa3c0fe6294b7ae
+contract_sha256: 499cf388ec30c9154469e167464fadc6122a88580fb3379f195a659de40e39a1
