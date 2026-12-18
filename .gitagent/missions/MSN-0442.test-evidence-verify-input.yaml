@@ -1,0 +1,258 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0442]. Executor must not run until the [MSN-0442] legislation commit + pin.
+#
+# Legislated intent: issue 400 slice S2.8c on release/5.0, after S2.8b (MSN-0441), spec v5.4 C2. verifyInput gains
+# structured test evidence (an evidence report, authorization.testGates, baseEvidence, a testCount amendment);
+# verifyFactoryCandidate applies rules R1 (gate_no_tests) and R2 (test_count_drop, test_count_unknown) to the test
+# gates, and inputs without testGates are judged as before. ADR-0065 records the test-evidence contract (A2.19, A2.20).
+#
+# Owner request (2026-12-17). No trace rows: the evidence is .gitagent/runs/MSN-0442.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0442
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: "Accept, unchanged; the two are complementary. ADR-0058 counts
+      assertions and skip and focus markers in changed test files for verify
+      --contract; C2 judges the counts the runner reports for the factory
+      verifier: nothing ran (R1) and a drop in executed tests against the base
+      (R2). The verify.yaml tests section and its four counts are unchanged;
+      ADR-0065 refers to ADR-0058 for the static side."
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: "Reject applicability. ADR-0027 is the verify SARIF and JUnit
+      export formats; the overlap is the words verify and JUnit. The factory
+      verifier gains three finding codes, but no export format changes, and
+      OpenGantry still parses no JUnit: the runner normalizes it into report
+      (spec v5.4 decision 3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: 9f78a23ce184
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0442.test-evidence-verify-input.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/out-of-scope/ADR-0065-test-evidence.md,
+      .gitagent/runs/MSN-0442.json, api-surface.5.0.txt, docs/CHANGELOG.md,
+      docs/reference/factory-acceptance.md, packages/core/src/schemas/issues.ts,
+      packages/verify/src/factory-input.ts,
+      packages/verify/src/factory-verify.ts, src/cli/tests/api-surface.test.ts,
+      src/cli/tests/edge-schema-equivalence.test.ts,
+      src/cli/tests/factory-acceptance.test.ts,
+      src/cli/tests/fixtures/edge-schemas/. Changed:
+      packages/verify/src/factory-input.ts (an optional report on evidence rows,
+      { collected, executed, passed, failed, skipped } as non-negative integers
+      with executed = passed + failed and collected >= executed + skipped; an
+      optional authorization.testGates whose gates must be among gates; an
+      optional baseEvidence of { gate, candidate, report } rows; amendments hold
+      literal rows as today or { kind: \"testCount\", record, approver, gate,
+      floor } rows; invalid input still throws);
+      packages/verify/src/factory-verify.ts (for each test gate: a missing
+      report is gate_unsatisfied once; R1, executed 0, is gate_no_tests; R2, no
+      base report bound to policy.base is test_count_unknown, and executed below
+      the base's is test_count_drop unless a testCount amendment for this record
+      and gate has a floor at or below executed; other gates keep passed alone);
+      packages/core/src/schemas/issues.ts (taggedUnion accepts one member
+      without the tag, used when the tag is absent, so a literal amendment
+      reports at its fields as today and the S2.8 frozen paths hold);
+      src/cli/tests/factory-acceptance.test.ts (A2.19 and A2.20 cases);
+      src/cli/tests/api-surface.test.ts and api-surface.5.0.txt (the VerifyInput
+      and verifyInput rows); src/cli/tests/edge-schema-equivalence.test.ts and
+      src/cli/tests/fixtures/edge-schemas/ (only if the frozen verify-input
+      verdicts need a seed of the new fields; the frozen paths must hold);
+      .gitagent/out-of-scope/ADR-0065-test-evidence.md (new: the test-evidence
+      contract) and ADR-0064 (the C1 to C3 rows and an S2.8c note);
+      docs/CHANGELOG.md and docs/reference/factory-acceptance.md (the fields and
+      the three finding codes); ARCH_BASELINE.json (only if a layer moves, by
+      gantry arch check --ratchet --allow-raise). Not changed: C1 and
+      RUNNER_CONFIG (S2.8d), the cage rule (S4.6), template path_risks (S6.5);
+      no conformance ledger row, as the ledger takes rows for changed
+      conformance goldens only and api-surface.5.0.txt is not one (the change is
+      recorded in ADR-0065 and the CHANGELOG)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0442.test-evidence-verify-input.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/out-of-scope/ADR-0065-test-evidence.md,
+      .gitagent/runs/MSN-0442.json, api-surface.5.0.txt, docs/CHANGELOG.md,
+      docs/reference/factory-acceptance.md, packages/core/src/schemas/issues.ts,
+      packages/verify/src/factory-input.ts,
+      packages/verify/src/factory-verify.ts, src/cli/tests/api-surface.test.ts,
+      src/cli/tests/edge-schema-equivalence.test.ts,
+      src/cli/tests/factory-acceptance.test.ts,
+      src/cli/tests/fixtures/edge-schemas/. Changed:
+      packages/verify/src/factory-input.ts (an optional report on evidence rows,
+      { collected, executed, passed, failed, skipped } as non-negative integers
+      with executed = passed + failed and collected >= executed + skipped; an
+      optional authorization.testGates whose gates must be among gates; an
+      optional baseEvidence of { gate, candidate, report } rows; amendments hold
+      literal rows as today or { kind: \"testCount\", record, approver, gate,
+      floor } rows; invalid input still throws);
+      packages/verify/src/factory-verify.ts (for each test gate: a missing
+      report is gate_unsatisfied once; R1, executed 0, is gate_no_tests; R2, no
+      base report bound to policy.base is test_count_unknown, and executed below
+      the base's is test_count_drop unless a testCount amendment for this record
+      and gate has a floor at or below executed; other gates keep passed alone);
+      packages/core/src/schemas/issues.ts (taggedUnion accepts one member
+      without the tag, used when the tag is absent, so a literal amendment
+      reports at its fields as today and the S2.8 frozen paths hold);
+      src/cli/tests/factory-acceptance.test.ts (A2.19 and A2.20 cases);
+      src/cli/tests/api-surface.test.ts and api-surface.5.0.txt (the VerifyInput
+      and verifyInput rows); src/cli/tests/edge-schema-equivalence.test.ts and
+      src/cli/tests/fixtures/edge-schemas/ (only if the frozen verify-input
+      verdicts need a seed of the new fields; the frozen paths must hold);
+      .gitagent/out-of-scope/ADR-0065-test-evidence.md (new: the test-evidence
+      contract) and ADR-0064 (the C1 to C3 rows and an S2.8c note);
+      docs/CHANGELOG.md and docs/reference/factory-acceptance.md (the fields and
+      the three finding codes); ARCH_BASELINE.json (only if a layer moves, by
+      gantry arch check --ratchet --allow-raise). Not changed: C1 and
+      RUNNER_CONFIG (S2.8d), the cage rule (S4.6), template path_risks (S6.5);
+      no conformance ledger row, as the ledger takes rows for changed
+      conformance goldens only and api-surface.5.0.txt is not one (the change is
+      recorded in ADR-0065 and the CHANGELOG). Owner decisions (2026-12-17,
+      approved with this draft; spec v5.4 signed 2026-12-15): (1) the schema
+      gains only optional fields, so today's inputs decode as before: an
+      evidence row's report { collected, executed, passed, failed, skipped },
+      non-negative integers with executed = passed + failed and collected >=
+      executed + skipped (a report that breaks them is invalid input and throws,
+      as any invalid input does); authorization.testGates, gates that must also
+      be in gates; baseEvidence [{ gate, candidate, report }], a row counting
+      only when candidate === policy.base; a testCount amendment { kind:
+      \"testCount\", record, approver, gate, floor } beside today's literal
+      amendments; (2) for each gate in testGates: no report is gate_unsatisfied,
+      once and never twice; R1, report.executed === 0, is gate_no_tests; R2, no
+      base report for the gate is test_count_unknown (fail closed), and executed
+      below the base's is test_count_drop unless a testCount amendment for this
+      job's record and gate has floor <= executed; gates outside testGates keep
+      passed alone (A2.20); (3) a literal amendment row keeps reporting its
+      problems at its fields: core's taggedUnion accepts one member without the
+      tag, used when the tag is absent (chosen over coarser /amendments/N paths
+      and over a separate field), so every S2.8 frozen issue path holds; (4) the
+      VerifyInput and verifyInput rows of api-surface.5.0.txt become the new
+      signatures and A1.11 adjusts; the conformance ledger takes rows for
+      changed conformance goldens only, so the api-surface change is recorded in
+      ADR-0065 and the CHANGELOG; ADR-0065 (new) holds the test-evidence
+      contract (spec v5.4 decision 4) and ADR-0064 gets the C1 to C3 rows; the
+      CHANGELOG and docs/reference/factory-acceptance.md document the fields and
+      the three new finding codes; (5) the gate runs CI's suites; (6) not in
+      scope: C1 and RUNNER_CONFIG (S2.8d), the cage rule (S4.6), template
+      path_risks (S6.5). Budget: at most 200 changed lines (spec v5.4 S2.8c). No
+      trace rows: the evidence is .gitagent/runs/MSN-0442.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0045 is Planner-sealed mission
+      contracts; the overlap is the word contract, here the test-evidence
+      contract of verifyInput. No mission contract, contract_sha256 or contract
+      check changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+interrogation_sha256: b6e37ff9f7144de44ce55efc823bc214629bdece4063903fafdc28a0b533115b
+declared_paths:
+  - .gitagent/missions/MSN-0442.test-evidence-verify-input.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/out-of-scope/ADR-0065-test-evidence.md
+  - .gitagent/runs/MSN-0442.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - api-surface.5.0.txt
+  - docs/CHANGELOG.md
+  - docs/reference/factory-acceptance.md
+  - packages/core/src/schemas/issues.ts
+  - packages/verify/src/factory-input.ts
+  - packages/verify/src/factory-verify.ts
+  - src/cli/tests/api-surface.test.ts
+  - src/cli/tests/edge-schema-equivalence.test.ts
+  - src/cli/tests/factory-acceptance.test.ts
+  - src/cli/tests/fixtures/edge-schemas/
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0442.test-evidence-verify-input.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/out-of-scope/ADR-0065-test-evidence.md
+    - .gitagent/runs/MSN-0442.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - api-surface.5.0.txt
+    - docs/CHANGELOG.md
+    - docs/reference/factory-acceptance.md
+    - packages/core/src/schemas/issues.ts
+    - packages/verify/src/factory-input.ts
+    - packages/verify/src/factory-verify.ts
+    - src/cli/tests/api-surface.test.ts
+    - src/cli/tests/edge-schema-equivalence.test.ts
+    - src/cli/tests/factory-acceptance.test.ts
+    - src/cli/tests/fixtures/edge-schemas/
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 45399e8228365418ad4b1667166b77cbfad6985d5711d06b5acf77059556d655
