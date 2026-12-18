@@ -53,7 +53,13 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Upgrade notes
 
-### Unreleased
+### From v4.1.1 (the Effect migration through phase 2, prerelease — v5.0.0-next.1)
+
+```bash
+npm install -g @jeger-ai/opengantry@next
+```
+
+A prerelease of 5.0 under the npm dist-tag `next`; `npm install @jeger-ai/opengantry` without a tag still installs 4.1.1. Existing missions and contracts verify as before, and the CLI's commands, flags and exit codes are unchanged. The breaking changes are in the library API of `@jeger-ai/opengantry-verify` (`verifyInput` is an Effect Schema; decode with `Schema.decodeUnknownSync(verifyInput)`) and in the dependencies (zod leaves both `@jeger-ai/opengantry` and the verify package; the verify package lists `effect` for its types). Schema error messages for missions, org policy and the admission host config now use Effect's wording; the error codes and paths are unchanged. `gantry upgrade` now orders prereleases by semver precedence, so it moves from one `5.0.0-next.N` to the next and on to 5.0.0.
 
 - **5.0 work begins on `release/5.0` (ADR-0064, MSN-0418):** the git helpers run over the new `GitService`; behaviour, results and errors are unchanged. The verify and cage bundles now include the `effect` runtime.
 - **Law files are written atomically (ADR-0064, MSN-0419):** `gantry migrate` writes each law file to a temp file beside it, then renames it, so a crash never leaves a half-written law file; a replaced file gets the default mode instead of keeping its own. Receipt and note signing keep their temp files in one private (0700) directory per call, removed afterwards; signatures and results are unchanged.

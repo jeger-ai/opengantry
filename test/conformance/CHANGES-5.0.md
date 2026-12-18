@@ -10,6 +10,9 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `harness` | S1.5 | the v3.9 harness | `bin:`, `stdin:` with commit tokens, `stderr_lines:`, `pin_version:`; fixtures `mission-branch`, `mission-branch-nolog`, `mission-branch-fail-gate`, `cage-config`; a check that every golden has a case | MSN-0416 pins the I1 to I4 invariants; no existing golden changed |
 | `upgrade-plan.fresh-init` | 4.1.1 release | exit 0, `from_version` and `to_version` `4.1.0` | exit 0, both `4.1.1` | MSN-0436 sets the release version; nothing else changes |
 | `verify.sarif.mission-pass` | 4.1.1 release | exit 0, the SARIF tool `version` `4.1.0` | exit 0, `4.1.1` | MSN-0436 sets the release version; nothing else changes |
+| `upgrade-plan.fresh-init` | 5.0.0-next.1 release | exit 0, `from_version` and `to_version` `4.1.1` | exit 0, both `5.0.0-next.1` | MSN-0444 sets the prerelease version; nothing else changes |
+| `verify.sarif.mission-pass` | 5.0.0-next.1 release | exit 0, the SARIF tool `version` `4.1.1` | exit 0, `5.0.0-next.1` | MSN-0444 sets the prerelease version; nothing else changes |
+| `harness` | 5.0.0-next.1 release | `<SEMVER>` matches `vX.Y.Z` and a bare `X.Y.Z` | both also match a semver prerelease (`5.0.0-next.1`) | MSN-0444: the doctor and upgrade-plan messages print the prerelease version; no golden changed |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

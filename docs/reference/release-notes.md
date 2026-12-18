@@ -9,6 +9,19 @@ order: 6
 
 Install the latest release with `npm install -g @jeger-ai/opengantry`, or pin a version listed here. Upgrade steps and behaviour changes for each version are in [`CHANGELOG.md`](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).
 
+## 5.0.0-next.1 (prerelease)
+
+Install with `npm install -g @jeger-ai/opengantry@next`; the `latest` tag stays on 4.1.1.
+
+- **Effect Schema replaces zod:** missions, org policy, admission records, dependency files, the factory verifier's input and the MCP tools validate with Effect Schema, with the same verdicts and issue paths as zod (checked against verdicts frozen before each change). Error messages use Effect's wording; codes and exit codes are unchanged.
+- **Breaking for library users:** `verifyInput` from `@jeger-ai/opengantry-verify` is an Effect Schema; decode with `Schema.decodeUnknownSync(verifyInput)`. The package depends on `effect` for its types and no longer on `zod`.
+- **Factory verifier:** structured test evidence (`report`, `testGates`, `baseEvidence`, `testCount` amendments) with the findings `gate_no_tests`, `test_count_drop` and `test_count_unknown`; a changed runner config file (`pytest.ini`, `conftest.py`, `jest.config.*` and others) reports `runner_config`.
+- **Admission broker:** its socket, launch and dispatch run under a scope that cleans up on every exit; a dispatch's background processes end with it.
+- **MCP:** the server runs the SDK's low-level `Server`; `tools/list` is unchanged.
+- **Upgrades:** `gantry upgrade` orders prerelease versions, and prereleases publish under the npm dist-tag `next`.
+
+Design notes: ADR-0064, ADR-0065.
+
 ## 4.1.1
 
 - **Security:** `cross-spawn` 7.1.2 in the repository's lockfile (Windows command and argument injection; a fresh install already resolved a fixed version), with `tuf-js` 6.0.3 and `minimatch` 11.0.12 under sigstore.

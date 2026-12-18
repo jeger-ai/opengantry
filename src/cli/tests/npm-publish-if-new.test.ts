@@ -127,6 +127,21 @@ test("npm-publish-if-new: --workspace reads that workspace's package.json and pa
   assert.deepEqual(unknown.calls, [], "npm is not called for an unknown workspace");
 });
 
+test("npm-publish-if-new: a prerelease publishes under the dist-tag next, a release without --tag (MSN-0444)", POSIX_ONLY, () => {
+  const prerelease = () => {
+    const fx = makeFixture();
+    fs.writeFileSync(path.join(fx.dir, "package.json"), JSON.stringify({ name: "@acme/root", version: "5.0.0-next.1", workspaces: ["packages/*"] }));
+    fs.writeFileSync(path.join(fx.dir, "packages", "slim", "package.json"), JSON.stringify({ name: "@acme/slim", version: "5.0.0-next.1" }));
+    return fx;
+  };
+  const root = runScript(prerelease(), "missing_version");
+  assert.equal(root.status, 0, root.stderr);
+  assert.deepEqual(root.calls, ["view @acme/root@5.0.0-next.1 version", "publish --tag next --provenance --access public"]);
+  const slim = runScript(prerelease(), "missing_version", ["--workspace", "@acme/slim", "--dry-run"]);
+  assert.equal(slim.status, 0, slim.stderr);
+  assert.deepEqual(slim.calls, ["view @acme/slim@5.0.0-next.1 version", "publish --workspace @acme/slim --tag next --dry-run --access public"]);
+});
+
 test("npm-publish-if-new: any other npm view error fails closed without publishing (MSN-0257 DoD 1, DoD 3)", POSIX_ONLY, () => {
   const fx = makeFixture();
   const r = runScript(fx, "error");

@@ -132,7 +132,13 @@ test("hook pin: run by the shim, the installed gantry refuses a version other th
 test("hook pin: the CLI accepts the same major at or below its version, nothing else", () => {
   const pin = { GANTRY_HOOK_REQUIRE_PIN: "1" };
   const [major, minor, patch] = CLI_VERSION.split("-")[0]!.split(".").map(Number) as [number, number, number];
-  assert.equal(hookCli(pinnedRepo(`${String(major)}.0.0`), pin).status, 0, "an older pin of the same major: one install serves both repositories");
+  if (CLI_VERSION.includes("-")) {
+    // A prerelease CLI passes only for exactly its pin (satisfiesPin), so no older pin is accepted (MSN-0444).
+    assert.equal(hookCli(pinnedRepo(`${String(major)}.0.0`), pin).status, 1, "a prerelease CLI for a release pin");
+    assert.equal(hookCli(pinnedRepo(CLI_VERSION.split("-")[0]!), pin).status, 1, "a prerelease CLI for its own release");
+  } else {
+    assert.equal(hookCli(pinnedRepo(`${String(major)}.0.0`), pin).status, 0, "an older pin of the same major: one install serves both repositories");
+  }
   assert.equal(hookCli(pinnedRepo(`${String(major)}.${String(minor)}.${String(patch + 1)}`), pin).status, 1, "a newer pin");
   assert.equal(hookCli(pinnedRepo(`${String(major + 1)}.0.0`), pin).status, 1, "another major");
   assert.equal(hookCli(pinnedRepo("not-a-version"), pin).status, 1, "an unparseable pin");

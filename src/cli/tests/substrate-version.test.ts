@@ -17,6 +17,18 @@ test("compareSemver: orders major.minor.patch", () => {
   assert.equal(compareSemver("1.0.0", "1.0.0"), 0);
 });
 
+test("compareSemver: prereleases by semver precedence, so upgrade moves next.1 to next.2 to 5.0.0 (MSN-0444)", () => {
+  const ordered = ["4.1.1", "5.0.0-alpha", "5.0.0-next.1", "5.0.0-next.2", "5.0.0-next.10", "5.0.0-next.10.1", "5.0.0-rc.1", "5.0.0", "5.0.1-next.1"];
+  for (let i = 0; i < ordered.length; i++) {
+    for (let j = 0; j < ordered.length; j++) {
+      assert.equal(Math.sign(compareSemver(ordered[i]!, ordered[j]!)), Math.sign(i - j), `${ordered[i]} vs ${ordered[j]}`);
+    }
+  }
+  assert.equal(compareSemver("5.0.0-next.1", "5.0.0-next.1"), 0);
+  assert.equal(compareSemver("5.0.0-next.1+build.7", "5.0.0-next.1"), 0, "build metadata does not count");
+  assert.ok(compareSemver("5.0.0-1", "5.0.0-next") < 0, "a numeric identifier is below a word");
+});
+
 test("readInstalledSubstrateVersion: reads SUBSTRATE.version.json", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-subv-"));
   writeSubstrateVersionFile(dest, "0.8.1", "test");
