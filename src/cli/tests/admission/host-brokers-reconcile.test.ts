@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runBridgePromise } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 /**
@@ -47,13 +49,13 @@ test("git.publish: a failed push without git's porcelain refusal is unknown even
   const { repo, broker } = setup();
   fs.writeFileSync(path.join(repo.shimDir, "reject"), "error: failed to push some refs\n");
   const msg = publishMessage(broker, { remote: "origin", branch: "feature/e", commit: repo.head }, null);
-  const res = await broker.handle(msg);
+  const res = await runBridgePromise(broker.handle(msg), PlatformLive);
   assert.equal(res.state, "unknown", JSON.stringify(res));
   assert.equal(remoteRef(repo, "refs/heads/feature/e"), null);
   fs.rmSync(path.join(repo.shimDir, "reject"));
   const { operationId, attemptId } = msg.request as { operationId: string; attemptId: string };
   // The ref is still absent (the expected old value), which does not prove the push failed (PR #376 review round 4).
-  const rec = await broker.handle({ type: "reconcile", request: msg.request, args: msg.args });
+  const rec = await runBridgePromise(broker.handle({ type: "reconcile", request: msg.request, args: msg.args }), PlatformLive);
   assert.equal(rec.refusal, "reconcile_inconclusive", JSON.stringify(rec));
   assert.equal(broker.attemptState(operationId, attemptId), "unknown");
   assert.equal(pushCount(repo), 1, "reconciliation pushed nothing");
@@ -66,12 +68,12 @@ test("git.publish: a push that never landed stays unknown on reconciliation; onl
   fs.writeFileSync(repo.shim, shim);
   fs.writeFileSync(path.join(repo.shimDir, "block"), "");
   const msg = publishMessage(broker, { remote: "origin", branch: "feature/n", commit: repo.head }, null);
-  const inflight = broker.handle(msg);
+  const inflight = runBridgePromise(broker.handle(msg), PlatformLive);
   const pidFile = path.join(repo.shimDir, "pid");
   for (let i = 0; i < 300 && !fs.existsSync(pidFile); i += 1) await new Promise((r) => setTimeout(r, 20));
   const { operationId, attemptId } = msg.request as { operationId: string; attemptId: string };
   const second = openHostBroker(repo, policy, { credentials });
-  const rec = await second.broker.handle({ type: "reconcile", request: msg.request, args: msg.args });
+  const rec = await runBridgePromise(second.broker.handle({ type: "reconcile", request: msg.request, args: msg.args }), PlatformLive);
   assert.equal(rec.refusal, "reconcile_inconclusive", JSON.stringify(rec));
   assert.equal(second.broker.attemptState(operationId, attemptId), "unknown", "the ref at the expected old value is no proof of failure");
   assert.match(rec.detail ?? "", /assume-failed/);
@@ -101,12 +103,12 @@ test("git.publish: a push that landed before another writer reset the ref to the
   fs.writeFileSync(path.join(repo.shimDir, "lost-ack"), `refs/heads/topic ${repo.base}`);
   const msg = publishMessage(broker, { remote: "origin", branch: "topic", commit: repo.head }, repo.base);
   const { operationId, attemptId } = msg.request as { operationId: string; attemptId: string };
-  assert.equal((await broker.handle(msg)).state, "unknown");
+  assert.equal((await runBridgePromise(broker.handle(msg), PlatformLive)).state, "unknown");
   fs.rmSync(path.join(repo.shimDir, "lost-ack"));
   assert.equal(pushCount(repo), 1);
   git(repo.bare, ["cat-file", "-e", `${repo.head}^{commit}`]);
   assert.equal(remoteRef(repo, "refs/heads/topic"), repo.base, "the ref is back at the expected old value");
-  const rec = await broker.handle({ type: "reconcile", request: msg.request, args: msg.args });
+  const rec = await runBridgePromise(broker.handle({ type: "reconcile", request: msg.request, args: msg.args }), PlatformLive);
   assert.equal(rec.ok, false);
   assert.equal(rec.state, "unknown", JSON.stringify(rec));
   assert.equal(rec.refusal, "reconcile_inconclusive");
@@ -115,7 +117,7 @@ test("git.publish: a push that landed before another writer reset the ref to the
   assert.equal(broker.prepare({ kind: "git.publish", operationId }).ok, false, "no new attempt while it is unknown");
   // The ref later holds our commit: a later reconcile confirms.
   git(repo.bare, ["update-ref", "refs/heads/topic", repo.head]);
-  const later = await broker.handle({ type: "reconcile", request: msg.request, args: msg.args });
+  const later = await runBridgePromise(broker.handle({ type: "reconcile", request: msg.request, args: msg.args }), PlatformLive);
   assert.equal(later.state, "reconciled-confirmed", JSON.stringify(later));
   assert.equal(pushCount(repo), 1, "never a second push");
 });
@@ -125,10 +127,10 @@ test("operator assertion: refused while a broker holds the instance lock, for an
   fs.writeFileSync(path.join(repo.shimDir, "reject"), "error: failed to push some refs\n");
   const msg = publishMessage(broker, { remote: "origin", branch: "feature/o", commit: repo.head }, null);
   const { operationId, attemptId } = msg.request as { operationId: string; attemptId: string };
-  assert.equal((await broker.handle(msg)).state, "unknown");
+  assert.equal((await runBridgePromise(broker.handle(msg), PlatformLive)).state, "unknown");
   fs.rmSync(path.join(repo.shimDir, "reject"));
   // The socket has no message that asserts failure: an unknown type is malformed and journals nothing.
-  const forged = await broker.handle({ type: "assume-failed", request: msg.request, args: msg.args });
+  const forged = await runBridgePromise(broker.handle({ type: "assume-failed", request: msg.request, args: msg.args }), PlatformLive);
   assert.equal(forged.ok, false);
   assert.equal(broker.attemptState(operationId, attemptId), "unknown");
   const env = { ...process.env, GANTRY_STATE_DIR: path.join(repo.outside, "state") };
@@ -157,17 +159,17 @@ test("delivery.mutate: the dispatch intent journals the floor before the POST; r
     const { repo, policy, credentials, config, broker, journalFile } = pullSetup(fake);
     const msg = pullMessage(broker, PR, fake.host);
     const { operationId, attemptId } = msg.request as { operationId: string; attemptId: string };
-    assert.equal((await broker.handle(msg)).state, "unknown");
+    assert.equal((await runBridgePromise(broker.handle(msg), PlatformLive)).state, "unknown");
     // The intent record (hash-chained, fsynced before the effect) binds the floor: #100 existed at the lookup.
     const records = fs.readFileSync(journalFile, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { receipt: { attemptId: string; state?: string; provenance?: { evidenceDigest: string | null } } });
     const intent = records.find((r) => r.receipt.attemptId === attemptId && r.receipt.state === "dispatch-intent");
     assert.equal(intent?.receipt.provenance?.evidenceDigest, digestOf({ pullFloor: 100, operationId, attemptId }));
-    const rec = await broker.handle({ type: "reconcile", request: msg.request, args: msg.args });
+    const rec = await runBridgePromise(broker.handle({ type: "reconcile", request: msg.request, args: msg.args }), PlatformLive);
     assert.equal(rec.refusal, "reconcile_inconclusive", JSON.stringify(rec));
     assert.match(rec.detail ?? "", /newer than #100/);
     // A floor that matches none of the pull requests listed now (here #100 is gone) cannot be recovered: inconclusive.
     const earlier = fake.pulls.splice(0);
-    const lost = await broker.handle({ type: "reconcile", request: msg.request, args: msg.args });
+    const lost = await runBridgePromise(broker.handle({ type: "reconcile", request: msg.request, args: msg.args }), PlatformLive);
     assert.equal(lost.refusal, "reconcile_inconclusive", JSON.stringify(lost));
     assert.match(lost.detail ?? "", /cannot be recovered/);
     assert.equal(broker.attemptState(operationId, attemptId), "unknown", "never reconciled-failed: the POST may have been sent");
@@ -176,7 +178,7 @@ test("delivery.mutate: the dispatch intent journals the floor before the POST; r
     fake.pulls.push(...earlier);
     fake.addPull({ head: PR.head, base: PR.base, title: PR.title, body: PR.body, state: "closed" });
     const second = openHostBroker(repo, policy, { credentials, config });
-    const later = await second.broker.handle({ type: "reconcile", request: msg.request, args: msg.args });
+    const later = await runBridgePromise(second.broker.handle({ type: "reconcile", request: msg.request, args: msg.args }), PlatformLive);
     assert.equal(later.state, "reconciled-confirmed", JSON.stringify(later));
     assert.equal(later.result?.pullNumber, 101, "the closed pull request above the journaled floor is ours");
     assert.equal(fake.posts, 1);

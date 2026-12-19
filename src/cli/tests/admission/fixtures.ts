@@ -65,7 +65,7 @@ export function openBroker(root: string, policyFile: string, opts: OpenBrokerOpt
     ...(opts.maxBytes === undefined ? {} : { maxBytes: opts.maxBytes }),
     ...(opts.denialMaxBytes === undefined ? {} : { denialMaxBytes: opts.denialMaxBytes }),
   }), bridgePlatform());
-  const broker = new AdmissionBroker({
+  const broker = runBridgeSync(AdmissionBroker.make({
     root,
     host: HOST,
     policyFile,
@@ -77,7 +77,7 @@ export function openBroker(root: string, policyFile: string, opts: OpenBrokerOpt
     ...(opts.maxTrackedAttempts === undefined ? {} : { maxTrackedAttempts: opts.maxTrackedAttempts }),
     ...(opts.clock ? { clock: opts.clock } : {}),
     ...(opts.spawnTimeoutMs ? { spawnTimeoutMs: opts.spawnTimeoutMs } : {}),
-  });
+  }), bridgePlatform());
   return { broker, journal, journalFile };
 }
 

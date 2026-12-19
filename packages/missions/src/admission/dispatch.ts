@@ -18,9 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Effect, Schema, Stream } from "effect";
 import { admissionDigest } from "#core/admission.js";
-import { runBridgePromise } from "#core/run-bridge.js";
-import { PlatformLive } from "#git/platform.js";
-import { type ProcHandle, ProcService } from "#git/services.js";
+import { type FsService, type ProcHandle, ProcService } from "#git/services.js";
 import type { AdmissionRequest } from "#core/schemas/admission-schema.js";
 
 type WriteRequest = Extract<AdmissionRequest, { kind: "workspace.write" }>;
@@ -41,7 +39,9 @@ export interface DispatchOutcome {
  * A dispatch that passed its checks: `run` performs the effect after the intent is journaled. `intentEvidence`, when
  * set, is a digest the `dispatch-intent` record binds (its `provenance.evidenceDigest`), fsynced before `run` starts.
  */
-export type DispatchCheck = { ok: true; run: () => Promise<DispatchOutcome>; release: () => void; intentEvidence?: string } | { ok: false; detail: string };
+export type DispatchCheck =
+  | { ok: true; run: Effect.Effect<DispatchOutcome, never, ProcService | FsService>; release: Effect.Effect<void>; intentEvidence?: string }
+  | { ok: false; detail: string };
 
 const MAX_CONTENT_BYTES = 768 * 1024;
 const MAX_EXECUTABLE_BYTES = 512 * 1024 * 1024;
@@ -246,7 +246,8 @@ export function checkWorkspaceWrite(request: WriteRequest, args: BrokerArgs<"wor
   } catch (err) {
     return refuse(`${res.path}: ${errCode(err)}`);
   }
-  const run = async (): Promise<DispatchOutcome> => {
+  // MSN-0455 (#400 S3.4c): run and release are Effects; the held-fd writes stay node:fs (the openat equivalent).
+  const run = Effect.sync((): DispatchOutcome => {
     const mutation: Mutation = { started: false };
     try {
       if (prior === null) createIn(dirFd, name, content, io, mutation);
@@ -261,8 +262,8 @@ export function checkWorkspaceWrite(request: WriteRequest, args: BrokerArgs<"wor
     }
     const digest = sha256(content);
     return { state: "confirmed", ambiguity: null, evidenceDigest: digest, detail: `wrote ${content.length} bytes`, result: { contentDigest: digest, bytes: content.length } };
-  };
-  return { ok: true, run, release: () => closeQuietly(dirFd) };
+  });
+  return { ok: true, run, release: Effect.sync(() => closeQuietly(dirFd)) };
 }
 
 /** The broker's private directory: a real directory, owned by this user, 0700. Anything else refuses. */
@@ -382,50 +383,63 @@ function removeScopeTree(dir: string, removalPath = dir): void {
 }
 
 /** Removing the empty leaf completes cleanup and prevents any later entry into it. */
-async function stopDescendantScope(leaf: string, held = leaf): Promise<boolean> {
-  try {
-    fs.writeFileSync(path.join(held, "cgroup.kill"), "1");
-    for (let attempt = 0; attempt < 100; attempt++) {
-      if (/^populated 0$/m.test(fs.readFileSync(path.join(held, "cgroup.events"), "utf8"))) {
-        removeScopeTree(held, leaf);
-        return true;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 10));
+function stopDescendantScope(leaf: string, held = leaf): Effect.Effect<boolean> {
+  // The cgroup files are kernel interfaces read through node:fs; a 10 ms wait between polls, on Clock.
+  const step = (): "empty" | "populated" | "failed" => {
+    try {
+      if (!/^populated 0$/m.test(fs.readFileSync(path.join(held, "cgroup.events"), "utf8"))) return "populated";
+      removeScopeTree(held, leaf);
+      return "empty";
+    } catch {
+      // Missing delegation, unreadable evidence and concurrent removal cannot attest cleanup.
+      return "failed";
     }
-  } catch {
-    // Missing delegation, unreadable evidence and concurrent removal cannot attest cleanup.
-  }
-  return false;
+  };
+  return Effect.gen(function* () {
+    try {
+      fs.writeFileSync(path.join(held, "cgroup.kill"), "1");
+    } catch {
+      return false;
+    }
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const seen = step();
+      if (seen !== "populated") return seen === "empty";
+      yield* Effect.sleep("10 millis");
+    }
+    return false;
+  });
 }
 
 /** Called under both broker locks, before replacing the previous private exec directory. */
-export async function recoverDescendantScopes(dir: string): Promise<void> {
-  if (!fs.lstatSync(dir, { throwIfNoEntry: false })) return;
-  const problem = checkPrivateDir(dir);
-  if (problem) throw new Error(problem);
-  for (const name of fs.readdirSync(dir).filter(entry => /^gantry-spawn-[a-zA-Z0-9]{6}$/.test(entry))) {
-    const digits = Schema.String.check(Schema.isPattern(/^\d+$/u));
-    const [boot, leaf, device, inode] = Schema.decodeUnknownSync(Schema.Tuple([Schema.String.check(Schema.isUUID()), Schema.String, digits, digits]))(
-      JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")),
-    );
-    if (boot !== fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()) continue;
-    if (!leaf.startsWith("/sys/fs/cgroup/") || path.resolve(leaf) !== leaf || path.basename(leaf) !== name) {
-      throw new Error("invalid recorded descendant scope");
-    }
-    const directory = holdDirectory({ path: leaf, identity: { scheme: "posix", device, inode } });
-    if ("detail" in directory) {
-      if (!fs.lstatSync(leaf, { throwIfNoEntry: false })) continue;
-      throw new Error(directory.detail);
-    }
-    try {
-      const held = fdPath(directory.fd);
-      if (fs.statfsSync(held).type !== 0x63677270 || !await stopDescendantScope(leaf, held)) {
-        throw new Error("cannot confirm cleanup of recorded descendant scope");
+export function recoverDescendantScopes(dir: string): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    if (!fs.lstatSync(dir, { throwIfNoEntry: false })) return;
+    const problem = checkPrivateDir(dir);
+    if (problem) throw new Error(problem);
+    for (const name of fs.readdirSync(dir).filter(entry => /^gantry-spawn-[a-zA-Z0-9]{6}$/.test(entry))) {
+      const digits = Schema.String.check(Schema.isPattern(/^\d+$/u));
+      const [boot, leaf, device, inode] = Schema.decodeUnknownSync(Schema.Tuple([Schema.String.check(Schema.isUUID()), Schema.String, digits, digits]))(
+        JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")),
+      );
+      if (boot !== fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()) continue;
+      if (!leaf.startsWith("/sys/fs/cgroup/") || path.resolve(leaf) !== leaf || path.basename(leaf) !== name) {
+        throw new Error("invalid recorded descendant scope");
       }
-    } finally {
-      closeQuietly(directory.fd);
+      const directory = holdDirectory({ path: leaf, identity: { scheme: "posix", device, inode } });
+      if ("detail" in directory) {
+        if (!fs.lstatSync(leaf, { throwIfNoEntry: false })) continue;
+        throw new Error(directory.detail);
+      }
+      try {
+        const held = fdPath(directory.fd);
+        if (fs.statfsSync(held).type !== 0x63677270 || !(yield* stopDescendantScope(leaf, held))) {
+          throw new Error("cannot confirm cleanup of recorded descendant scope");
+        }
+      } finally {
+        closeQuietly(directory.fd);
+      }
     }
-  }
+  });
 }
 
 /** The workload's process group under the caller's Scope (MSN-0439, S2.7): closing it SIGTERMs, then SIGKILLs, the group. */
@@ -493,19 +507,19 @@ export function checkProcessSpawn(request: SpawnRequest, args: BrokerArgs<"proce
     exe.remove();
     return { ok: false, detail: cwd.detail };
   }
-  const release = (): void => {
+  const release = Effect.sync((): void => {
     closeQuietly(exe.fd);
     closeQuietly(cwd.fd);
     exe.remove();
-  };
-  const run = (): Promise<DispatchOutcome> => {
+  });
+  const run = Effect.suspend((): Effect.Effect<DispatchOutcome, never, ProcService> => {
     const out = { hash: crypto.createHash("sha256"), bytes: 0 };
     let scope: ReturnType<typeof openDescendantScope>;
     try { scope = openDescendantScope(privateDir); }
-    catch (error) { return Promise.resolve(failed(`cannot record descendant scope: ${errCode(error)}`)); }
+    catch (error) { return Effect.succeed(failed(`cannot record descendant scope: ${errCode(error)}`)); }
     let status = "";
-    const finish = async (outcome: DispatchOutcome): Promise<DispatchOutcome> => {
-      const empty = scope ? await stopDescendantScope(scope.leaf) : false;
+    const finish = (outcome: DispatchOutcome): Effect.Effect<DispatchOutcome> => Effect.gen(function* () {
+      const empty = scope ? yield* stopDescendantScope(scope.leaf) : false;
       if (empty && scope) {
         // A stale record for a removed leaf is harmless and will be cleared on restart.
         try { fs.unlinkSync(scope.marker); } catch { /* retry at restart */ }
@@ -516,7 +530,7 @@ export function checkProcessSpawn(request: SpawnRequest, args: BrokerArgs<"proce
         outcome.evidenceDigest = admissionDigest({ evidence: outcome.evidenceDigest, ...outcome.result });
       }
       return outcome;
-    };
+    });
     const dispatch = Effect.scoped(
       Effect.gen(function* () {
         const child = yield* launchWorkload(args, exe.fd, cwd.fd, scope);
@@ -530,7 +544,7 @@ export function checkProcessSpawn(request: SpawnRequest, args: BrokerArgs<"proce
       }),
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a workload that could not start is a failed dispatch, as before
     ).pipe(Effect.catchTag("ProcBroken", (e) => Effect.succeed(failed(`spawn failed: ${e.code ?? e.message}`))));
-    return runBridgePromise(dispatch, PlatformLive).then(finish);
-  };
+    return Effect.flatMap(dispatch, finish);
+  });
   return { ok: true, run, release };
 }

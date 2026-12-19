@@ -444,7 +444,7 @@ function serveConnection(socket: Duplex, broker: AdmissionBroker, host: BrokerCo
     clearDeadline();
     const message = parseMessage(step.line);
     if (typeof message === "symbol") return refuse("malformed", malformed("the message is not JSON", host));
-    broker.handle(message).then(
+    runBridgePromise(broker.handle(message), PlatformLive).then(
       (response) => {
         // Malformed input has no ids and no receipt: counted here, never journaled.
         if (response.refusal === "request_malformed" && (response.receipts?.length ?? 0) === 0) runBridgeSync(summary.note("malformed"), bridgePlatform());
@@ -473,12 +473,14 @@ function refuseConnection(socket: Duplex, summary: AdmissionInputSummary): void 
 }
 
 /** `exec/` in the broker's state dir: where `process.spawn` writes its private copy of an executable. Emptied at start. */
-async function preparePrivateDir(stateDir: string): Promise<string> {
-  const dir = path.join(stateDir, "exec");
-  await recoverDescendantScopes(dir);
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { mode: 0o700 });
-  return dir;
+function preparePrivateDir(stateDir: string): Effect.Effect<string> {
+  return Effect.gen(function* () {
+    const dir = path.join(stateDir, "exec");
+    yield* recoverDescendantScopes(dir);
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { mode: 0o700 });
+    return dir;
+  });
 }
 
 /**
@@ -501,8 +503,8 @@ const brokerScoped = (opts: ServeOptions) =>
     );
     if (journal._tag === "Failure") throw new BrokerSetupError("journal", journal.failure.message);
     const opened = journal.success;
-    const privateDir = yield* Effect.promise(() => preparePrivateDir(plan.stateDir));
-    const broker = new AdmissionBroker({
+    const privateDir = yield* preparePrivateDir(plan.stateDir);
+    const broker = yield* AdmissionBroker.make({
       root: plan.root,
       host: plan.host,
       policyFile: plan.policyFile,
@@ -518,7 +520,7 @@ const brokerScoped = (opts: ServeOptions) =>
     yield* Effect.forkScoped(summary.timer);
     yield* Effect.addFinalizer(() => summary.flush(true));
     // A dispatch whose client hung up is still running: its effect and outcome record finish before the lock goes.
-    yield* Effect.addFinalizer(() => Effect.promise(() => broker.drain()));
+    yield* Effect.addFinalizer(() => broker.drain());
     const timeoutMs = opts.connectionTimeoutMs ?? CONNECTION_TIMEOUT_MS;
     const maxConnections = opts.maxConnections ?? BROKER_MAX_CONNECTIONS;
     let open = 0;

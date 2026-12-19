@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runBridgePromise } from "#core/run-bridge.js";
 import { Effect } from "effect";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
@@ -157,7 +159,7 @@ test("run record: a journal problem is a mismatch finding (GXT_RUN_RECORD_MISMAT
 test("the broker's journal is the one the run record binds", async () => {
   const { root, outside } = brokerRepo();
   const { broker } = openBroker(root, writePolicy(path.join(outside, "policy.json")));
-  await broker.handle(writeMessage(broker, root, "a.txt", "x"));
+  await runBridgePromise(broker.handle(writeMessage(broker, root, "a.txt", "x")), PlatformLive);
   assert.equal(runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform())?.count, 3);
 });
 
