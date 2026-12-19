@@ -168,7 +168,7 @@ function resolveInterrogationForLegislate(
     logError(isGantryUserError(e) ? e.message : errorMessage(e));
     return { ok: false };
   }
-  const interrogation = runInterrogate({
+  const interrogation = runBridgeSync(runInterrogate({
     root,
     manifest,
     intent: options.intent,
@@ -178,7 +178,7 @@ function resolveInterrogationForLegislate(
     paths,
     interrogation: options.interrogation?.rows ?? [],
     tmvcRoots,
-  });
+  }), bridgePlatform());
 
   if (interrogation.status === "halt") {
     logError(

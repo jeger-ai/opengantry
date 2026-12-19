@@ -107,17 +107,17 @@ function changedPaths(root: string, range: PushRange, pathspec?: string): string
 function pushRanges(root: string, stdinText: string, remote?: string): PushRange[] | "deletion_only" {
   const lines = parsePrePushRefLines(stdinText);
   if (lines.length > 0) {
-    const ranges = pushRangesFromRefLines(root, lines, remote);
+    const ranges = runBridgeSync(pushRangesFromRefLines(root, lines, remote), bridgePlatform());
     return ranges.length === 0 ? "deletion_only" : ranges;
   }
   // Manual invocation: compare the checkout with its upstream, the remote's default branch, main or master.
-  const base = fallbackPushBase(root, "HEAD", remote);
+  const base = runBridgeSync(fallbackPushBase(root, "HEAD", remote), bridgePlatform());
   return base ? [{ base, head: "HEAD" }] : [];
 }
 
 async function verifyRangeMissions(root: string, range: PushRange, remote: string): Promise<boolean> {
   // Only missions that unpushed commits change; CI verifies the rest of the range (MSN-0432).
-  const unpushed = pathsChangedByUnpushedCommits(root, range.head, remote);
+  const unpushed = runBridgeSync(pathsChangedByUnpushedCommits(root, range.head, remote), bridgePlatform());
   const missions = changedPaths(root, range, ".gitagent/missions/")
     .filter((p) => MISSION_FILE_RE.test(p) && !/(^|\/)README\.md$/i.test(p) && fs.existsSync(path.join(root, p)))
     .filter((p) => unpushed === null || unpushed.has(p))

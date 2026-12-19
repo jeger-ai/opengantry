@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -8,7 +10,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { isGoodGitSignatureStatus } from "#missions/planner-signature.js";
 import { resolvePlannerSignatureTier } from "#core/config.js";
 import { loadGxtConfig } from "#missions/gxt-config.js";
-import { GantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
 import { writeMiniGantryRepo, gitInitCommit } from "./test-fixtures.js";
 import { getRepoRoot } from "#git/git.js";
 import { PLANNER_EMAIL, withPlannerEnv } from "./test-shared.js";
@@ -37,7 +39,7 @@ test("git-proof: planner_signature off passes unsigned stamp", () => {
   withPlannerEnv(() => {
     gitInitCommit(dest, "[MSN-0999] legislate", PLANNER_EMAIL);
     const missionAbs = path.join(dest, ".gitagent/missions/m.yaml");
-    assert.equal(assertPlannerMissionProof(dest, missionAbs), "MSN-0999");
+    assert.equal(runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), "MSN-0999");
   });
 });
 
@@ -55,9 +57,9 @@ test("git-proof: planner_signature require fails unsigned stamp", () => {
     gitInitCommit(dest, "[MSN-0999] legislate", PLANNER_EMAIL);
     const missionAbs = path.join(dest, ".gitagent/missions/m.yaml");
     assert.throws(
-      () => assertPlannerMissionProof(dest, missionAbs),
+      () => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()),
       (e: unknown) => {
-        assert.ok(e instanceof GantryUserError);
+        assert.ok(isRefusal(e), "a git-proof refusal (MSN-0460: no longer a thrown GantryUserError)");
         assert.match(String(e.message), /PLANNER_STAMP_UNSIGNED/);
         assert.equal(e.gxtCode, GXT_ERROR.PLANNER_STAMP_UNSIGNED);
         return true;
@@ -80,7 +82,7 @@ test("git-proof: planner_signature warn collects warning", () => {
     gitInitCommit(dest, "[MSN-0999] legislate", PLANNER_EMAIL);
     const missionAbs = path.join(dest, ".gitagent/missions/m.yaml");
     const warnings: string[] = [];
-    assert.equal(assertPlannerMissionProof(dest, missionAbs, { warnings }), "MSN-0999");
+    assert.equal(runBridgeSync(assertPlannerMissionProof(dest, missionAbs, { warnings }), bridgePlatform()), "MSN-0999");
     assert.equal(warnings.length, 1);
     assert.match(warnings[0]!, /unsigned/);
   });

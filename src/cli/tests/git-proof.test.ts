@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -6,7 +8,7 @@ import os from "node:os";
 import { getRepoRoot } from "#git/git.js";
 import { commitSubjectHasMsnPrefix, ENV_MSN_SCAN_DEPTH, resolveMsnScanDepth } from "#git/msn-commits.js";
 import { assertPlannerMissionProof, missionPathRepoRelative } from "#missions/git/git-proof.js";
-import { GantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
 import { writeMiniGantryRepo, gitInitCommit, gitInitCommitWithBody } from "./test-fixtures.js";
 import { execSync } from "node:child_process";
 import { PLANNER_EMAIL, OTHER_EMAIL, withPlannerEnv } from "./test-shared.js";
@@ -29,9 +31,9 @@ test("git-proof: MISSION_MISSING_MSN", () => {
     "utf8",
   );
   assert.throws(
-    () => assertPlannerMissionProof(dest, missionAbs),
+    () => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()),
     (e: unknown) => {
-      assert.ok(e instanceof GantryUserError);
+      assert.ok(isRefusal(e), "a git-proof refusal (MSN-0460: no longer a thrown GantryUserError)");
       assert.match(String(e.message), /MISSION_MISSING_MSN/);
       assert.ok(e.hint?.includes("example.verify.yaml"));
       return true;
@@ -42,7 +44,7 @@ test("git-proof: MISSION_MISSING_MSN", () => {
 
 test("git-proof: missionPathRepoRelative rejects outside repo", () => {
   const root = getRepoRoot();
-  assert.throws(() => missionPathRepoRelative(root, "/nonexistent-outside/opengantry.md"), /outside repository/);
+  assert.throws(() => runBridgeSync(missionPathRepoRelative(root, "/nonexistent-outside/opengantry.md"), bridgePlatform()), /outside repository/);
 });
 
 
@@ -57,7 +59,7 @@ test("git-proof: PLANNER_IDENTITY_UNCONFIGURED", () => {
   const prev = process.env.GANTRY_PLANNER_EMAILS;
   delete process.env.GANTRY_PLANNER_EMAILS;
   try {
-    assert.throws(() => assertPlannerMissionProof(dest, missionAbs), /PLANNER_IDENTITY_UNCONFIGURED/);
+    assert.throws(() => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), /PLANNER_IDENTITY_UNCONFIGURED/);
   } finally {
     if (prev === undefined) delete process.env.GANTRY_PLANNER_EMAILS;
     else process.env.GANTRY_PLANNER_EMAILS = prev;
@@ -72,7 +74,7 @@ test("git-proof: NO_MSN_COMMITS", () => {
   gitInitCommit(dest, "no msn prefix", PLANNER_EMAIL);
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
   withPlannerEnv(() => {
-    assert.throws(() => assertPlannerMissionProof(dest, missionAbs), /NO_MSN_COMMITS/);
+    assert.throws(() => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), /NO_MSN_COMMITS/);
   });
 });
 
@@ -89,7 +91,7 @@ test("git-proof: [MSN] only in commit body does not satisfy stamp", () => {
   );
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
   withPlannerEnv(() => {
-    assert.throws(() => assertPlannerMissionProof(dest, missionAbs), /NO_MSN_COMMITS/);
+    assert.throws(() => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), /NO_MSN_COMMITS/);
   });
 });
 
@@ -101,7 +103,7 @@ test("git-proof: NO_PLANNER_MSN_COMMIT", () => {
   gitInitCommit(dest, "[MSN-0999] other only", OTHER_EMAIL);
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
   withPlannerEnv(() => {
-    assert.throws(() => assertPlannerMissionProof(dest, missionAbs), /NO_PLANNER_MSN_COMMIT/);
+    assert.throws(() => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), /NO_PLANNER_MSN_COMMIT/);
   });
 });
 
@@ -117,7 +119,7 @@ test("git-proof: accepts Planner stamp when newer [MSN] commit is non-Planner", 
   execSync('git commit -m "[MSN-0999] executor follow-up"', { cwd: dest, stdio: "pipe" });
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
   withPlannerEnv(() => {
-    assert.equal(assertPlannerMissionProof(dest, missionAbs), "MSN-0999");
+    assert.equal(runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), "MSN-0999");
   });
 });
 
@@ -132,7 +134,7 @@ test("git-proof: a later Planner-email [MSN] commit that leaves the mission alon
   execSync('git commit -m "[MSN-0999] noise only"', { cwd: dest, stdio: "pipe" });
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
   withPlannerEnv(() => {
-    assert.equal(assertPlannerMissionProof(dest, missionAbs), "MSN-0999");
+    assert.equal(runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), "MSN-0999");
   });
 });
 
@@ -149,7 +151,7 @@ test("git-proof: MISSION_FILE_NOT_MODIFIED_BY_PLANNER when no Planner [MSN] comm
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
   withPlannerEnv(() => {
     assert.throws(
-      () => assertPlannerMissionProof(dest, missionAbs),
+      () => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()),
       /MISSION_FILE_NOT_MODIFIED_BY_PLANNER/,
     );
   });
@@ -182,10 +184,10 @@ test("git-proof: scanDepth option reaches Planner stamp beyond default window", 
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
   withPlannerEnv(() => {
     assert.throws(
-      () => assertPlannerMissionProof(dest, missionAbs, { scanDepth: 1 }),
+      () => runBridgeSync(assertPlannerMissionProof(dest, missionAbs, { scanDepth: 1 }), bridgePlatform()),
       /NO_MSN_COMMITS/,
     );
-    assert.equal(assertPlannerMissionProof(dest, missionAbs, { scanDepth: 10 }), "MSN-0999");
+    assert.equal(runBridgeSync(assertPlannerMissionProof(dest, missionAbs, { scanDepth: 10 }), bridgePlatform()), "MSN-0999");
   });
 });
 
@@ -205,11 +207,11 @@ test("git-proof: GANTRY_MSN_SCAN_DEPTH env reaches Planner stamp", () => {
   process.env[ENV_MSN_SCAN_DEPTH] = "1";
   try {
     withPlannerEnv(() => {
-      assert.throws(() => assertPlannerMissionProof(dest, missionAbs), /NO_MSN_COMMITS/);
+      assert.throws(() => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), /NO_MSN_COMMITS/);
     });
     process.env[ENV_MSN_SCAN_DEPTH] = "10";
     withPlannerEnv(() => {
-      assert.equal(assertPlannerMissionProof(dest, missionAbs), "MSN-0999");
+      assert.equal(runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), "MSN-0999");
     });
   } finally {
     if (prev === undefined) delete process.env[ENV_MSN_SCAN_DEPTH];
@@ -254,7 +256,7 @@ trace_rows: []
   gitInitCommit(dest, "[MSN-0999] bad path", PLANNER_EMAIL);
   const missionAbs = path.join(dest, "root-mission.yaml");
   withPlannerEnv(() => {
-    assert.throws(() => assertPlannerMissionProof(dest, missionAbs), /MISSION_OUTSIDE_MISSIONS_DIR/);
+    assert.throws(() => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), /MISSION_OUTSIDE_MISSIONS_DIR/);
   });
 });
 

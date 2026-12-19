@@ -1,5 +1,7 @@
 import { LEGISLATE_TRACE_PLACEHOLDER } from "#core/constants.js";
-import { GantryUserError } from "#core/user-error.js";
+import { Effect } from "effect";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type RefusalOf } from "#core/refusal.js";
 import type { InterrogationFinding, InterrogationRow } from "#core/interrogation.js";
 
 const INTERROGATION_STUB_ANSWERS = [
@@ -18,7 +20,7 @@ export function isStubOperatorAnswer(answer: string): boolean {
 export function mergeInterrogationAnswers(
   findings: InterrogationFinding[],
   rows: InterrogationRow[],
-): { complete: InterrogationRow[]; unanswered: InterrogationFinding[] } {
+): Effect.Effect<{ complete: InterrogationRow[]; unanswered: InterrogationFinding[] }, RefusalOf<typeof GXT_ERROR.INVALID_ARGUMENT>> {
   const findingMap = new Map(findings.map((f) => [f.finding_id, f]));
   const answerMap = new Map(rows.map((r) => [r.finding_id, r]));
 
@@ -51,14 +53,9 @@ export function mergeInterrogationAnswers(
 
   for (const row of rows) {
     if (!findingMap.has(row.finding_id)) {
-      throw new GantryUserError(
-        "INVALID_ARGUMENT",
-        `interrogation: unknown finding_id ${row.finding_id}`,
-        undefined,
-        2,
-      );
+      return Effect.fail(refusal(GXT_ERROR.INVALID_ARGUMENT, `interrogation: unknown finding_id ${row.finding_id}`, { exitCode: 2 }));
     }
   }
 
-  return { complete, unanswered };
+  return Effect.succeed({ complete, unanswered });
 }

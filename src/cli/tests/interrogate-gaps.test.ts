@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -20,7 +22,7 @@ test("computeGaps: non-allowlisted gate yields missing_test_criteria", () => {
   });
   const manifest = loadManifest(root);
   const gate = "npm run custom-gate";
-  const findings = computeGaps({
+  const findings = runBridgeSync(computeGaps({
     root,
     manifest,
     intent: "Add CLI flag",
@@ -28,7 +30,7 @@ test("computeGaps: non-allowlisted gate yields missing_test_criteria", () => {
     gateCommand: gate,
     gateSuccessSubstring: "PASS",
     paths: [],
-  });
+  }), bridgePlatform());
   const id = stableFindingId("missing_test_criteria", `gate:${gate}`);
   const match = findings.find((f) => f.finding_id === id);
   assert.ok(match);
@@ -50,7 +52,7 @@ test("computeGaps: unmapped paths grouped by path_risks tier (separate findings)
     { "src/cli/": "Tier-2", ".gitagent/": "Tier-3" },
   );
   const manifest = loadManifest(root);
-  const findings = computeGaps({
+  const findings = runBridgeSync(computeGaps({
     root,
     manifest,
     intent: "Touch paths",
@@ -58,7 +60,7 @@ test("computeGaps: unmapped paths grouped by path_risks tier (separate findings)
     gateCommand: "npm test",
     gateSuccessSubstring: null,
     paths: ["src/cli/foo.ts", ".gitagent/planner/foo.md"],
-  });
+  }), bridgePlatform());
   const boundaries = findings.filter((f) => f.kind === "undefined_boundary");
   assert.equal(boundaries.length, 2);
   assert.ok(boundaries.some((f) => f.risk_tier === "Tier-2"));

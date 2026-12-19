@@ -1,0 +1,268 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0460]. Executor must not run until the [MSN-0460] legislation commit + pin.
+#
+# Legislated intent: S3.6d of issue 400 (spec v5.3 phase 3): interrogate, legislate and git on Effect; the git-proof
+# throws become refusals with existing codes (owner decision for the two plain Errors).
+#
+# Owner request (2026-12-19). No trace rows: the evidence is .gitagent/runs/MSN-0460.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0460
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S3.6d bullet (S3.6
+      complete): git-proof, the hook helpers and interrogation on Effect, the
+      git-proof refusals with their legacy messages, the two plain Errors as
+      GXT_INVALID_ARGUMENT and GXT_VERIFY_GIT_FAILED at exit 2, the catch-all
+      outcomes kept in verify and the upgrade apply, and the finding that
+      gxt_check_signature and the legislate command needed asGantryUserError to
+      see refusals."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 67ac2be17ab4
+    kind: adr_conflict
+    question: Intent may relate to ADR-0039. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0039 before
+      legislation proceeds.
+    operator_answer: Accept, amend (implementation only). computeGaps,
+      runInterrogate and mergeInterrogationAnswers are Effects reading the
+      architecture spec through FsService; the findings, their ids and order,
+      the answer merge, the halt and clear results and the unknown-finding
+      refusal (GXT_INVALID_ARGUMENT) are unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: a337048b8c31
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0460.s3-6d-interrogate-legislate-git-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0460.json, packages/missions/src/git/git-hooks.ts,
+      packages/missions/src/git/git-proof.ts,
+      packages/missions/src/interrogate/answers.ts,
+      packages/missions/src/interrogate/gaps.ts,
+      packages/missions/src/interrogate/run.ts,
+      packages/missions/src/mission-verify/interrogation.ts,
+      packages/missions/src/mission-verify/phase-steps.ts,
+      packages/missions/src/perimeter.ts,
+      packages/missions/src/upgrade/upgrade-apply.ts, src/cli/commands/hooks.ts,
+      src/cli/commands/hook.ts, src/cli/commands/interrogate.ts,
+      src/cli/flows/legislate.ts, src/cli/init/init-tutorial.ts,
+      src/cli/mcp/mcp-check-signature.ts, src/cli/mcp/mcp-draft-legislation.ts,
+      src/cli/mcp/mcp-interrogate.ts, src/cli/program-workflow.ts,
+      src/cli/tests/contract-schema.test.ts, src/cli/tests/git-hooks.test.ts,
+      src/cli/tests/git-proof.test.ts, src/cli/tests/hook.test.ts,
+      src/cli/tests/interrogate-gaps.test.ts,
+      src/cli/tests/interrogate-halt.test.ts,
+      src/cli/tests/interrogate-verify-roundtrip.test.ts,
+      src/cli/tests/planner-signature.test.ts, src/cli/tests/sync-range.test.ts.
+      Changed: packages/missions/src/git (git-proof.ts:
+      assertPlannerMissionProof, findPlannerStamp, listCommitChangedPaths,
+      missionPathRepoRelative and plannerMissionStamped as Effects over
+      GitService and FsService, the GantryUserErrors as refusals with their
+      mapped codes and legacy messages, the two plain Errors
+      GXT_INVALID_ARGUMENT and GXT_VERIFY_GIT_FAILED; git-hooks.ts: hooks
+      status, install, uninstall and pre-push range helpers as Effects),
+      packages/missions/src/interrogate (gaps.ts, run.ts and answers.ts as
+      Effects, the arch bridge removed); mission-verify/phase-steps.ts and
+      interrogation.ts and upgrade/upgrade-apply.ts yield them, keeping their
+      catch-all outcomes; the unported callers (perimeter.ts, the CLI hook,
+      hooks, interrogate and legislate flows, the MCP interrogate, draft and
+      check-signature tools, init-tutorial.ts) bridge them; gxt_check_signature
+      and the legislate command read refusals through asGantryUserError; the
+      tests keep their inputs and expected values, bridged, two asserting a
+      refusal instead of a thrown GantryUserError; ADR-0064 Conventions gains
+      the S3.6d bullet; ARCH_BASELINE.json raised. Not changed: messages, fix
+      hints, exit codes of the git-proof codes, conformance goldens,
+      legislate/."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: b4974aa295c5
+    kind: adr_conflict
+    question: Intent may relate to ADR-0057. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0057 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No dependency-update automation change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0057
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0460.s3-6d-interrogate-legislate-git-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0460.json, packages/missions/src/git/git-hooks.ts,
+      packages/missions/src/git/git-proof.ts,
+      packages/missions/src/interrogate/answers.ts,
+      packages/missions/src/interrogate/gaps.ts,
+      packages/missions/src/interrogate/run.ts,
+      packages/missions/src/mission-verify/interrogation.ts,
+      packages/missions/src/mission-verify/phase-steps.ts,
+      packages/missions/src/perimeter.ts,
+      packages/missions/src/upgrade/upgrade-apply.ts, src/cli/commands/hooks.ts,
+      src/cli/commands/hook.ts, src/cli/commands/interrogate.ts,
+      src/cli/flows/legislate.ts, src/cli/init/init-tutorial.ts,
+      src/cli/mcp/mcp-check-signature.ts, src/cli/mcp/mcp-draft-legislation.ts,
+      src/cli/mcp/mcp-interrogate.ts, src/cli/program-workflow.ts,
+      src/cli/tests/contract-schema.test.ts, src/cli/tests/git-hooks.test.ts,
+      src/cli/tests/git-proof.test.ts, src/cli/tests/hook.test.ts,
+      src/cli/tests/interrogate-gaps.test.ts,
+      src/cli/tests/interrogate-halt.test.ts,
+      src/cli/tests/interrogate-verify-roundtrip.test.ts,
+      src/cli/tests/planner-signature.test.ts, src/cli/tests/sync-range.test.ts.
+      Changed: packages/missions/src/git (git-proof.ts:
+      assertPlannerMissionProof, findPlannerStamp, listCommitChangedPaths,
+      missionPathRepoRelative and plannerMissionStamped as Effects over
+      GitService and FsService, the GantryUserErrors as refusals with their
+      mapped codes and legacy messages, the two plain Errors
+      GXT_INVALID_ARGUMENT and GXT_VERIFY_GIT_FAILED; git-hooks.ts: hooks
+      status, install, uninstall and pre-push range helpers as Effects),
+      packages/missions/src/interrogate (gaps.ts, run.ts and answers.ts as
+      Effects, the arch bridge removed); mission-verify/phase-steps.ts and
+      interrogation.ts and upgrade/upgrade-apply.ts yield them, keeping their
+      catch-all outcomes; the unported callers (perimeter.ts, the CLI hook,
+      hooks, interrogate and legislate flows, the MCP interrogate, draft and
+      check-signature tools, init-tutorial.ts) bridge them; gxt_check_signature
+      and the legislate command read refusals through asGantryUserError; the
+      tests keep their inputs and expected values, bridged, two asserting a
+      refusal instead of a thrown GantryUserError; ADR-0064 Conventions gains
+      the S3.6d bullet; ARCH_BASELINE.json raised. Not changed: messages, fix
+      hints, exit codes of the git-proof codes, conformance goldens, legislate/.
+      Owner decisions (2026-12-19, approved in chat): (1) S3.6d lands as one
+      slice (interrogate, legislate, git); (2) the two plain Errors in git-proof
+      become refusals with existing codes: a mission outside the repository
+      GXT_INVALID_ARGUMENT, a failed git show GXT_VERIFY_GIT_FAILED, exit 2,
+      messages unchanged; (3) the draft as shown: git-proof, the hook helpers
+      and interrogation on Effect over GitService and FsService, the git-proof
+      GantryUserErrors as refusals with their codes and legacy messages, callers
+      bridged; (4) an arch baseline raise. No trace rows: the evidence is
+      .gitagent/runs/MSN-0460.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 1e1728cd275d18a5ae755af5682116b78addb8fb83408e0c94ef132343db174e
+declared_paths:
+  - .gitagent/missions/MSN-0460.s3-6d-interrogate-legislate-git-effect.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0460.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - packages/missions/src/git/git-hooks.ts
+  - packages/missions/src/git/git-proof.ts
+  - packages/missions/src/interrogate/answers.ts
+  - packages/missions/src/interrogate/gaps.ts
+  - packages/missions/src/interrogate/run.ts
+  - packages/missions/src/mission-verify/interrogation.ts
+  - packages/missions/src/mission-verify/phase-steps.ts
+  - packages/missions/src/perimeter.ts
+  - packages/missions/src/upgrade/upgrade-apply.ts
+  - src/cli/commands/hook.ts
+  - src/cli/commands/hooks.ts
+  - src/cli/commands/interrogate.ts
+  - src/cli/flows/legislate.ts
+  - src/cli/init/init-tutorial.ts
+  - src/cli/mcp/mcp-check-signature.ts
+  - src/cli/mcp/mcp-draft-legislation.ts
+  - src/cli/mcp/mcp-interrogate.ts
+  - src/cli/program-workflow.ts
+  - src/cli/tests/contract-schema.test.ts
+  - src/cli/tests/git-hooks.test.ts
+  - src/cli/tests/git-proof.test.ts
+  - src/cli/tests/hook.test.ts
+  - src/cli/tests/interrogate-gaps.test.ts
+  - src/cli/tests/interrogate-halt.test.ts
+  - src/cli/tests/interrogate-verify-roundtrip.test.ts
+  - src/cli/tests/planner-signature.test.ts
+  - src/cli/tests/sync-range.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0460.s3-6d-interrogate-legislate-git-effect.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0460.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - packages/missions/src/git/git-hooks.ts
+    - packages/missions/src/git/git-proof.ts
+    - packages/missions/src/interrogate/answers.ts
+    - packages/missions/src/interrogate/gaps.ts
+    - packages/missions/src/interrogate/run.ts
+    - packages/missions/src/mission-verify/interrogation.ts
+    - packages/missions/src/mission-verify/phase-steps.ts
+    - packages/missions/src/perimeter.ts
+    - packages/missions/src/upgrade/upgrade-apply.ts
+    - src/cli/commands/hook.ts
+    - src/cli/commands/hooks.ts
+    - src/cli/commands/interrogate.ts
+    - src/cli/flows/legislate.ts
+    - src/cli/init/init-tutorial.ts
+    - src/cli/mcp/mcp-check-signature.ts
+    - src/cli/mcp/mcp-draft-legislation.ts
+    - src/cli/mcp/mcp-interrogate.ts
+    - src/cli/program-workflow.ts
+    - src/cli/tests/contract-schema.test.ts
+    - src/cli/tests/git-hooks.test.ts
+    - src/cli/tests/git-proof.test.ts
+    - src/cli/tests/hook.test.ts
+    - src/cli/tests/interrogate-gaps.test.ts
+    - src/cli/tests/interrogate-halt.test.ts
+    - src/cli/tests/interrogate-verify-roundtrip.test.ts
+    - src/cli/tests/planner-signature.test.ts
+    - src/cli/tests/sync-range.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 4fc778c32f48e904f1635680fe4107147ceeb2e2a60a00a51d8b2be2f73fc351

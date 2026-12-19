@@ -124,7 +124,7 @@ export function handleDraftLegislation(
     }
   }
 
-  const interrogate = runInterrogate({
+  const interrogate = runBridgeSync(runInterrogate({
     root,
     manifest,
     intent: input.title,
@@ -134,7 +134,7 @@ export function handleDraftLegislation(
     paths: input.paths ?? [],
     interrogation: input.interrogation,
     tmvcRoots,
-  });
+  }), bridgePlatform());
 
   if (interrogate.status === "halt") {
     return mcpError(

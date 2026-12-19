@@ -2,7 +2,7 @@ import type { GateExecutionResult } from "../gate-adapters/gate-adapter-types.js
 // MSN-0451 (#400 S3.3a): the git-proof, gate and trace phases as Effects. Git proof and the trace checks are ported in
 // later slices (S3.6, S3.7) and run here through `unported`. MSN-0452 (#400 S3.3b): the gate adapter and its log are
 // Effects over ProcService and FsService.
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { errorMessage } from "#core/user-error.js";
 import { assertPlannerMissionProof } from "../git/git-proof.js";
 import { resolveGateWorkDir } from "../gate.js";
@@ -22,7 +22,7 @@ import type { VerifyEvaluation } from "./options.js";
 import type { TraceVerifyWarning } from "../trace-quote.js";
 import { resolveGateExecAdapter } from "../gate-adapters/registry.js";
 import { ensureGateLogPath, readGateLogText } from "../gate-log-writer.js";
-import type { FsService, ProcService } from "#git/services.js";
+import type { FsService, GitService, ProcService } from "#git/services.js";
 import { type MissionVerifyRefusal, unported } from "./io.js";
 
 function parseDeclaredAnchorLine(anchor: string): number {
@@ -49,21 +49,16 @@ export function evaluateGitProof(
   mission: ParsedMission,
   options: VerifyEvaluation,
   executorLogPath: string,
-): Effect.Effect<GitProofOutcome> {
-  // Whatever the proof throws is the git_proof failure, as in 4.x.
-  return Effect.sync(() => {
-    try {
-      const gitProofWarnings: string[] = [];
-      const proofMsnId = assertPlannerMissionProof(root, mission.rawPath, {
-        msnId: mission.msnId ?? undefined,
-        scanDepth: options.scanDepth,
-        warnings: gitProofWarnings,
-      });
-      return { kind: "ok", proofMsnId, warnings: gitProofWarnings };
-    } catch (e) {
-      return { kind: "fail", failure: gitProofFailure(executorLogPath, errorMessage(e)) };
-    }
-  });
+): Effect.Effect<GitProofOutcome, never, GitService | FsService> {
+  const gitProofWarnings: string[] = [];
+  // Whatever the proof fails or dies with is the git_proof failure, as in 4.x.
+  return assertPlannerMissionProof(root, mission.rawPath, { msnId: mission.msnId ?? undefined, scanDepth: options.scanDepth, warnings: gitProofWarnings }).pipe(
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: every git-proof failure is the git_proof finding with its message
+    Effect.matchCause({
+      onFailure: (cause): GitProofOutcome => ({ kind: "fail", failure: gitProofFailure(executorLogPath, errorMessage(Cause.squash(cause))) }),
+      onSuccess: (proofMsnId): GitProofOutcome => ({ kind: "ok", proofMsnId, warnings: gitProofWarnings }),
+    }),
+  );
 }
 
 type GatePhaseOutcome =

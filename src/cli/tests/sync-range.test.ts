@@ -1,6 +1,8 @@
 // MSN-0432: a merge that brings the default branch into an integration branch (main into release/5.0) is judged on its
 // own commits. Commits main already holds were verified there; main's missions are not verified again; a merge's
 // hand-resolved files are reported; with no remote-tracking default branch every range is judged as before.
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -180,9 +182,9 @@ test("MSN-0432: with no remote-tracking default branch the sync range is judged 
 
 test("MSN-0432: pre-push judges only what unpushed commits change; null without a remote-tracking branch", () => {
   const { dir } = syncRepo();
-  assert.deepEqual([...(pathsChangedByUnpushedCommits(dir, "HEAD", "origin") ?? ["null"])], [], "a clean sync merge changes nothing of its own");
+  assert.deepEqual([...(runBridgeSync(pathsChangedByUnpushedCommits(dir, "HEAD", "origin"), bridgePlatform()) ?? ["null"])], [], "a clean sync merge changes nothing of its own");
   missionCommit(dir, "MSN-0003", "own.txt");
-  assert.deepEqual([...(pathsChangedByUnpushedCommits(dir, "HEAD", "origin") ?? [])].sort(), [missionRel("MSN-0003"), "src/own.txt"]);
+  assert.deepEqual([...(runBridgeSync(pathsChangedByUnpushedCommits(dir, "HEAD", "origin"), bridgePlatform()) ?? [])].sort(), [missionRel("MSN-0003"), "src/own.txt"]);
   const bare = syncRepo({ remote: false });
-  assert.equal(pathsChangedByUnpushedCommits(bare.dir, "HEAD", "origin"), null);
+  assert.equal(runBridgeSync(pathsChangedByUnpushedCommits(bare.dir, "HEAD", "origin"), bridgePlatform()), null);
 });

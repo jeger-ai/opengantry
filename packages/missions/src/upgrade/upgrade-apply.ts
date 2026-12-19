@@ -1,8 +1,8 @@
 import crypto from "node:crypto";
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { fromGantryUserError, refusal, type Refusal } from "#core/refusal.js";
-import { type FsError, FsService } from "#git/services.js";
+import { type FsError, FsService, type GitService } from "#git/services.js";
 import path from "node:path";
 import YAML from "yaml";
 import { EXIT_CODE } from "#core/exit-codes.js";
@@ -37,7 +37,7 @@ export interface UpgradeApplyResult {
   merged?: MergedFragment[];
 }
 
-type Apply<A> = Effect.Effect<A, Refusal | FsError, FsService>;
+type Apply<A> = Effect.Effect<A, Refusal | FsError, FsService | GitService>;
 
 const exists = (abs: string): Apply<boolean> => Effect.flatMap(Effect.service(FsService), (fsys) => Effect.map(fsys.stat(abs, { follow: true }), (k) => k !== null));
 
@@ -134,11 +134,9 @@ export function runUpgradeApply(options: RunUpgradeApplyOptions): Apply<UpgradeA
     const payload = yield* missionPayload(repoRoot, missionAbs);
 
     const warnings: string[] = [];
-    try {
-      assertPlannerMissionProof(repoRoot, missionAbs, { warnings });
-    } catch (e) {
-      return { status: "blocked", message: errorMessage(e) } satisfies UpgradeApplyResult;
-    }
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: any git-proof failure is the blocked result with its message, as the catch was
+    const proof = yield* Effect.exit(assertPlannerMissionProof(repoRoot, missionAbs, { warnings }));
+    if (proof._tag === "Failure") return { status: "blocked", message: errorMessage(Cause.squash(proof.cause)) } satisfies UpgradeApplyResult;
 
     try {
       assertMcpSubstrateUpgradeWritePaths(loadManifest(repoRoot), payload.planned_writes);
