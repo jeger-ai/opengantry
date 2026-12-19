@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import type { VerifyPhaseResult, VerifyPhaseSuccess } from "#missions/mission-verify/engine.js";
 import { CLI_VERSION } from "../version.gen.js";
 import type { ResolvedMissionArg } from "./mission-arg.js";
@@ -145,7 +147,7 @@ function withContextFields<T extends VerifyResultPayload>(
 }
 
 export function presentJsonFromResult(ctx: VerifyPresentContext, run: VerifyRun): VerifyPresentResult {
-  if (run.ok) clearRemediationSnapshot(ctx.root);
+  if (run.ok) runBridgeSync(clearRemediationSnapshot(ctx.root), bridgePlatform());
   const payload = withContextFields(
     run.ok ? buildVerifyResultPayloadFromPhaseResult(ctx.root, ctx.mission, run.result) : run.persisted,
     ctx,
@@ -157,7 +159,7 @@ export function presentJsonFromResult(ctx: VerifyPresentContext, run: VerifyRun)
 /** Init failures feed the remediation snapshot too (no msn_id, so the findings breaker never trips). */
 function persistedInitFailure(ctx: VerifyPresentContext, error: unknown): VerifyFailedPayload {
   const payload = withContextFields(initFailurePayload(error), ctx);
-  persistVerifyFailure(ctx.root, payload, { mission_file_path: ctx.options.mission });
+  runBridgeSync(persistVerifyFailure(ctx.root, payload, { mission_file_path: ctx.options.mission }), bridgePlatform());
   return payload;
 }
 
@@ -189,7 +191,7 @@ export function presentHumanInitFailure(
 export function presentHuman(ctx: VerifyPresentContext, run: VerifyRun): VerifyPresentResult {
   const reporter = ctx.reporter;
   if (run.ok) {
-    clearRemediationSnapshot(ctx.root);
+    runBridgeSync(clearRemediationSnapshot(ctx.root), bridgePlatform());
     presentVerifySuccess(reporter, run.result);
     return { ok: true, exitCode: 0 };
   }

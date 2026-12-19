@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -55,7 +57,7 @@ function work(dest: string, msn: string, files: Record<string, string>): string 
 }
 
 function runPhase(dest: string, msn: string, options: { record?: boolean } = {}) {
-  return evaluateContractPhase({
+  return runBridgeSync(evaluateContractPhase({
     root: dest,
     manifest: loadManifest(dest),
     mission: parseMissionFile(dest, missionRel(msn)),
@@ -63,7 +65,7 @@ function runPhase(dest: string, msn: string, options: { record?: boolean } = {})
     executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
     proofMsnId: msn,
     missionRel: missionRel(msn),
-  });
+  }), bridgePlatform());
 }
 
 const recordJson = (msn: string, head: string): string => `${JSON.stringify({ msn_id: msn, head })}\n`;

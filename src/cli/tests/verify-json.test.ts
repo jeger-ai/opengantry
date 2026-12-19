@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -157,7 +159,7 @@ test("runVerify --json gate failure matches handleVerify field subset", async ()
     process.chdir(dest);
     try {
       const mcp = (await handleVerify({ mission_file_path: ".gitagent/missions/m.yaml" })) as VerifyFailedPayload;
-      clearRemediationSnapshot(dest);
+      runBridgeSync(clearRemediationSnapshot(dest), bridgePlatform());
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
         await runVerify({
@@ -289,7 +291,7 @@ test("runVerify --json: gate_adapter tsc populates line-level findings with a st
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
 
   const first = await runVerifyJsonInRepo(dest, ".gitagent/missions/m.yaml", { executorLog: "EXECUTOR_LOG.md" });
-  clearRemediationSnapshot(dest);
+  runBridgeSync(clearRemediationSnapshot(dest), bridgePlatform());
   const second = await runVerifyJsonInRepo(dest, ".gitagent/missions/m.yaml", { executorLog: "EXECUTOR_LOG.md" });
 
   assert.equal(first.payload.status, "failed");

@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 /**
  * The admission journal file and its run-record anchor (issue #356 slice 3, owner decision Q6): one exclusive lock with
  * no stale takeover, fsynced appends, a cap that refuses rather than drops, and verify catching a cut or a rewrite.
@@ -87,47 +89,47 @@ test("the cap refuses new records, lets an outcome use the reserve, and drops no
 
 test("run record: the anchor binds the journal; a later append still matches", () => {
   const { root, journal } = journalWith(2);
-  const anchor = admissionJournalAnchorForRecord(root);
+  const anchor = runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform());
   assert.deepEqual(anchor, { path: ADMISSION_JOURNAL_REL, count: 2, head_digest: journal.anchor.headDigest });
   journal.append(receipt(5));
-  assert.equal(admissionJournalProblem(root, anchor), null);
+  assert.equal(runBridgeSync(admissionJournalProblem(root, anchor), bridgePlatform()), null);
 });
 
 test("run record: no journal, no anchor (the field stays absent)", () => {
   const { root } = brokerRepo();
-  assert.equal(admissionJournalAnchorForRecord(root), undefined);
+  assert.equal(runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform()), undefined);
 });
 
 test("run record: verify detects a journal truncated at a record boundary", () => {
   const { root, file } = journalWith(3);
-  const anchor = admissionJournalAnchorForRecord(root);
+  const anchor = runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform());
   const lines = fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
   fs.writeFileSync(file, `${lines.slice(0, 2).join("\n")}\n`);
-  assert.match(admissionJournalProblem(root, anchor) ?? "", /truncated/);
+  assert.match(runBridgeSync(admissionJournalProblem(root, anchor), bridgePlatform()) ?? "", /truncated/);
 });
 
 test("run record: verify detects a journal rewritten from genesis with the same count", () => {
   const { root, file } = journalWith(3);
-  const anchor = admissionJournalAnchorForRecord(root);
+  const anchor = runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform());
   fs.rmSync(file);
   const { journal } = AdmissionJournalFile.open(file);
   for (let i = 10; i < 13; i += 1) journal.append(receipt(i));
-  assert.match(admissionJournalProblem(root, anchor) ?? "", /anchor_mismatch/);
+  assert.match(runBridgeSync(admissionJournalProblem(root, anchor), bridgePlatform()) ?? "", /anchor_mismatch/);
 });
 
 test("run record: verify detects a deleted journal and a malformed anchor field", () => {
   const { root, file } = journalWith(1);
-  const anchor = admissionJournalAnchorForRecord(root)!;
+  const anchor = runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform())!;
   fs.rmSync(file);
-  assert.match(admissionJournalProblem(root, anchor) ?? "", /missing/);
-  assert.match(admissionJournalProblem(root, { ...anchor, count: -1 }) ?? "", /malformed/);
-  assert.match(admissionJournalProblem(root, { ...anchor, path: "../elsewhere" }) ?? "", /malformed/);
+  assert.match(runBridgeSync(admissionJournalProblem(root, anchor), bridgePlatform()) ?? "", /missing/);
+  assert.match(runBridgeSync(admissionJournalProblem(root, { ...anchor, count: -1 }), bridgePlatform()) ?? "", /malformed/);
+  assert.match(runBridgeSync(admissionJournalProblem(root, { ...anchor, path: "../elsewhere" }), bridgePlatform()) ?? "", /malformed/);
 });
 
 test("run record: --record refuses to bind an anchor to a damaged journal", () => {
   const { root, file } = journalWith(2);
   fs.appendFileSync(file, "{\"half\":");
-  assert.throws(() => admissionJournalAnchorForRecord(root), /GXT_ADMISSION_JOURNAL_INVALID|does not verify/);
+  assert.throws(() => runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform()), /GXT_ADMISSION_JOURNAL_INVALID|does not verify/);
 });
 
 test("run record: a journal problem is a mismatch finding (GXT_RUN_RECORD_MISMATCH)", () => {
@@ -155,7 +157,7 @@ test("the broker's journal is the one the run record binds", async () => {
   const { root, outside } = brokerRepo();
   const { broker } = openBroker(root, writePolicy(path.join(outside, "policy.json")));
   await broker.handle(writeMessage(broker, root, "a.txt", "x"));
-  assert.equal(admissionJournalAnchorForRecord(root)?.count, 3);
+  assert.equal(runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform())?.count, 3);
 });
 
 // --- review round (PR #370): short writes, the denial budget, and the anchor where no journal exists ------------------
@@ -228,18 +230,18 @@ test("refusal receipts have their own budget: once spent they are refused, and d
 
 test("anchor (owner decision (a)): a clone without an admission dir is labelled not verified here, never failed or verified", () => {
   const { root } = journalWith(2);
-  const anchor = admissionJournalAnchorForRecord(root)!;
+  const anchor = runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform())!;
   const { root: clone } = brokerRepo();
-  const check = checkAdmissionJournalAnchor(clone, anchor);
+  const check = runBridgeSync(checkAdmissionJournalAnchor(clone, anchor), bridgePlatform());
   assert.equal(check.status, "not_verified_here");
   assert.match(check.status === "not_verified_here" ? check.detail : "", /anchors 2 admission journal records/);
-  assert.equal(admissionJournalProblem(clone, anchor), null);
+  assert.equal(runBridgeSync(admissionJournalProblem(clone, anchor), bridgePlatform()), null);
 });
 
 test("anchor: its format is checked strictly even where the journal cannot be", () => {
   const { root } = brokerRepo();
   const good = { path: ADMISSION_JOURNAL_REL, count: 2, head_digest: "d".repeat(64) };
-  assert.equal(checkAdmissionJournalAnchor(root, good).status, "not_verified_here");
+  assert.equal(runBridgeSync(checkAdmissionJournalAnchor(root, good), bridgePlatform()).status, "not_verified_here");
   for (const bad of [
     { ...good, extra: 1 },
     { ...good, count: 1.5 },
@@ -251,31 +253,31 @@ test("anchor: its format is checked strictly even where the journal cannot be", 
     [good],
     null,
   ]) {
-    assert.equal(checkAdmissionJournalAnchor(root, bad).status, "mismatch", JSON.stringify(bad));
+    assert.equal(runBridgeSync(checkAdmissionJournalAnchor(root, bad), bridgePlatform()).status, "mismatch", JSON.stringify(bad));
   }
 });
 
 test("anchor: a local journal truncated, or an admission dir whose journal was deleted, still fails", () => {
   const { root, file } = journalWith(3);
-  const anchor = admissionJournalAnchorForRecord(root)!;
+  const anchor = runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform())!;
   const lines = fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
   fs.writeFileSync(file, `${lines.slice(0, 1).join("\n")}\n`);
-  assert.equal(checkAdmissionJournalAnchor(root, anchor).status, "mismatch");
+  assert.equal(runBridgeSync(checkAdmissionJournalAnchor(root, anchor), bridgePlatform()).status, "mismatch");
   fs.rmSync(file);
-  assert.equal(checkAdmissionJournalAnchor(root, anchor).status, "mismatch", "the admission dir exists, its journal is gone");
+  assert.equal(runBridgeSync(checkAdmissionJournalAnchor(root, anchor), bridgePlatform()).status, "mismatch", "the admission dir exists, its journal is gone");
 });
 
 test("anchor: an admission dir removed on a host where a broker served the repository fails, not 'not verified here'", () => {
   const { root, file } = journalWith(2);
-  const anchor = admissionJournalAnchorForRecord(root)!;
+  const anchor = runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform())!;
   fs.rmSync(path.dirname(file), { recursive: true });
   const saved = process.env.GANTRY_STATE_DIR;
   const state = fs.mkdtempSync(path.join(os.tmpdir(), "og-state-"));
   process.env.GANTRY_STATE_DIR = state;
   try {
-    assert.equal(checkAdmissionJournalAnchor(root, anchor).status, "not_verified_here");
+    assert.equal(runBridgeSync(checkAdmissionJournalAnchor(root, anchor), bridgePlatform()).status, "not_verified_here");
     fs.mkdirSync(brokerStateDir(root, path.dirname(path.dirname(path.dirname(file)))), { recursive: true });
-    const check = checkAdmissionJournalAnchor(root, anchor);
+    const check = runBridgeSync(checkAdmissionJournalAnchor(root, anchor), bridgePlatform());
     assert.equal(check.status, "mismatch");
     assert.match(check.status === "mismatch" ? check.problem : "", /broker served this repository/);
   } finally {
@@ -301,7 +303,7 @@ function phaseRepo() {
   const ctx = () => ({ root: dest, manifest: loadManifest(dest), mission: parseMissionFile(dest, missionRel), options: {}, executorLogPath: path.join(dest, "EXECUTOR_LOG.md") });
   const recordFile = path.join(dest, ".gitagent", "runs", `${msn}.json`);
   const record = (): void => {
-    writeRunRecord(ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" });
+    runBridgeSync(writeRunRecord(ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" }), bridgePlatform());
     gitCommit(dest, `[${msn}] Run record`, planner);
   };
   return { msn, planner, dest, ctx, recordFile, record };
@@ -315,13 +317,13 @@ test("verify's run-record phase: an anchor not verifiable here passes with a vis
   journal.append(receipt(1));
   record();
   assert.equal((JSON.parse(fs.readFileSync(recordFile, "utf8")) as RunRecord).admission_journal?.count, 2);
-  assert.deepEqual(evaluateRunRecordPhase(ctx(), msn), { kind: "ok", recordPath: `.gitagent/runs/${msn}.json`, notes: [] }, "verified where the journal lives");
+  assert.deepEqual(runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform()), { kind: "ok", recordPath: `.gitagent/runs/${msn}.json`, notes: [] }, "verified where the journal lives");
 
   // The same record in a clone without the admission dir: passes, labelled.
   const admissionDir = path.dirname(admissionJournalPath(dest)!);
   const moved = `${admissionDir}.moved`;
   fs.renameSync(admissionDir, moved);
-  const labelled = evaluateRunRecordPhase(ctx(), msn);
+  const labelled = runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform());
   assert.equal(labelled.kind, "ok");
   assert.match(labelled.kind === "ok" ? (labelled.notes[0] ?? "") : "", new RegExp(`^${ADMISSION_JOURNAL_NOT_VERIFIED_LABEL} \\(`));
 
@@ -329,7 +331,7 @@ test("verify's run-record phase: an anchor not verifiable here passes with a vis
   fs.renameSync(moved, admissionDir);
   const file = admissionJournalPath(dest)!;
   fs.writeFileSync(file, `${fs.readFileSync(file, "utf8").split("\n")[0]}\n`);
-  const failed = evaluateRunRecordPhase(ctx(), msn);
+  const failed = runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform());
   assert.equal(failed.kind, "fail");
   assert.match(failed.kind === "fail" ? failed.failure.message : "", /RUN RECORD MISMATCH: the admission journal does not match/);
 });
@@ -367,13 +369,13 @@ test("anchor removed: a run record without admission_journal fails where the loc
   withEnv(freshHomeAndState(), () => {
     const { journal } = AdmissionJournalFile.open(admissionJournalPath(dest)!);
     journal.append(receipt(0));
-    writeRunRecord(ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" });
+    runBridgeSync(writeRunRecord(ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" }), bridgePlatform());
     const rec = JSON.parse(fs.readFileSync(recordFile, "utf8")) as RunRecord;
     assert.equal(rec.admission_journal?.count, 1);
     delete rec.admission_journal;
     fs.writeFileSync(recordFile, `${JSON.stringify(rec, null, 2)}\n`);
     gitCommit(dest, `[${msn}] Run record`, planner);
-    const out = evaluateRunRecordPhase(ctx(), msn);
+    const out = runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform());
     assert.equal(out.kind, "fail", JSON.stringify(out));
     assert.match(out.kind === "fail" ? out.failure.message : "", /RUN RECORD MISMATCH: .*no admission_journal anchor/);
   });
@@ -385,7 +387,7 @@ test("anchor removed: a run record without admission_journal fails where this us
   withEnv(env, () => {
     record();
     fs.mkdirSync(brokerStateDir(dest, gitDirOf(dest)), { recursive: true });
-    const out = evaluateRunRecordPhase(ctx(), msn);
+    const out = runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform());
     assert.equal(out.kind, "fail", JSON.stringify(out));
     assert.match(out.kind === "fail" ? out.failure.message : "", /no admission_journal anchor.*broker served this repository/);
   });
@@ -395,7 +397,7 @@ test("no anchor and no local journal or broker state: the record passes without 
   const { msn, ctx, record } = phaseRepo();
   withEnv(freshHomeAndState(), () => {
     record();
-    const out = evaluateRunRecordPhase(ctx(), msn);
+    const out = runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform());
     assert.equal(out.kind, "ok", JSON.stringify(out));
     assert.deepEqual(out.kind === "ok" && out.notes, []);
   });
@@ -411,21 +413,21 @@ test("a broker that served the repository but journaled nothing: --record writes
     record();
     const rec = JSON.parse(fs.readFileSync(recordFile, "utf8")) as RunRecord;
     assert.deepEqual(rec.admission_journal, { path: ADMISSION_JOURNAL_REL, count: 0, head_digest: "0".repeat(64) });
-    assert.deepEqual(evaluateRunRecordPhase(ctx(), msn), { kind: "ok", recordPath: `.gitagent/runs/${msn}.json`, notes: [] });
+    assert.deepEqual(runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform()), { kind: "ok", recordPath: `.gitagent/runs/${msn}.json`, notes: [] });
     // With the admission dir gone, the zero-record anchor still holds where the broker served.
     fs.rmSync(path.dirname(admissionJournalPath(dest)!), { recursive: true });
-    assert.deepEqual(evaluateRunRecordPhase(ctx(), msn), { kind: "ok", recordPath: `.gitagent/runs/${msn}.json`, notes: [] });
+    assert.deepEqual(runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform()), { kind: "ok", recordPath: `.gitagent/runs/${msn}.json`, notes: [] });
   });
 });
 
 test("anchor: an admission dir that cannot be read (EACCES) is a mismatch, never 'absent'", { skip: isRoot ? "root ignores directory permissions" : false }, () => {
   const { root, file } = journalWith(2);
-  const anchor = admissionJournalAnchorForRecord(root)!;
+  const anchor = runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform())!;
   const opengantry = path.dirname(path.dirname(file));
   withEnv(freshHomeAndState(), () => {
     fs.chmodSync(opengantry, 0o000);
     try {
-      const check = checkAdmissionJournalAnchor(root, anchor);
+      const check = runBridgeSync(checkAdmissionJournalAnchor(root, anchor), bridgePlatform());
       assert.equal(check.status, "mismatch", JSON.stringify(check));
       assert.match(check.status === "mismatch" ? check.problem : "", /EACCES/);
     } finally {
@@ -436,14 +438,14 @@ test("anchor: an admission dir that cannot be read (EACCES) is a mismatch, never
 
 test("anchor: GANTRY_STATE_DIR set elsewhere does not hide a broker recorded in the default ~/.opengantry", () => {
   const { root, file } = journalWith(2);
-  const anchor = admissionJournalAnchorForRecord(root)!;
+  const anchor = runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform())!;
   fs.rmSync(path.dirname(file), { recursive: true });
   const env = freshHomeAndState();
   withEnv(env, () => {
-    assert.equal(checkAdmissionJournalAnchor(root, anchor).status, "not_verified_here");
+    assert.equal(runBridgeSync(checkAdmissionJournalAnchor(root, anchor), bridgePlatform()).status, "not_verified_here");
     // The broker ran with the default state dir; verify now runs with an override pointing elsewhere.
     withEnv({ GANTRY_STATE_DIR: undefined }, () => fs.mkdirSync(brokerStateDir(root, gitDirOf(root)), { recursive: true }));
-    const check = checkAdmissionJournalAnchor(root, anchor);
+    const check = runBridgeSync(checkAdmissionJournalAnchor(root, anchor), bridgePlatform());
     assert.equal(check.status, "mismatch", JSON.stringify(check));
     assert.match(check.status === "mismatch" ? check.problem : "", /broker served this repository/);
   });
@@ -451,7 +453,7 @@ test("anchor: GANTRY_STATE_DIR set elsewhere does not hide a broker recorded in 
 
 test("anchor: a state dir that cannot be searched (EACCES) is a failure, not 'no broker ran here'", { skip: isRoot ? "root ignores directory permissions" : false }, () => {
   const { root, file } = journalWith(2);
-  const anchor = admissionJournalAnchorForRecord(root)!;
+  const anchor = runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform())!;
   fs.rmSync(path.dirname(file), { recursive: true });
   const env = freshHomeAndState();
   const admission = path.join(env.GANTRY_STATE_DIR, "admission");
@@ -459,7 +461,7 @@ test("anchor: a state dir that cannot be searched (EACCES) is a failure, not 'no
   withEnv(env, () => {
     fs.chmodSync(admission, 0o000);
     try {
-      const check = checkAdmissionJournalAnchor(root, anchor);
+      const check = runBridgeSync(checkAdmissionJournalAnchor(root, anchor), bridgePlatform());
       assert.equal(check.status, "mismatch", JSON.stringify(check));
       assert.match(check.status === "mismatch" ? check.problem : "", /EACCES/);
     } finally {

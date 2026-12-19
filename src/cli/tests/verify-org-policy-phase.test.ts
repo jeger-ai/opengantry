@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -41,7 +44,7 @@ test("evaluatePolicyPhase: UNPINNED from missing cache reaches VerifyPhaseFailur
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-policy-unpinned-"));
   writeOrgPolicyRepo(dest, getRepoRoot());
   fs.rmSync(path.join(dest, ".gitagent", "history", "policy"), { recursive: true, force: true });
-  const outcome = evaluatePolicyPhase(phaseCtx(dest));
+  const outcome = runBridgeSync(evaluatePolicyPhase(phaseCtx(dest)), bridgePlatform());
   assert.equal(outcome.kind, "fail");
   if (outcome.kind !== "fail") return;
   assert.equal(outcome.failure.phase, "policy");
@@ -55,7 +58,7 @@ test("evaluatePolicyPhase: SIGNATURE_INVALID code reaches VerifyPhaseFailure wit
     code: GXT_ERROR.POLICY_SIGNATURE_INVALID,
     message: "policy commit failed git verify-commit",
   };
-  const outcome = evaluatePolicyPhase(phaseCtx("/tmp"), () => fail);
+  const outcome = runBridgeSync(evaluatePolicyPhase(phaseCtx("/tmp"), () => Effect.succeed(fail)), bridgePlatform());
   assert.equal(outcome.kind, "fail");
   if (outcome.kind !== "fail") return;
   assert.equal(outcome.failure.code, GXT_ERROR.POLICY_SIGNATURE_INVALID);

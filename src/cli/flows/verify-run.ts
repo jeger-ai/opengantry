@@ -1,3 +1,4 @@
+import { runBridgePromise } from "#core/run-bridge.js";
 import { Reporter } from "../output/reporter.js";
 import { assertMissionGatePresent, parseMissionFile } from "#missions/mission/parser.js";
 import { emitPinnedMissionBanner, resolveMissionArg } from "./mission-arg.js";
@@ -55,7 +56,7 @@ async function evaluateOrInitFailure(
 ): Promise<{ ok: true; result: VerifyPhaseResult } | { ok: false; error: unknown }> {
   try {
     assertMissionGatePresent(ctx.mission);
-    const result = await evaluateVerifyPhases(ctx.root, ctx.mission, ctx.options, ctx.manifest);
+    const result = await runBridgePromise(evaluateVerifyPhases(ctx.root, ctx.mission, ctx.options, ctx.manifest), bridgePlatform());
     if (ctx.options.record === true && result.ok && result.outcome === "full") {
       ctx.reporter.info(`gantry verify --record: wrote ${runRecordRelPath(result.proofMsnId)}; commit it (RULES §3)`);
     }
@@ -67,7 +68,7 @@ async function evaluateOrInitFailure(
 
 /** The run record a pass was judged by (or wrote with --record); null for trace-row missions and stubs. */
 function passRunRecord(ctx: VerifyPresentContext, result: VerifyPhaseResult): RunRecord | null {
-  return result.ok && result.runRecordPath ? missionRunRecord(ctx.root, result.proofMsnId) : null;
+  return result.ok && result.runRecordPath ? runBridgeSync(missionRunRecord(ctx.root, result.proofMsnId), bridgePlatform()) : null;
 }
 
 /** `--export`: the envelope 2.0 over the run record of a pass (ADR-0061); a failed verify keeps its own report and writes none. */
@@ -111,10 +112,8 @@ function appendVerifyOutcomeLedger(ctx: VerifyPresentContext, result: VerifyPhas
 function settleRun(ctx: VerifyPresentContext, result: VerifyPhaseResult): VerifyRun {
   if (result.ok) return { ok: true, result };
   const failure = verifyFailure(ctx.root, ctx.mission, result);
-  const persisted = persistVerifyFailure(ctx.root, failure.payload, {
-    mission_file_path: ctx.resolved.missionRel,
-    ...(ctx.mission.msnId ? { msn_id: ctx.mission.msnId } : {}),
-  });
+  const meta = { mission_file_path: ctx.resolved.missionRel, ...(ctx.mission.msnId ? { msn_id: ctx.mission.msnId } : {}) };
+  const persisted = runBridgeSync(persistVerifyFailure(ctx.root, failure.payload, meta), bridgePlatform());
   return { ok: false, result, failure, persisted };
 }
 
@@ -147,10 +146,7 @@ export async function buildVerifyResultPayloadFromOptions(options: VerifyOptions
     const resolved = resolveMissionArg(root, options.mission);
     const mission = parseMissionFile(root, resolved.missionRel);
     assertMissionGatePresent(mission);
-    const payload = await buildVerifyResultPayload(root, manifest, mission, {
-      ...options,
-      mission: resolved.missionRel,
-    });
+    const payload = await runBridgePromise(buildVerifyResultPayload(root, manifest, mission, { ...options, mission: resolved.missionRel }), bridgePlatform());
     return {
       ...payload,
       mission_file_path: resolved.missionRel,

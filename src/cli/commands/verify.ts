@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import { setExitCode } from "../output/cli-io.js";
 import { Reporter, currentReporter } from "../output/reporter.js";
 import { initFailurePayload } from "#missions/mission-verify/payload.js";
@@ -70,7 +72,7 @@ function assertVerifyOptionsCompatible(options: VerifyOptions): void {
 async function runVerifyChangedMissions(options: VerifyOptions, reporter: Reporter): Promise<void> {
   const { root } = loadWorkspace();
   const baseRef = options.baseRef?.trim() || resolveDefaultChangedBaseRef(root);
-  const missions = discoverChangedMissionFiles(root, baseRef);
+  const missions = runBridgeSync(discoverChangedMissionFiles(root, baseRef), bridgePlatform());
   if (missions.length === 0) {
     reporter.info(`gantry verify: no changed mission files vs ${baseRef}`);
     return;
