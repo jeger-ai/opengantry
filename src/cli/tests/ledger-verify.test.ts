@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execSync, spawn } from "node:child_process";
@@ -184,12 +186,12 @@ test("ledger-verify: CAS rejects stale expected-old then retry succeeds", async 
   const cb = await run(commitLedgerEntry(dest, b, tip, false));
   assert.equal(await run(casUpdateLedgerRef(dest, ca, tip)), true);
   assert.equal(await run(casUpdateLedgerRef(dest, cb, tip)), false);
-  const retried = appendLedgerEntry(dest, {
+  const retried = runBridgeSync(appendLedgerEntry(dest, {
     kind: "receipt",
     msn_id: "MSN-0103",
     payload: { verify_status: "passed", source: "retry" },
     sign: false,
-  });
+  }), bridgePlatform());
   assert.equal(retried.msn_id, "MSN-0103");
   const report = await run(verifyLedgerChain(dest));
   assert.equal(report.ok, true);
@@ -205,12 +207,12 @@ test("ledger-append: unreadable tip entry.json is LEDGER_CHAIN_BROKEN and does n
   assert.equal(await run(casUpdateLedgerRef(dest, corrupt, tip)), true);
   assert.throws(
     () =>
-      appendLedgerEntry(dest, {
+      runBridgeSync(appendLedgerEntry(dest, {
         kind: "receipt",
         msn_id: "MSN-0101",
         payload: { verify_status: "passed" },
         sign: false,
-      }),
+      }), bridgePlatform()),
     (err: unknown) => isRefusal(err) && err.gxtCode === GXT_ERROR.LEDGER_CHAIN_BROKEN,
   );
   assert.equal(await run(readLedgerTip(dest)), corrupt);
@@ -240,12 +242,12 @@ exec ${JSON.stringify(realGit)} "$@"
   try {
     assert.throws(
       () =>
-        appendLedgerEntry(dest, {
+        runBridgeSync(appendLedgerEntry(dest, {
           kind: "receipt",
           msn_id: "MSN-0101",
           payload: { verify_status: "passed" },
           sign: false,
-        }),
+        }), bridgePlatform()),
       (err: unknown) => isRefusal(err) && err.gxtCode === GXT_ERROR.LEDGER_CAS_EXHAUSTED,
     );
   } finally {
@@ -278,7 +280,7 @@ exec ${JSON.stringify(realGit)} "$@"
   const started = Date.now();
   try {
     assert.throws(
-      () => appendLedgerEntry(dest, { kind: "receipt", msn_id: "MSN-0101", payload: { verify_status: "passed" }, sign: false }),
+      () => runBridgeSync(appendLedgerEntry(dest, { kind: "receipt", msn_id: "MSN-0101", payload: { verify_status: "passed" }, sign: false }), bridgePlatform()),
       (err: unknown) => isRefusal(err) && err.gxtCode === GXT_ERROR.LEDGER_CAS_EXHAUSTED,
     );
   } finally {
@@ -310,7 +312,7 @@ test("ledger-chain: a pre-4.0 entry with org_id, repository_hash and its old pay
 test("ledger-append: works without any org config and writes no org_id or repository_hash (ADR-0061)", async () => {
   const dest = freshRepo();
   assert.equal(fs.existsSync(path.join(dest, ".gitagent/foreman/ORG.export.local")), false);
-  const entry = appendLedgerEntry(dest, { kind: "receipt", msn_id: "MSN-0100", payload: { verify_status: "passed" }, sign: false });
+  const entry = runBridgeSync(appendLedgerEntry(dest, { kind: "receipt", msn_id: "MSN-0100", payload: { verify_status: "passed" }, sign: false }), bridgePlatform());
   assert.equal("org_id" in entry, false);
   assert.equal("repository_hash" in entry, false);
   assert.equal((await run(verifyLedgerChain(dest))).ok, true);
@@ -323,7 +325,7 @@ test("ledger-append: failure under ledger.mode=local warns and verify still repo
   assert.ok(tip);
   const corrupt = commitBlobAsEntry(dest, tip, "not-json\n");
   assert.equal(await run(casUpdateLedgerRef(dest, corrupt, tip)), true);
-  const result = appendLedgerIfEnabled(dest, "receipt", "MSN-0101", { verify_status: "passed" });
+  const result = runBridgeSync(appendLedgerIfEnabled(dest, "receipt", "MSN-0101", { verify_status: "passed" }), bridgePlatform());
   assert.equal(result.kind, "failed");
   assert.match(ledgerFailureLine(result) ?? "", /GXT_LEDGER_CHAIN_BROKEN/);
   const report = await run(verifyLedgerChain(dest));
@@ -348,15 +350,17 @@ test("ledger-append: stdin/mktree commit is byte-identical entry.json and prev c
 });
 
 function appendInChild(root: string, msnId: string): Promise<{ status: number | null; stderr: string }> {
-  const appendJs = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../packages/missions/src/ledger/ledger-append.js");
+  const dist = (rel: string) => JSON.stringify(pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..", rel)).href);
   const script = `
-    import { appendLedgerEntry } from ${JSON.stringify(pathToFileURL(appendJs).href)};
-    appendLedgerEntry(${JSON.stringify(root)}, {
+    import { appendLedgerEntry } from ${dist("packages/missions/src/ledger/ledger-append.js")};
+    import { runBridgeSync } from ${dist("packages/core/src/run-bridge.js")};
+    import { bridgePlatform } from ${dist("packages/git/src/bridge-platform.js")};
+    runBridgeSync(appendLedgerEntry(${JSON.stringify(root)}, {
       kind: "receipt",
       msn_id: ${JSON.stringify(msnId)},
       payload: { verify_status: "passed" },
       sign: false,
-    });
+    }), bridgePlatform());
   `;
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ["--input-type=module", "-e", script], {

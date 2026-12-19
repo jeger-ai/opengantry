@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import crypto from "node:crypto";
 import { canonicalJson } from "#core/canonical-json.js";
 import { CLI_NAME, REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
@@ -251,10 +253,10 @@ export function runBreakGlassAuditFlow(
       commit: options.breakGlassCommit,
       auditCommit: options.auditCommit === true,
     });
-    const ledger = appendLedgerIfEnabled(root, "break_glass", msnIdOrDefault(mission), {
+    const ledger = runBridgeSync(appendLedgerIfEnabled(root, "break_glass", msnIdOrDefault(mission), {
       reason_sha256: crypto.createHash("sha256").update(reason).digest("hex"),
       error_code: "BREAK_GLASS",
-    });
+    }), bridgePlatform());
     const warnings = [noteWarning, ledgerFailureLine(ledger)].filter((w): w is string => w !== null);
     return {
       kind: "ok",

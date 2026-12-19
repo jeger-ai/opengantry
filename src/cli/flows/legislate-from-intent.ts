@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import fs from "node:fs";
 import { approveContractPrompt } from "./approve-prompt.js";
 import { normalizeContract, parseContractYaml } from "#missions/contract/contract-hash.js";
@@ -15,7 +17,7 @@ export interface FromIntentOptions extends LegislateOptions {
 }
 
 function loadContractFile(file: string): MissionContract {
-  return parseContractYaml(fs.readFileSync(file, "utf8"));
+  return runBridgeSync(parseContractYaml(fs.readFileSync(file, "utf8")), bridgePlatform());
 }
 
 /** Propose (or load) a contract, optionally prompt, then legislate. */
@@ -31,7 +33,7 @@ export async function runLegislateFromIntent(options: FromIntentOptions): Promis
     throw new GantryUserError("INVALID_ARGUMENT", `legislate: ${resolved.reason}`, undefined, 2);
   }
 
-  const proposed = proposeContract({
+  const proposed = runBridgeSync(proposeContract({
     root,
     manifest,
     intent: options.intent,
@@ -39,7 +41,7 @@ export async function runLegislateFromIntent(options: FromIntentOptions): Promis
     paths: options.paths,
     gateCommand: options.gateCommand,
     gateSuccessSubstring: options.gateSuccessSubstring,
-  });
+  }), bridgePlatform());
 
   let contract = options.contractFile?.trim()
     ? loadContractFile(options.contractFile.trim())

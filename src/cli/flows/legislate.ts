@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import fs from "node:fs";
 import path from "node:path";
 import { CLI_NAME } from "#core/constants.js";
@@ -156,12 +158,12 @@ function resolveInterrogationForLegislate(
   const paths = options.paths ?? [];
   let tmvcRoots: string[];
   try {
-    tmvcRoots = resolveEffectiveScope({
+    tmvcRoots = runBridgeSync(resolveEffectiveScope({
       manifest,
       skillKey,
       contract: options.contract ?? null,
-      policy: loadPolicyBundleQuiet(root),
-    }).tmvcRoots;
+      policy: runBridgeSync(loadPolicyBundleQuiet(root), bridgePlatform()),
+    }), bridgePlatform()).tmvcRoots;
   } catch (e) {
     logError(isGantryUserError(e) ? e.message : errorMessage(e));
     return { ok: false };
@@ -253,9 +255,9 @@ function resolveLegislateOutputPath(
 
 function findDuplicateMsnMissionPaths(root: string, msnId: string): string[] {
   const dupes: string[] = [];
-  for (const abs of listMissionFiles(root)) {
+  for (const abs of runBridgeSync(listMissionFiles(root), bridgePlatform())) {
     try {
-      if (extractMsnIdFromMissionPath(abs) === msnId) {
+      if (runBridgeSync(extractMsnIdFromMissionPath(abs), bridgePlatform()) === msnId) {
         dupes.push(formatRepoRelative(root, abs));
       }
     } catch {

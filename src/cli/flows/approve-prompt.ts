@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -24,7 +26,7 @@ export interface ApproveContractInput {
 }
 
 function parseEditedContract(body: string): MissionContract {
-  return parseContractYaml(body);
+  return runBridgeSync(parseContractYaml(body), bridgePlatform());
 }
 
 function editInEditor(contract: MissionContract): MissionContract {

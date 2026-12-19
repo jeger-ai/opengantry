@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { logInfo } from "../output/cli-io.js";
 import { runUserCommand } from "../output/command-boundary.js";
 import { GantryUserError } from "#core/user-error.js";
@@ -14,7 +16,7 @@ export function runPin(options: PinOptions): void {
     const missionArg = options.mission?.trim();
 
     if (!missionArg) {
-      const pinned = readActiveMissionPin(root);
+      const pinned = runBridgeSync(readActiveMissionPin(root), bridgePlatform());
       if (!pinned) {
         throw new GantryUserError(
           "MISSION_REQUIRED",
@@ -27,7 +29,7 @@ export function runPin(options: PinOptions): void {
       return;
     }
 
-    const rel = pinActiveMission(root, missionArg);
+    const rel = runBridgeSync(pinActiveMission(root, missionArg), bridgePlatform());
     logInfo(`Pinned active mission: ${rel}`);
   });
 }
@@ -35,7 +37,7 @@ export function runPin(options: PinOptions): void {
 export function runUnpin(): void {
   runUserCommand({ json: false }, () => {
     const { root } = loadWorkspace();
-    if (!clearActiveMissionPin(root)) {
+    if (!runBridgeSync(clearActiveMissionPin(root), bridgePlatform())) {
       throw new GantryUserError(
         "MISSION_REQUIRED",
         "gantry mission unpin: no active mission pinned",

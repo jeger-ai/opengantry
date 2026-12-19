@@ -303,7 +303,7 @@ function phaseRepo() {
   fs.mkdirSync(path.join(dest, ".gitagent", "missions"), { recursive: true });
   fs.writeFileSync(path.join(dest, missionRel), `msn_id: ${msn}\nskill_key: ui\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows: []\n`);
   gitInitCommit(dest, `[${msn}] Legislate`, planner);
-  const ctx = () => ({ root: dest, manifest: loadManifest(dest), mission: parseMissionFile(dest, missionRel), options: {}, executorLogPath: path.join(dest, "EXECUTOR_LOG.md") });
+  const ctx = () => ({ root: dest, manifest: loadManifest(dest), mission: runBridgeSync(parseMissionFile(dest, missionRel), bridgePlatform()), options: {}, executorLogPath: path.join(dest, "EXECUTOR_LOG.md") });
   const recordFile = path.join(dest, ".gitagent", "runs", `${msn}.json`);
   const record = (): void => {
     runBridgeSync(writeRunRecord(ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" }), bridgePlatform());

@@ -401,7 +401,7 @@ export function checkArchBoundariesForFiles(
     const arch = archLawOfSpec(spec);
     const structural = yield* structuralLawOfSpec(spec, root);
     const inScan = (rel: string): boolean => fileMatchesScanRoots(rel, scanRoots, spec.exclude);
-    const aliases = evaluateImports ? loadImportAliases(root) : null;
+    const aliases = evaluateImports ? yield* loadImportAliases(root) : null;
 
     for (const file of files) {
       const abs = path.isAbsolute(file) ? path.resolve(file) : path.join(root, file);
@@ -576,8 +576,11 @@ function declaredDependencies(repoRoot: string, manifestRel: string): Arch<Decla
 }
 
 /** Runtime import edges among the counted files: static imports and re-exports, alias-aware; `import type` is not an edge. */
-function runtimeImportEdges(repoRoot: string, counted: readonly CountedFile[]): ImportEdge[] {
-  const aliases = loadImportAliases(repoRoot);
+function runtimeImportEdges(repoRoot: string, counted: readonly CountedFile[]): Arch<ImportEdge[]> {
+  return Effect.map(loadImportAliases(repoRoot), (aliases) => importEdgesOf(counted, aliases));
+}
+
+function importEdgesOf(counted: readonly CountedFile[], aliases: TsconfigPaths | null): ImportEdge[] {
   const paths = new Set(counted.map((f) => f.path));
   const edges: ImportEdge[] = [];
   for (const f of counted) {
@@ -605,7 +608,7 @@ export function checkArchStructure(spec: TargetArchitectureSpec, repoRoot: strin
       const baseline = yield* readArchBaseline(repoRoot);
       violations.push(...evaluateBudgets(structural, arch, counted, baseline?.layers ?? {}));
     }
-    if (structural.cycleRules.length > 0) violations.push(...evaluateCycles(structural, runtimeImportEdges(repoRoot, counted)));
+    if (structural.cycleRules.length > 0) violations.push(...evaluateCycles(structural, yield* runtimeImportEdges(repoRoot, counted)));
     for (const rule of structural.dependencyRules) {
       violations.push(...evaluateDependencies({ ...structural, dependencyRules: [rule] }, yield* declaredDependencies(repoRoot, rule.manifest)));
     }

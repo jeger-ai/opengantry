@@ -216,7 +216,7 @@ test("trusted automation range: a merged root commit's actor is checked (MSN-039
 /** A substrate-like skill (no roots) and a contract that bans an import but lists no roots: the scan reads git. */
 function rootlessScope() {
   const manifest = { schema_version: "0.5.0", skills: { substrate: { desc: "", trust_threshold: "Tier-3", tmvc_roots: [], forbidden_zones: [], gate_commands: [] } } } as unknown as Manifest;
-  return resolveEffectiveScope({ manifest, skillKey: "substrate", contract: { banned_imports: ["left-pad"] }, policy: null });
+  return runBridgeSync(resolveEffectiveScope({ manifest, skillKey: "substrate", contract: { banned_imports: ["left-pad"] }, policy: null }), bridgePlatform());
 }
 
 test("contract scan: with no tmvc_roots, a failed git listing is an error, not an empty scan (MSN-0393)", () => {
@@ -225,13 +225,13 @@ test("contract scan: with no tmvc_roots, a failed git listing is an error, not a
   put(dest, { "src/a.ts": 'import pad from "left-pad";\nexport const a = pad;\n', "src/new.ts": 'import "left-pad";\n' });
   const scope = rootlessScope();
   assert.deepEqual(scope.tmvcRoots, []);
-  assert.deepEqual(scanContractImports(dest, scope).map((v) => v.file), ["src/a.ts", "src/new.ts"]);
+  assert.deepEqual(runBridgeSync(scanContractImports(dest, scope), bridgePlatform()).map((v) => v.file), ["src/a.ts", "src/new.ts"]);
 
   failGit((args) => ["diff", "ls-files"].includes(gitArgs(args)[0] ?? ""));
-  assert.throws(() => scanContractImports(dest, scope), isGitError);
+  assert.throws(() => runBridgeSync(scanContractImports(dest, scope), bridgePlatform()), isGitError);
   setBridgePlatformForTests(null);
   failGit((args) => has("ls-files", "--others")(gitArgs(args)));
-  assert.throws(() => scanContractImports(dest, scope), isGitError);
+  assert.throws(() => runBridgeSync(scanContractImports(dest, scope), bridgePlatform()), isGitError);
 });
 
 test("contract scan: rev-parse failing with an exit code other than 1 is an error, not an unborn branch (MSN-0393 review)", () => {
@@ -239,7 +239,7 @@ test("contract scan: rev-parse failing with an exit code other than 1 is an erro
   commit(dest, { "src/a.ts": "export const a = 1;\n" }, "base");
   put(dest, { "src/new.ts": 'import "left-pad";\n' });
   failGit((args) => has("rev-parse", "--verify")(gitArgs(args)));
-  assert.throws(() => scanContractImports(dest, rootlessScope()), /rev-parse --verify HEAD failed/);
+  assert.throws(() => runBridgeSync(scanContractImports(dest, rootlessScope()), bridgePlatform()), /rev-parse --verify HEAD failed/);
 });
 
 test("contract scan: on an unborn branch the index still stands in for the diff (MSN-0393)", () => {
@@ -247,7 +247,7 @@ test("contract scan: on an unborn branch the index still stands in for the diff 
   put(dest, { "src/a.ts": 'import "left-pad";\n' });
   git(dest, "add", "src/a.ts");
   put(dest, { "src/b.ts": 'import "left-pad";\n' });
-  assert.deepEqual(scanContractImports(dest, rootlessScope()).map((v) => v.file), ["src/a.ts", "src/b.ts"]);
+  assert.deepEqual(runBridgeSync(scanContractImports(dest, rootlessScope()), bridgePlatform()).map((v) => v.file), ["src/a.ts", "src/b.ts"]);
 });
 
 // --- 4. verify dependencies: listings ------------------------------------------------------------------------------

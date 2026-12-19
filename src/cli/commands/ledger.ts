@@ -25,7 +25,7 @@ export function runLedgerAppend(opts: {
     let payload: ReceiptLedgerPayload = { source: "manual", verify_status: "passed" };
     if (opts.mission) {
       const resolved = resolveMissionArg(root, opts.mission);
-      const mission = parseMissionFile(root, resolved.missionRel);
+      const mission = runBridgeSync(parseMissionFile(root, resolved.missionRel), bridgePlatform());
       msnId = msnIdOrDefault(mission);
     }
     if (opts.fromEnvelope) {
@@ -33,7 +33,7 @@ export function runLedgerAppend(opts: {
       msnId = record.msn_id;
       payload = { verify_status: "passed", run_record_sha256: runRecordDigest(record) };
     }
-    const entry = appendLedgerEntry(root, { kind: "receipt", msn_id: msnId, payload });
+    const entry = runBridgeSync(appendLedgerEntry(root, { kind: "receipt", msn_id: msnId, payload }), bridgePlatform());
     return {
       json: { status: "ok", entry },
       human: `gantry ledger append: ${entry.entry_kind} ${entry.msn_id}`,

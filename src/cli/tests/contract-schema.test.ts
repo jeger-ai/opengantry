@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -57,7 +59,7 @@ const CONTRACT_YAML = `contract:
 test("mission schema: contract block with matching contract_sha256 parses into ParsedMission.contract", () => {
   const dest = scaffold();
   const rel = writeMission(dest, `${CONTRACT_YAML}contract_sha256: "${contractSha256(CONTRACT)}"\n`);
-  const mission = parseMissionFile(dest, rel);
+  const mission = runBridgeSync(parseMissionFile(dest, rel), bridgePlatform());
   assert.deepEqual(mission.contract, {
     allowed_imports: ["react"],
     banned_imports: ["prisma"],
@@ -69,25 +71,25 @@ test("mission schema: contract block with matching contract_sha256 parses into P
 test("mission schema: contract without contract_sha256 fails schema validation", () => {
   const dest = scaffold();
   const rel = writeMission(dest, CONTRACT_YAML);
-  assert.throws(() => parseMissionFile(dest, rel), new RegExp(GXT_ERROR.MISSION_SCHEMA_INVALID));
+  assert.throws(() => runBridgeSync(parseMissionFile(dest, rel), bridgePlatform()), new RegExp(GXT_ERROR.MISSION_SCHEMA_INVALID));
 });
 
 test("mission schema: unknown contract keys are rejected (additionalProperties: false)", () => {
   const dest = scaffold();
   const rel = writeMission(dest, `contract:\n  widen_scope: true\ncontract_sha256: "${"0".repeat(64)}"\n`);
-  assert.throws(() => parseMissionFile(dest, rel), /schema validation failed/);
+  assert.throws(() => runBridgeSync(parseMissionFile(dest, rel), bridgePlatform()), /schema validation failed/);
 });
 
 test("mission schema: contract_sha256 drift fails GXT_CONTRACT_TAMPERED at parse time", () => {
   const dest = scaffold();
   const rel = writeMission(dest, `${CONTRACT_YAML}contract_sha256: "${"a".repeat(64)}"\n`);
-  assert.throws(() => parseMissionFile(dest, rel), new RegExp(GXT_ERROR.CONTRACT_TAMPERED));
+  assert.throws(() => runBridgeSync(parseMissionFile(dest, rel), bridgePlatform()), new RegExp(GXT_ERROR.CONTRACT_TAMPERED));
 });
 
 test("mission schema: missions without a contract keep contract null (backwards compatible)", () => {
   const dest = scaffold();
   const rel = writeMission(dest, "");
-  const mission = parseMissionFile(dest, rel);
+  const mission = runBridgeSync(parseMissionFile(dest, rel), bridgePlatform());
   assert.equal(mission.contract, null);
   assert.equal(mission.contractSha256, null);
 });

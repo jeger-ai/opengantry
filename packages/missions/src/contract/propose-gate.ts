@@ -1,5 +1,6 @@
-import fs from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
+import { type Io, jsonOf, textIfPresent } from "./contract-io.js";
 import type { SkillEntry } from "#core/manifest.js";
 
 export interface ProposedGate {
@@ -7,15 +8,11 @@ export interface ProposedGate {
   successSubstring: string | null;
 }
 
-function packageScripts(root: string): string[] {
-  const abs = path.join(root, "package.json");
-  if (!fs.existsSync(abs)) return [];
-  try {
-    const scripts = (JSON.parse(fs.readFileSync(abs, "utf8")) as { scripts?: Record<string, string> }).scripts;
+function packageScripts(root: string): Io<string[]> {
+  return Effect.map(textIfPresent(path.join(root, "package.json")), (text) => {
+    const scripts = text === null ? undefined : jsonOf<{ scripts?: Record<string, string> } | null>(text)?.scripts;
     return scripts ? Object.keys(scripts).sort() : [];
-  } catch {
-    return [];
-  }
+  });
 }
 
 function rootSegmentHits(command: string, roots: readonly string[]): number {
@@ -38,7 +35,8 @@ export function proposeGate(input: {
   proposedRoots: readonly string[];
   explicitCommand?: string;
   explicitSuccess?: string;
-}): { gate: ProposedGate; rationale: string } {
+}): Io<{ gate: ProposedGate; rationale: string }> {
+  return Effect.gen(function* () {
   if (input.explicitCommand?.trim()) {
     const command = input.explicitCommand.trim();
     return {
@@ -57,7 +55,7 @@ export function proposeGate(input: {
     return { gate: { command, successSubstring: null }, rationale: `gate_command from skill allowlist: ${command}` };
   }
 
-  const scripts = packageScripts(input.root);
+  const scripts = yield* packageScripts(input.root);
   const scriptHit = scripts.find((s) => rootSegmentHits(`npm run ${s}`, input.proposedRoots) > 0);
   if (scriptHit) {
     const command = `npm run ${scriptHit}`;
@@ -68,4 +66,5 @@ export function proposeGate(input: {
     gate: { command: "echo OK", successSubstring: "OK" },
     rationale: "gate_command fallback echo OK (no skill allowlist; interrogation may raise missing_test_criteria)",
   };
+  });
 }

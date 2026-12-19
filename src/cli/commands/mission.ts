@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { CLI_NAME } from "#core/constants.js";
 import { logInfo, logWarn } from "../output/cli-io.js";
 import { runUserCommand } from "../output/command-boundary.js";
@@ -8,8 +10,8 @@ import { loadWorkspace } from "#missions/workspace.js";
 
 export function runMissionValidate(file: string): void {
   const { root } = loadWorkspace();
-  const mission = parseMissionFile(root, file);
-  assertMissionGatePresent(mission);
+  const mission = runBridgeSync(parseMissionFile(root, file), bridgePlatform());
+  runBridgeSync(assertMissionGatePresent(mission), bridgePlatform());
   logInfo(`${CLI_NAME} mission validate: OK (${mission.rawPath})`);
   if (mission.gate) logInfo(`  gate: ${mission.gate.command}`);
 }

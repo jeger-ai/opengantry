@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { contractSha256, normalizeContract } from "#missions/contract/contract-hash.js";
 import { resolveEffectiveScope } from "#missions/contract/effective-scope.js";
 import { formatContractBlock } from "#missions/contract/format.js";
@@ -45,16 +47,16 @@ export function handleProposeContract(
   }
   const skillKey = resolved.skillKey;
 
-  const proposed = proposeContract({
+  const proposed = runBridgeSync(proposeContract({
     root,
     manifest,
     intent: input.intent.trim(),
     skillKey,
     paths: input.paths,
-  });
+  }), bridgePlatform());
   const contract = normalizeContract(proposed.contract);
   try {
-    resolveEffectiveScope({ manifest, skillKey, contract });
+    runBridgeSync(resolveEffectiveScope({ manifest, skillKey, contract }), bridgePlatform());
   } catch (e) {
     return mcpError("CONTRACT_SCOPE_ESCAPE", e instanceof Error ? e.message : String(e), true);
   }

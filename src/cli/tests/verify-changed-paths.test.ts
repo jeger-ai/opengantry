@@ -60,7 +60,7 @@ function runPhase(dest: string, msn: string, options: { record?: boolean } = {})
   return runBridgeSync(evaluateContractPhase({
     root: dest,
     manifest: loadManifest(dest),
-    mission: parseMissionFile(dest, missionRel(msn)),
+    mission: runBridgeSync(parseMissionFile(dest, missionRel(msn)), bridgePlatform()),
     options,
     executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
     proofMsnId: msn,

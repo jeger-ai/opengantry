@@ -52,7 +52,7 @@ function scaffold(contract: MissionContract | null, files: Record<string, string
 
 function runPhase(dest: string) {
   const manifest = loadManifest(dest);
-  const mission = parseMissionFile(dest, MISSION_REL);
+  const mission = runBridgeSync(parseMissionFile(dest, MISSION_REL), bridgePlatform());
   return runBridgeSync(evaluateContractPhase({
     root: dest,
     manifest,

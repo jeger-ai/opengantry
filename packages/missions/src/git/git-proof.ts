@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import path from "node:path";
 import { GIT_CONFIG_PLANNER_EMAILS } from "../config-namespace.js";
 import { CLI_NAME, MSN_ID_PATTERN } from "#core/constants.js";
@@ -135,7 +137,7 @@ export function assertPlannerMissionProof(
   const msnId =
     options?.msnId && MSN_ID_PATTERN.test(options.msnId)
       ? options.msnId
-      : extractMsnIdFromMissionPath(missionAbsolutePath);
+      : runBridgeSync(extractMsnIdFromMissionPath(missionAbsolutePath), bridgePlatform());
   const missionPath = missionAbsolutePath;
   if (!msnId || !MSN_ID_PATTERN.test(msnId)) {
     throwGitProofError(

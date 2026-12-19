@@ -20,7 +20,7 @@ import { BrokerSetupError, brokerStateDir } from "../admission/serve.js";
 import { FsService, type GitService } from "#git/services.js";
 import { resolveEffectiveScopeForMission } from "../contract/effective-scope.js";
 import { formatRepoRelative } from "#core/posix-path.js";
-import { errnoOf, gitOk, type MissionVerifyEnv, type MissionVerifyRefusal, present, revParse, unported } from "./io.js";
+import { errnoOf, gitOk, type MissionVerifyEnv, type MissionVerifyRefusal, present, revParse } from "./io.js";
 import type { RunRecordFailure } from "./failure.js";
 import type { PhaseContext } from "./phase-steps.js";
 
@@ -55,8 +55,8 @@ function readRunRecord(root: string, rel: string): Effect.Effect<RunRecord | nul
 }
 
 /** The law the checks enforced: scope, gate and the sealed contract. A change to any of it invalidates the record. */
-function missionLawSha256(ctx: PhaseContext): Effect.Effect<string, MissionVerifyRefusal> {
-  return Effect.map(unported(() => resolveEffectiveScopeForMission(ctx.root, ctx.manifest, ctx.mission)), (scope) =>
+function missionLawSha256(ctx: PhaseContext): Effect.Effect<string, MissionVerifyRefusal, FsService> {
+  return Effect.map(resolveEffectiveScopeForMission(ctx.root, ctx.manifest, ctx.mission), (scope) =>
     sha256Hex(
       canonicalJson({
         tmvc_roots: scope.tmvcRoots,
@@ -75,9 +75,9 @@ function headIsAncestor(root: string, head: string): Effect.Effect<boolean, neve
 }
 
 /** Working-tree and committed changes under the mission's roots since the record head, the record itself excluded. */
-function changedSinceHead(ctx: PhaseContext, head: string, recordRel: string): Effect.Effect<string[], MissionVerifyRefusal, GitService> {
+function changedSinceHead(ctx: PhaseContext, head: string, recordRel: string): Effect.Effect<string[], MissionVerifyRefusal, GitService | FsService> {
   return Effect.gen(function* () {
-    const scope = yield* unported(() => resolveEffectiveScopeForMission(ctx.root, ctx.manifest, ctx.mission));
+    const scope = yield* resolveEffectiveScopeForMission(ctx.root, ctx.manifest, ctx.mission);
     const roots = scope.tmvcRoots.map((r) => r.trim()).filter((r) => r.length > 0);
     if (roots.length === 0) return [];
     const diff = yield* gitOk(ctx.root, ["diff", "--name-only", head, "--", ...roots]);

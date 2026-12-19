@@ -2,6 +2,8 @@
  * `gantry hook <name>` (ADR-0052 A8): the tracked `.githooks/*` scripts are one-line shims that call these, so the
  * hook logic lives in the CLI, is tested like any command, and the pre-push hook reads the ref lines git passes.
  */
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -72,7 +74,7 @@ export function pinnedHook<A extends unknown[]>(name: string, run: (...args: A) 
 export async function runHookPreCommit(): Promise<void> {
   await runUserCommandAsync({}, async () => {
     const root = getRepoRoot();
-    const mission = resolvePinnedMission(root, { profile: "full" });
+    const mission = runBridgeSync(resolvePinnedMission(root, { profile: "full" }), bridgePlatform());
     if (!mission) {
       logInfo("pre-commit: no pinned mission — skipping TMVC guard (advisory)");
       return;

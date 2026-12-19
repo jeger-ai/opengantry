@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import fs from "node:fs";
 import path from "node:path";
 import { toPosixRel } from "#core/posix-path.js";
@@ -48,7 +50,7 @@ function resolvePaths(repoRoot: string, rootsOrZones: readonly string[]): string
 export function resolveRuntimeEnv(workspace: Workspace, missionRepoOrAbsPath: string): ResolvedRuntimeEnv {
   const { root, manifest } = workspace;
   const missionArg = missionRepoOrAbsPath;
-  const mission = parseMissionFile(root, missionArg);
+  const mission = runBridgeSync(parseMissionFile(root, missionArg), bridgePlatform());
   const skillKey = mission.skillKey?.trim();
 
   if (!skillKey?.length) {
@@ -68,12 +70,12 @@ export function resolveRuntimeEnv(workspace: Workspace, missionRepoOrAbsPath: st
   const msnRaw = mission.msnId ?? "";
   const msn_id = /^MSN-\d{4}$/.test(msnRaw) ? msnRaw : "";
 
-  const scope = resolveEffectiveScope({
+  const scope = runBridgeSync(resolveEffectiveScope({
     manifest,
     skillKey: resolvedKey,
     contract: mission.contract,
-    policy: loadPolicyBundleQuiet(root),
-  });
+    policy: runBridgeSync(loadPolicyBundleQuiet(root), bridgePlatform()),
+  }), bridgePlatform());
   const tmvcAbs = resolvePaths(root, scope.tmvcRoots);
   const fzAbs = resolvePaths(root, scope.forbiddenZones);
 

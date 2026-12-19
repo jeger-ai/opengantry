@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -126,13 +128,13 @@ interface RunUpgradeApplyOptions {
 export async function runUpgradeApply(options: RunUpgradeApplyOptions): Promise<UpgradeApplyResult> {
   const repoRoot = path.resolve(options.repoRoot);
   const templatesRoot = options.templatesRoot;
-  const missionAbs = resolveMissionPathRequired(repoRoot, { explicit: options.mission });
+  const missionAbs = runBridgeSync(resolveMissionPathRequired(repoRoot, { explicit: options.mission }), bridgePlatform());
   const missionBody = fs.readFileSync(missionAbs, "utf8");
 
   let payload: UpgradePayload;
   try {
     const data = YAML.parse(missionBody) as unknown;
-    assertMissionSchemaValid(repoRoot, data, missionAbs);
+    runBridgeSync(assertMissionSchemaValid(repoRoot, data, missionAbs), bridgePlatform());
     payload = parseUpgradePayloadFromMissionBody(missionBody);
   } catch (e) {
     throw new GantryUserError(

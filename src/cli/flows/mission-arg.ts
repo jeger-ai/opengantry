@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import fs from "node:fs";
 
 import { formatRepoRelative } from "#core/posix-path.js";
@@ -41,7 +43,7 @@ export function resolveMissionArg(repoRoot: string, explicit?: string): Resolved
     };
   }
 
-  const pinRel = resolvePinnedMission(repoRoot, { profile: "full" });
+  const pinRel = runBridgeSync(resolvePinnedMission(repoRoot, { profile: "full" }), bridgePlatform());
   if (pinRel) {
     const abs = resolveMissionFilePath(repoRoot, pinRel);
     if (fs.existsSync(abs)) {

@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -96,11 +98,11 @@ export function appendLedgerFixture(
   } = {},
 ): LedgerEntry {
   writeLedgerEnabledConfig(root);
-  return appendLedgerEntry(root, {
+  return runBridgeSync(appendLedgerEntry(root, {
     kind: "receipt",
     msn_id: input.msn_id ?? "MSN-0100",
     payload: input.payload ?? { verify_status: "passed" },
     sign: input.sign === true,
     issued_at: input.issued_at,
-  });
+  }), bridgePlatform());
 }

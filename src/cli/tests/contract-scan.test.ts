@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -71,7 +73,7 @@ test("resolve specifier: builtin, bare package name, relative, and tsconfig alia
   "compilerOptions": { "baseUrl": ".", "paths": { "@app/*": ["src/*"], }, },
 }`,
   });
-  const ts = loadTsconfigPaths(dest);
+  const ts = runBridgeSync(loadTsconfigPaths(dest), bridgePlatform());
   assert.ok(ts);
   assert.equal(classifySpecifier("node:fs", "src/ui/a.ts", ts).kind, "builtin");
   assert.equal(classifySpecifier("path", "src/ui/a.ts", ts).kind, "builtin");
@@ -96,10 +98,10 @@ import left from "left-pad";
 `,
     "src/db/client.ts": `export const db = 1;`,
   });
-  const violations = scanContractImports(
+  const violations = runBridgeSync(scanContractImports(
     dest,
     scope({ allowedImports: ["react", "prisma"], bannedImports: ["prisma"] }),
-  );
+  ), bridgePlatform());
   assert.deepEqual(
     violations.map((v) => [v.kind, v.line, v.specifier]),
     [
@@ -117,8 +119,8 @@ test("contract scan: strict_relative_imports flags TMVC exits; default allows th
     "src/ui/a.ts": `import { util } from "../shared/util.js";\n`,
     "src/shared/util.ts": `export const util = 1;`,
   });
-  assert.deepEqual(scanContractImports(dest, scope()), []);
-  const strict = scanContractImports(dest, scope({ strictRelativeImports: true }));
+  assert.deepEqual(runBridgeSync(scanContractImports(dest, scope()), bridgePlatform()), []);
+  const strict = runBridgeSync(scanContractImports(dest, scope({ strictRelativeImports: true })), bridgePlatform());
   assert.equal(strict.length, 1);
   assert.equal(strict[0]!.kind, "scope_escape");
   assert.match(strict[0]!.detail, /outside effective TMVC roots/);
@@ -128,8 +130,8 @@ test("contract scan: allow_dynamic_specifiers permits non-literal arguments; bui
   const dest = tmpRepo({
     "src/ui/a.ts": `import fs from "node:fs";\nimport path from "path";\nconst m = require(name);\n`,
   });
-  assert.deepEqual(scanContractImports(dest, scope({ allowDynamicSpecifiers: true, allowedImports: ["react"] })), []);
-  assert.equal(scanContractImports(dest, scope({ allowedImports: ["react"] })).length, 1);
+  assert.deepEqual(runBridgeSync(scanContractImports(dest, scope({ allowDynamicSpecifiers: true, allowedImports: ["react"] })), bridgePlatform()), []);
+  assert.equal(runBridgeSync(scanContractImports(dest, scope({ allowedImports: ["react"] })), bridgePlatform()).length, 1);
 });
 
 test("contract scan: explicit files option restricts scan and skips non-source files", () => {
@@ -138,7 +140,7 @@ test("contract scan: explicit files option restricts scan and skips non-source f
     "src/ui/b.ts": `import y from "banned-pkg";\n`,
     "src/ui/c.md": `import z from "banned-pkg";\n`,
   });
-  const v = scanContractImports(dest, scope({ bannedImports: ["banned-pkg"] }), { files: ["src/ui/b.ts", "src/ui/c.md"] });
+  const v = runBridgeSync(scanContractImports(dest, scope({ bannedImports: ["banned-pkg"] }), { files: ["src/ui/b.ts", "src/ui/c.md"] }), bridgePlatform());
   assert.deepEqual(v.map((x) => x.file), ["src/ui/b.ts"]);
 });
 
@@ -150,9 +152,9 @@ test("empty-roots scan: dirty sources only; deleted paths skipped; untracked ts 
   gitInitCommit(dest, "init", "planner@example.com");
   fs.unlinkSync(path.join(dest, "gone.ts"));
   fs.writeFileSync(path.join(dest, "dirty.ts"), `import y from "banned-pkg";\n`);
-  const changed = listChangedSourceFiles(dest);
+  const changed = runBridgeSync(listChangedSourceFiles(dest), bridgePlatform());
   assert.deepEqual(changed, ["dirty.ts"]);
-  const v = scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] }));
+  const v = runBridgeSync(scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] })), bridgePlatform());
   assert.deepEqual(v.map((x) => x.file), ["dirty.ts"]);
 });
 
@@ -164,8 +166,8 @@ test("empty-roots scan: fresh repo with no HEAD scans staged and untracked sourc
   });
   gitInitStaged(dest, "planner@example.com");
   fs.writeFileSync(path.join(dest, "untracked.ts"), `import z from "banned-pkg";\n`);
-  assert.deepEqual(listChangedSourceFiles(dest), ["-h.ts", "staged.ts", "untracked.ts"]);
-  const v = scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] }));
+  assert.deepEqual(runBridgeSync(listChangedSourceFiles(dest), bridgePlatform()), ["-h.ts", "staged.ts", "untracked.ts"]);
+  const v = runBridgeSync(scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] })), bridgePlatform());
   assert.deepEqual(v.map((x) => x.file), ["-h.ts", "staged.ts", "untracked.ts"]);
 });
 
@@ -176,6 +178,6 @@ test("empty-roots scan: fresh repo staged-then-deleted path is dropped, not read
   });
   gitInitStaged(dest, "planner@example.com");
   fs.unlinkSync(path.join(dest, "gone.ts"));
-  assert.deepEqual(listChangedSourceFiles(dest), ["kept.ts"]);
-  assert.doesNotThrow(() => scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] })));
+  assert.deepEqual(runBridgeSync(listChangedSourceFiles(dest), bridgePlatform()), ["kept.ts"]);
+  assert.doesNotThrow(() => runBridgeSync(scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] })), bridgePlatform()));
 });

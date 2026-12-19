@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -52,8 +54,8 @@ test("proposer: same input yields identical contract and rationale (sorted)", ()
     skillKey: "ui",
     paths: ["src/billing/"],
   };
-  const a = proposeContract(input);
-  const b = proposeContract(input);
+  const a = runBridgeSync(proposeContract(input), bridgePlatform());
+  const b = runBridgeSync(proposeContract(input), bridgePlatform());
   assert.deepEqual(a, b);
   assert.deepEqual(a.contract.tmvc_roots, ["src/billing/"]);
   assert.ok(a.contract.forbidden_zones?.includes(".gitagent/foreman/"));
@@ -68,13 +70,13 @@ test("proposer: same input yields identical contract and rationale (sorted)", ()
 
 test("proposer: path outside skill roots is dropped (subset narrowing)", () => {
   const dest = fixtureRepo();
-  const proposed = proposeContract({
+  const proposed = runBridgeSync(proposeContract({
     root: dest,
     manifest: loadManifest(dest),
     intent: "touch infra/ and src/billing/",
     skillKey: "ui",
     paths: ["infra/", "src/billing/"],
-  });
+  }), bridgePlatform());
   assert.deepEqual(proposed.contract.tmvc_roots, ["src/billing/"]);
   assert.equal(proposed.contract.tmvc_roots?.includes("infra/"), false);
 });
