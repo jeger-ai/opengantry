@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -17,7 +19,7 @@ test("template parity: managed_strict root assets match templates/", () => {
   const templatesRoot = path.join(repoRoot, "templates");
   const mismatches: string[] = [];
 
-  for (const asset of upgradeEligibleAssets([...loadInitAssetCatalog(templatesRoot)])) {
+  for (const asset of upgradeEligibleAssets([...runBridgeSync(loadInitAssetCatalog(templatesRoot), bridgePlatform())])) {
     if (DOGFOOD_PARITY_EXEMPT.has(asset.targetPath)) continue;
     const targetAbs = path.join(repoRoot, asset.targetPath.split("/").join(path.sep));
     const templateRel = templatePathForAsset(asset);

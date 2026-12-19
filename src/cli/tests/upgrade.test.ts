@@ -1,3 +1,6 @@
+import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -14,7 +17,7 @@ import { resolveAssetsFromProfile } from "#missions/init/init-asset-catalog.js";
 import { defaultInitProfile } from "#missions/init/init-profile.js";
 import { copyMissionSchema, gitInitCommit } from "./test-fixtures.js";
 import { withPlannerEnvAsync, PLANNER_EMAIL } from "./test-shared.js";
-import { runUpgradeApply } from "#missions/upgrade/upgrade-apply.js";
+import { runUpgradeApply, type UpgradeApplyResult } from "#missions/upgrade/upgrade-apply.js";
 
 const ogRoot = getRepoRoot();
 const templatesRoot = path.join(ogRoot, "templates");
@@ -41,7 +44,7 @@ async function seedUpgradeRepo(): Promise<string> {
 
 test("upgradeEligibleAssets: excludes scaffold_only paths", () => {
   const profile = defaultInitProfile();
-  const assets = resolveAssetsFromProfile(profile, loadIntegrationCompat(templatesRoot), templatesRoot);
+  const assets = runBridgeSync(resolveAssetsFromProfile(profile, loadIntegrationCompat(templatesRoot), templatesRoot), bridgePlatform());
   const eligible = upgradeEligibleAssets(assets);
   const targets = eligible.map((a) => a.targetPath);
   assert.ok(!targets.includes(".gitagent/foreman/MANIFEST.yaml"));
@@ -50,11 +53,11 @@ test("upgradeEligibleAssets: excludes scaffold_only paths", () => {
 });
 
 test("resolveAssetsFromProfile: default includes SUBSTRATE.version.json", () => {
-  const paths = resolveAssetsFromProfile(
+  const paths = runBridgeSync(resolveAssetsFromProfile(
     defaultInitProfile(),
     loadIntegrationCompat(templatesRoot),
     templatesRoot,
-  ).map((a) => a.targetPath);
+  ), bridgePlatform()).map((a) => a.targetPath);
   assert.ok(paths.includes(".gitagent/foreman/SUBSTRATE.version.json"));
 });
 
@@ -62,7 +65,7 @@ test("runUpgradePlan: already current includes npm guidance", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-upgrade-current-"));
   const bundled = loadIntegrationCompat(templatesRoot).opengantry_version;
   writeSubstrateVersionFile(dest, bundled, "test");
-  const result = runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE });
+  const result = runBridgeSync(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE }), bridgePlatform());
   assert.equal(result.status, "already_current");
   assert.match(result.message ?? "", /npm install @jeger-ai\/opengantry@latest/);
 });
@@ -70,13 +73,13 @@ test("runUpgradePlan: already current includes npm guidance", () => {
 test("runUpgradePlan: downgrade blocked", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-upgrade-down-"));
   writeSubstrateVersionFile(dest, "99.0.0", "test");
-  const result = runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE });
+  const result = runBridgeSync(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE }), bridgePlatform());
   assert.equal(result.status, "downgrade_blocked");
 });
 
 test("runUpgradePlan: stages files and writes mission YAML without UPGRADE.manifest.json", async () => {
   const dest = await seedUpgradeRepo();
-  const result = runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE, msn: "MSN-9001" });
+  const result = runBridgeSync(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE, msn: "MSN-9001" }), bridgePlatform());
   assert.equal(result.status, "planned");
   assert.ok(result.mission_rel?.includes("MSN-9001.upgrade-v"));
   assert.ok(fs.existsSync(path.join(dest, result.mission_rel!.split("/").join(path.sep))));
@@ -90,8 +93,8 @@ test("runUpgradePlan: stages files and writes mission YAML without UPGRADE.manif
 test("runUpgradeApply: blocked without Planner proof", async () => {
   const dest = await seedUpgradeRepo();
   gitInitCommit(dest, "init", PLANNER_EMAIL);
-  const plan = runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE, msn: "MSN-9002" });
-  const result = await runUpgradeApply({ repoRoot: dest, mission: plan.mission_rel, templatesRoot });
+  const plan = runBridgeSync(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE, msn: "MSN-9002" }), bridgePlatform());
+  const result = await runBridgePromise(runUpgradeApply({ repoRoot: dest, mission: plan.mission_rel, templatesRoot }), PlatformLive);
   assert.equal(result.status, "blocked");
 });
 
@@ -105,11 +108,11 @@ function commitUpgradeMission(dest: string, missionRel: string, msnId: string): 
 test("runUpgradeApply: succeeds with Planner proof and updates SUBSTRATE", async () => {
   const dest = await seedUpgradeRepo();
   gitInitCommit(dest, "init", PLANNER_EMAIL);
-  const plan = runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE, msn: "MSN-9003" });
+  const plan = runBridgeSync(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE, msn: "MSN-9003" }), bridgePlatform());
   commitUpgradeMission(dest, plan.mission_rel!, "MSN-9003");
-  let result: Awaited<ReturnType<typeof runUpgradeApply>>;
+  let result: UpgradeApplyResult;
   await withPlannerEnvAsync(async () => {
-    result = await runUpgradeApply({ repoRoot: dest, mission: plan.mission_rel, templatesRoot });
+    result = await runBridgePromise(runUpgradeApply({ repoRoot: dest, mission: plan.mission_rel, templatesRoot }), PlatformLive);
   });
   assert.equal(result!.status, "applied");
   const bundled = loadIntegrationCompat(templatesRoot).opengantry_version;
@@ -126,10 +129,10 @@ test("runUpgradeApply: legacy repo creates SUBSTRATE.version.json on apply", asy
   const dest = await seedUpgradeRepo();
   gitInitCommit(dest, "init", PLANNER_EMAIL);
   fs.unlinkSync(path.join(dest, ".gitagent/foreman/SUBSTRATE.version.json"));
-  const plan = runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE, msn: "MSN-9004" });
+  const plan = runBridgeSync(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE, msn: "MSN-9004" }), bridgePlatform());
   commitUpgradeMission(dest, plan.mission_rel!, "MSN-9004");
   await withPlannerEnvAsync(async () => {
-    await runUpgradeApply({ repoRoot: dest, mission: plan.mission_rel, templatesRoot });
+    await runBridgePromise(runUpgradeApply({ repoRoot: dest, mission: plan.mission_rel, templatesRoot }), PlatformLive);
   });
   assert.ok(fs.existsSync(path.join(dest, ".gitagent/foreman/SUBSTRATE.version.json")));
 });
@@ -137,13 +140,13 @@ test("runUpgradeApply: legacy repo creates SUBSTRATE.version.json on apply", asy
 test("runUpgradeApply: hash mismatch fails closed", async () => {
   const dest = await seedUpgradeRepo();
   gitInitCommit(dest, "init", PLANNER_EMAIL);
-  const plan = runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE, msn: "MSN-9005" });
+  const plan = runBridgeSync(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE, msn: "MSN-9005" }), bridgePlatform());
   fs.writeFileSync(path.join(dest, ".gitagent/.upgrade-tmp/.cursor/hooks.json"), '{"tampered":true}\n', "utf8");
   commitUpgradeMission(dest, plan.mission_rel!, "MSN-9005");
   await assert.rejects(
     async () =>
       withPlannerEnvAsync(async () => {
-        await runUpgradeApply({ repoRoot: dest, mission: plan.mission_rel, templatesRoot });
+        await runBridgePromise(runUpgradeApply({ repoRoot: dest, mission: plan.mission_rel, templatesRoot }), PlatformLive);
       }),
     (e: unknown) => e instanceof Error && e.message.includes("hash mismatch"),
   );
@@ -173,7 +176,7 @@ trace_rows: []
     "utf8",
   );
   await assert.rejects(
-    async () => runUpgradeApply({ repoRoot: dest, mission: missionRel, templatesRoot }),
+    async () => runBridgePromise(runUpgradeApply({ repoRoot: dest, mission: missionRel, templatesRoot }), PlatformLive),
     (e: unknown) => e instanceof Error && /GXT_MISSION_SCHEMA_INVALID/.test(e.message),
   );
 });

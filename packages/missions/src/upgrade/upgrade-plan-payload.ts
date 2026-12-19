@@ -1,3 +1,7 @@
+import { Effect } from "effect";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { refusal, type RefusalOf } from "#core/refusal.js";
 import type { UpgradeFileChange, UpgradePlanResult } from "./upgrade-plan-types.js";
 
 /** Wire contract version for automation consumers (MCP, CI). Bump only with migration. */
@@ -28,27 +32,21 @@ export interface StableUpgradePlanPayloadV1 {
   changes_by_category?: Record<string, StableUpgradeFileChangeV1[]>;
 }
 
-function assertStableFileChange(value: unknown): asserts value is StableUpgradeFileChangeV1 {
-  if (typeof value !== "object" || value === null) {
-    throw new Error("stable upgrade payload: file_change must be an object");
-  }
+type InvalidPayload = RefusalOf<typeof GXT_ERROR.UPGRADE_INVALID_MISSION>;
+/** A stable payload that breaks its shape refuses GXT_UPGRADE_INVALID_MISSION (exit 2; MSN-0459 owner decision). */
+const invalid = (message: string): Effect.Effect<never, InvalidPayload> =>
+  Effect.fail(refusal(GXT_ERROR.UPGRADE_INVALID_MISSION, `stable upgrade payload: ${message}`, { exitCode: EXIT_CODE.USAGE }));
+
+function checkStableFileChange(value: unknown): Effect.Effect<void, InvalidPayload> {
+  if (typeof value !== "object" || value === null) return invalid("file_change must be an object");
   const c = value as Record<string, unknown>;
-  if (typeof c.path !== "string") throw new Error("stable upgrade payload: file_change.path must be string");
-  if (c.action !== "add" && c.action !== "update") {
-    throw new Error("stable upgrade payload: file_change.action must be add|update");
-  }
-  if (c.bytes_before !== null && typeof c.bytes_before !== "number") {
-    throw new Error("stable upgrade payload: file_change.bytes_before must be number|null");
-  }
-  if (typeof c.bytes_after !== "number") {
-    throw new Error("stable upgrade payload: file_change.bytes_after must be number");
-  }
-  if (c.sha256_before !== null && typeof c.sha256_before !== "string") {
-    throw new Error("stable upgrade payload: file_change.sha256_before must be string|null");
-  }
-  if (typeof c.sha256_after !== "string") {
-    throw new Error("stable upgrade payload: file_change.sha256_after must be string");
-  }
+  if (typeof c.path !== "string") return invalid("file_change.path must be string");
+  if (c.action !== "add" && c.action !== "update") return invalid("file_change.action must be add|update");
+  if (c.bytes_before !== null && typeof c.bytes_before !== "number") return invalid("file_change.bytes_before must be number|null");
+  if (typeof c.bytes_after !== "number") return invalid("file_change.bytes_after must be number");
+  if (c.sha256_before !== null && typeof c.sha256_before !== "string") return invalid("file_change.sha256_before must be string|null");
+  if (typeof c.sha256_after !== "string") return invalid("file_change.sha256_after must be string");
+  return Effect.void;
 }
 
 function mapFileChange(c: UpgradeFileChange): StableUpgradeFileChangeV1 {
@@ -63,7 +61,7 @@ function mapFileChange(c: UpgradeFileChange): StableUpgradeFileChangeV1 {
 }
 
 /** Map internal planner output to the stable wire envelope (MCP / automation). */
-export function toStableUpgradePlanPayloadV1(result: UpgradePlanResult): StableUpgradePlanPayloadV1 {
+export function toStableUpgradePlanPayloadV1(result: UpgradePlanResult): Effect.Effect<StableUpgradePlanPayloadV1, InvalidPayload> {
   const payload: StableUpgradePlanPayloadV1 = {
     schema_version: STABLE_UPGRADE_PLAN_PAYLOAD_VERSION,
     status: result.status,
@@ -91,41 +89,29 @@ export function toStableUpgradePlanPayloadV1(result: UpgradePlanResult): StableU
     }
     payload.changes_by_category = grouped;
   }
-  assertStableUpgradePlanPayloadV1(payload);
-  return payload;
+  return checkStableUpgradePlanPayloadV1(payload);
 }
 
-/** Structural validation for stable upgrade preview payloads (test + MCP guard). */
-export function assertStableUpgradePlanPayloadV1(value: unknown): asserts value is StableUpgradePlanPayloadV1 {
-  if (typeof value !== "object" || value === null) {
-    throw new Error("stable upgrade payload: root must be an object");
-  }
-  const p = value as Record<string, unknown>;
-  if (p.schema_version !== STABLE_UPGRADE_PLAN_PAYLOAD_VERSION) {
-    throw new Error(`stable upgrade payload: schema_version must be ${STABLE_UPGRADE_PLAN_PAYLOAD_VERSION}`);
-  }
-  const statuses = ["planned", "already_current", "downgrade_blocked", "no_changes"] as const;
-  if (!statuses.includes(p.status as (typeof statuses)[number])) {
-    throw new Error("stable upgrade payload: invalid status");
-  }
-  if (typeof p.from_version !== "string" || typeof p.to_version !== "string") {
-    throw new Error("stable upgrade payload: from_version and to_version must be strings");
-  }
-  if (p.file_changes !== undefined) {
-    if (!Array.isArray(p.file_changes)) {
-      throw new Error("stable upgrade payload: file_changes must be an array");
+/** Structural validation for stable upgrade preview payloads (test + MCP guard): the payload, typed, or the refusal. */
+export function checkStableUpgradePlanPayloadV1(value: unknown): Effect.Effect<StableUpgradePlanPayloadV1, InvalidPayload> {
+  return Effect.gen(function* () {
+    if (typeof value !== "object" || value === null) return yield* invalid("root must be an object");
+    const p = value as Record<string, unknown>;
+    if (p.schema_version !== STABLE_UPGRADE_PLAN_PAYLOAD_VERSION) return yield* invalid(`schema_version must be ${STABLE_UPGRADE_PLAN_PAYLOAD_VERSION}`);
+    const statuses = ["planned", "already_current", "downgrade_blocked", "no_changes"] as const;
+    if (!statuses.includes(p.status as (typeof statuses)[number])) return yield* invalid("invalid status");
+    if (typeof p.from_version !== "string" || typeof p.to_version !== "string") return yield* invalid("from_version and to_version must be strings");
+    if (p.file_changes !== undefined) {
+      if (!Array.isArray(p.file_changes)) return yield* invalid("file_changes must be an array");
+      for (const c of p.file_changes) yield* checkStableFileChange(c);
     }
-    for (const c of p.file_changes) assertStableFileChange(c);
-  }
-  if (p.changes_by_category !== undefined) {
-    if (typeof p.changes_by_category !== "object" || p.changes_by_category === null) {
-      throw new Error("stable upgrade payload: changes_by_category must be an object");
-    }
-    for (const changes of Object.values(p.changes_by_category as Record<string, unknown>)) {
-      if (!Array.isArray(changes)) {
-        throw new Error("stable upgrade payload: changes_by_category values must be arrays");
+    if (p.changes_by_category !== undefined) {
+      if (typeof p.changes_by_category !== "object" || p.changes_by_category === null) return yield* invalid("changes_by_category must be an object");
+      for (const changes of Object.values(p.changes_by_category as Record<string, unknown>)) {
+        if (!Array.isArray(changes)) return yield* invalid("changes_by_category values must be arrays");
+        for (const c of changes) yield* checkStableFileChange(c);
       }
-      for (const c of changes) assertStableFileChange(c);
     }
-  }
+    return value as StableUpgradePlanPayloadV1;
+  });
 }

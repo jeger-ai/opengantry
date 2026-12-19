@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,7 +12,7 @@ import { runUpgradePlan } from "#missions/upgrade/upgrade-plan.js";
 import { loadIntegrationCompat } from "#missions/integration-compat.js";
 import { writeSubstrateVersionFile } from "#missions/substrate-version.js";
 import {
-  assertStableUpgradePlanPayloadV1,
+  checkStableUpgradePlanPayloadV1,
   STABLE_UPGRADE_PLAN_PAYLOAD_VERSION,
   toStableUpgradePlanPayloadV1,
 } from "#missions/upgrade/upgrade-plan-payload.js";
@@ -42,17 +44,17 @@ test("toStableUpgradePlanPayloadV1: pins schema_version", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-stable-payload-"));
   const bundled = loadIntegrationCompat(templatesRoot).opengantry_version;
   writeSubstrateVersionFile(dest, bundled, "test");
-  const result = runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: "@jeger-ai/opengantry", dryRun: true });
-  const payload = toStableUpgradePlanPayloadV1(result);
+  const result = runBridgeSync(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: "@jeger-ai/opengantry", dryRun: true }), bridgePlatform());
+  const payload = runBridgeSync(toStableUpgradePlanPayloadV1(result), bridgePlatform());
   assert.equal(payload.schema_version, STABLE_UPGRADE_PLAN_PAYLOAD_VERSION);
-  assertStableUpgradePlanPayloadV1(payload);
+  runBridgeSync(checkStableUpgradePlanPayloadV1(payload), bridgePlatform());
 });
 
 test("runUpgradePlan dry-run: stable payload includes file_changes when planned", async () => {
   const dest = await seedUpgradeRepoForPayloadTest();
-  const result = runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: "@jeger-ai/opengantry", dryRun: true });
-  const payload = toStableUpgradePlanPayloadV1(result);
-  assertStableUpgradePlanPayloadV1(payload);
+  const result = runBridgeSync(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: "@jeger-ai/opengantry", dryRun: true }), bridgePlatform());
+  const payload = runBridgeSync(toStableUpgradePlanPayloadV1(result), bridgePlatform());
+  runBridgeSync(checkStableUpgradePlanPayloadV1(payload), bridgePlatform());
   if (payload.status === "planned") {
     assert.ok(Array.isArray(payload.file_changes));
     for (const change of payload.file_changes ?? []) {

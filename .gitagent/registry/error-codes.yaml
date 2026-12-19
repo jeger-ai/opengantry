@@ -257,6 +257,9 @@ entries:
   - name: GXT_RUN_RECORD_STALE
     since: MSN-0287
     defined_in: packages/core/src/error-codes.ts
+  - name: GXT_TEMPLATES_MISSING
+    since: MSN-0459
+    defined_in: packages/core/src/error-codes.ts
   - name: GXT_TRACE_AMBIGUOUS
     since: commit 26d06cf
     defined_in: packages/core/src/error-codes.ts

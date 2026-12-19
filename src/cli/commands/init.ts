@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { INIT_TAGGED_NEXT_STEPS, type AudienceNextStep } from "../output/audience-output.js";
 import { currentReporter } from "../output/reporter.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
@@ -7,14 +9,15 @@ import { CLI_NAME, REL_ARCHITECTURE_POINTER_YAML } from "#core/constants.js";
 import { readLawFileAt } from "#git/repo-text.js";
 import { manifestExists } from "#missions/manifest.js";
 import { logError, logInfo, logManagedAssetConflicts, reportMerged, setExitCode } from "../output/cli-io.js";
-import { reportCommandError, resolveRepoRootAtBoundary } from "../output/command-boundary.js";
+import { resolveRepoRootAtBoundary } from "../output/command-boundary.js";
+import { reportUserFacingError } from "../output/errors.js";
 import {
   isIntegrationIdeKey,
   loadIntegrationCompat,
   type IntegrationCompatManifest,
 } from "#missions/integration-compat.js";
 import { resolveTemplateRootFromModule } from "../init/templates-root.js";
-import { resolveAssetsFromProfile } from "#missions/init/init-asset-catalog.js";
+import { resolveAssetsFromProfile, type InitAssetSpec } from "#missions/init/init-asset-catalog.js";
 import {
   composeArchitecturePointer,
   serializeArchitecturePointer,
@@ -73,10 +76,10 @@ function planIntegrationsDocWrite(
   repoRoot: string,
   compat: IntegrationCompatManifest,
 ): PlannedWrite | null {
-  const rel = validateIntegrationsDocPath(repoRoot, profile.integrationsDocPath);
+  const rel = runBridgeSync(validateIntegrationsDocPath(repoRoot, profile.integrationsDocPath), bridgePlatform());
   const targetAbs = path.join(repoRoot, rel.split("/").join(path.sep));
   if (fs.existsSync(targetAbs)) return null;
-  const body = composeIntegrationsDoc(profile, templatesRoot, compat);
+  const body = runBridgeSync(composeIntegrationsDoc(profile, templatesRoot, compat), bridgePlatform());
   return { absoluteTarget: targetAbs, body, executable: false };
 }
 
@@ -85,7 +88,7 @@ async function resolveProfile(
   repoRoot: string,
   templatesRoot: string,
 ): Promise<InitProfile | null> {
-  const partial = profileFromCliFlags(options);
+  const partial = runBridgeSync(profileFromCliFlags(options), bridgePlatform());
   if (shouldRunInteractiveWizard({ yes: options.yes, partial })) {
     // Lazy-load: interactive wizard + @clack/prompts not needed on non-interactive init paths.
     const { runInitInteractiveWizard } = await import("../init/init-interactive.js");
@@ -107,10 +110,10 @@ function loadInitWorkspace(options: InitOptions): InitWorkspace | null {
   try {
     const templatesRoot = resolveTemplateRootFromModule();
     const compat = loadIntegrationCompat(templatesRoot);
-    recipeFilesExist(templatesRoot, compat);
+    runBridgeSync(recipeFilesExist(templatesRoot, compat), bridgePlatform());
     return { repoRoot, templatesRoot, compat };
   } catch (e) {
-    reportCommandError(e);
+    reportUserFacingError(e, EXIT_CODE.USAGE);
     return null;
   }
 }
@@ -121,9 +124,9 @@ function validateInitProfile(
   compat: IntegrationCompatManifest,
 ): boolean {
   try {
-    profile.integrationsDocPath = validateIntegrationsDocPath(repoRoot, profile.integrationsDocPath);
+    profile.integrationsDocPath = runBridgeSync(validateIntegrationsDocPath(repoRoot, profile.integrationsDocPath), bridgePlatform());
   } catch (e) {
-    reportCommandError(e);
+    reportUserFacingError(e, EXIT_CODE.USAGE);
     return false;
   }
 
@@ -140,13 +143,13 @@ function validateInitProfile(
 async function resolveInitAssetPlan(
   options: InitOptions,
   profile: InitProfile,
-  assets: ReturnType<typeof resolveAssetsFromProfile>,
+  assets: InitAssetSpec[],
   templatesRoot: string,
   repoRoot: string,
 ) {
   const transformBody: InitBodyTransform | undefined = undefined;
   let force = options.force === true;
-  let plan = planInitAssets(assets, templatesRoot, repoRoot, force, transformBody);
+  let plan = runBridgeSync(planInitAssets(assets, templatesRoot, repoRoot, force, transformBody), bridgePlatform());
   if (!plan.ok) return planFailed(plan);
   if (plan.conflicts.length === 0) {
     return { plan, force };
@@ -170,7 +173,7 @@ async function resolveInitAssetPlan(
   }
 
   force = true;
-  plan = planInitAssets(assets, templatesRoot, repoRoot, force, transformBody);
+  plan = runBridgeSync(planInitAssets(assets, templatesRoot, repoRoot, force, transformBody), bridgePlatform());
   if (!plan.ok) return planFailed(plan);
   return { plan, force };
 }
@@ -234,7 +237,7 @@ async function scaffoldSubstrate(
   }
   if (!validateInitProfile(profile, repoRoot, compat)) return null;
 
-  const assets = resolveAssetsFromProfile(profile, compat, templatesRoot);
+  const assets = runBridgeSync(resolveAssetsFromProfile(profile, compat, templatesRoot), bridgePlatform());
   const assetPlan = await resolveInitAssetPlan(options, profile, assets, templatesRoot, repoRoot);
   if (!assetPlan) return null;
 
@@ -249,7 +252,7 @@ async function scaffoldSubstrate(
     return null;
   }
 
-  applyInitWrites(allWrites);
+  runBridgeSync(applyInitWrites(allWrites), bridgePlatform());
   ensureSubstrateVersionOnInit(repoRoot, templatesRoot);
   ensurePlannerAllowlistOnInit(repoRoot);
   if (docWrite) {
