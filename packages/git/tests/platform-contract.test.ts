@@ -182,6 +182,29 @@ for (const { name, layer, async, live } of LAYERS) {
           assert.equal(dec(yield* fsys.readTail(`${dir}/log.txt`, 100)), "one two");
           assert.equal((yield* Effect.flip(fsys.readTail(`${dir}/none`, 3)))._tag, "NotFound");
           assert.equal((yield* Effect.flip(Effect.scoped(fsys.openWriteScoped(`${dir}/missing/x.txt`))))._tag, "NotFound");
+          const appended = yield* Effect.scoped(
+            Effect.gen(function* () {
+              const h = yield* fsys.openAppendScoped(`${dir}/journal.jsonl`);
+              assert.equal(yield* h.write(enc("abcdef"), 2), 4, "from the offset to the end");
+              yield* h.sync;
+              const size = yield* h.size;
+              yield* h.write(enc("xyz"), 0);
+              yield* h.truncate(size);
+              return yield* h.size;
+            }),
+          );
+          assert.equal(appended, 4);
+          assert.equal(yield* fsys.readText(`${dir}/journal.jsonl`), "cdef", "a write cut back to the last good size");
+          yield* fsys.syncDirectory(dir);
+          const info = yield* fsys.info(`${dir}/journal.jsonl`);
+          assert.deepEqual(info && { kind: info.kind, size: info.size }, { kind: "file", size: 4 });
+          assert.equal(info?.uid, process.getuid?.() ?? -1);
+          assert.equal(yield* fsys.info(`${dir}/none`), null);
+          assert.equal((yield* Effect.flip(fsys.syncDirectory(`${dir}/none`)))._tag, "NotFound");
+          if (live) {
+            yield* Effect.sync(() => symlinkSync("journal.jsonl", `${dir}/link.jsonl`));
+            assert.equal((yield* Effect.flip(Effect.scoped(fsys.openAppendScoped(`${dir}/link.jsonl`))))._tag, "FsFailed", "never through a symlink (ELOOP)");
+          }
           assert.equal(yield* fsys.stat(`${dir}/d/a.json`), "file");
           assert.equal(yield* fsys.stat(`${dir}/d`, { follow: true }), "directory");
           assert.equal(yield* fsys.stat(`${dir}/none`), null);

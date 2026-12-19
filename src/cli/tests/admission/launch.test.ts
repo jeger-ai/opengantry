@@ -19,6 +19,12 @@ const OG = getRepoRoot();
 const CLI = path.join(OG, "dist", "cli", "index.js");
 /** What the gxt_admission_request tool calls: the fake harness plays its MCP server. */
 const RELAY = path.join(OG, "dist", "packages", "missions", "src", "admission", "relay.js");
+// MSN-0453: the relay is an Effect; a harness runs it through the bridge, as the MCP handler does.
+const BRIDGE = path.join(OG, "dist", "packages", "core", "src", "run-bridge.js");
+const PLATFORM = path.join(OG, "dist", "packages", "git", "src", "bridge-platform.js");
+const RELAY_IMPORTS = `import { relayAdmissionMessage } from ${JSON.stringify(RELAY)};
+import { runBridgePromise } from ${JSON.stringify(BRIDGE)};
+import { bridgePlatform } from ${JSON.stringify(PLATFORM)};`;
 
 /** Temp dirs this file made; removed when the file's tests are done (shared /tmp is an inode-limited tmpfs). */
 const made: string[] = [];
@@ -38,8 +44,8 @@ function fakeHarness(dir: string): string {
   const file = path.join(dir, "harness.mjs");
   fs.writeFileSync(
     file,
-    `import { relayAdmissionMessage } from ${JSON.stringify(RELAY)};
-const r = await relayAdmissionMessage({ type: "capabilities" });
+    `${RELAY_IMPORTS}
+const r = await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }), bridgePlatform());
 console.log(JSON.stringify({ socket: process.env.GANTRY_BROKER_SOCKET ?? null, status: r.status, ok: r.response?.ok ?? null }));
 if (process.argv[2] === "wait") { process.on("SIGTERM", () => process.exit(42)); setInterval(() => {}, 1000); console.log("waiting"); }
 else if (process.argv[2] === "sigint") {
@@ -210,8 +216,8 @@ test("launch --host-config starts the broker with the host brokers, as serve doe
   const pem = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs1", format: "pem" }).toString();
   fs.writeFileSync(path.join(admin, "github-app.pem"), pem, { mode: 0o600 });
   const harness = path.join(f.outside, "families.mjs");
-  fs.writeFileSync(harness, `import { relayAdmissionMessage } from ${JSON.stringify(RELAY)};
-const r = await relayAdmissionMessage({ type: "capabilities" });
+  fs.writeFileSync(harness, `${RELAY_IMPORTS}
+const r = await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }), bridgePlatform());
 console.log(JSON.stringify({ dispatched: r.response?.capabilities?.dispatched ?? null }));
 `);
   const r = await run(f, [process.execPath, harness], undefined, { extra: ["--host-config", path.join(admin, "host.json")] });

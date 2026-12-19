@@ -162,7 +162,7 @@ export function admissionJournalAnchorForRecord(root: string): Effect.Effect<Run
     const local = yield* localAdmission(root);
     if (local.kind === "error") return yield* Effect.fail(journalInvalid(local.problem, "Fix the permissions; a run record is not written while the admission state cannot be read."));
     if (!local.journal) return local.admissionDir || local.brokerStateDir !== null ? { path: ADMISSION_JOURNAL_REL, count: 0, head_digest: ADMISSION_JOURNAL_GENESIS } : undefined;
-    const read = yield* unported(() => readAdmissionJournalFile(local.file));
+    const read = yield* readAdmissionJournalFile(local.file);
     if (!read.exists) return { path: ADMISSION_JOURNAL_REL, count: 0, head_digest: ADMISSION_JOURNAL_GENESIS };
     if (!read.verdict.ok) {
       const v = read.verdict;
@@ -218,12 +218,11 @@ export function checkAdmissionJournalAnchor(root: string, field: unknown): Effec
       if (local.brokerStateDir !== null) return { status: "mismatch", problem: `the admission dir ${admissionDir} is missing, but an admission broker served this repository on this host (${local.brokerStateDir}); the record names ${String(f.count)} records` } as const;
       return { status: "not_verified_here", detail: `the record anchors ${String(f.count)} admission journal records (head ${f.head_digest.slice(0, 12)}), but this clone has no admission dir (${admissionDir}); the anchor's format was checked, its chain was not` } as const;
     }
-    let read: ReturnType<typeof readAdmissionJournalFile>;
-    try {
-      read = readAdmissionJournalFile(local.file, { count: f.count, headDigest: f.head_digest });
-    } catch (err) {
-      return { status: "mismatch", problem: `the journal cannot be read (${errText(err)})` } as const;
-    }
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a journal that cannot be read is the mismatch this check reports, as the caught throw was in 4.x
+    const result = yield* Effect.result(readAdmissionJournalFile(local.file, { count: f.count, headDigest: f.head_digest }));
+    // The problem names the journal refusal's kind (io, locked), as the thrown error's code did.
+    if (result._tag === "Failure") return { status: "mismatch", problem: `the journal cannot be read (${result.failure.gxtCode.replace("GXT_ADMISSION_JOURNAL_", "").toLowerCase()})` } as const;
+    const read = result.success;
     if (!read.exists) return f.count === 0 ? ({ status: "verified" } as const) : ({ status: "mismatch", problem: `the journal is missing (${local.file}); the record names ${String(f.count)} records` } as const);
     return read.verdict.ok ? ({ status: "verified" } as const) : ({ status: "mismatch", problem: `${read.verdict.problem} at record ${read.verdict.index} (${read.verdict.detail})` } as const);
   });

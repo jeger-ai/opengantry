@@ -73,6 +73,61 @@ export function ProcTest(script: ProcScript, onKill: (command: string, signal: s
   );
 }
 
+/** FsTest's info, readTail and write sink over the in-memory map. */
+function fileInfoTest(
+  files: Map<string, string>,
+  hasDir: (d: string) => boolean,
+  parent: (p: string) => string,
+  text: (d: string | Uint8Array) => string,
+): Pick<FsService["Service"], "info" | "readTail" | "openWriteScoped"> {
+  return {
+    openWriteScoped: (path) =>
+      hasDir(parent(path))
+        ? Effect.acquireRelease(
+            Effect.sync(() => {
+              files.set(path, "");
+              return (data: Uint8Array) => Effect.sync(() => void files.set(path, `${files.get(path) ?? ""}${text(data)}`));
+            }),
+            () => Effect.void,
+          )
+        : Effect.fail(new NotFound({ path, message: `ENOENT: ${parent(path)}` })),
+    info: (path) => {
+      const t = files.get(path);
+      if (t !== undefined) return Effect.succeed({ kind: "file", uid: process.getuid?.() ?? -1, size: new TextEncoder().encode(t).length });
+      return Effect.succeed(hasDir(path) ? { kind: "directory", uid: process.getuid?.() ?? -1, size: 0 } : null);
+    },
+    readTail: (path, maxBytes) => {
+      const t = files.get(path);
+      if (t === undefined) return Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }));
+      const bytes = new TextEncoder().encode(t);
+      return Effect.succeed(bytes.subarray(Math.max(0, bytes.length - maxBytes)));
+    },
+  };
+}
+
+/** FsTest's append handle over the in-memory map (fd -1). */
+function appendTest(files: Map<string, string>, hasDir: (d: string) => boolean, parent: (p: string) => string, text: (d: string | Uint8Array) => string, path: string) {
+  if (!hasDir(parent(path))) return Effect.fail(new NotFound({ path, message: `ENOENT: ${parent(path)}` }));
+  const bytes = () => new TextEncoder().encode(files.get(path) ?? "");
+  return Effect.acquireRelease(
+    Effect.sync(() => {
+      if (!files.has(path)) files.set(path, "");
+      return {
+        fd: -1,
+        size: Effect.sync(() => bytes().length),
+        write: (data: Uint8Array, offset: number) =>
+          Effect.sync(() => {
+            files.set(path, `${files.get(path) ?? ""}${text(data.subarray(offset))}`);
+            return data.length - offset;
+          }),
+        sync: Effect.void,
+        truncate: (length: number) => Effect.sync(() => void files.set(path, text(bytes().subarray(0, length)))),
+      };
+    }),
+    () => Effect.void,
+  );
+}
+
 /**
  * FsService over an in-memory map of path to text; `files` is the map, so a test can inspect or seed it. As on disk, a
  * write needs its directory: `/tmp`, a directory from mkdtempScoped, or the directory of a seeded file.
@@ -100,22 +155,7 @@ export function FsTest(files: Map<string, string> = new Map()): Layer.Layer<FsSe
         }),
       realPath: (path) => (hasDir(path) || files.has(path) ? Effect.succeed(path) : Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }))),
       stat: (path) => Effect.succeed(files.has(path) ? "file" : hasDir(path) ? "directory" : null),
-      readTail: (path, maxBytes) => {
-        const t = files.get(path);
-        if (t === undefined) return Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }));
-        const bytes = new TextEncoder().encode(t);
-        return Effect.succeed(bytes.subarray(Math.max(0, bytes.length - maxBytes)));
-      },
-      openWriteScoped: (path) =>
-        hasDir(parent(path))
-          ? Effect.acquireRelease(
-              Effect.sync(() => {
-                files.set(path, "");
-                return (data: Uint8Array) => Effect.sync(() => void files.set(path, `${files.get(path) ?? ""}${text(data)}`));
-              }),
-              () => Effect.void,
-            )
-          : Effect.fail(new NotFound({ path, message: `ENOENT: ${parent(path)}` })),
+      ...fileInfoTest(files, hasDir, parent, text),
       readDirectory: (path) => {
         if (!hasDir(path)) return Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }));
         const names = [...files.keys(), ...dirs].filter((k) => parent(k) === path).map((k) => k.slice(path.length + 1));
@@ -145,6 +185,8 @@ export function FsTest(files: Map<string, string> = new Map()): Layer.Layer<FsSe
         });
         return Effect.acquireRelease(acquire, () => Effect.sync(() => void (files.get(path) === owner && files.delete(path))));
       },
+      openAppendScoped: (path) => appendTest(files, hasDir, parent, text, path),
+      syncDirectory: (path) => (hasDir(path) ? Effect.void : Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }))),
     }),
   );
 }

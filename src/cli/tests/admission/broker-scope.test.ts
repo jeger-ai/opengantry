@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 // MSN-0438 (#400 S2.6): the admission broker's socket lives in a Scope (A2.9, trust row "admission broker socket
 // peers": no listener or socket file survives the scope, and no request is served after close), on raw node:net in
 // packages/git/src/broker-socket-live.ts only (the cage bundles platform.ts), so nothing reachable from serve.ts loads ws, NodeSocket or NodeSocketServer (A2.10b).
@@ -58,7 +60,7 @@ test("close() leaves no socket file and no lock, and nothing is served after it"
 
 test("a startup refused after the socket directory was prepared leaves no socket and no lock", async () => {
   const opts = brokerOptions();
-  const journal = admissionJournalPath(opts.root)!;
+  const journal = runBridgeSync(admissionJournalPath(opts.root), bridgePlatform())!;
   fs.mkdirSync(path.dirname(journal), { recursive: true });
   fs.writeFileSync(journal, "not a journal\n");
   await assert.rejects(startBroker(opts), (e: unknown) => e instanceof BrokerSetupError && e.code === "journal" && e._tag === "TraceRefusal");

@@ -1,3 +1,6 @@
+import { PlatformLive } from "#git/platform.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 /**
  * The broker as a local process (issue #356 slice 3, owner decision Q3): same OS user, outside the harness sandbox, on a
  * Unix domain socket. Linux only: the dispatchers need `/proc/self/fd` (held-handle `openat`/`fexecve` equivalents).
@@ -20,7 +23,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
-import { Effect, Exit, Schema, Scope } from "effect";
+import { Effect, Exit, Layer, Schema, Scope } from "effect";
 import { ADMISSION_HARNESSES, ADMISSION_PLATFORMS, ADMISSION_SCHEMA_IDS, type AdmissionHarness, type AdmissionPlatform, type AdmissionReceipt } from "#core/schemas/admission-schema.js";
 import { GANTRY_STATE_HOME_REL } from "#core/secret-paths.js";
 import { AdmissionBroker, denialBudgetResponse, malformed, policyFileProblem, tooManyConnectionsResponse, type BrokerConfig, type BrokerResponse } from "./broker.js";
@@ -179,7 +182,7 @@ function planBroker(opts: ServeOptions): BrokerPlan {
   const host = resolveBrokerHost({ harness: opts.harness, assumePlatform: opts.assumePlatform });
   if (!/^[0-9a-f]{64}$/.test(opts.contractDigest ?? "")) throw new BrokerSetupError("config", "--contract-digest must be the sha256 (64 hex) of the accepted contract every request binds");
   const root = physicalPath(opts.root);
-  const journalFile = admissionJournalPath(root);
+  const journalFile = runBridgeSync(admissionJournalPath(root), bridgePlatform());
   if (journalFile === null) throw new BrokerSetupError("config", "not a git repository: the journal lives under the git dir");
   // The git dir is resolved without git and checked to belong to `root`: a rewritten `.git` file must not move the
   // pin, the journal or the object source to another repository (PR #376 review round 2).
@@ -421,7 +424,7 @@ function serveConnection(socket: Duplex, broker: AdmissionBroker, host: BrokerCo
     });
   };
   const refuse = (kind: InputRefusalKind, response: BrokerResponse): void => {
-    summary.note(kind);
+    runBridgeSync(summary.note(kind), bridgePlatform());
     answer(response, true);
   };
   if (broker.denialBudgetExhausted) {
@@ -444,8 +447,8 @@ function serveConnection(socket: Duplex, broker: AdmissionBroker, host: BrokerCo
     broker.handle(message).then(
       (response) => {
         // Malformed input has no ids and no receipt: counted here, never journaled.
-        if (response.refusal === "request_malformed" && (response.receipts?.length ?? 0) === 0) summary.note("malformed");
-        if (response.refusal === "denial_budget_exhausted") summary.note("denial_budget_exhausted");
+        if (response.refusal === "request_malformed" && (response.receipts?.length ?? 0) === 0) runBridgeSync(summary.note("malformed"), bridgePlatform());
+        if (response.refusal === "denial_budget_exhausted") runBridgeSync(summary.note("denial_budget_exhausted"), bridgePlatform());
         answer(response);
       },
       (err: unknown) => answer(malformed(`internal error: ${err instanceof Error ? err.message : String(err)}`, host)),
@@ -461,7 +464,7 @@ function serveConnection(socket: Duplex, broker: AdmissionBroker, host: BrokerCo
 
 /** Over the connection cap: a fixed refusal, counted, and the connection dropped once it is flushed. */
 function refuseConnection(socket: Duplex, summary: AdmissionInputSummary): void {
-  summary.note("connection_limit");
+  runBridgeSync(summary.note("connection_limit"), bridgePlatform());
   socket.on("error", () => socket.destroy());
   socket.resume();
   const guard = setTimeout(() => socket.destroy(), 1000);
@@ -489,15 +492,15 @@ const brokerScoped = (opts: ServeOptions) =>
     const lock = acquireInstanceLock(plan.stateDir, { socket: plan.socket, root: plan.root }, plan.gitDir);
     yield* Effect.addFinalizer(() => Effect.sync(() => lock.release()));
     prepareSocketDir(plan.socket);
-    let opened: ReturnType<typeof AdmissionJournalFile.open>;
-    try {
-      opened = AdmissionJournalFile.open(plan.journalFile, {
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a journal that cannot be opened is the journal setup error, as the catch was in 4.x
+    const journal = yield* Effect.result(
+      AdmissionJournalFile.open(plan.journalFile, {
         ...(opts.journalMaxBytes === undefined ? {} : { maxBytes: opts.journalMaxBytes }),
         ...(opts.journalDenialMaxBytes === undefined ? {} : { denialMaxBytes: opts.journalDenialMaxBytes }),
-      });
-    } catch (err) {
-      throw new BrokerSetupError("journal", err instanceof Error ? err.message : String(err));
-    }
+      }),
+    );
+    if (journal._tag === "Failure") throw new BrokerSetupError("journal", journal.failure.message);
+    const opened = journal.success;
     const privateDir = yield* Effect.promise(() => preparePrivateDir(plan.stateDir));
     const broker = new AdmissionBroker({
       root: plan.root,
@@ -510,9 +513,10 @@ const brokerScoped = (opts: ServeOptions) =>
       ...dispatchConfiguration(plan),
       ...(opts.spawnTimeoutMs === undefined ? {} : { spawnTimeoutMs: opts.spawnTimeoutMs }),
     });
-    const summary = new AdmissionInputSummary(plan.journalFile, opts.summaryWindowMs === undefined ? {} : { windowMs: opts.summaryWindowMs });
-    summary.start();
-    yield* Effect.addFinalizer(() => Effect.sync(() => summary.stop()));
+    const summary = yield* AdmissionInputSummary.make(plan.journalFile, opts.summaryWindowMs === undefined ? {} : { windowMs: opts.summaryWindowMs });
+    // The window timer runs as a fiber of this scope; at close the open window is flushed.
+    yield* Effect.forkScoped(summary.timer);
+    yield* Effect.addFinalizer(() => summary.flush(true));
     // A dispatch whose client hung up is still running: its effect and outcome record finish before the lock goes.
     yield* Effect.addFinalizer(() => Effect.promise(() => broker.drain()));
     const timeoutMs = opts.connectionTimeoutMs ?? CONNECTION_TIMEOUT_MS;
@@ -539,7 +543,7 @@ export async function startBroker(opts: ServeOptions): Promise<RunningBroker> {
   const scope = Scope.makeUnsafe();
   const close = (): Promise<void> => Effect.runPromise(Scope.close(scope, Exit.void));
   try {
-    const { broker, plan } = await runBridgePromise(Scope.provide(scope)(brokerScoped(opts)), BrokerSocketLive);
+    const { broker, plan } = await runBridgePromise(Scope.provide(scope)(brokerScoped(opts)), Layer.merge(BrokerSocketLive, PlatformLive));
     return { broker, plan, close };
   } catch (err) {
     await close();
@@ -551,7 +555,7 @@ type BrokerRecord = { pid?: unknown; socket?: unknown; startTime?: unknown; cmdl
 
 /** This repository's `broker.json` (under the per-user state dir), or `null` when no broker is recorded. */
 function readBrokerRecord(root: string, env: NodeJS.ProcessEnv): BrokerRecord | null {
-  const journalFile = admissionJournalPath(physicalPath(root));
+  const journalFile = runBridgeSync(admissionJournalPath(physicalPath(root)), bridgePlatform());
   if (journalFile === null) throw new BrokerSetupError("config", "not a git repository");
   const stateDir = brokerStateDir(physicalPath(root), path.dirname(path.dirname(path.dirname(journalFile))), env);
   const file = path.join(stateDir, "broker.json");
@@ -621,7 +625,7 @@ export function assumeAttemptFailed(rootIn: string, attempt: string, env: NodeJS
   if (parts.length !== 2 || parts.some((p) => !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(p))) throw new BrokerSetupError("config", "--assume-failed takes <operationId>/<attemptId>");
   const [operationId, attemptId] = parts as [string, string];
   const root = physicalPath(rootIn);
-  const journalFile = admissionJournalPath(root);
+  const journalFile = runBridgeSync(admissionJournalPath(root), bridgePlatform());
   if (journalFile === null) throw new BrokerSetupError("config", "not a git repository: the journal lives under the git dir");
   let gitDir: string;
   try {
@@ -631,9 +635,9 @@ export function assumeAttemptFailed(rootIn: string, attempt: string, env: NodeJS
   }
   const lock = acquireInstanceLock(brokerStateDir(root, gitDir, env), null, gitDir);
   try {
-    let opened: ReturnType<typeof AdmissionJournalFile.open>;
+    let opened: Effect.Success<ReturnType<typeof AdmissionJournalFile.open>>;
     try {
-      opened = AdmissionJournalFile.open(journalFile);
+      opened = runBridgeSync(AdmissionJournalFile.open(journalFile), bridgePlatform());
     } catch (err) {
       throw new BrokerSetupError("journal", err instanceof Error ? err.message : String(err));
     }
@@ -659,7 +663,7 @@ export function assumeAttemptFailed(rootIn: string, attempt: string, env: NodeJS
     };
     let recordDigest: string;
     try {
-      recordDigest = opened.journal.append(receipt, { reserve: true }).recordDigest;
+      recordDigest = runBridgeSync(opened.journal.append(receipt, { reserve: true }), bridgePlatform()).recordDigest;
     } catch (err) {
       throw new BrokerSetupError("journal", err instanceof Error ? err.message : String(err));
     }

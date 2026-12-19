@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 /**
  * Fixtures for the host broker tests (issue #356, owner decision Q7), all offline: a local bare repository stands in for
  * the GitHub remote, a small HTTP server on 127.0.0.1 stands in for the GitHub REST API (installation-token exchange,
@@ -159,8 +161,8 @@ export interface HostBroker {
 
 /** A broker with host brokers enabled: the bare repo as the transport (file protocol allowed for the test only). */
 export function openHostBroker(repo: HostRepo, policyFile: string, host: Partial<HostBrokerContext> & { credentials: HostCredentialProvider }, privateDir?: string): HostBroker {
-  const journalFile = admissionJournalPath(repo.root)!;
-  const { journal, records } = AdmissionJournalFile.open(journalFile);
+  const journalFile = runBridgeSync(admissionJournalPath(repo.root), bridgePlatform())!;
+  const { journal, records } = runBridgeSync(AdmissionJournalFile.open(journalFile), bridgePlatform());
   const dir = privateDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "og-host-private-"));
   const broker = new AdmissionBroker({
     root: repo.root,

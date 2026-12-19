@@ -19,8 +19,26 @@ entries:
   - name: GXT_ADMISSION_BROKER_UNSUPPORTED
     since: MSN-0386
     defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ADMISSION_JOURNAL_BROKEN
+    since: MSN-0453
+    defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ADMISSION_JOURNAL_CHANGED
+    since: MSN-0453
+    defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ADMISSION_JOURNAL_DENIAL_FULL
+    since: MSN-0453
+    defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ADMISSION_JOURNAL_FULL
+    since: MSN-0453
+    defined_in: packages/core/src/error-codes.ts
   - name: GXT_ADMISSION_JOURNAL_INVALID
     since: MSN-0386
+    defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ADMISSION_JOURNAL_IO
+    since: MSN-0453
+    defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ADMISSION_JOURNAL_LOCKED
+    since: MSN-0453
     defined_in: packages/core/src/error-codes.ts
   - name: GXT_ADMISSION_PROBE_RUNTIME
     since: MSN-0391

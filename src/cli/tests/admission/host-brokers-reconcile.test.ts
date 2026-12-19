@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 /**
  * Host broker reconciliation (issue #356, ADM06; PR #376 review rounds 4 and 5): a read never proves that a push failed
  * (a ref back at the expected old value may have been reset after the push landed), a create's floor is read from its
@@ -130,7 +132,7 @@ test("operator assertion: refused while a broker holds the instance lock, for an
   assert.equal(forged.ok, false);
   assert.equal(broker.attemptState(operationId, attemptId), "unknown");
   const env = { ...process.env, GANTRY_STATE_DIR: path.join(repo.outside, "state") };
-  const lock = path.join(brokerStateDir(repo.root, path.dirname(path.dirname(path.dirname(admissionJournalPath(repo.root)!))), env), "broker.lock");
+  const lock = path.join(brokerStateDir(repo.root, path.dirname(path.dirname(path.dirname(runBridgeSync(admissionJournalPath(repo.root), bridgePlatform())!))), env), "broker.lock");
   fs.mkdirSync(path.dirname(lock), { recursive: true, mode: 0o700 });
   fs.writeFileSync(lock, "running\n");
   assert.throws(() => assumeAttemptFailed(repo.root, `${operationId}/${attemptId}`, env), (e: unknown) => e instanceof BrokerSetupError && e.code === "locked");

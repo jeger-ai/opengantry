@@ -1,3 +1,5 @@
+import { runBridgePromise } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 /**
  * MSN-0394 (#356): host canaries for how the sandboxed agent may reach the admission broker.
  *
@@ -177,7 +179,7 @@ test("canary: under srt's Unix-socket seccomp rules (bwrap --seccomp) the broker
       fs.closeSync(fd);
     }
 
-    const relayed = await relayAdmissionMessage({ type: "capabilities" }, relay);
+    const relayed = await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }, relay), bridgePlatform());
     assert.equal(relayed.status, "answered", JSON.stringify(relayed));
   });
 });

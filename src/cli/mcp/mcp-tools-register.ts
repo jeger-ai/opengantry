@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgePromise } from "#core/run-bridge.js";
 // MSN-0441 (#400 S2.8b, P2''): the GXT tools on Effect Schema behind the SDK's low-level Server. Unknown argument keys are
 // ignored, as zod's default object did; tools/list is equivalent to the zod one (src/cli/tests/mcp-server.test.ts).
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -169,7 +171,7 @@ const GXT_TOOLS = [
       "Send one message to this session's operation admission broker (GANTRY_BROKER_SOCKET, set by gantry admission launch) and return its answer: {type:'capabilities'}, {type:'prepare',kind}, or {type:'dispatch',request,args}. The broker decides and journals; fails closed when no broker serves the session.",
     schema: { message: described(Schema.Record(str, Schema.Unknown), "One broker message (opengantry admission broker protocol)") },
     // Forwards verbatim (MSN-0394): the broker, outside the sandbox, decides and journals; sandboxed commands have no broker access.
-    handler: (a: { message: Record<string, unknown> }) => relayAdmissionMessage(a.message),
+    handler: (a: { message: Record<string, unknown> }) => runBridgePromise(relayAdmissionMessage(a.message), bridgePlatform()),
   }),
   row({
     name: "gxt_last_error",

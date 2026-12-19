@@ -125,7 +125,29 @@ export class GitService extends Context.Service<
 
 export type FsError = NotFound | TransientIo | FsFailed;
 
-export type FileKind = "file" | "directory" | "symlink" | "other";
+export type FileKind = "file" | "directory" | "symlink" | "socket" | "other";
+
+/** What is at a path: its kind, owner and size. */
+export interface FileInfo {
+  readonly kind: FileKind;
+  /** The owner's uid; -1 where the platform reports none. */
+  readonly uid: number;
+  readonly size: number;
+}
+
+/**
+ * A file opened to append (O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW): the admission journal and its input summary.
+ * `fd` is the descriptor (a test seam may write through it; -1 on the test layer).
+ */
+export interface AppendHandle {
+  readonly fd: number;
+  /** The file's size now (fstat). */
+  readonly size: Effect.Effect<number, FsError>;
+  /** Write from `offset` to the end of `data`; returns the bytes written, which may be fewer (a short write). */
+  readonly write: (data: Uint8Array, offset: number) => Effect.Effect<number, FsError>;
+  readonly sync: Effect.Effect<void, FsError>;
+  readonly truncate: (length: number) => Effect.Effect<void, FsError>;
+}
 
 export class FsService extends Context.Service<
   FsService,
@@ -134,11 +156,13 @@ export class FsService extends Context.Service<
     /** The file's bytes as stored (a digest hashes bytes, never decoded text). */
     readonly readBytes: (path: string) => Effect.Effect<Uint8Array, FsError>;
     /** The directory and any missing parents; one that exists already is fine. */
-    readonly makeDirectory: (path: string) => Effect.Effect<void, FsError>;
+    readonly makeDirectory: (path: string, options?: { readonly mode?: number }) => Effect.Effect<void, FsError>;
     /** The path with every symbolic link resolved (realpath); a missing path is NotFound. */
     readonly realPath: (path: string) => Effect.Effect<string, FsError>;
     /** What is at the path (`follow`: through a final symbolic link, as stat; else lstat); null when nothing is. */
     readonly stat: (path: string, options?: { readonly follow?: boolean }) => Effect.Effect<FileKind | null, FsError>;
+    /** {@link stat} with the owner and size; null when nothing is there. */
+    readonly info: (path: string, options?: { readonly follow?: boolean }) => Effect.Effect<FileInfo | null, FsError>;
     /** The last `maxBytes` bytes of a file, or all of it when it is smaller (a gate log is read tail-capped). */
     readonly readTail: (path: string, maxBytes: number) => Effect.Effect<Uint8Array, FsError>;
     /** A new (truncated) file written chunk by chunk, in order; closed when the scope closes. */
@@ -154,6 +178,10 @@ export class FsService extends Context.Service<
      * when the scope closes, and only while it still holds this owner's token.
      */
     readonly lockScoped: (path: string) => Effect.Effect<void, Locked | FsError, Scope.Scope>;
+    /** Open to append (never through a final symlink); closed when the scope closes. */
+    readonly openAppendScoped: (path: string, options?: { readonly mode?: number }) => Effect.Effect<AppendHandle, FsError, Scope.Scope>;
+    /** fsync a directory, so a new entry in it survives a crash. */
+    readonly syncDirectory: (path: string) => Effect.Effect<void, FsError>;
   }
 >()("@jeger-ai/opengantry/FsService") {}
 
