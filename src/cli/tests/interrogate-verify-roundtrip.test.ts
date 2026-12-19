@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -105,7 +107,7 @@ test("interrogation tamper: verify fails GXT_INTERROGATION_MISMATCH when answer 
     );
     const mission = parseMissionFile(dest, missionRel);
     const manifest = loadManifest(dest);
-    const outcome = evaluateInterrogationPhase({
+    const outcome = runBridgeSync(evaluateInterrogationPhase({
       root: dest,
       manifest,
       mission,
@@ -113,7 +115,7 @@ test("interrogation tamper: verify fails GXT_INTERROGATION_MISMATCH when answer 
       options: { requireInterrogation: false },
       proofMsnId: mission.msnId!,
       executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
-    });
+    }), bridgePlatform());
     assert.ok(outcome.failure);
     if (!outcome.failure) return;
     assert.equal(outcome.failure.code, GXT_ERROR.INTERROGATION_MISMATCH);

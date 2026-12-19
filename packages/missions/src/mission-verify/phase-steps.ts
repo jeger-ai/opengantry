@@ -1,3 +1,7 @@
+import type { GateExecutionResult } from "../gate-adapters/gate-adapter-types.js";
+// MSN-0451 (#400 S3.3a): the git-proof, gate and trace phases as Effects. Git proof, the gate adapters, the gate log
+// and the trace checks are ported in later slices (S3.3b, S3.6, S3.7) and run here through `unported`.
+import { Effect } from "effect";
 import { errorMessage } from "#core/user-error.js";
 import { assertPlannerMissionProof } from "../git/git-proof.js";
 import { resolveGateWorkDir } from "../gate.js";
@@ -17,6 +21,7 @@ import type { VerifyEvaluation } from "./options.js";
 import type { TraceVerifyWarning } from "../trace-quote.js";
 import { resolveGateExecAdapter } from "../gate-adapters/registry.js";
 import { ensureGateLogPath, readGateLogText } from "../gate-log-writer.js";
+import { type MissionVerifyRefusal, unported, unportedPromise } from "./io.js";
 
 function parseDeclaredAnchorLine(anchor: string): number {
   const n = Number.parseInt(anchor.trim(), 10);
@@ -42,43 +47,59 @@ export function evaluateGitProof(
   mission: ParsedMission,
   options: VerifyEvaluation,
   executorLogPath: string,
-): GitProofOutcome {
-  try {
-    const gitProofWarnings: string[] = [];
-    const proofMsnId = assertPlannerMissionProof(root, mission.rawPath, {
-      msnId: mission.msnId ?? undefined,
-      scanDepth: options.scanDepth,
-      warnings: gitProofWarnings,
-    });
-    return { kind: "ok", proofMsnId, warnings: gitProofWarnings };
-  } catch (e) {
-    return { kind: "fail", failure: gitProofFailure(executorLogPath, errorMessage(e)) };
-  }
+): Effect.Effect<GitProofOutcome> {
+  // Whatever the proof throws is the git_proof failure, as in 4.x.
+  return Effect.sync(() => {
+    try {
+      const gitProofWarnings: string[] = [];
+      const proofMsnId = assertPlannerMissionProof(root, mission.rawPath, {
+        msnId: mission.msnId ?? undefined,
+        scanDepth: options.scanDepth,
+        warnings: gitProofWarnings,
+      });
+      return { kind: "ok", proofMsnId, warnings: gitProofWarnings };
+    } catch (e) {
+      return { kind: "fail", failure: gitProofFailure(executorLogPath, errorMessage(e)) };
+    }
+  });
 }
 
 type GatePhaseOutcome =
   | { kind: "ok"; exitCode: number | null; gateLogPath: string; logText: string }
   | { kind: "fail"; exitCode: number | null; gateLogPath: string; logText: string; failure: GateFailure };
 
-export async function evaluateGatePhase(
+export function evaluateGatePhase(
   input: PhaseContext,
   gate: GateSpec,
-): Promise<GatePhaseOutcome> {
-  const { root, mission, options, executorLogPath } = input;
-  const msnId = msnIdOrDefault(mission);
-  const { abs: gateLogAbs, rel: gateLogRel } = ensureGateLogPath(root, msnId);
-  const adapter = options.gateExecAdapter ?? resolveGateExecAdapter(gate.adapter);
-  const cwd = resolveGateWorkDir(root, options);
+): Effect.Effect<GatePhaseOutcome, MissionVerifyRefusal> {
+  return Effect.gen(function* () {
+    const { root, mission, options, executorLogPath } = input;
+    const msnId = msnIdOrDefault(mission);
+    const { abs: gateLogAbs, rel: gateLogRel } = yield* unported(() => ensureGateLogPath(root, msnId));
+    const adapter = options.gateExecAdapter ?? (yield* unported(() => resolveGateExecAdapter(gate.adapter)));
+    const cwd = resolveGateWorkDir(root, options);
 
-  const result = await adapter(gate.command, {
-    cwd,
-    repoRoot: root,
-    gateLogPath: gateLogAbs,
-    successSubstring: gate.successSubstring,
+    const result = yield* unportedPromise(() =>
+      adapter(gate.command, {
+        cwd,
+        repoRoot: root,
+        gateLogPath: gateLogAbs,
+        successSubstring: gate.successSubstring,
+      }),
+    );
+
+    const logText = yield* unported(() => readGateLogText(root, gateLogRel));
+    return gateOutcome(result, gate, executorLogPath, gateLogRel, logText);
   });
+}
 
-  const logText = readGateLogText(root, gateLogRel);
-
+function gateOutcome(
+  result: GateExecutionResult,
+  gate: GateSpec,
+  executorLogPath: string,
+  gateLogRel: string,
+  logText: string,
+): GatePhaseOutcome {
   if (result.findings.length === 0) {
     return {
       kind: "ok",
@@ -121,7 +142,11 @@ export interface PhaseContext {
   executorLogPath: string;
 }
 
-export function evaluateTracePhase(input: PhaseContext): TracePhaseOutcome {
+export function evaluateTracePhase(input: PhaseContext): Effect.Effect<TracePhaseOutcome, MissionVerifyRefusal> {
+  return unported(() => tracePhase(input));
+}
+
+function tracePhase(input: PhaseContext): TracePhaseOutcome {
   const { root, manifest, mission, options, executorLogPath } = input;
   const hasPending = mission.traceRows.some((row) => isPendingStatus(row.status));
   if (hasPending) {

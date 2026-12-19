@@ -1,3 +1,5 @@
+// MSN-0451 (#400 S3.3a): the contract phase on Effect; git is read through GitService.
+import { Effect } from "effect";
 import YAML from "yaml";
 import { errorMessage, isGantryUserError } from "#core/user-error.js";
 import { contractSha256, normalizeContract } from "../contract/contract-hash.js";
@@ -6,11 +8,12 @@ import type { ContractImportViolation, EffectiveScope, MissionContract } from "#
 import { resolveEffectiveScopeForMission } from "../contract/effective-scope.js";
 import { GXT_ERROR, type GxtErrorCode } from "#core/error-codes.js";
 import { judgePath } from "#core/path-law.js";
-import { gitRevParse, gitRun } from "#git/git.js";
+import type { FsService, GitService } from "#git/services.js";
 import { SHALLOW_HISTORY_HINT } from "../perimeter.js";
 import type { CodedFailure } from "./failure.js";
 import { verifyFinding, type VerifyFinding } from "./finding.js";
 import { readMissionAtCommit, resolvePlannerStampHash } from "./interrogation.js";
+import { gitOk, type MissionVerifyRefusal, revParse, unported } from "./io.js";
 import type { PhaseContext } from "./phase-steps.js";
 import { missionRunRecord, runRecordRelPath } from "./run-record.js";
 
@@ -57,8 +60,11 @@ function contractFailure(
 }
 
 /** Compare the working-tree contract digest with the digest sealed at the Planner stamp. */
-function checkSeal(input: ContractPhaseInput, stampHash: string): ContractPhaseOutcome | null {
-  const body = readMissionAtCommit(input.root, stampHash, input.missionRel);
+function checkSeal(input: ContractPhaseInput, stampHash: string): Effect.Effect<ContractPhaseOutcome | null, never, GitService> {
+  return Effect.map(readMissionAtCommit(input.root, stampHash, input.missionRel), (body) => sealOutcome(input, stampHash, body));
+}
+
+function sealOutcome(input: ContractPhaseInput, stampHash: string, body: string | null): ContractPhaseOutcome | null {
   if (body === null) {
     if (input.mission.contract === null) return null;
     return contractFailure(
@@ -86,16 +92,21 @@ function checkSeal(input: ContractPhaseInput, stampHash: string): ContractPhaseO
 }
 
 /** Paths changed from the Planner stamp to the head the evidence binds to (the run record's; HEAD for trace rows and `--record`). */
-function changedSinceStamp(input: ContractPhaseInput, stampHash: string): string[] | null {
-  const recorded = input.mission.traceRows.length > 0 || input.options.record === true ? undefined : missionRunRecord(input.root, input.proofMsnId)?.head;
-  const head = gitRevParse(input.root, typeof recorded === "string" ? recorded : "HEAD");
-  const diff = head ? gitRun(input.root, ["diff", "--name-only", "-z", "--no-renames", `${stampHash}..${head}`]) : null;
-  return diff?.ok ? diff.stdout.split("\0").filter((l) => l.length > 0) : null;
+function changedSinceStamp(input: ContractPhaseInput, stampHash: string): Effect.Effect<string[] | null, never, GitService | FsService> {
+  return Effect.gen(function* () {
+    const recorded = input.mission.traceRows.length > 0 || input.options.record === true ? undefined : (yield* missionRunRecord(input.root, input.proofMsnId))?.head;
+    const head = yield* revParse(input.root, typeof recorded === "string" ? recorded : "HEAD");
+    const diff = head ? yield* gitOk(input.root, ["diff", "--name-only", "-z", "--no-renames", `${stampHash}..${head}`]) : null;
+    return diff?.ok ? diff.stdout.split("\0").filter((l) => l.length > 0) : null;
+  });
 }
 
 /** The mission's commits under its law (RULES §4): a forbidden zone fails; outside the roots warns, except under `.gitagent/`. */
-function judgeChangedPaths(input: ContractPhaseInput, scope: EffectiveScope, stampHash: string): ContractPhaseOutcome {
-  const changed = changedSinceStamp(input, stampHash);
+function judgeChangedPaths(input: ContractPhaseInput, scope: EffectiveScope, stampHash: string): Effect.Effect<ContractPhaseOutcome, never, GitService | FsService> {
+  return Effect.map(changedSinceStamp(input, stampHash), (changed) => judged(input, scope, stampHash, changed));
+}
+
+function judged(input: ContractPhaseInput, scope: EffectiveScope, stampHash: string, changed: string[] | null): ContractPhaseOutcome {
   if (!changed) return contractFailure(input, GXT_ERROR.FORBIDDEN_ZONE, `cannot list the paths changed since Planner stamp ${stampHash} — ${SHALLOW_HISTORY_HINT}`);
   const transport = new Set([input.missionRel, runRecordRelPath(input.proofMsnId), "EXECUTOR_LOG.md"]);
   const findings: VerifyFinding[] = [];
@@ -124,8 +135,11 @@ function violationFindings(violations: readonly ContractImportViolation[]): Veri
   );
 }
 
-function scanCage(input: ContractPhaseInput, scope: EffectiveScope): ContractPhaseOutcome | null {
-  const violations = scanContractImports(input.root, scope);
+function scanCage(input: ContractPhaseInput, scope: EffectiveScope): Effect.Effect<ContractPhaseOutcome | null, MissionVerifyRefusal> {
+  return Effect.map(unported(() => scanContractImports(input.root, scope)), (violations) => cageOutcome(input, violations));
+}
+
+function cageOutcome(input: ContractPhaseInput, violations: readonly ContractImportViolation[]): ContractPhaseOutcome | null {
   if (violations.length === 0) return null;
   const first = violations[0]!;
   return contractFailure(
@@ -141,20 +155,23 @@ function scanCage(input: ContractPhaseInput, scope: EffectiveScope): ContractPha
  * must be a tighten-only narrowing, the paths changed since the stamp must stay out of the forbidden zones, and every
  * import site under the cage must respect allowed/banned/dynamic/scope rules. Without a contract, the skill's scope.
  */
-export function evaluateContractPhase(input: ContractPhaseInput): ContractPhaseOutcome {
-  const stampHash = resolvePlannerStampHash(input.root, input.proofMsnId, input.options.scanDepth, input.missionRel);
-  const sealFailure = stampHash ? checkSeal(input, stampHash) : null;
-  if (sealFailure) return sealFailure;
+export function evaluateContractPhase(input: ContractPhaseInput): Effect.Effect<ContractPhaseOutcome, MissionVerifyRefusal, GitService | FsService> {
+  return Effect.gen(function* () {
+    const stampHash = yield* resolvePlannerStampHash(input.root, input.proofMsnId, input.options.scanDepth, input.missionRel);
+    const sealFailure = stampHash ? yield* checkSeal(input, stampHash) : null;
+    if (sealFailure) return sealFailure;
 
-  let scope: EffectiveScope;
-  try {
-    scope = resolveEffectiveScopeForMission(input.root, input.manifest, input.mission);
-  } catch (e) {
-    const code = isGantryUserError(e) && e.code.startsWith("GXT_CONTRACT_") ? (e.code as GxtErrorCode) : GXT_ERROR.CONTRACT_SCOPE_ESCAPE;
-    return contractFailure(input, code, errorMessage(e).replace(`${code}: `, ""));
-  }
-  const changed = stampHash ? judgeChangedPaths(input, scope, stampHash) : { kind: "ok" as const, skipped: false };
-  if (changed.kind === "fail") return changed;
-  const ok = { ...changed, skipped: input.mission.contract === null };
-  return ok.skipped ? ok : (scanCage(input, scope) ?? ok);
+    let scope: EffectiveScope;
+    try {
+      scope = resolveEffectiveScopeForMission(input.root, input.manifest, input.mission);
+    } catch (e) {
+      // Any scope failure is the contract phase's finding, as in 4.x (effective scope is ported in a later slice).
+      const code = isGantryUserError(e) && e.code.startsWith("GXT_CONTRACT_") ? (e.code as GxtErrorCode) : GXT_ERROR.CONTRACT_SCOPE_ESCAPE;
+      return contractFailure(input, code, errorMessage(e).replace(`${code}: `, ""));
+    }
+    const changed = stampHash ? yield* judgeChangedPaths(input, scope, stampHash) : { kind: "ok" as const, skipped: false };
+    if (changed.kind === "fail") return changed;
+    const ok = { ...changed, skipped: input.mission.contract === null };
+    return ok.skipped ? ok : ((yield* scanCage(input, scope)) ?? ok);
+  });
 }

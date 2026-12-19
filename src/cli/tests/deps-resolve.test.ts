@@ -1,3 +1,4 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -179,13 +180,13 @@ test("deps-resolve: verify phase emits v3 finding and mapped code", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-deps-phase-"));
   fs.writeFileSync(path.join(dest, "README.md"), "x\n", "utf8");
   gitInitCommit(dest, "chore: init", PLANNER_EMAIL);
-  const outcome = evaluateDependenciesPhase({
+  const outcome = runBridgeSync(evaluateDependenciesPhase({
     root: dest,
     executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
     manifest: { schema_version: "0.5.0", skills: {}, path_risks: {}, risk_keywords: [] },
     options: {},
     mission: { ...missionWith([dep()]), msnId: "MSN-0200" },
-  });
+  }), bridgePlatform());
   assert.equal(outcome.kind, "fail");
   if (outcome.kind !== "fail") return;
   assert.equal(outcome.failure.code, GXT_ERROR.DEPENDENCY_UNFETCHED);
@@ -195,13 +196,13 @@ test("deps-resolve: verify phase emits v3 finding and mapped code", () => {
 test("deps-resolve: a passing dependency check writes no ledger entry (ADR-0061)", async () => {
   const { consumer } = satisfiedPair("og-deps-noentry-");
   writeLedgerEnabledConfig(consumer);
-  const outcome = evaluateDependenciesPhase({
+  const outcome = runBridgeSync(evaluateDependenciesPhase({
     root: consumer,
     executorLogPath: path.join(consumer, "EXECUTOR_LOG.md"),
     manifest: { schema_version: "0.5.0", skills: {}, path_risks: {}, risk_keywords: [] },
     options: {},
     mission: missionWith([dep()]),
-  });
+  }), bridgePlatform());
   assert.equal(outcome.kind, "ok");
   assert.equal(await runTest(readLedgerTip(consumer), PlatformLive), null);
   assert.equal((await runTest(verifyLedgerChain(consumer), PlatformLive)).count, 0);

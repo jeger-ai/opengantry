@@ -1,3 +1,5 @@
+// MSN-0451 (#400 S3.3a): buildVerifyResultPayload runs the Effect engine; the builders stay pure.
+import { Cause, Effect, Exit } from "effect";
 import { runBreakGlassAuditFlow } from "../break-glass.js";
 import { toPosixRel } from "#core/posix-path.js";
 import type { Manifest } from "#core/manifest.js";
@@ -16,6 +18,7 @@ import {
 import type { VerifyEvaluation } from "./options.js";
 import type { VerifyPhaseFailure, GateFailure } from "./failure.js";
 import { hintsForVerifyPhase, type AudienceTaggedStep } from "./hints.js";
+import type { MissionVerifyEnv } from "./io.js";
 import {
   VERIFY_ENVELOPE_SCHEMA_VERSION,
   verifyFinding,
@@ -230,18 +233,17 @@ export function buildVerifyResultPayloadFromPhaseResult(
   return result.ok ? successPayload(root, mission, result) : verifyFailure(root, mission, result).payload;
 }
 
-export async function buildVerifyResultPayload(
+/** The engine's result as a payload; whatever it fails or dies with is the failed init payload, as the catch was in 4.x. */
+export function buildVerifyResultPayload(
   root: string,
   manifest: Manifest,
   mission: ParsedMission,
   options: VerifyEvaluation,
-): Promise<VerifyResultPayload> {
-  try {
-    const result = await evaluateVerifyPhases(root, mission, options, manifest);
-    return buildVerifyResultPayloadFromPhaseResult(root, mission, result);
-  } catch (e) {
-    return initFailurePayload(e);
-  }
+): Effect.Effect<VerifyResultPayload, never, MissionVerifyEnv> {
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: every failure and defect becomes the failed payload, as the catch-all did in 4.x
+  return Effect.map(Effect.exit(evaluateVerifyPhases(root, mission, options, manifest)), (exit) =>
+    Exit.isSuccess(exit) ? buildVerifyResultPayloadFromPhaseResult(root, mission, exit.value) : initFailurePayload(Cause.squash(exit.cause)),
+  );
 }
 
 /** Concrete file for repository-wide results. Directories cannot carry a SARIF region. */

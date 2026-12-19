@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { GXT_ERROR } from "#core/error-codes.js";
@@ -88,7 +90,7 @@ describe("findings circuit breaker", () => {
       rule_id: "tsc",
     });
     seedSnapshot(root, "MSN-0001", [computeFindingsDigest([finding])]);
-    const payload = persistVerifyFailure(root, sampleFailedPayload([finding]), meta("MSN-0001"));
+    const payload = runBridgeSync(persistVerifyFailure(root, sampleFailedPayload([finding]), meta("MSN-0001")), bridgePlatform());
     assert.equal(payload.error_code, GXT_ERROR.FINDINGS_RECURRED);
     assert.match(payload.fix_hints.at(-1)!, /recurred/);
     assert.match(payload.next_actions.at(-1)!, /Escalate to Planner/);
@@ -98,18 +100,18 @@ describe("findings circuit breaker", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "og-ring-"));
     const finding = verifyFinding("gate", "fix");
     seedSnapshot(root, "MSN-0001", [computeFindingsDigest([finding])]);
-    const other = persistVerifyFailure(root, sampleFailedPayload([finding]), meta("MSN-0002"));
+    const other = runBridgeSync(persistVerifyFailure(root, sampleFailedPayload([finding]), meta("MSN-0002")), bridgePlatform());
     assert.equal(other.error_code, GXT_ERROR.GATE_FAILED);
-    assert.deepEqual(readRemediationSnapshot(root)?.digest_ring, [computeFindingsDigest([finding])]);
+    assert.deepEqual(runBridgeSync(readRemediationSnapshot(root), bridgePlatform())?.digest_ring, [computeFindingsDigest([finding])]);
   });
 
   it("clearRemediationSnapshot clears digest ring", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "og-ring-tomb-"));
     const finding = verifyFinding("gate", "fix");
     seedSnapshot(root, "MSN-0001", [computeFindingsDigest([finding])]);
-    clearRemediationSnapshot(root);
-    assert.equal(readRemediationSnapshot(root), null);
-    const payload = persistVerifyFailure(root, sampleFailedPayload([finding]), meta("MSN-0001"));
+    runBridgeSync(clearRemediationSnapshot(root), bridgePlatform());
+    assert.equal(runBridgeSync(readRemediationSnapshot(root), bridgePlatform()), null);
+    const payload = runBridgeSync(persistVerifyFailure(root, sampleFailedPayload([finding]), meta("MSN-0001")), bridgePlatform());
     assert.equal(payload.error_code, GXT_ERROR.GATE_FAILED);
   });
 
@@ -120,18 +122,18 @@ describe("findings circuit breaker", () => {
     const mission = minimalMission(root, msnId);
     const payload = buildVerifyResultPayloadFromPhaseResult(root, mission, successPhase(msnId));
     assert.equal(payload.status, "passed");
-    assert.ok(readRemediationSnapshot(root));
-    clearRemediationSnapshot(root);
-    assert.equal(readRemediationSnapshot(root), null);
+    assert.ok(runBridgeSync(readRemediationSnapshot(root), bridgePlatform()));
+    runBridgeSync(clearRemediationSnapshot(root), bridgePlatform());
+    assert.equal(runBridgeSync(readRemediationSnapshot(root), bridgePlatform()), null);
   });
 
   it("single persist does not false-trip recurrence", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "og-ring-single-"));
     const finding = verifyFinding("gate", "fix");
-    const payload = persistVerifyFailure(root, sampleFailedPayload([finding]), meta("MSN-0099"));
+    const payload = runBridgeSync(persistVerifyFailure(root, sampleFailedPayload([finding]), meta("MSN-0099")), bridgePlatform());
     assert.equal(payload.error_code, GXT_ERROR.GATE_FAILED);
     assert.equal(payload.findings_digest, computeFindingsDigest([finding]));
-    const snapshot = readRemediationSnapshot(root);
+    const snapshot = runBridgeSync(readRemediationSnapshot(root), bridgePlatform());
     assert.equal(snapshot?.error_code, GXT_ERROR.GATE_FAILED);
     assert.equal(snapshot?.digest_ring?.length, 1);
     assert.equal(snapshot?.msn_id, "MSN-0099");
@@ -141,25 +143,25 @@ describe("findings circuit breaker", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "og-ring-double-"));
     const finding = verifyFinding("gate", "fix");
     const base = sampleFailedPayload([finding]);
-    persistVerifyFailure(root, base, meta("MSN-0099"));
-    const payload2 = persistVerifyFailure(root, base, meta("MSN-0099"));
+    runBridgeSync(persistVerifyFailure(root, base, meta("MSN-0099")), bridgePlatform());
+    const payload2 = runBridgeSync(persistVerifyFailure(root, base, meta("MSN-0099")), bridgePlatform());
     assert.equal(payload2.error_code, GXT_ERROR.FINDINGS_RECURRED);
-    assert.equal(readRemediationSnapshot(root)?.error_code, GXT_ERROR.FINDINGS_RECURRED);
+    assert.equal(runBridgeSync(readRemediationSnapshot(root), bridgePlatform())?.error_code, GXT_ERROR.FINDINGS_RECURRED);
   });
 
   it("a failure without msn_id never recurs", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "og-ring-init-"));
     const base = sampleFailedPayload();
-    persistVerifyFailure(root, base, { mission_file_path: "m.yaml" });
-    assert.equal(persistVerifyFailure(root, base, { mission_file_path: "m.yaml" }).error_code, GXT_ERROR.GATE_FAILED);
+    runBridgeSync(persistVerifyFailure(root, base, { mission_file_path: "m.yaml" }), bridgePlatform());
+    assert.equal(runBridgeSync(persistVerifyFailure(root, base, { mission_file_path: "m.yaml" }), bridgePlatform()).error_code, GXT_ERROR.GATE_FAILED);
   });
 
   it("the ring keeps the last four digests", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "og-ring-cap-"));
     const payloads = [1, 2, 3, 4, 5].map((n) => sampleFailedPayload([verifyFinding("gate", `fix ${String(n)}`, { rule_id: `r${String(n)}` })]));
-    for (const p of payloads) persistVerifyFailure(root, p, meta("MSN-0099"));
-    const ring = readRemediationSnapshot(root)?.digest_ring ?? [];
+    for (const p of payloads) runBridgeSync(persistVerifyFailure(root, p, meta("MSN-0099")), bridgePlatform());
+    const ring = runBridgeSync(readRemediationSnapshot(root), bridgePlatform())?.digest_ring ?? [];
     assert.deepEqual(ring, payloads.slice(1).map((p) => computeFindingsDigest(p.findings)));
-    assert.equal(persistVerifyFailure(root, payloads[0]!, meta("MSN-0099")).error_code, GXT_ERROR.GATE_FAILED);
+    assert.equal(runBridgeSync(persistVerifyFailure(root, payloads[0]!, meta("MSN-0099")), bridgePlatform()).error_code, GXT_ERROR.GATE_FAILED);
   });
 });

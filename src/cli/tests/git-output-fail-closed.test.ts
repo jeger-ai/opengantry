@@ -292,10 +292,10 @@ test("trusted automation: a failed numstat is an error, not zero changed lines (
 test("mission discovery: a failed diff or log is an error, not 'no missions changed' (MSN-0389)", () => {
   const { dest, base } = appRepo("og-trunc-missions-");
   commit(dest, { ".gitagent/missions/MSN-0001.x.yaml": "msn_id: MSN-0001\n" }, "[MSN-0001] legislate");
-  assert.deepEqual(discoverChangedMissionFiles(dest, base), [".gitagent/missions/MSN-0001.x.yaml"]);
+  assert.deepEqual(runBridgeSync(discoverChangedMissionFiles(dest, base), bridgePlatform()), [".gitagent/missions/MSN-0001.x.yaml"]);
 
   inject(has("diff"), "fail");
-  assert.throws(() => discoverChangedMissionFiles(dest, base), mentionsGit);
+  assert.throws(() => runBridgeSync(discoverChangedMissionFiles(dest, base), bridgePlatform()), mentionsGit);
   setBridgePlatformForTests(null);
   inject(has("log", "--no-merges"), "fail");
   assert.throws(() => discoverChangedMissions(dest, { baseRef: base, headRef: "HEAD" }), mentionsGit);

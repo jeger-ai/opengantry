@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -28,7 +30,7 @@ function runInterrogationPhaseInTest(
   options: { requireInterrogation?: boolean },
   proofMsnId: string,
 ) {
-  return evaluateInterrogationPhase({
+  return runBridgeSync(evaluateInterrogationPhase({
     root: dest,
     manifest,
     mission,
@@ -36,7 +38,7 @@ function runInterrogationPhaseInTest(
     options,
     proofMsnId,
     executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
-  });
+  }), bridgePlatform());
 }
 
 function sampleRow(operatorAnswer = "Operator approved for verify phase test.") {
