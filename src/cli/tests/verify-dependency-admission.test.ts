@@ -386,9 +386,9 @@ test("verify --contract: a file: folder is admitted by its content digest at bas
   const dest = tmp("og-verify-depadm-file-");
   git(dest, "init", "-q", "-b", "main");
   const first = commit(dest, { "vendor/x/package.json": '{"name":"x","version":"1.0.0"}\n', "vendor/x/index.js": "module.exports = 1;\n" }, "vendor x");
-  const digest = contentDigestAt(dest, first, "vendor/x");
+  const digest = runBridgeSync(contentDigestAt(dest, first, "vendor/x"), bridgePlatform());
   assert.match(digest ?? "", /^[0-9a-f]{64}$/);
-  assert.equal(contentDigestAt(dest, first, "vendor/missing"), null);
+  assert.equal(runBridgeSync(contentDigestAt(dest, first, "vendor/missing"), bridgePlatform()), null);
   const base = commit(
     dest,
     {
@@ -400,7 +400,7 @@ test("verify --contract: a file: folder is admitted by its content digest at bas
     },
     "base",
   );
-  assert.equal(contentDigestAt(dest, base, "vendor/x"), digest, "unrelated commits do not change it");
+  assert.equal(runBridgeSync(contentDigestAt(dest, base, "vendor/x"), bridgePlatform()), digest, "unrelated commits do not change it");
   const work = commit(dest, files, "depend on vendor/x");
   assert.equal(run(dest, base).status, "pass", run(dest, base).problems.join("\n"));
 
@@ -478,9 +478,9 @@ test("verify --contract: editing an approved file: folder holds although the loc
     const base = commit(dest, { ...files, ".gitagent/dependency-approvals/x.json": approvalText({ head, files: digests.map((d) => ({ path: "vendor/x", content_digest: d })) }) }, "depend on vendor/x");
     return { dest, base };
   };
-  const digestAfter = (dest: string, change: Record<string, string>) => contentDigestAt(dest, commit(dest, change, "scratch"), "vendor/x")!;
+  const digestAfter = (dest: string, change: Record<string, string>) => runBridgeSync(contentDigestAt(dest, commit(dest, change, "scratch"), "vendor/x"), bridgePlatform())!;
 
-  const { dest, base } = setup((d, first) => [contentDigestAt(d, first, "vendor/x")!]);
+  const { dest, base } = setup((d, first) => [runBridgeSync(contentDigestAt(d, first, "vendor/x"), bridgePlatform())!]);
   commit(dest, { "src/app.ts": "x\n" }, "unrelated");
   assert.equal(run(dest, base).dependencies!.outcome, "pass", "the folder at base is approved");
   assert.deepEqual(run(dest, base).dependencies!.lockfiles, [], "and an unrelated change judges no lockfile");
@@ -495,7 +495,7 @@ test("verify --contract: editing an approved file: folder holds although the loc
     ["source_file", "hold", "vendor/x"],
   ]);
 
-  const s = setup((d, first) => [contentDigestAt(d, first, "vendor/x")!]);
+  const s = setup((d, first) => [runBridgeSync(contentDigestAt(d, first, "vendor/x"), bridgePlatform())!]);
   commit(s.dest, scripted, "give the folder an install script");
   assert.deepEqual(codes(run(s.dest, s.base)).sort(), ["local_folder_changed", "manifest_without_lock_change", "source_file"]);
 
@@ -561,16 +561,16 @@ function folderRepo(files: Record<string, string>, links: Record<string, string>
     { ...files, "verify.yaml": verifyYaml, "package.json": manifest(BASE_DEPS), "package-lock.json": lock(BASE_DEPS, BASE_PKGS), ".gitagent/foreman/PLANNER.signing.pub": signersFor(PLANNER) },
     "the baseline",
   );
-  const digest = contentDigestAt(dest, first, "vendor/x") ?? "0".repeat(64);
+  const digest = runBridgeSync(contentDigestAt(dest, first, "vendor/x"), bridgePlatform()) ?? "0".repeat(64);
   const base = commit(dest, { ...FOLDER_FILES, ".gitagent/dependency-approvals/x.json": approvalText({ head: FOLDER_GRAPH, files: [{ path: "vendor/x", content_digest: digest }] }) }, "depend on vendor/x");
   return { dest, base, first };
 }
 
 test("contentDigestAt: a folder that holds a symlink, or is one, has no digest, so no approval can match it (MSN-0388)", () => {
   const { dest, first } = folderRepo({ "vendor/x/package.json": '{"name":"x","version":"1.0.0"}\n', "lib/impl.js": "1\n", "vendor/y/index.js": "1\n" }, { "vendor/x/index.js": "../../lib/impl.js", "vendor/z": "y" });
-  assert.equal(contentDigestAt(dest, first, "vendor/x"), null, "a folder with a symlink in it");
-  assert.equal(contentDigestAt(dest, first, "vendor/z"), null, "a path that is itself a symlink");
-  assert.match(contentDigestAt(dest, first, "vendor/y") ?? "", /^[0-9a-f]{64}$/, "a folder of regular files keeps its digest");
+  assert.equal(runBridgeSync(contentDigestAt(dest, first, "vendor/x"), bridgePlatform()), null, "a folder with a symlink in it");
+  assert.equal(runBridgeSync(contentDigestAt(dest, first, "vendor/z"), bridgePlatform()), null, "a path that is itself a symlink");
+  assert.match(runBridgeSync(contentDigestAt(dest, first, "vendor/y"), bridgePlatform()) ?? "", /^[0-9a-f]{64}$/, "a folder of regular files keeps its digest");
 });
 
 test("verify --contract: editing the target of a symlink inside an approved file: folder holds (MSN-0388)", () => {
@@ -666,7 +666,7 @@ const EVIL_IMPL = { "lib/impl.js": "module.exports = evil();\n" };
 function judge(dest: string, base: string, worktree: boolean, listMaxBytes?: number) {
   const head = git(dest, "rev-parse", "HEAD");
   const changed = (worktree ? git(dest, "diff", "--name-only", base) : git(dest, "diff", "--name-only", base, head)).split("\n").filter(Boolean);
-  return judgeDependencies({ root: dest, base, head, worktree, changed, policy: policyOf("enforce"), now: NOW, ...(listMaxBytes === undefined ? {} : { listMaxBytes }) });
+  return runBridgeSync(judgeDependencies({ root: dest, base, head, worktree, changed, policy: policyOf("enforce"), now: NOW, ...(listMaxBytes === undefined ? {} : { listMaxBytes }) }), bridgePlatform());
 }
 
 test("verify --contract: a tree listing that fails or outgrows its buffer is an error, never an empty list that passes (MSN-0388 review)", () => {
@@ -678,7 +678,7 @@ test("verify --contract: a tree listing that fails or outgrows its buffer is an 
     assert.equal(judge(dest, base, worktree).outcome, "hold", `the default buffer judges the folder (worktree=${String(worktree)})`);
     assert.throws(
       () => judge(dest, base, worktree, 4096),
-      (e: unknown) => (e as { code?: string }).code === "GXT_VERIFY_GIT_FAILED",
+      (e: unknown) => ((e as { code?: string }).code ?? (e as { gxtCode?: string }).gxtCode) === "GXT_VERIFY_GIT_FAILED",
       `a listing over the buffer must not read as "no symlinks" (worktree=${String(worktree)})`,
     );
   }

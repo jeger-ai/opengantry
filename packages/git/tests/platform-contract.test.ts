@@ -4,7 +4,7 @@
 // live layers, where a real git answers; the test layer's ProcService answers the same process cases from a script.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -33,6 +33,7 @@ const CASES: ReadonlyArray<ProcCase> = [
   { name: "output over maxBuffer", args: ["-e", "process.stdout.write('x'.repeat(100))"], options: { maxBuffer: 10 }, expect: "broken" },
   { name: "input the child does not read (EPIPE)", args: ["-e", "process.exit(0)"], options: { input: "x".repeat(8 * 1024 * 1024) }, expect: "broken" },
   { name: "a NUL in an argument", args: ["-e", "0", "a\0b"], expect: "broken" },
+  { name: "past its timeout", args: ["-e", "setTimeout(() => {}, 10000)"], options: { timeout: 200 }, expect: "broken" },
 ];
 const LONG = ["-e", "setInterval(() => {}, 1000)"];
 
@@ -78,6 +79,15 @@ for (const { name, layer, async, live } of LAYERS) {
         if (c.expect === "broken") return assert.equal(await failureTag(layer, run), "ProcBroken");
         const r = await value(layer, run);
         assert.deepEqual({ status: r.status, stdout: dec(r.stdout), stderr: dec(r.stderr) }, c.expect);
+      });
+    }
+
+    if (live) {
+      test("ProcService.run: a child past its timeout is killed and broken with code ETIMEDOUT", async () => {
+        const started = Date.now();
+        const run = Effect.flatMap(Effect.service(ProcService), (p) => Effect.flip(p.run(NODE, ["-e", "setTimeout(() => {}, 10000)"], { timeout: 200 })));
+        assert.equal((await value(layer, run)).code, "ETIMEDOUT");
+        assert.ok(Date.now() - started < 8000, "the run ended at its timeout, not with the child");
       });
     }
 
@@ -160,6 +170,15 @@ for (const { name, layer, async, live } of LAYERS) {
           assert.equal((yield* Effect.flip(fsys.readDirectory(`${dir}/none`)))._tag, "NotFound");
           assert.equal(yield* fsys.realPath(`${dir}/d/a.json`), `${yield* fsys.realPath(dir)}/d/a.json`);
           assert.equal((yield* Effect.flip(fsys.realPath(`${dir}/none`)))._tag, "NotFound");
+          assert.equal(yield* fsys.stat(`${dir}/d/a.json`), "file");
+          assert.equal(yield* fsys.stat(`${dir}/d`, { follow: true }), "directory");
+          assert.equal(yield* fsys.stat(`${dir}/none`), null);
+          assert.equal(yield* fsys.stat(`${dir}/d/a.json/x`), null, "a file as a parent: nothing is there");
+          if (live) {
+            yield* Effect.sync(() => symlinkSync("a.json", `${dir}/d/l`));
+            assert.equal(yield* fsys.stat(`${dir}/d/l`), "symlink");
+            assert.equal(yield* fsys.stat(`${dir}/d/l`, { follow: true }), "file");
+          }
           assert.equal((yield* Effect.flip(fsys.writeAtomic(`${dir}/missing/x.txt`, "x")))._tag, "NotFound");
           const lock = `${dir}/l.lock`;
           yield* Effect.scoped(

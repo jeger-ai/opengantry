@@ -193,7 +193,8 @@ export function planNpmCi(req: NpmCiRequest): NpmCiPlanned {
   const inputs = inputsAt(top, base, policy, verifyYaml, before.lockText, before.manifestText);
   const enforcement = policy.mode === "audit" ? "audit" : "enforce";
   const now = req.now ?? new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-  const admission = judgeDependencies({ root: top, base, head, worktree: true, changed: runBridgeSync(changedFiles(top, base, true), bridgePlatform()), policy, now, judge: [lockfile] });
+  const changed = runBridgeSync(changedFiles(top, base, true), bridgePlatform());
+  const admission = runBridgeSync(judgeDependencies({ root: top, base, head, worktree: true, changed, policy, now, judge: [lockfile] }), bridgePlatform());
   const fields = { ...at, lockfile, inputs, admission, enforcement } as const;
   const after = read();
   if (after.lockText !== before.lockText || after.manifestText !== before.manifestText) {

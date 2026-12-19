@@ -42,12 +42,16 @@ export function makeProcSync(spawn: SpawnSyncFn = spawnSync): ProcService["Servi
             env: options.env,
             maxBuffer: options.maxBuffer ?? DEFAULT_MAX_BUFFER,
             ...(options.input !== undefined ? { input: options.input } : {}),
+            ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
           });
         } catch (e) {
           return Effect.fail(new ProcBroken({ command: what, message: messageOf(e), stderr: "" }));
         }
         const broken = r.error ? r.error.message : r.signal ? `${command} killed by ${r.signal}` : r.status === null ? "no exit status" : null;
-        if (broken !== null || r.status === null) return Effect.fail(new ProcBroken({ command: what, message: broken ?? "no exit status", stderr: text(r.stderr), ...(r.signal ? { signal: r.signal } : {}) }));
+        const code = (r.error as NodeJS.ErrnoException | undefined)?.code;
+        if (broken !== null || r.status === null) {
+          return Effect.fail(new ProcBroken({ command: what, message: broken ?? "no exit status", stderr: text(r.stderr), ...(r.signal ? { signal: r.signal } : {}), ...(code ? { code } : {}) }));
+        }
         return Effect.succeed({ status: r.status, stdout: bytes(r.stdout), stderr: bytes(r.stderr) });
       }),
     stream: () => Stream.die(unsupported("ProcService.stream")),
@@ -166,16 +170,20 @@ export const ProcAsyncLive = Layer.effect(
     };
     return ProcService.of({
       spawnScoped: spawnScopedNode,
-      run: (cmd, args, options = {}) =>
-        Effect.scoped(
+      run: (cmd, args, options = {}) => {
+        const what = described(cmd, args);
+        const run = Effect.scoped(
           Effect.gen(function* () {
             const h = yield* spawnIn(cmd, args, options);
             const max = options.maxBuffer ?? DEFAULT_MAX_BUFFER;
-            const what = described(cmd, args);
             const [stdout, stderr, status] = yield* Effect.all([collect(h.stdout, max, what), collect(h.stderr, max, what), h.exit], { concurrency: "unbounded" });
             return { status, stdout, stderr };
           }),
-        ),
+        );
+        // Interrupting the run closes its scope, which kills the child, as spawnSync's timeout does.
+        const timedOut = () => Effect.fail(new ProcBroken({ command: what, message: `timed out after ${String(options.timeout)} ms`, stderr: "", code: "ETIMEDOUT" }));
+        return options.timeout === undefined ? run : Effect.timeoutOrElse(run, { duration: options.timeout, orElse: timedOut });
+      },
       stream: (cmd, args, options = {}) =>
         Stream.unwrap(
           spawnIn(cmd, args, options).pipe(

@@ -43,6 +43,8 @@ export interface ProcOptions {
   readonly input?: string;
   /** Bytes per output stream before the run counts as broken (default 32 MiB, as git's). */
   readonly maxBuffer?: number;
+  /** run: milliseconds before the child is killed and the run is broken with code ETIMEDOUT (default none). */
+  readonly timeout?: number;
   /** spawnScoped: the child leads its own process group, which closing the scope kills as a whole (default true). */
   readonly group?: boolean;
   /** spawnScoped: stdin, stdout and stderr (default pipe; stdin ignore without input). */
@@ -123,6 +125,8 @@ export class GitService extends Context.Service<
 
 export type FsError = NotFound | TransientIo | FsFailed;
 
+export type FileKind = "file" | "directory" | "symlink" | "other";
+
 export class FsService extends Context.Service<
   FsService,
   {
@@ -133,6 +137,8 @@ export class FsService extends Context.Service<
     readonly makeDirectory: (path: string) => Effect.Effect<void, FsError>;
     /** The path with every symbolic link resolved (realpath); a missing path is NotFound. */
     readonly realPath: (path: string) => Effect.Effect<string, FsError>;
+    /** What is at the path (`follow`: through a final symbolic link, as stat; else lstat); null when nothing is. */
+    readonly stat: (path: string, options?: { readonly follow?: boolean }) => Effect.Effect<FileKind | null, FsError>;
     /** The names in a directory, sorted. */
     readonly readDirectory: (path: string) => Effect.Effect<ReadonlyArray<string>, FsError>;
     /** Temp file in the same directory, then rename; `durable` fsyncs before the rename. */
