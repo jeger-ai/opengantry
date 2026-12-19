@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { Cause, Effect } from "effect";
+import type { ProcService } from "#git/services.js";
 import path from "node:path";
 import { errorMessage } from "#core/user-error.js";
 import { scanContractImports } from "./contract/contract-scan.js";
@@ -7,7 +9,7 @@ import { writeAgentErrorPayload } from "./error-payloads.js";
 import { buildForbiddenBaseline, detectForbiddenViolations, type ForbiddenViolation } from "./forbidden-scan.js";
 import { createTelemetryWriter } from "./telemetry-log.js";
 import { resolvedRuntimeEnvToJsonPayload, resolveRuntimeEnv } from "./runtime-env.js";
-import { hashProcessChunk, spawnWithStreamCapture } from "./runtime-exec-process.js";
+import { captureProcess, hashProcessChunk } from "./runtime-exec-process.js";
 import { loadGxtConfig } from "./gxt-config.js";
 import { resolveFlightTelemetryBodyMode } from "#core/config.js";
 import type { Workspace } from "./workspace.js";
@@ -100,7 +102,7 @@ interface WorkerCaptureResult {
   timedOut: boolean;
 }
 
-async function captureWorkerProcess(input: {
+function captureWorkerProcess(input: {
   command: string;
   argv: string[];
   cwd: string;
@@ -109,30 +111,15 @@ async function captureWorkerProcess(input: {
   timeoutMs?: number;
   writer: TelemetryWriter;
   telemetryBodyMode?: "hash_only" | "full";
-}): Promise<WorkerCaptureResult> {
+}): Effect.Effect<WorkerCaptureResult, never, ProcService> {
   const includeStreamBodies = input.telemetryBodyMode === "full";
-
-  const emitStreamChunk = (stream: "stdout" | "stderr", chunk: Buffer, seq: number): void => {
-    const event: Record<string, unknown> = {
-      type: "stream",
-      stream,
-      seq,
-      chunk_sha256: hashProcessChunk(chunk),
-      bytes: chunk.byteLength,
-    };
-    if (includeStreamBodies) {
-      event.chunk_b64 = chunk.toString("base64");
-    }
-    input.writer.logEvent(event);
-  };
-
-  const exit = await spawnWithStreamCapture({
+  return captureProcess({
     command: input.command,
     argv: input.argv,
     cwd: input.cwd,
     env: input.env,
     streamOutput: input.streamOutput,
-    timeoutMs: input.timeoutMs,
+    ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
     onSpawn: (pid) => {
       input.writer.logEvent({
         type: "proc_spawn",
@@ -142,11 +129,18 @@ async function captureWorkerProcess(input: {
         argv: input.argv,
       });
     },
-    onStdout: (chunk, seq) => {
-      emitStreamChunk("stdout", chunk, seq);
-    },
-    onStderr: (chunk, seq) => {
-      emitStreamChunk("stderr", chunk, seq);
+    onChunk: (stream, chunk, seq) => {
+      const event: Record<string, unknown> = {
+        type: "stream",
+        stream,
+        seq,
+        chunk_sha256: hashProcessChunk(chunk),
+        bytes: chunk.byteLength,
+      };
+      if (includeStreamBodies) {
+        event.chunk_b64 = chunk.toString("base64");
+      }
+      input.writer.logEvent(event);
     },
     onRuntimeError: (message, errno) => {
       input.writer.logEvent({
@@ -156,8 +150,6 @@ async function captureWorkerProcess(input: {
       });
     },
   });
-
-  return { code: exit.code, signal: exit.signal, timedOut: exit.timedOut };
 }
 
 interface RuntimeExecOptions {
@@ -276,86 +268,85 @@ function beginRuntimeFlight(
   };
 }
 
-export async function runRuntimeExec(
+/** One worker run under the mission's runtime env (MSN-0456: an Effect; any failure is the runtime_error result). */
+export function runRuntimeExec(
   workspace: Workspace,
   options: RuntimeExecOptions,
-): Promise<RuntimeExecResult> {
+): Effect.Effect<RuntimeExecResult, never, ProcService> {
   if (options.workerCommand.length === 0) {
-    return emptyWorkerCommandResult();
+    return Effect.succeed(emptyWorkerCommandResult());
   }
+  return Effect.suspend(() => {
+    const flight = beginRuntimeFlight(workspace, options);
+    return workerFlight(flight, options).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unexpected failure is the runtime_error result, as the catch was
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          flight.writer.logEvent({
+            type: "runtime_error",
+            message: errorMessage(Cause.squash(cause)),
+          });
+          const errorResult = runtimeErrorResult(flight.executorLogPath, flight.flightId);
+          logFlightEnd(flight.writer, errorResult, 0);
+          writeAgentErrorPayload(flight.repoRoot, flight.resolved, errorResult);
+          return errorResult;
+        }),
+      ),
+    );
+  });
+}
 
-  const {
-    resolved,
-    envPayload,
-    repoRoot,
-    forbiddenZones,
-    executorLogPath,
-    cwd,
-    flightId,
-    streamOutput,
-    baseline,
-    writer,
-    telemetryBodyMode,
-  } = beginRuntimeFlight(workspace, options);
-
+function workerFlight(flight: ReturnType<typeof beginRuntimeFlight>, options: RuntimeExecOptions): Effect.Effect<RuntimeExecResult, never, ProcService> {
+  const { resolved, envPayload, repoRoot, forbiddenZones, executorLogPath, cwd, flightId, streamOutput, baseline, writer, telemetryBodyMode } = flight;
   const timeoutMs = options.timeoutMs;
   const [cmd, ...argv] = options.workerCommand;
-
-  try {
-    const exit = await captureWorkerProcess({
+  return Effect.gen(function* () {
+    const exit = yield* captureWorkerProcess({
       command: cmd!,
       argv,
       cwd,
       env: { ...process.env, ...envPayload, GANTRY_EXECUTOR_LOG: executorLogPath },
       streamOutput,
-      timeoutMs,
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
       writer,
       telemetryBodyMode,
     });
+    return yield* Effect.sync(() => {
+      if (exit.timedOut) {
+        writer.logEvent({ type: "timeout_kill", timeout_ms: timeoutMs ?? null });
+      }
 
-    if (exit.timedOut) {
-      writer.logEvent({ type: "timeout_kill", timeout_ms: timeoutMs ?? null });
-    }
+      writer.logEvent({
+        type: "proc_exit",
+        code: exit.code,
+        signal: exit.signal,
+        timed_out: exit.timedOut,
+      });
 
-    writer.logEvent({
-      type: "proc_exit",
-      code: exit.code,
-      signal: exit.signal,
-      timed_out: exit.timedOut,
+      const violations = detectForbiddenViolations(baseline, forbiddenZones);
+      writer.logEvent({
+        type: "forbidden_scan",
+        violations,
+        violation_count: violations.length,
+      });
+
+      const contractViolations = scanContractAfterWorker(repoRoot, resolved.scope, writer);
+
+      const result = buildRuntimeExecResult({
+        violations,
+        contractViolations,
+        timedOut: exit.timedOut,
+        exitCode: exit.code,
+        exitSignal: exit.signal,
+        executorLogPath,
+        flightId,
+      });
+
+      logFlightEnd(writer, result, violations.length + contractViolations.length);
+      if (result.exitCode !== 0) {
+        writeAgentErrorPayload(repoRoot, resolved, result);
+      }
+      return result;
     });
-
-    const violations = detectForbiddenViolations(baseline, forbiddenZones);
-    writer.logEvent({
-      type: "forbidden_scan",
-      violations,
-      violation_count: violations.length,
-    });
-
-    const contractViolations = scanContractAfterWorker(repoRoot, resolved.scope, writer);
-
-    const result = buildRuntimeExecResult({
-      violations,
-      contractViolations,
-      timedOut: exit.timedOut,
-      exitCode: exit.code,
-      exitSignal: exit.signal,
-      executorLogPath,
-      flightId,
-    });
-
-    logFlightEnd(writer, result, violations.length + contractViolations.length);
-    if (result.exitCode !== 0) {
-      writeAgentErrorPayload(repoRoot, resolved, result);
-    }
-    return result;
-  } catch (e) {
-    writer.logEvent({
-      type: "runtime_error",
-      message: errorMessage(e),
-    });
-    const errorResult = runtimeErrorResult(executorLogPath, flightId);
-    logFlightEnd(writer, errorResult, 0);
-    writeAgentErrorPayload(repoRoot, resolved, errorResult);
-    return errorResult;
-  }
+  });
 }

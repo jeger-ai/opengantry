@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import { runBridgePromise } from "#core/run-bridge.js";
+import { PlatformLive } from "#git/platform.js";
 import path from "node:path";
 import { writeAgentErrorPayload, type AgentErrorPayload } from "#missions/error-payloads.js";
 import type { ForbiddenViolation } from "#missions/forbidden-scan.js";
@@ -79,13 +81,13 @@ export async function handleRuntimeExec(input: RuntimeExecMcpInput): Promise<Run
   try {
     const workspace = loadWorkspace();
     const resolved = resolveRuntimeEnv(workspace, input.mission_file_path);
-    const result = await runRuntimeExec(workspace, {
+    const result = await runBridgePromise(runRuntimeExec(workspace, {
       mission: input.mission_file_path,
       workerCommand: input.command,
       cwd: input.cwd,
       timeoutMs: input.timeout_ms,
       streamOutput: false,
-    });
+    }), PlatformLive);
 
     if (result.status !== "success") {
       const payload = writeAgentErrorPayload(workspace.root, resolved, result);

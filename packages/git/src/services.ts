@@ -182,6 +182,10 @@ export class FsService extends Context.Service<
     readonly openAppendScoped: (path: string, options?: { readonly mode?: number }) => Effect.Effect<AppendHandle, FsError, Scope.Scope>;
     /** fsync a directory, so a new entry in it survives a crash. */
     readonly syncDirectory: (path: string) => Effect.Effect<void, FsError>;
+    /** Remove what is at the path (`recursive`: a directory with its contents); nothing there is fine. */
+    readonly remove: (path: string, options?: { readonly recursive?: boolean }) => Effect.Effect<void, FsError>;
+    /** Rename `from` to `to`; across file systems (EXDEV), a copy that keeps symbolic links verbatim, then `from` is removed. */
+    readonly move: (from: string, to: string) => Effect.Effect<void, FsError>;
   }
 >()("@jeger-ai/opengantry/FsService") {}
 

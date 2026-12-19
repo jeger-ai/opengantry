@@ -1,4 +1,6 @@
 import { EXIT_CODE } from "#core/exit-codes.js";
+import { runBridgePromise } from "#core/run-bridge.js";
+import { PlatformLive } from "#git/platform.js";
 import { runNpmCi } from "#missions/npm-ci/execute.js";
 import { setExitCode } from "../output/cli-io.js";
 import { runUserCommandAsync } from "../output/command-boundary.js";
@@ -18,7 +20,7 @@ export interface NpmCiCliOptions {
 
 export async function runNpmCiCommand(opts: NpmCiCliOptions): Promise<void> {
   await runUserCommandAsync({ json: opts.json }, async () => {
-    const receipt = await runNpmCi({ root: process.cwd(), dir: opts.dir ?? ".", base: opts.base, auditUnconfinedScripts: opts.auditUnconfinedScripts === true });
+    const receipt = await runBridgePromise(runNpmCi({ root: process.cwd(), dir: opts.dir ?? ".", base: opts.base, auditUnconfinedScripts: opts.auditUnconfinedScripts === true }), PlatformLive);
     if (receipt.outcome !== "installed") setExitCode(EXIT_CODE.FAILURE);
     const head = `gantry npm ci: ${receipt.outcome} (enforcement ${receipt.enforcement}, ${String(receipt.packages.filter((p) => p.outcome === "materialized").length)} package(s) materialized)`;
     const lines = receipt.reasons.map((r) => `  ${r.severity} ${r.code}${r.location ? ` ${r.location}` : ""}: ${r.detail}`);

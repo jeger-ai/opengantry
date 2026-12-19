@@ -17,7 +17,7 @@ import { executeNpmCi } from "#missions/npm-ci/execute.js";
 import { fetchTarball } from "#missions/npm-ci/fetch.js";
 import { isolatedNpm, resolveNpm } from "#missions/npm-ci/npm.js";
 import { planNpmCi } from "#missions/npm-ci/plan.js";
-import { findNamed, git, lockfile, makeCert, makeRepo, manifest, npmTarball, npmTarHold, npmVersion, otherNpmVersion, sri, startRegistry, tarballPath, write, type Cert, type Pkg, type Registry } from "./npm-ci-fixtures.js";
+import { findNamed, git, lockfile, makeCert, makeRepo, manifest, npmTarball, npmTarHold, npmVersion, otherNpmVersion, sri, sync, live, startRegistry, tarballPath, write, type Cert, type Pkg, type Registry } from "./npm-ci-fixtures.js";
 
 /**
  * Issue #355 slice 4 (MSN-0387): `gantry npm ci`, end to end against a local https registry that records every
@@ -309,10 +309,10 @@ test("the isolated npm configuration ignores a hostile project .npmrc and npm_co
   process.env.npm_config_ignore_scripts = "false";
   process.env.NODE_OPTIONS = `--require ${path.join(work, "nope.js")}`;
   try {
-    const npm = isolatedNpm(fs.mkdtempSync(path.join(tmp, "npmwork-")));
-    assert.equal(npm.version(), npmVersion());
-    assert.equal(npm.cacheAdd([path.join(work, "canary.tgz")]).status, 0);
-    const r = npm.ciOffline(project);
+    const npm = sync(isolatedNpm(fs.mkdtempSync(path.join(tmp, "npmwork-"))));
+    assert.equal(sync(npm.version()), npmVersion());
+    assert.equal(sync(npm.cacheAdd([path.join(work, "canary.tgz")])).status, 0);
+    const r = sync(npm.ciOffline(project));
     assert.equal(r.status, 0, r.stderr);
   } finally {
     process.env = saved;
@@ -340,11 +340,11 @@ test("inputs changed between check and use are refused before materialization", 
     const pkgs = [A(), T1()];
     serve(...pkgs);
     const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs });
-    const planned = planNpmCi({ root: dir, dir: ".", base, auditUnconfinedScripts: false });
+    const planned = sync(planNpmCi({ root: dir, dir: ".", base, auditUnconfinedScripts: false }));
     assert.ok(planned.plan, JSON.stringify(planned.receipt?.reasons));
     if (mutate === "npm-shrinkwrap.json") fs.copyFileSync(path.join(dir, "package-lock.json"), path.join(dir, mutate));
     else fs.appendFileSync(path.join(dir, mutate), "\n");
-    const receipt = await executeNpmCi(planned.plan, { ca: cert.cert, limits: SHORT_LIMITS });
+    const receipt = await live(executeNpmCi(planned.plan, { ca: cert.cert, limits: SHORT_LIMITS }));
     assert.equal(dependencyInstallProblem(receipt), null);
     if (heldForTar(receipt, dir)) continue;
     assert.equal(receipt.outcome, "refused");
@@ -425,7 +425,7 @@ function fakeNodePrefix(prefix: string, tarVersion: string): string {
 
 test("an npm run that outlives its time limit is killed and says so, so a stalled npm never holds a run for ten minutes (MSN-0393)", T, () => {
   const work = fs.mkdtempSync(path.join(tmp, "npm-limit-"));
-  const r = isolatedNpm(work, undefined, undefined, process.execPath, 1).cacheAdd([path.join(work, "absent.tgz")]);
+  const r = sync(sync(isolatedNpm(work, undefined, undefined, process.execPath, 1)).cacheAdd([path.join(work, "absent.tgz")]));
   assert.equal(r.status, null);
   assert.match(r.stderr, /^npm cache did not exit within 1 ms and was killed$/);
 });
@@ -435,18 +435,18 @@ test("npm beside node runs with V8 single-threaded, which avoids its stall in te
   fs.mkdirSync(path.join(root, "bin"));
   fs.symlinkSync(process.execPath, path.join(root, "bin", "node"));
   write(root, "lib/node_modules/npm/bin/npm-cli.js", "process.stdout.write(JSON.stringify(process.execArgv));\n");
-  const npm = isolatedNpm(path.join(root, "work"), undefined, undefined, path.join(root, "bin", "node"));
+  const npm = sync(isolatedNpm(path.join(root, "work"), undefined, undefined, path.join(root, "bin", "node")));
   assert.equal(npm.path, path.join(root, "lib/node_modules/npm/bin/npm-cli.js"));
-  assert.deepEqual(JSON.parse(npm.version() ?? "null"), ["--single-threaded"]);
+  assert.deepEqual(JSON.parse(sync(npm.version()) ?? "null"), ["--single-threaded"]);
 });
 
 test("npm's bundled node-tar must be one the tarball reader was checked against", T, () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "tar-version-")));
-  const real = isolatedNpm(path.join(root, "w0"));
+  const real = sync(isolatedNpm(path.join(root, "w0")));
   // The runner's own npm may bundle an unchecked node-tar (Node 24.15.0, issue #404); then the executor holds on it.
   assert.notEqual(real.tarVersion(), null, "the npm beside node has a readable bundled node-tar");
   assert.equal(nodeTarProblem(real.tarVersion()), npmTarHold(), `the npm beside node bundles node-tar ${String(real.tarVersion())}`);
-  const other = isolatedNpm(path.join(root, "w1"), undefined, undefined, fakeNodePrefix(path.join(root, "prefix"), "7.5.21"));
+  const other = sync(isolatedNpm(path.join(root, "w1"), undefined, undefined, fakeNodePrefix(path.join(root, "prefix"), "7.5.21")));
   assert.equal(other.path, path.join(root, "prefix", "lib", "node_modules", "npm", "bin", "npm-cli.js"));
   assert.equal(other.tarVersion(), "7.5.21");
   assert.match(nodeTarProblem(other.tarVersion())!, /node-tar 7\.5\.21; .*checked against node-tar 7\.5\.22 only/);
@@ -463,13 +463,13 @@ test("a node inside the repository runs no npm, even through a symlink from outs
   plantNpm(path.join(root, "trusted"), path.join(root, "never"));
   for (const execPath of [inRepo, linked]) {
     assert.equal(resolveNpm({ execPath, pathEnv: path.join(root, "trusted"), repo }), null, execPath);
-    const npm = isolatedNpm(fs.mkdtempSync(path.join(root, "w-")), undefined, repo, execPath);
+    const npm = sync(isolatedNpm(fs.mkdtempSync(path.join(root, "w-")), undefined, repo, execPath));
     assert.equal(npm.nodeInRepository, true, execPath);
     assert.equal(npm.path, null, execPath);
-    assert.equal(npm.version(), null, execPath);
+    assert.equal(sync(npm.version()), null, execPath);
   }
   const outsideNode = fakeNodePrefix(path.join(root, "elsewhere"), "7.5.22");
-  assert.equal(isolatedNpm(fs.mkdtempSync(path.join(root, "w-")), undefined, repo, outsideNode).nodeInRepository, false);
+  assert.equal(sync(isolatedNpm(fs.mkdtempSync(path.join(root, "w-")), undefined, repo, outsideNode)).nodeInRepository, false);
   assert.equal(fs.existsSync(path.join(root, "never")), false);
 });
 
@@ -506,14 +506,14 @@ test("a tarball is streamed to disk under a size cap and an overall deadline, an
   const opts = { registries: [base], ca: cert.cert, maxBytes: 1 << 20, timeoutMs: 2_000, deadlineMs: 600, maxRedirects: 0 };
   const work = fs.mkdtempSync(path.join(tmp, "stream-"));
   try {
-    const ok = await fetchTarball(`${base}ok.tgz`, path.join(work, "ok.tgz"), opts);
+    const ok = await live(fetchTarball(`${base}ok.tgz`, path.join(work, "ok.tgz"), opts));
     assert.deepEqual(ok, { ok: true, size: body.length });
     assert.deepEqual(fs.readFileSync(path.join(work, "ok.tgz")), body);
-    const big = await fetchTarball(`${base}ok.tgz`, path.join(work, "big.tgz"), { ...opts, maxBytes: 10 });
+    const big = await live(fetchTarball(`${base}ok.tgz`, path.join(work, "big.tgz"), { ...opts, maxBytes: 10 }));
     assert.equal(big.ok ? "ok" : big.code, "fetch_too_large");
     assert.equal(fs.existsSync(path.join(work, "big.tgz")), false);
     const started = Date.now();
-    const slow = await fetchTarball(`${base}slow.tgz`, path.join(work, "slow.tgz"), opts);
+    const slow = await live(fetchTarball(`${base}slow.tgz`, path.join(work, "slow.tgz"), opts));
     assert.equal(slow.ok, false);
     assert.match(slow.ok ? "" : slow.detail, /deadline/);
     assert.ok(Date.now() - started < 1_900, "the deadline, not the idle timeout, ended the fetch");
@@ -570,7 +570,7 @@ test("dependency-only broker publishes the admitted tree and journals refusals a
   assert.ok(ready.dispatched, JSON.stringify(ready));
   assert.ok(ready.dispatched.includes("dependency.materialize"));
   assert.ok(!ready.dispatched.includes("git.publish"));
-  const plan = planNpmCi({ root: dir, dir: ".", base, auditUnconfinedScripts: false }).plan!;
+  const plan = sync(planNpmCi({ root: dir, dir: ".", base, auditUnconfinedScripts: false })).plan!;
   const resource = { ecosystem: "npm", graphDigest: plan.admission.lockfiles[0]!.head_graph, artifactSetDigest: digestOf(plan.fetches), permittedScriptsDigest: digestOf([]) };
   async function dispatch(identity: typeof resource) {
     const prepared = await sendBrokerMessage(socket, { type: "prepare", kind: "dependency.materialize" }) as Parameters<typeof template>[0];

@@ -1,4 +1,6 @@
 import { EXIT_CODE } from "#core/exit-codes.js";
+import { runBridgePromise } from "#core/run-bridge.js";
+import { PlatformLive } from "#git/platform.js";
 import fs from "node:fs";
 import type { AgentErrorPayload } from "#missions/error-payloads.js";
 import { agentErrorAbsolutePath, serializeAgentErrorPayload } from "#missions/error-payloads.js";
@@ -90,7 +92,7 @@ export async function runRuntimeExecCommand(options: RuntimeExecCliOptions): Pro
   await runUserCommandAsync({ json: options.json }, async () => {
     const workspace = loadWorkspace();
     const resolved = resolveRuntimeEnv(workspace, options.mission);
-    const result = await runRuntimeExec(workspace, {
+    const result = await runBridgePromise(runRuntimeExec(workspace, {
       mission: options.mission,
       workerCommand,
       cwd: options.cwd,
@@ -98,7 +100,7 @@ export async function runRuntimeExecCommand(options: RuntimeExecCliOptions): Pro
       append: options.append,
       timeoutMs: timeout.ms,
       streamOutput: options.stream,
-    });
+    }), PlatformLive);
 
     let agentError: AgentErrorPayload | null = null;
     if (result.exitCode !== 0) {

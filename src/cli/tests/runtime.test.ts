@@ -1,4 +1,6 @@
 import test from "node:test";
+import { runBridgePromise } from "#core/run-bridge.js";
+import { PlatformLive } from "#git/platform.js";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
@@ -74,14 +76,14 @@ test("runtime exec: captures stream telemetry and succeeds", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-runtime-exec-ok-"));
   writeRuntimeExecRepo(dest, ogRoot, []);
   const manifest = loadManifest(dest);
-  const result = await runRuntimeExec(
+  const result = await runBridgePromise(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
       workerCommand: ["node", "-e", "process.stdout.write('OUT'); process.stderr.write('ERR');"],
       streamOutput: false,
     },
-  );
+  ), PlatformLive);
   assert.equal(result.status, "success");
   assert.equal(result.exitCode, 0);
   assert.equal(fs.existsSync(path.join(dest, "EXECUTOR_LOG.md")), true);
@@ -105,14 +107,14 @@ test("runtime exec: full telemetry mode includes chunk_b64", async () => {
     "utf8",
   );
   const manifest = loadManifest(dest);
-  const result = await runRuntimeExec(
+  const result = await runBridgePromise(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
       workerCommand: ["node", "-e", "process.stdout.write('OUT');"],
       streamOutput: false,
     },
-  );
+  ), PlatformLive);
   assert.equal(result.status, "success");
   const body = fs.readFileSync(path.join(dest, "EXECUTOR_LOG.md"), "utf8");
   assert.match(body, /"chunk_b64"/);
@@ -124,7 +126,7 @@ test("runtime exec: timeout kills long worker", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-runtime-timeout-"));
   writeRuntimeExecRepo(dest, ogRoot, []);
   const manifest = loadManifest(dest);
-  const result = await runRuntimeExec(
+  const result = await runBridgePromise(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
@@ -132,7 +134,7 @@ test("runtime exec: timeout kills long worker", async () => {
       streamOutput: false,
       timeoutMs: 80,
     },
-  );
+  ), PlatformLive);
   assert.equal(result.status, "timeout");
   assert.equal(result.exitCode, 124);
 });
@@ -170,14 +172,14 @@ test("runtime exec: forbidden-zone write returns violation code", async () => {
   writeRuntimeExecRepo(dest, ogRoot, ["forbidden/"]);
   const manifest = loadManifest(dest);
   const js = "require('node:fs').writeFileSync('forbidden/pwn.txt','x')";
-  const result = await runRuntimeExec(
+  const result = await runBridgePromise(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
       workerCommand: ["node", "-e", js],
       streamOutput: false,
     },
-  );
+  ), PlatformLive);
   assert.equal(result.status, "forbidden_zone_violation");
   assert.equal(result.exitCode, 3);
   assert.ok(result.violations.some((v) => v.path === "forbidden/pwn.txt"));
@@ -200,14 +202,14 @@ test("runtime exec: writes isolated agent error file on forbidden zone", async (
   writeRuntimeExecRepo(dest, ogRoot, ["forbidden/"]);
   const manifest = loadManifest(dest);
   const js = "require('node:fs').writeFileSync('forbidden/pwn.txt','x')";
-  await runRuntimeExec(
+  await runBridgePromise(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
       workerCommand: ["node", "-e", js],
       streamOutput: false,
     },
-  );
+  ), PlatformLive);
   const errPath = agentErrorAbsolutePath(dest);
   assert.equal(fs.existsSync(errPath), true);
   const payload = JSON.parse(fs.readFileSync(errPath, "utf8")) as { summary: string };

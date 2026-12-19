@@ -128,6 +128,33 @@ function appendTest(files: Map<string, string>, hasDir: (d: string) => boolean, 
   );
 }
 
+/** FsTest's remove and move: a path and everything under it. */
+function treeTest(files: Map<string, string>, dirs: Set<string>, hasDir: (d: string) => boolean): Pick<FsService["Service"], "remove" | "move"> {
+  const under = (k: string, p: string) => k === p || k.startsWith(`${p}/`);
+  return {
+    remove: (path, options = {}) =>
+      Effect.sync(() => {
+        for (const k of [...files.keys()]) if (k === path || (options.recursive === true && under(k, path))) files.delete(k);
+        for (const d of [...dirs]) if (d === path || (options.recursive === true && under(d, path))) dirs.delete(d);
+      }),
+    move: (from, to) => {
+      if (!files.has(from) && !hasDir(from)) return Effect.fail(new NotFound({ path: from, message: `ENOENT: ${from}` }));
+      return Effect.sync(() => {
+        for (const [k, v] of [...files]) {
+          if (!under(k, from)) continue;
+          files.delete(k);
+          files.set(to + k.slice(from.length), v);
+        }
+        for (const d of [...dirs]) {
+          if (!under(d, from)) continue;
+          dirs.delete(d);
+          dirs.add(to + d.slice(from.length));
+        }
+      });
+    },
+  };
+}
+
 /**
  * FsService over an in-memory map of path to text; `files` is the map, so a test can inspect or seed it. As on disk, a
  * write needs its directory: `/tmp`, a directory from mkdtempScoped, or the directory of a seeded file.
@@ -187,6 +214,7 @@ export function FsTest(files: Map<string, string> = new Map()): Layer.Layer<FsSe
       },
       openAppendScoped: (path) => appendTest(files, hasDir, parent, text, path),
       syncDirectory: (path) => (hasDir(path) ? Effect.void : Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }))),
+      ...treeTest(files, dirs, hasDir),
     }),
   );
 }

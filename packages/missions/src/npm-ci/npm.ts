@@ -1,8 +1,9 @@
 import { inspectNpmTarball, nodeTarProblem, type TarballInspection } from "#core/dependency-tarball.js";
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { Effect } from "effect";
+import { type FsError, FsService, ProcService } from "#git/services.js";
 
 /** npm runs with a fresh home, cache and configuration. The selected toolchain must be outside the candidate repository. */
 export interface NpmRun {
@@ -15,17 +16,17 @@ export interface IsolatedNpm {
   /** The npm run (its real path: `npm-cli.js` beside node, else from PATH), or null. */
   readonly path: string | null;
   /** `npm --version`, or null when npm is missing or fails. */
-  version(): string | null;
+  version(): Effect.Effect<string | null>;
   tarVersion(): string | null;
-  inspectTarball(bytes: Buffer): TarballInspection;
+  inspectTarball(bytes: Uint8Array): TarballInspection;
   /** The running node's real path is inside the repository: nothing is run. */
   readonly nodeInRepository: boolean;
   /** Seed the isolated cache with local tarball files (content-addressed by their integrity). */
-  cacheAdd(files: readonly string[]): NpmRun;
+  cacheAdd(files: readonly string[]): Effect.Effect<NpmRun>;
   /** `npm ci --offline --ignore-scripts` in a directory holding only `package.json` and the lockfile. */
-  ciOffline(cwd: string): NpmRun;
+  ciOffline(cwd: string): Effect.Effect<NpmRun>;
   /** `npm rebuild` with scripts enabled: runs the install scripts of every installed package, unconfined. */
-  rebuildUnconfined(cwd: string): NpmRun;
+  rebuildUnconfined(cwd: string): Effect.Effect<NpmRun>;
 }
 
 const TIMEOUT_MS = 10 * 60 * 1000;
@@ -120,68 +121,77 @@ export function tightenLimit(def: number, limit: number | undefined): number {
   return limit !== undefined && Number.isInteger(limit) && limit > 0 ? Math.max(1, Math.min(def, limit)) : def;
 }
 
+const decode = (b: Uint8Array): string => new TextDecoder().decode(b);
+
 /**
  * An npm runner whose configuration, cache and environment live under `work` (created, empty). `repo` is the
- * repository's top folder: no npm and no PATH entry inside it is used.
+ * repository's top folder: no npm and no PATH entry inside it is used. MSN-0456: npm runs over ProcService.run.
  */
-export function isolatedNpm(work: string, registry?: string, repo?: string, execPath: string = process.execPath, timeoutLimitMs?: number): IsolatedNpm {
-  const timeoutMs = tightenLimit(TIMEOUT_MS, timeoutLimitMs);
-  const repoReal = repo ? (real(repo) ?? path.resolve(repo)) : null;
-  const nodeInRepository = repoReal !== null && inside(real(execPath) ?? path.resolve(execPath), repoReal);
-  const npmPath = nodeInRepository ? null : resolveNpm({ execPath, repo: repoReal });
-  for (const d of ["home", "cache", "tmp"]) fs.mkdirSync(path.join(work, d), { recursive: true });
-  const userconfig = path.join(work, "npmrc-user");
-  const globalconfig = path.join(work, "npmrc-global");
-  fs.writeFileSync(userconfig, "");
-  fs.writeFileSync(globalconfig, "");
-  const env: NodeJS.ProcessEnv = { PATH: cleanPath(process.env.PATH ?? "", repoReal, execPath), HOME: path.join(work, "home"), TMPDIR: path.join(work, "tmp"), LANG: "C" };
-  const config = [
-    `--userconfig=${userconfig}`,
-    `--globalconfig=${globalconfig}`,
-    `--cache=${path.join(work, "cache")}`,
-    ...(registry ? [`--registry=${registry}`] : []),
-    "--no-update-notifier",
-    "--no-audit",
-    "--no-fund",
-    "--loglevel=warn",
-  ];
-  const run = (args: readonly string[], cwd: string): NpmRun => {
-    if (npmPath === null) return { status: null, stdout: "", stderr: "no npm beside node or on PATH outside the repository" };
-    // --prefix on every command: npm never walks up from cwd to a parent package.json or .npmrc.
-    const all = [...args, `--prefix=${cwd}`];
-    const [cmd, argv] = npmPath.endsWith(".js") ? [execPath, ["--single-threaded", npmPath, ...all]] : [npmPath, all]; // npm can deadlock in V8 worker teardown after it finished (MSN-0393)
-    const r = spawnSync(cmd, argv, { cwd, env, encoding: "utf8", timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
-    return { status: r.status, stdout: r.stdout ?? "", stderr: (r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT" ? `npm ${args[0] ?? ""} did not exit within ${String(timeoutMs)} ms and was killed` : (r.error?.message ?? r.stderr ?? "") };
-  };
-  const tmp = path.join(work, "tmp");
-  return {
-    path: npmPath,
-    nodeInRepository,
-    tarVersion: () => bundledTar(npmPath)?.version ?? null,
-    inspectTarball(bytes) {
-      const tar = bundledTar(npmPath);
-      const problem = nodeTarProblem(tar?.version ?? null);
-      if (!tar || problem) return { ok: false, detail: problem ?? "missing npm tar" };
-      try {
-        const list = tar.list();
-        if (typeof list !== "function") return { ok: false, detail: "npm tar list unavailable" };
-        return inspectNpmTarball(bytes, undefined, list);
-      } catch {
-        return { ok: false, detail: "cannot load npm tar list" };
-      }
-    },
-    version: () => {
-      const r = run(["--version", ...config], tmp);
-      return r.status === 0 ? r.stdout.trim() : null;
-    },
-    cacheAdd: (files) => {
-      for (let i = 0; i < files.length; i += CACHE_ADD_BATCH) {
-        const r = run(["cache", "add", ...files.slice(i, i + CACHE_ADD_BATCH), ...config, "--offline", "--ignore-scripts"], tmp);
-        if (r.status !== 0) return r;
-      }
-      return { status: 0, stdout: "", stderr: "" };
-    },
-    ciOffline: (cwd) => run(["ci", ...config, "--offline", "--ignore-scripts"], cwd),
-    rebuildUnconfined: (cwd) => run(["rebuild", ...config, "--offline", "--no-ignore-scripts", "--foreground-scripts"], cwd),
-  };
+export function isolatedNpm(work: string, registry?: string, repo?: string, execPath: string = process.execPath, timeoutLimitMs?: number): Effect.Effect<IsolatedNpm, FsError, FsService | ProcService> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const proc = yield* ProcService;
+    const timeoutMs = tightenLimit(TIMEOUT_MS, timeoutLimitMs);
+    const repoReal = repo ? (real(repo) ?? path.resolve(repo)) : null;
+    const nodeInRepository = repoReal !== null && inside(real(execPath) ?? path.resolve(execPath), repoReal);
+    const npmPath = nodeInRepository ? null : resolveNpm({ execPath, repo: repoReal });
+    for (const d of ["home", "cache", "tmp"]) yield* fsys.makeDirectory(path.join(work, d));
+    const userconfig = path.join(work, "npmrc-user");
+    const globalconfig = path.join(work, "npmrc-global");
+    yield* fsys.writeAtomic(userconfig, "");
+    yield* fsys.writeAtomic(globalconfig, "");
+    const env = { PATH: cleanPath(process.env.PATH ?? "", repoReal, execPath), HOME: path.join(work, "home"), TMPDIR: path.join(work, "tmp"), LANG: "C" };
+    const config = [
+      `--userconfig=${userconfig}`,
+      `--globalconfig=${globalconfig}`,
+      `--cache=${path.join(work, "cache")}`,
+      ...(registry ? [`--registry=${registry}`] : []),
+      "--no-update-notifier",
+      "--no-audit",
+      "--no-fund",
+      "--loglevel=warn",
+    ];
+    const run = (args: readonly string[], cwd: string): Effect.Effect<NpmRun> => {
+      if (npmPath === null) return Effect.succeed({ status: null, stdout: "", stderr: "no npm beside node or on PATH outside the repository" });
+      // --prefix on every command: npm never walks up from cwd to a parent package.json or .npmrc.
+      const all = [...args, `--prefix=${cwd}`];
+      const [cmd, argv] = npmPath.endsWith(".js") ? [execPath, ["--single-threaded", npmPath, ...all]] : [npmPath, all]; // npm can deadlock in V8 worker teardown after it finished (MSN-0393)
+      return proc.run(cmd, argv, { cwd, env, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 }).pipe(
+        Effect.map((r): NpmRun => ({ status: r.status, stdout: decode(r.stdout), stderr: decode(r.stderr) })),
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an npm that did not run to an exit is a run without a status, as spawnSync's
+        Effect.catchTag("ProcBroken", (e) =>
+          Effect.succeed<NpmRun>({ status: null, stdout: "", stderr: e.code === "ETIMEDOUT" ? `npm ${args[0] ?? ""} did not exit within ${String(timeoutMs)} ms and was killed` : e.stderr || e.message }),
+        ),
+      );
+    };
+    const tmp = path.join(work, "tmp");
+    return {
+      path: npmPath,
+      nodeInRepository,
+      tarVersion: () => bundledTar(npmPath)?.version ?? null,
+      inspectTarball(bytes) {
+        const tar = bundledTar(npmPath);
+        const problem = nodeTarProblem(tar?.version ?? null);
+        if (!tar || problem) return { ok: false, detail: problem ?? "missing npm tar" };
+        try {
+          const list = tar.list();
+          if (typeof list !== "function") return { ok: false, detail: "npm tar list unavailable" };
+          return inspectNpmTarball(bytes, undefined, list);
+        } catch {
+          return { ok: false, detail: "cannot load npm tar list" };
+        }
+      },
+      version: () => Effect.map(run(["--version", ...config], tmp), (r) => (r.status === 0 ? r.stdout.trim() : null)),
+      cacheAdd: (files) =>
+        Effect.gen(function* () {
+          for (let i = 0; i < files.length; i += CACHE_ADD_BATCH) {
+            const r = yield* run(["cache", "add", ...files.slice(i, i + CACHE_ADD_BATCH), ...config, "--offline", "--ignore-scripts"], tmp);
+            if (r.status !== 0) return r;
+          }
+          return { status: 0, stdout: "", stderr: "" };
+        }),
+      ciOffline: (cwd) => run(["ci", ...config, "--offline", "--ignore-scripts"], cwd),
+      rebuildUnconfined: (cwd) => run(["rebuild", ...config, "--offline", "--no-ignore-scripts", "--foreground-scripts"], cwd),
+    } satisfies IsolatedNpm;
+  });
 }
