@@ -1,0 +1,240 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0459]. Executor must not run until the [MSN-0459] legislation commit + pin.
+#
+# Legislated intent: S3.6c of issue 400 (spec v5.3 phase 3): upgrade and init on Effect; their throws become
+# refusals (owner decision), with the new GXT_TEMPLATES_MISSING for a broken install.
+#
+# Owner request (2026-12-19). No trace rows: the evidence is .gitagent/runs/MSN-0459.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0459
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S3.6c bullet: upgrade and
+      init on Effect over FsService and Clock, runUpgradeApply bridged over
+      PlatformLive (promoteFileAtomic stays async until S3.7),
+      checkStableUpgradePlanPayloadV1 replacing the assertion function, and the
+      error mapping (GXT_UPGRADE_INVALID_MISSION, GXT_INVALID_ARGUMENT, the new
+      GXT_TEMPLATES_MISSING, exit 2); the families table gains
+      GXT_TEMPLATES_MISSING."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: a6a59474119c
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0459.s3-6c-upgrade-init-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/error-codes.yaml, .gitagent/runs/MSN-0459.json,
+      packages/core/src/error-codes.ts, packages/core/src/refusal.ts,
+      packages/missions/src/init/init-asset-catalog.ts,
+      packages/missions/src/init/init-compose.ts,
+      packages/missions/src/init/init-plan.ts,
+      packages/missions/src/init/init-profile.ts,
+      packages/missions/src/upgrade/upgrade-apply.ts,
+      packages/missions/src/upgrade/upgrade-plan-catalog.ts,
+      packages/missions/src/upgrade/upgrade-plan-payload.ts,
+      packages/missions/src/upgrade/upgrade-plan-scaffold.ts,
+      packages/missions/src/upgrade/upgrade-plan.ts, src/cli/commands/init.ts,
+      src/cli/commands/upgrade.ts, src/cli/tests/init-profile.test.ts,
+      src/cli/tests/template-parity.test.ts,
+      src/cli/tests/upgrade-plan-payload.test.ts, src/cli/tests/upgrade.test.ts.
+      Changed: packages/missions/src/upgrade (upgrade-plan.ts runUpgradePlan,
+      upgrade-plan-catalog.ts profile inference and file changes,
+      upgrade-plan-scaffold.ts staging, MSN resolution and payload parsing,
+      upgrade-apply.ts staged-hash check, staged copy, promotion and cleanup,
+      all Effects over FsService and Clock; upgrade-plan-payload.ts validators
+      as Effects, assertStableUpgradePlanPayloadV1 renamed
+      checkStableUpgradePlanPayloadV1), packages/missions/src/init (init-plan.ts
+      plan and apply, init-asset-catalog.ts catalog load, init-compose.ts recipe
+      reads, init-profile.ts option validation, as Effects); packages/core
+      error-codes.ts and refusal.ts (GXT_TEMPLATES_MISSING, InputRefusal), the
+      error-code registry and the ADR-0064 families table; the GantryUserError
+      sites as refusals with their UpgradeRefusal codes and the 32 plain Errors
+      as GXT_UPGRADE_INVALID_MISSION, GXT_INVALID_ARGUMENT or
+      GXT_TEMPLATES_MISSING, exit 2; src/cli/commands/init.ts (bridged; refusals
+      reported with their code) and upgrade.ts (bridged, apply over
+      PlatformLive); the init, upgrade and template-parity tests keep their
+      inputs and expected values, bridged; ADR-0064 Conventions gains the S3.6c
+      bullet; ARCH_BASELINE.json raised. Not changed: messages, conformance
+      goldens, upgrade-plan-types.ts."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: a7bb97b7d55a
+    kind: adr_conflict
+    question: Intent may relate to ADR-0022. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0022 before
+      legislation proceeds.
+    operator_answer: Accept. The upgrade apply still checks every planned write
+      against the substrate write guard before anything is staged; a denied
+      write refuses GXT_MCP_WRITE_DENIED with the same code, message and exit
+      code, now as a refusal.
+    adr_refs:
+      - ADR-0052
+      - ADR-0022
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0459.s3-6c-upgrade-init-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/error-codes.yaml, .gitagent/runs/MSN-0459.json,
+      packages/core/src/error-codes.ts, packages/core/src/refusal.ts,
+      packages/missions/src/init/init-asset-catalog.ts,
+      packages/missions/src/init/init-compose.ts,
+      packages/missions/src/init/init-plan.ts,
+      packages/missions/src/init/init-profile.ts,
+      packages/missions/src/upgrade/upgrade-apply.ts,
+      packages/missions/src/upgrade/upgrade-plan-catalog.ts,
+      packages/missions/src/upgrade/upgrade-plan-payload.ts,
+      packages/missions/src/upgrade/upgrade-plan-scaffold.ts,
+      packages/missions/src/upgrade/upgrade-plan.ts, src/cli/commands/init.ts,
+      src/cli/commands/upgrade.ts, src/cli/tests/init-profile.test.ts,
+      src/cli/tests/template-parity.test.ts,
+      src/cli/tests/upgrade-plan-payload.test.ts, src/cli/tests/upgrade.test.ts.
+      Changed: packages/missions/src/upgrade (upgrade-plan.ts runUpgradePlan,
+      upgrade-plan-catalog.ts profile inference and file changes,
+      upgrade-plan-scaffold.ts staging, MSN resolution and payload parsing,
+      upgrade-apply.ts staged-hash check, staged copy, promotion and cleanup,
+      all Effects over FsService and Clock; upgrade-plan-payload.ts validators
+      as Effects, assertStableUpgradePlanPayloadV1 renamed
+      checkStableUpgradePlanPayloadV1), packages/missions/src/init (init-plan.ts
+      plan and apply, init-asset-catalog.ts catalog load, init-compose.ts recipe
+      reads, init-profile.ts option validation, as Effects); packages/core
+      error-codes.ts and refusal.ts (GXT_TEMPLATES_MISSING, InputRefusal), the
+      error-code registry and the ADR-0064 families table; the GantryUserError
+      sites as refusals with their UpgradeRefusal codes and the 32 plain Errors
+      as GXT_UPGRADE_INVALID_MISSION, GXT_INVALID_ARGUMENT or
+      GXT_TEMPLATES_MISSING, exit 2; src/cli/commands/init.ts (bridged; refusals
+      reported with their code) and upgrade.ts (bridged, apply over
+      PlatformLive); the init, upgrade and template-parity tests keep their
+      inputs and expected values, bridged; ADR-0064 Conventions gains the S3.6c
+      bullet; ARCH_BASELINE.json raised. Not changed: messages, conformance
+      goldens, upgrade-plan-types.ts. Owner decisions (2026-12-19, approved in
+      chat): (1) S3.6c lands as one slice (upgrade, init); (2) the plain Error
+      throws become refusals at exit 2 with messages unchanged: payload and
+      upgrade-mission problems GXT_UPGRADE_INVALID_MISSION, bad options
+      GXT_INVALID_ARGUMENT, and a broken install (missing templates, asset
+      catalog or recipes) the new GXT_TEMPLATES_MISSING (InputRefusal); the init
+      and upgrade boundaries print the code; (3) the draft as shown: the modules
+      on Effect over FsService and Clock, the GantryUserError sites as refusals
+      with their codes, callers bridged; (4) an arch baseline raise. No trace
+      rows: the evidence is .gitagent/runs/MSN-0459.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plan adapter change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 563da6120736eea7395da3780562fc6b507f6302033e55d7a24503106d8f5aef
+declared_paths:
+  - .gitagent/missions/MSN-0459.s3-6c-upgrade-init-effect.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/error-codes.yaml
+  - .gitagent/runs/MSN-0459.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - packages/core/src/error-codes.ts
+  - packages/core/src/refusal.ts
+  - packages/missions/src/init/init-asset-catalog.ts
+  - packages/missions/src/init/init-compose.ts
+  - packages/missions/src/init/init-plan.ts
+  - packages/missions/src/init/init-profile.ts
+  - packages/missions/src/upgrade/upgrade-apply.ts
+  - packages/missions/src/upgrade/upgrade-plan-catalog.ts
+  - packages/missions/src/upgrade/upgrade-plan-payload.ts
+  - packages/missions/src/upgrade/upgrade-plan-scaffold.ts
+  - packages/missions/src/upgrade/upgrade-plan.ts
+  - src/cli/commands/init.ts
+  - src/cli/commands/upgrade.ts
+  - src/cli/tests/init-profile.test.ts
+  - src/cli/tests/template-parity.test.ts
+  - src/cli/tests/upgrade-plan-payload.test.ts
+  - src/cli/tests/upgrade.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0459.s3-6c-upgrade-init-effect.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/error-codes.yaml
+    - .gitagent/runs/MSN-0459.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - packages/core/src/error-codes.ts
+    - packages/core/src/refusal.ts
+    - packages/missions/src/init/init-asset-catalog.ts
+    - packages/missions/src/init/init-compose.ts
+    - packages/missions/src/init/init-plan.ts
+    - packages/missions/src/init/init-profile.ts
+    - packages/missions/src/upgrade/upgrade-apply.ts
+    - packages/missions/src/upgrade/upgrade-plan-catalog.ts
+    - packages/missions/src/upgrade/upgrade-plan-payload.ts
+    - packages/missions/src/upgrade/upgrade-plan-scaffold.ts
+    - packages/missions/src/upgrade/upgrade-plan.ts
+    - src/cli/commands/init.ts
+    - src/cli/commands/upgrade.ts
+    - src/cli/tests/init-profile.test.ts
+    - src/cli/tests/template-parity.test.ts
+    - src/cli/tests/upgrade-plan-payload.test.ts
+    - src/cli/tests/upgrade.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 56be2ac787e257d370fdb506ba94e695018ffd1c43683eceb587fdaa83ff4071

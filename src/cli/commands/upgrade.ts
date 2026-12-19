@@ -1,3 +1,6 @@
+import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { PlatformLive } from "#git/platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { logError, logInfo, logWarn, reportMerged, setExitCode } from "../output/cli-io.js";
 import { CLI_NAME } from "#core/constants.js";
@@ -32,7 +35,7 @@ export async function runUpgrade(options: UpgradeOptions = {}): Promise<void> {
 
   await runUserCommandAsync({ json: options.json, exitCode: EXIT_CODE.USAGE }, async () => {
     if (options.apply) {
-      const result = await runUpgradeApply({ repoRoot, mission: options.mission, templatesRoot });
+      const result = await runBridgePromise(runUpgradeApply({ repoRoot, mission: options.mission, templatesRoot }), PlatformLive);
       if (options.json) {
         emitCliJson(result);
       } else {
@@ -44,16 +47,16 @@ export async function runUpgrade(options: UpgradeOptions = {}): Promise<void> {
       return;
     }
 
-    const result = runUpgradePlan({
+    const result = runBridgeSync(runUpgradePlan({
       repoRoot,
       templatesRoot,
       packageName: NPM_PACKAGE_NAME,
       msn: options.msn,
       dryRun: options.dryRun,
-    });
+    }), bridgePlatform());
 
     if (options.json) {
-      emitCliJson(toStableUpgradePlanPayloadV1(result));
+      emitCliJson(runBridgeSync(toStableUpgradePlanPayloadV1(result), bridgePlatform()));
     } else if (result.status === "planned") {
       printUpgradePlanSummary(result, options.dryRun === true);
     }

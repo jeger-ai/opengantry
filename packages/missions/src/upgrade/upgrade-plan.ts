@@ -1,5 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
+import { Clock, Effect } from "effect";
+import type { Refusal } from "#core/refusal.js";
+import { type FsError, FsService } from "#git/services.js";
+import { templatesMissing } from "../init/init-asset-catalog.js";
 import { CLI_NAME } from "#core/constants.js";
 import { fromPosix, toPosixRel } from "#core/posix-path.js";
 import {
@@ -63,79 +66,75 @@ function resolveUpgradeVersionGate(
   return null;
 }
 
-export function runUpgradePlan(options: RunUpgradePlanOptions): UpgradePlanResult {
-  const repoRoot = path.resolve(options.repoRoot);
-  const templatesRoot = options.templatesRoot;
-  const compat = loadIntegrationCompat(templatesRoot);
-  const bundled = compat.opengantry_version;
-  const installed = readInstalledSubstrateVersion(repoRoot);
-  const legacyWarning = legacyVersionWarning(installed.source);
+export function runUpgradePlan(options: RunUpgradePlanOptions): Effect.Effect<UpgradePlanResult, Refusal | FsError, FsService> {
+  return Effect.gen(function* () {
+    const repoRoot = path.resolve(options.repoRoot);
+    const templatesRoot = options.templatesRoot;
+    const { compat, installed } = yield* Effect.sync(() => ({ compat: loadIntegrationCompat(templatesRoot), installed: readInstalledSubstrateVersion(repoRoot) }));
+    const bundled = compat.opengantry_version;
+    const legacyWarning = legacyVersionWarning(installed.source);
 
-  const versionGate = resolveUpgradeVersionGate(installed, bundled, legacyWarning, options.packageName);
-  if (versionGate) return versionGate;
+    const versionGate = resolveUpgradeVersionGate(installed, bundled, legacyWarning, options.packageName);
+    if (versionGate) return versionGate;
 
-  const profile = inferInitProfileFromRepo(repoRoot, templatesRoot);
-  const catalogAssets = resolveAssetsFromProfile(profile, compat, templatesRoot);
-  const assets = upgradeEligibleAssets(catalogAssets);
-  const plan = planInitAssets(assets, templatesRoot, repoRoot, true);
-  if (!plan.ok) {
-    const missing = plan.missingTemplate ? ` (missing template for ${plan.missingTemplate.targetPath} at ${plan.missingTemplate.templateAbs})` : "";
-    throw new Error(`${CLI_NAME} upgrade: asset planning failed${missing}`);
-  }
+    const profile = yield* inferInitProfileFromRepo(repoRoot, templatesRoot);
+    const assets = upgradeEligibleAssets(yield* resolveAssetsFromProfile(profile, compat, templatesRoot));
+    const plan = yield* planInitAssets(assets, templatesRoot, repoRoot, true);
+    if (!plan.ok) {
+      const missing = plan.missingTemplate ? ` (missing template for ${plan.missingTemplate.targetPath} at ${plan.missingTemplate.templateAbs})` : "";
+      return yield* templatesMissing(`${CLI_NAME} upgrade: asset planning failed${missing}`);
+    }
 
-  if (plan.writes.length === 0) {
-    return {
-      status: "no_changes",
+    if (plan.writes.length === 0) {
+      return {
+        status: "no_changes",
+        from_version: installed.version,
+        to_version: bundled,
+        message: `${CLI_NAME} upgrade: no managed_strict asset changes detected`,
+        unchanged: plan.unchanged,
+        skipped_scaffold_only: plan.skippedUserMutable,
+        legacy_warning: legacyWarning,
+      } satisfies UpgradePlanResult;
+    }
+
+    const msnId = yield* resolveUpgradeMsn(repoRoot, options.msn);
+    const plannedWrites = plan.writes.map((w) => toPosixRel(repoRoot, w.absoluteTarget));
+    const missionRel = `.gitagent/missions/${msnId}.upgrade-v${semverSlug(bundled)}.yaml`;
+    const missionAbs = path.join(repoRoot, fromPosix(missionRel));
+    const suggestedHumanAction = `git add ${missionRel}\ngit commit -m "[${msnId}] approve substrate upgrade to v${bundled}"`;
+
+    const fileChanges = yield* buildUpgradeFileChanges(repoRoot, plan.writes);
+    const shared: UpgradePlanResult = {
+      status: "planned",
       from_version: installed.version,
       to_version: bundled,
-      message: `${CLI_NAME} upgrade: no managed_strict asset changes detected`,
-      unchanged: plan.unchanged,
+      mission_rel: missionRel,
+      suggested_human_action: suggestedHumanAction,
+      planned_writes: plannedWrites,
       skipped_scaffold_only: plan.skippedUserMutable,
+      unchanged: plan.unchanged,
       legacy_warning: legacyWarning,
+      file_changes: fileChanges,
+      changes_by_category: groupUpgradeChangesByCategory(fileChanges),
     };
-  }
 
-  const msnId = resolveUpgradeMsn(repoRoot, options.msn);
+    if (options.dryRun) return shared;
 
-  const plannedWrites = plan.writes.map((w) =>
-    toPosixRel(repoRoot, w.absoluteTarget),
-  );
-
-  const missionRel = `.gitagent/missions/${msnId}.upgrade-v${semverSlug(bundled)}.yaml`;
-  const missionAbs = path.join(repoRoot, fromPosix(missionRel));
-  const suggestedHumanAction = `git add ${missionRel}\ngit commit -m "[${msnId}] approve substrate upgrade to v${bundled}"`;
-
-  const fileChanges = buildUpgradeFileChanges(repoRoot, plan.writes);
-  const shared: UpgradePlanResult = {
-    status: "planned",
-    from_version: installed.version,
-    to_version: bundled,
-    mission_rel: missionRel,
-    suggested_human_action: suggestedHumanAction,
-    planned_writes: plannedWrites,
-    skipped_scaffold_only: plan.skippedUserMutable,
-    unchanged: plan.unchanged,
-    legacy_warning: legacyWarning,
-    file_changes: fileChanges,
-    changes_by_category: groupUpgradeChangesByCategory(fileChanges),
-  };
-
-  if (options.dryRun) return shared;
-
-  const stagedHashes = writeStagedFiles(repoRoot, plan.writes);
-  const merged = [mergeGitignoreFromTemplate(repoRoot, templatesRoot), mergePrettierignoreFromTemplate(repoRoot, templatesRoot)];
-  const payload: UpgradePayload = {
-    from_version: installed.version,
-    to_version: bundled,
-    staged_root: REL_UPGRADE_TMP,
-    planned_writes: plannedWrites,
-    skipped_scaffold_only: plan.skippedUserMutable,
-    staged_hashes: stagedHashes,
-    created_at: new Date().toISOString(),
-  };
-  const missionBody = buildUpgradeMissionYaml({ msnId, fromVersion: installed.version, toVersion: bundled, payload });
-  fs.mkdirSync(path.dirname(missionAbs), { recursive: true });
-  fs.writeFileSync(missionAbs, missionBody, "utf8");
-
-  return { ...shared, mission_path: missionAbs, merged };
+    const fsys = yield* FsService;
+    const stagedHashes = yield* writeStagedFiles(repoRoot, plan.writes);
+    const merged = yield* Effect.sync(() => [mergeGitignoreFromTemplate(repoRoot, templatesRoot), mergePrettierignoreFromTemplate(repoRoot, templatesRoot)]);
+    const payload: UpgradePayload = {
+      from_version: installed.version,
+      to_version: bundled,
+      staged_root: REL_UPGRADE_TMP,
+      planned_writes: plannedWrites,
+      skipped_scaffold_only: plan.skippedUserMutable,
+      staged_hashes: stagedHashes,
+      created_at: new Date(yield* Clock.currentTimeMillis).toISOString(),
+    };
+    const missionBody = buildUpgradeMissionYaml({ msnId, fromVersion: installed.version, toVersion: bundled, payload });
+    yield* fsys.makeDirectory(path.dirname(missionAbs));
+    yield* fsys.writeAtomic(missionAbs, missionBody);
+    return { ...shared, mission_path: missionAbs, merged };
+  });
 }

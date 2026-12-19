@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -20,7 +22,7 @@ test("integration compat: all IDE keys have manifest entries and recipes", () =>
   const templatesRoot = path.join(root, "templates");
   const compat = loadIntegrationCompat(templatesRoot);
   validateIntegrationCompat(compat);
-  recipeFilesExist(templatesRoot, compat);
+  runBridgeSync(recipeFilesExist(templatesRoot, compat), bridgePlatform());
   for (const key of INTEGRATION_IDE_KEYS) {
     assert.ok(compat.integrations[key], key);
     assert.ok(compat.integrations[key].bootstrap_mode, `${key} bootstrap_mode`);
@@ -29,11 +31,11 @@ test("integration compat: all IDE keys have manifest entries and recipes", () =>
 
 test("resolveAssetsFromProfile: default catalog covers all core managed paths", () => {
   const templatesRoot = path.join(getRepoRoot(), "templates");
-  const fromCatalog = resolveAssetsFromProfile(
+  const fromCatalog = runBridgeSync(resolveAssetsFromProfile(
     defaultInitProfile(),
     loadIntegrationCompat(templatesRoot),
     templatesRoot,
-  )
+  ), bridgePlatform())
     .map((a) => a.targetPath)
     .sort();
   assert.ok(fromCatalog.includes(".github/workflows/gxt-validate.yml"));
@@ -50,7 +52,7 @@ test("resolveAssetsFromProfile: claude-code only skips cursor assets", () => {
     ides: ["claude-code"],
   };
   const templatesRoot = path.join(getRepoRoot(), "templates");
-  const assets = resolveAssetsFromProfile(profile, loadIntegrationCompat(templatesRoot), templatesRoot);
+  const assets = runBridgeSync(resolveAssetsFromProfile(profile, loadIntegrationCompat(templatesRoot), templatesRoot), bridgePlatform());
   const targets = assets.map((a) => a.targetPath);
   assert.ok(targets.includes("CLAUDE.md"));
   assert.ok(!targets.some((t) => t.startsWith(".cursor/")));
@@ -63,7 +65,7 @@ test("composeIntegrationsDoc: includes selected IDE recipes and docs", () => {
     ...defaultInitProfile(),
     ides: ["cursor", "claude-code"] as IntegrationIdeKey[],
   };
-  const doc = composeIntegrationsDoc(profile, templatesRoot);
+  const doc = runBridgeSync(composeIntegrationsDoc(profile, templatesRoot), bridgePlatform());
   assert.match(doc, /### Cursor/);
   assert.match(doc, /### Claude Code/);
   assert.match(doc, /cursor\.com\/docs/);

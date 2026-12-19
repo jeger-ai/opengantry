@@ -1,6 +1,10 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
+import { Clock, Effect } from "effect";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { refusal, type RefusalOf } from "#core/refusal.js";
+import { type FsError, FsService } from "#git/services.js";
 import YAML from "yaml";
 import { CLI_NAME } from "#core/constants.js";
 import { fromPosix, toPosixRel } from "#core/posix-path.js";
@@ -17,19 +21,14 @@ function semverSlug(version: string): string {
   return version.replace(/[^a-zA-Z0-9._-]+/g, "-");
 }
 
-function pickNextUpgradeMsn(repoRoot: string): string {
-  return allocateMsn(repoRoot, { band: "upgrade" });
-}
-
-export function resolveUpgradeMsn(repoRoot: string, explicit?: string): string {
+/** The upgrade mission's MSN: `explicit` when valid (else GXT_INVALID_ARGUMENT, exit 2; MSN-0459), or the next free one. */
+export function resolveUpgradeMsn(repoRoot: string, explicit?: string): Effect.Effect<string, RefusalOf<typeof GXT_ERROR.INVALID_ARGUMENT>> {
   const msn = explicit?.trim();
   if (msn) {
-    if (!isValidMsnId(msn)) {
-      throw new Error(`${CLI_NAME} upgrade: invalid --msn (expected MSN-NNNN)`);
-    }
-    return msn;
+    if (!isValidMsnId(msn)) return Effect.fail(refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} upgrade: invalid --msn (expected MSN-NNNN)`, { exitCode: EXIT_CODE.USAGE }));
+    return Effect.succeed(msn);
   }
-  return pickNextUpgradeMsn(repoRoot);
+  return Effect.sync(() => allocateMsn(repoRoot, { band: "upgrade" }));
 }
 
 function upgradeTmpAbs(repoRoot: string): string {
@@ -40,21 +39,21 @@ function stagePathForTarget(repoRoot: string, targetRel: string): string {
   return path.join(upgradeTmpAbs(repoRoot), fromPosix(targetRel));
 }
 
-export function writeStagedFiles(repoRoot: string, writes: PlannedWrite[]): Record<string, string> {
-  const stagedHashes: Record<string, string> = {};
-  const tmpRoot = upgradeTmpAbs(repoRoot);
-  if (fs.existsSync(tmpRoot)) {
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
-  }
-  for (const w of writes) {
-    const rel = toPosixRel(repoRoot, w.absoluteTarget);
-    const stageAbs = stagePathForTarget(repoRoot, rel);
-    fs.mkdirSync(path.dirname(stageAbs), { recursive: true });
-    fs.writeFileSync(stageAbs, w.body, "utf8");
-    if (w.executable) fs.chmodSync(stageAbs, 0o755);
-    stagedHashes[rel] = sha256Buffer(Buffer.from(w.body, "utf8"));
-  }
-  return stagedHashes;
+export function writeStagedFiles(repoRoot: string, writes: PlannedWrite[]): Effect.Effect<Record<string, string>, FsError, FsService> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const stagedHashes: Record<string, string> = {};
+    yield* fsys.remove(upgradeTmpAbs(repoRoot), { recursive: true });
+    for (const w of writes) {
+      const rel = toPosixRel(repoRoot, w.absoluteTarget);
+      const stageAbs = stagePathForTarget(repoRoot, rel);
+      yield* fsys.makeDirectory(path.dirname(stageAbs));
+      yield* fsys.writeAtomic(stageAbs, w.body);
+      if (w.executable) yield* fsys.chmod(stageAbs, 0o755);
+      stagedHashes[rel] = sha256Buffer(Buffer.from(w.body, "utf8"));
+    }
+    return stagedHashes;
+  });
 }
 
 export function buildUpgradeMissionYaml(opts: {
@@ -79,46 +78,44 @@ export function buildUpgradeMissionYaml(opts: {
   });
 }
 
-export function parseUpgradePayloadFromMissionBody(body: string): UpgradePayload {
-  const data = YAML.parse(body) as Record<string, unknown>;
-  const payload = data.upgrade_payload;
-  if (typeof payload !== "object" || payload === null) {
-    throw new Error(`${CLI_NAME} upgrade: mission missing upgrade_payload`);
+type InvalidMission = RefusalOf<typeof GXT_ERROR.UPGRADE_INVALID_MISSION>;
+/** A mission without a valid upgrade_payload refuses GXT_UPGRADE_INVALID_MISSION (exit 2; MSN-0459). */
+const invalidMission = (message: string): Effect.Effect<never, InvalidMission> =>
+  Effect.fail(refusal(GXT_ERROR.UPGRADE_INVALID_MISSION, `${CLI_NAME} upgrade: ${message}`, { exitCode: EXIT_CODE.USAGE }));
+
+function payloadFields(p: Record<string, unknown>): Effect.Effect<{ from: string; to: string; hashes: Record<string, unknown>; writes: unknown[] }, InvalidMission> {
+  for (const key of ["from_version", "to_version", "staged_hashes", "planned_writes"] as const) {
+    if (p[key] === undefined) return invalidMission(`upgrade_payload missing ${key}`);
   }
-  const p = payload as Record<string, unknown>;
-  const required = ["from_version", "to_version", "staged_hashes", "planned_writes"] as const;
-  for (const key of required) {
-    if (p[key] === undefined) {
-      throw new Error(`${CLI_NAME} upgrade: upgrade_payload missing ${key}`);
+  if (typeof p.from_version !== "string" || typeof p.to_version !== "string") return invalidMission("upgrade_payload version fields must be strings");
+  if (typeof p.staged_hashes !== "object" || p.staged_hashes === null || Array.isArray(p.staged_hashes)) return invalidMission("upgrade_payload.staged_hashes must be an object");
+  if (!Array.isArray(p.planned_writes)) return invalidMission("upgrade_payload.planned_writes must be an array");
+  return Effect.succeed({ from: p.from_version, to: p.to_version, hashes: p.staged_hashes as Record<string, unknown>, writes: p.planned_writes });
+}
+
+export function parseUpgradePayloadFromMissionBody(body: string): Effect.Effect<UpgradePayload, InvalidMission> {
+  return Effect.gen(function* () {
+    // A body that is not YAML stays the parser's own error (a defect), as it was.
+    const data = yield* Effect.sync(() => YAML.parse(body) as Record<string, unknown>);
+    const payload = data.upgrade_payload;
+    if (typeof payload !== "object" || payload === null) return yield* invalidMission("mission missing upgrade_payload");
+    const p = payload as Record<string, unknown>;
+    const { from, to, hashes, writes } = yield* payloadFields(p);
+    const stagedHashes: Record<string, string> = {};
+    for (const [k, v] of Object.entries(hashes)) {
+      if (typeof v !== "string") return yield* invalidMission(`staged_hashes.${k} must be a string`);
+      stagedHashes[k] = v;
     }
-  }
-  if (typeof p.from_version !== "string" || typeof p.to_version !== "string") {
-    throw new Error(`${CLI_NAME} upgrade: upgrade_payload version fields must be strings`);
-  }
-  if (typeof p.staged_hashes !== "object" || p.staged_hashes === null || Array.isArray(p.staged_hashes)) {
-    throw new Error(`${CLI_NAME} upgrade: upgrade_payload.staged_hashes must be an object`);
-  }
-  if (!Array.isArray(p.planned_writes)) {
-    throw new Error(`${CLI_NAME} upgrade: upgrade_payload.planned_writes must be an array`);
-  }
-  const stagedHashes: Record<string, string> = {};
-  for (const [k, v] of Object.entries(p.staged_hashes as Record<string, unknown>)) {
-    if (typeof v !== "string") {
-      throw new Error(`${CLI_NAME} upgrade: staged_hashes.${k} must be a string`);
-    }
-    stagedHashes[k] = v;
-  }
-  return {
-    from_version: p.from_version,
-    to_version: p.to_version,
-    staged_root: REL_UPGRADE_TMP,
-    planned_writes: p.planned_writes.map(String),
-    skipped_scaffold_only: Array.isArray(p.skipped_scaffold_only)
-      ? p.skipped_scaffold_only.map(String)
-      : [],
-    staged_hashes: stagedHashes,
-    created_at: typeof p.created_at === "string" ? p.created_at : new Date().toISOString(),
-  };
+    return {
+      from_version: from,
+      to_version: to,
+      staged_root: REL_UPGRADE_TMP,
+      planned_writes: writes.map(String),
+      skipped_scaffold_only: Array.isArray(p.skipped_scaffold_only) ? p.skipped_scaffold_only.map(String) : [],
+      staged_hashes: stagedHashes,
+      created_at: typeof p.created_at === "string" ? p.created_at : new Date(yield* Clock.currentTimeMillis).toISOString(),
+    };
+  });
 }
 
 export { semverSlug };

@@ -1,5 +1,9 @@
-import fs from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { refusal, type RefusalOf } from "#core/refusal.js";
+import { type FsError, FsService } from "#git/services.js";
 import {
   loadIntegrationCompat,
   type IntegrationCompatManifest,
@@ -44,22 +48,27 @@ interface AssetCatalogJson {
 
 const catalogCache = new Map<string, InitAssetSpec[]>();
 
-export function loadInitAssetCatalog(templatesRoot: string): readonly InitAssetSpec[] {
-  const cached = catalogCache.get(templatesRoot);
-  if (cached) return cached;
+/** A gantry install missing its packaged templates, catalog or recipes (MSN-0459, owner decision); exit 2. */
+export type TemplatesMissing = RefusalOf<typeof GXT_ERROR.TEMPLATES_MISSING>;
+export const templatesMissing = (message: string): Effect.Effect<never, TemplatesMissing> =>
+  Effect.fail(refusal(GXT_ERROR.TEMPLATES_MISSING, message, { exitCode: EXIT_CODE.USAGE }));
 
-  const compat = loadIntegrationCompat(templatesRoot);
-  const catalogRel = compat.asset_catalog ?? "integrations/asset-catalog.json";
-  const catalogPath = path.join(templatesRoot, catalogRel.split("/").join(path.sep));
-  if (!fs.existsSync(catalogPath)) {
-    throw new Error(`missing init asset catalog at ${catalogRel}`);
-  }
-  const raw = JSON.parse(fs.readFileSync(catalogPath, "utf8")) as AssetCatalogJson;
-  if (raw.schema_version !== "1" || !Array.isArray(raw.assets)) {
-    throw new Error(`${catalogRel}: unsupported schema`);
-  }
-  catalogCache.set(templatesRoot, raw.assets);
-  return raw.assets;
+export function loadInitAssetCatalog(templatesRoot: string): Effect.Effect<readonly InitAssetSpec[], TemplatesMissing | FsError, FsService> {
+  return Effect.gen(function* () {
+    const cached = catalogCache.get(templatesRoot);
+    if (cached) return cached;
+    const fsys = yield* FsService;
+    const compat = yield* Effect.sync(() => loadIntegrationCompat(templatesRoot));
+    const catalogRel = compat.asset_catalog ?? "integrations/asset-catalog.json";
+    const catalogPath = path.join(templatesRoot, catalogRel.split("/").join(path.sep));
+    if ((yield* fsys.stat(catalogPath, { follow: true })) === null) return yield* templatesMissing(`missing init asset catalog at ${catalogRel}`);
+    const text = yield* fsys.readText(catalogPath);
+    // A catalog that is not JSON stays the parser's own error (a defect), as it was.
+    const raw = yield* Effect.sync(() => JSON.parse(text) as AssetCatalogJson);
+    if (raw.schema_version !== "1" || !Array.isArray(raw.assets)) return yield* templatesMissing(`${catalogRel}: unsupported schema`);
+    catalogCache.set(templatesRoot, raw.assets);
+    return raw.assets;
+  });
 }
 
 function skillTag(profile: InitProfile): InitAssetTag {
@@ -83,9 +92,9 @@ export function resolveAssetsFromProfile(
   profile: InitProfile,
   compat: IntegrationCompatManifest,
   templatesRoot: string,
-): InitAssetSpec[] {
+): Effect.Effect<InitAssetSpec[], TemplatesMissing | FsError, FsService> {
   void compat;
-  return loadInitAssetCatalog(templatesRoot).filter((a) => assetMatchesProfile(a, profile));
+  return Effect.map(loadInitAssetCatalog(templatesRoot), (assets) => assets.filter((a) => assetMatchesProfile(a, profile)));
 }
 
 export function templatePathForAsset(asset: InitAssetSpec): string {

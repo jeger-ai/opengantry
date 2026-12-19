@@ -1,12 +1,13 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import crypto from "node:crypto";
-import fs from "node:fs";
+import { Effect } from "effect";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { fromGantryUserError, refusal, type Refusal } from "#core/refusal.js";
+import { type FsError, FsService } from "#git/services.js";
 import path from "node:path";
 import YAML from "yaml";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { CLI_NAME } from "#core/constants.js";
-import { errorMessage, GantryUserError } from "#core/user-error.js";
+import { errorMessage } from "#core/user-error.js";
 import { fromPosix } from "#core/posix-path.js";
 import { promoteFileAtomic } from "../atomic-fs.js";
 import { assertPlannerMissionProof } from "../git/git-proof.js";
@@ -36,87 +37,71 @@ export interface UpgradeApplyResult {
   merged?: MergedFragment[];
 }
 
-function sha256File(absPath: string): string {
-  return crypto.createHash("sha256").update(fs.readFileSync(absPath)).digest("hex");
+type Apply<A> = Effect.Effect<A, Refusal | FsError, FsService>;
+
+const exists = (abs: string): Apply<boolean> => Effect.flatMap(Effect.service(FsService), (fsys) => Effect.map(fsys.stat(abs, { follow: true }), (k) => k !== null));
+
+function sha256File(absPath: string): Apply<string> {
+  return Effect.flatMap(Effect.service(FsService), (fsys) => Effect.map(fsys.readBytes(absPath), (b) => crypto.createHash("sha256").update(b).digest("hex")));
 }
 
-function verifyStagedHashes(repoRoot: string, payload: UpgradePayload): void {
-  const tmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_TMP));
-  if (!fs.existsSync(tmpRoot)) {
-    throw new GantryUserError(
-      "UPGRADE_STAGING_MISSING",
-      `${CLI_NAME} upgrade apply: staging directory missing at ${REL_UPGRADE_TMP}/ — re-run gantry upgrade plan --stage`,
-      `Run \`gantry upgrade\` to regenerate staged files before apply.`,
-      EXIT_CODE.USAGE,
-    );
-  }
-
-  const entries = Object.entries(payload.staged_hashes);
-  if (entries.length === 0) {
-    throw new GantryUserError(
-      "UPGRADE_EMPTY_MANIFEST",
-      `${CLI_NAME} upgrade apply: upgrade_payload.staged_hashes is empty`,
-      undefined,
-      EXIT_CODE.USAGE,
-    );
-  }
-
-  for (const [relPath, expectedHash] of entries) {
-    const stageAbs = path.join(tmpRoot, fromPosix(relPath));
-    if (!fs.existsSync(stageAbs)) {
-      throw new GantryUserError(
-        "UPGRADE_STAGING_DRIFT",
-        `${CLI_NAME} upgrade apply: missing staged file ${relPath} under ${REL_UPGRADE_TMP}/`,
-        "Re-run gantry upgrade to regenerate staging after mission was signed.",
-        EXIT_CODE.USAGE,
+function verifyStagedHashes(repoRoot: string, payload: UpgradePayload): Apply<void> {
+  return Effect.gen(function* () {
+    const tmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_TMP));
+    if (!(yield* exists(tmpRoot))) {
+      return yield* Effect.fail(
+        refusal(GXT_ERROR.UPGRADE_STAGING_MISSING, `${CLI_NAME} upgrade apply: staging directory missing at ${REL_UPGRADE_TMP}/ — re-run gantry upgrade plan --stage`, {
+          hint: `Run \`gantry upgrade\` to regenerate staged files before apply.`,
+          exitCode: EXIT_CODE.USAGE,
+        }),
       );
     }
-    const actual = sha256File(stageAbs);
-    if (actual !== expectedHash) {
-      throw new GantryUserError(
-        "UPGRADE_HASH_MISMATCH",
-        `${CLI_NAME} upgrade apply: staged file hash mismatch for ${relPath}`,
-        "Staging directory was modified after plan. Re-run gantry upgrade and re-sign the mission.",
-        EXIT_CODE.USAGE,
-      );
+    const entries = Object.entries(payload.staged_hashes);
+    if (entries.length === 0) {
+      return yield* Effect.fail(refusal(GXT_ERROR.UPGRADE_EMPTY_MANIFEST, `${CLI_NAME} upgrade apply: upgrade_payload.staged_hashes is empty`, { exitCode: EXIT_CODE.USAGE }));
     }
-  }
+    for (const [relPath, expectedHash] of entries) {
+      const stageAbs = path.join(tmpRoot, fromPosix(relPath));
+      if (!(yield* exists(stageAbs))) {
+        return yield* Effect.fail(
+          refusal(GXT_ERROR.UPGRADE_STAGING_DRIFT, `${CLI_NAME} upgrade apply: missing staged file ${relPath} under ${REL_UPGRADE_TMP}/`, {
+            hint: "Re-run gantry upgrade to regenerate staging after mission was signed.",
+            exitCode: EXIT_CODE.USAGE,
+          }),
+        );
+      }
+      if ((yield* sha256File(stageAbs)) !== expectedHash) {
+        return yield* Effect.fail(
+          refusal(GXT_ERROR.UPGRADE_HASH_MISMATCH, `${CLI_NAME} upgrade apply: staged file hash mismatch for ${relPath}`, {
+            hint: "Staging directory was modified after plan. Re-run gantry upgrade and re-sign the mission.",
+            exitCode: EXIT_CODE.USAGE,
+          }),
+        );
+      }
+    }
+  });
 }
 
-function cleanupApplyTmp(applyTmpRoot: string): void {
-  if (fs.existsSync(applyTmpRoot)) {
-    fs.rmSync(applyTmpRoot, { recursive: true, force: true });
-  }
-}
-
-async function stageWritesForApply(
-  repoRoot: string,
-  payload: UpgradePayload,
-): Promise<{ applyTmpRoot: string; promotions: Array<{ staged: string; target: string }> }> {
-  const tmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_TMP));
-  const applyTmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_APPLY_TMP));
-  cleanupApplyTmp(applyTmpRoot);
-  fs.mkdirSync(applyTmpRoot, { recursive: true });
-
-  const promotions: Array<{ staged: string; target: string }> = [];
-  for (const relPath of payload.planned_writes) {
-    const sourceAbs = path.join(tmpRoot, fromPosix(relPath));
-    const stagedAbs = path.join(applyTmpRoot, fromPosix(relPath));
-    const prodAbs = path.join(repoRoot, fromPosix(relPath));
-    fs.mkdirSync(path.dirname(stagedAbs), { recursive: true });
-    fs.copyFileSync(sourceAbs, stagedAbs);
-    promotions.push({ staged: stagedAbs, target: prodAbs });
-  }
-  return { applyTmpRoot, promotions };
-}
-
-async function promoteStagedWrites(
-  promotions: Array<{ staged: string; target: string }>,
-): Promise<void> {
-  for (const { staged, target } of promotions) {
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    await promoteFileAtomic(staged, target);
-  }
+/** Copy the staged files into a fresh apply dir, then promote each atomically into the repository. */
+function stageAndPromote(repoRoot: string, payload: UpgradePayload, applyTmpRoot: string): Apply<void> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const tmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_TMP));
+    yield* fsys.remove(applyTmpRoot, { recursive: true });
+    yield* fsys.makeDirectory(applyTmpRoot);
+    const promotions: Array<{ staged: string; target: string }> = [];
+    for (const relPath of payload.planned_writes) {
+      const stagedAbs = path.join(applyTmpRoot, fromPosix(relPath));
+      yield* fsys.makeDirectory(path.dirname(stagedAbs));
+      yield* fsys.writeAtomic(stagedAbs, yield* fsys.readBytes(path.join(tmpRoot, fromPosix(relPath))));
+      promotions.push({ staged: stagedAbs, target: path.join(repoRoot, fromPosix(relPath)) });
+    }
+    for (const { staged, target } of promotions) {
+      yield* fsys.makeDirectory(path.dirname(target));
+      // promoteFileAtomic ports with atomic-fs.ts (S3.7); a rejection stays its own error, as it was.
+      yield* Effect.promise(() => promoteFileAtomic(staged, target));
+    }
+  });
 }
 
 interface RunUpgradeApplyOptions {
@@ -125,80 +110,61 @@ interface RunUpgradeApplyOptions {
   templatesRoot: string;
 }
 
-export async function runUpgradeApply(options: RunUpgradeApplyOptions): Promise<UpgradeApplyResult> {
-  const repoRoot = path.resolve(options.repoRoot);
-  const templatesRoot = options.templatesRoot;
-  const missionAbs = runBridgeSync(resolveMissionPathRequired(repoRoot, { explicit: options.mission }), bridgePlatform());
-  const missionBody = fs.readFileSync(missionAbs, "utf8");
+/** The mission's upgrade payload; a schema or payload problem refuses GXT_UPGRADE_INVALID_MISSION with its message. */
+function missionPayload(repoRoot: string, missionAbs: string): Apply<UpgradePayload> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const missionBody = yield* fsys.readText(missionAbs);
+    const parsed = Effect.gen(function* () {
+      const data = yield* Effect.try({ try: () => YAML.parse(missionBody) as unknown, catch: (e) => refusal(GXT_ERROR.UPGRADE_INVALID_MISSION, errorMessage(e), { exitCode: EXIT_CODE.USAGE }) });
+      yield* assertMissionSchemaValid(repoRoot, data, missionAbs);
+      return yield* parseUpgradePayloadFromMissionBody(missionBody);
+    });
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: every schema or payload problem is the one invalid-mission refusal, its message kept, as before
+    return yield* Effect.mapError(parsed, (e) => refusal(GXT_ERROR.UPGRADE_INVALID_MISSION, e.message, { exitCode: EXIT_CODE.USAGE }));
+  });
+}
 
-  let payload: UpgradePayload;
-  try {
-    const data = YAML.parse(missionBody) as unknown;
-    runBridgeSync(assertMissionSchemaValid(repoRoot, data, missionAbs), bridgePlatform());
-    payload = parseUpgradePayloadFromMissionBody(missionBody);
-  } catch (e) {
-    throw new GantryUserError(
-      "UPGRADE_INVALID_MISSION",
-      errorMessage(e),
-      undefined,
-      EXIT_CODE.USAGE,
+export function runUpgradeApply(options: RunUpgradeApplyOptions): Apply<UpgradeApplyResult> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const repoRoot = path.resolve(options.repoRoot);
+    const templatesRoot = options.templatesRoot;
+    const missionAbs = yield* resolveMissionPathRequired(repoRoot, { explicit: options.mission });
+    const payload = yield* missionPayload(repoRoot, missionAbs);
+
+    const warnings: string[] = [];
+    try {
+      assertPlannerMissionProof(repoRoot, missionAbs, { warnings });
+    } catch (e) {
+      return { status: "blocked", message: errorMessage(e) } satisfies UpgradeApplyResult;
+    }
+
+    try {
+      assertMcpSubstrateUpgradeWritePaths(loadManifest(repoRoot), payload.planned_writes);
+    } catch (e) {
+      if (e instanceof McpWriteDeniedError) return yield* Effect.fail(fromGantryUserError(e));
+      throw e;
+    }
+
+    yield* verifyStagedHashes(repoRoot, payload);
+
+    const tmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_TMP));
+    const applyTmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_APPLY_TMP));
+    yield* Effect.ensuring(
+      Effect.flatMap(stageAndPromote(repoRoot, payload, applyTmpRoot), () => Effect.sync(() => writeSubstrateVersionFile(repoRoot, payload.to_version, "gantry upgrade --apply"))),
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: cleanup is best effort and never replaces the outcome
+      Effect.ignore(Effect.andThen(fsys.remove(applyTmpRoot, { recursive: true }), fsys.remove(tmpRoot, { recursive: true }))),
     );
-  }
 
-  const warnings: string[] = [];
-  try {
-    assertPlannerMissionProof(repoRoot, missionAbs, { warnings });
-  } catch (e) {
-    return {
-      status: "blocked",
-      message: errorMessage(e),
-    };
-  }
+    const merged: MergedFragment[] = yield* Effect.sync(() => [mergeGitignoreFromTemplate(repoRoot, templatesRoot), mergePrettierignoreFromTemplate(repoRoot, templatesRoot)]);
+    const appliedPaths = payload.planned_writes;
+    const message = [
+      `${CLI_NAME} upgrade: applied substrate ${payload.from_version} → ${payload.to_version}`,
+      `Updated ${appliedPaths.length} managed asset(s).`,
+      "Next: restart Cursor, confirm MCP enabled, run gantry doctor.",
+    ].join("\n");
 
-  try {
-    const manifest = loadManifest(repoRoot);
-    assertMcpSubstrateUpgradeWritePaths(manifest, payload.planned_writes);
-  } catch (e) {
-    if (e instanceof McpWriteDeniedError) {
-      throw new GantryUserError(e.code, e.message, e.hint, e.exitCode);
-    }
-    throw e;
-  }
-
-  verifyStagedHashes(repoRoot, payload);
-
-  const tmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_TMP));
-  let applyTmpRoot = "";
-  try {
-    const staged = await stageWritesForApply(repoRoot, payload);
-    applyTmpRoot = staged.applyTmpRoot;
-    await promoteStagedWrites(staged.promotions);
-
-    writeSubstrateVersionFile(repoRoot, payload.to_version, "gantry upgrade --apply");
-  } catch (e) {
-    cleanupApplyTmp(applyTmpRoot);
-    throw e;
-  } finally {
-    cleanupApplyTmp(applyTmpRoot);
-    if (fs.existsSync(tmpRoot)) {
-      fs.rmSync(tmpRoot, { recursive: true, force: true });
-    }
-  }
-
-  const merged: MergedFragment[] = [mergeGitignoreFromTemplate(repoRoot, templatesRoot), mergePrettierignoreFromTemplate(repoRoot, templatesRoot)];
-  const appliedPaths = payload.planned_writes;
-  const message = [
-    `${CLI_NAME} upgrade: applied substrate ${payload.from_version} → ${payload.to_version}`,
-    `Updated ${appliedPaths.length} managed asset(s).`,
-    "Next: restart Cursor, confirm MCP enabled, run gantry doctor.",
-  ].join("\n");
-
-  return {
-    status: "applied",
-    message,
-    to_version: payload.to_version,
-    applied_paths: appliedPaths,
-    warnings,
-    merged,
-  };
+    return { status: "applied", message, to_version: payload.to_version, applied_paths: appliedPaths, warnings, merged } satisfies UpgradeApplyResult;
+  });
 }
