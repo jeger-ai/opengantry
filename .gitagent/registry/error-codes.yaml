@@ -278,6 +278,9 @@ entries:
   - name: GXT_VERIFY_GIT_FAILED
     since: MSN-0277
     defined_in: packages/verify/src/diff.ts
+  - name: GXT_VERIFY_INPUT_INVALID
+    since: MSN-0450
+    defined_in: packages/verify/src/factory-verify.ts
   - name: GXT_VERIFY_NOT_GIT
     since: MSN-0277
     defined_in: packages/verify/src/run.ts

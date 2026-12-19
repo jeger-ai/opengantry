@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0450",
+  "mission_path": ".gitagent/missions/MSN-0450.s3-2c-verify-contract-keyless-effect.yaml",
+  "head": "da9cbb3141f4051e7f50ec5f52439ac26b2d1c64",
+  "tree": "e70a3030bc74dbeb448bf72039ac63ea2158cf65",
+  "law_sha256": "0fa09efc9e9e48afb2924b1b1d109767dec22616dd7eae4137c0030233256976",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "npm run lint && npm run build && node --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import ./dist/cli/tests/test-tmpdir-setup.js --test \"dist/cli/tests/**/*.test.js\" && npm run test:packages && npm run test:cage && npm run test:verify && npm run pack:check && npm run test:conformance && node scripts/conformance-ledger-check.mjs origin/release/5.0 && node dist/cli/index.js arch check",
+      "exit": 0,
+      "duration_ms": 366359,
+      "output_sha256": "f1c444c5618a7d8ad36529b99993e306b3a16bb1658a688236359570dea66974"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-12-19T07:45:43.866Z"
+}

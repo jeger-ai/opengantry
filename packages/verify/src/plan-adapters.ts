@@ -1,4 +1,9 @@
-import { GantryUserError } from "#core/user-error.js";
+// MSN-0450 (#400 S3.2c): adaptPlan and the adapters are Effects; a plan they cannot read refuses
+// GXT_ADAPT_PLAN_INVALID (AdaptRefusal, InputRefusal, exit 2).
+import { Effect } from "effect";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { type RefusalOf, refusal } from "#core/refusal.js";
 
 /**
  * Plan adapters (ADR-0059): a plan written for another agent framework names the files each step may touch; an
@@ -6,12 +11,14 @@ import { GantryUserError } from "#core/user-error.js";
  * cage scope for the session. Deterministic, no model: an unknown or broken notation is an error, never a guess.
  */
 
-/** What an adapter reads out of a plan: the files the chosen step (or every step) may create, modify or delete. */
 /** A plan the adapter cannot read: exit 2, nothing written. */
-function planError(message: string): GantryUserError {
-  return new GantryUserError("GXT_ADAPT_PLAN_INVALID", `adapt: ${message}`, undefined, 2);
+export type AdaptRefusal = RefusalOf<typeof GXT_ERROR.ADAPT_PLAN_INVALID>;
+
+function planError(message: string): Effect.Effect<never, AdaptRefusal> {
+  return Effect.fail(refusal(GXT_ERROR.ADAPT_PLAN_INVALID, `adapt: ${message}`, { exitCode: EXIT_CODE.USAGE }));
 }
 
+/** What an adapter reads out of a plan: the files the chosen step (or every step) may create, modify or delete. */
 export interface PlanScope {
   files: string[];
   /** The step read, or null for the whole plan. */
@@ -23,7 +30,7 @@ export interface PlanAdapter {
   id: string;
   /** One line for `gantry adapt --help`. */
   describe: string;
-  read(text: string, step: string | null): PlanScope;
+  read(text: string, step: string | null): Effect.Effect<PlanScope, AdaptRefusal>;
 }
 
 const LIGHTS_ON_HEADINGS = ["Files to create", "Files to modify", "Files to delete"];
@@ -63,22 +70,23 @@ function lightsOnSteps(text: string): { step: string; lines: string[] }[] {
 const LIGHTS_ON: PlanAdapter = {
   id: "lights-on",
   describe: "lights-on-software-factory plans/<plan>.md: Files to create / modify / delete per step",
-  read(text, step) {
-    const steps = lightsOnSteps(text);
-    if (steps.length === 0) throw planError("lights-on: the plan has no `#### Step <n>:` heading");
-    const chosen = step === null ? steps : steps.filter((s) => s.step === step);
-    if (chosen.length === 0) throw planError(`lights-on: no step ${step ?? ""} in the plan (steps: ${steps.map((s) => s.step).join(", ")})`);
-    const files = new Set<string>();
-    for (const s of chosen) {
-      for (const heading of LIGHTS_ON_HEADINGS) {
-        const named = lightsOnFiles(s.lines, heading);
-        if (named === null) throw planError(`lights-on: step ${s.step} has no **${heading}** list`);
-        for (const f of named) files.add(f);
+  read: (text, step) =>
+    Effect.gen(function* () {
+      const steps = lightsOnSteps(text);
+      if (steps.length === 0) return yield* planError("lights-on: the plan has no `#### Step <n>:` heading");
+      const chosen = step === null ? steps : steps.filter((s) => s.step === step);
+      if (chosen.length === 0) return yield* planError(`lights-on: no step ${step ?? ""} in the plan (steps: ${steps.map((s) => s.step).join(", ")})`);
+      const files = new Set<string>();
+      for (const s of chosen) {
+        for (const heading of LIGHTS_ON_HEADINGS) {
+          const named = lightsOnFiles(s.lines, heading);
+          if (named === null) return yield* planError(`lights-on: step ${s.step} has no **${heading}** list`);
+          for (const f of named) files.add(f);
+        }
       }
-    }
-    if (files.size === 0) throw planError(`lights-on: ${step === null ? "the plan" : `step ${step}`} names no file`);
-    return { files: [...files].sort(), step };
-  },
+      if (files.size === 0) return yield* planError(`lights-on: ${step === null ? "the plan" : `step ${step}`} names no file`);
+      return { files: [...files].sort(), step };
+    }),
 };
 
 export const PLAN_ADAPTERS: readonly PlanAdapter[] = [LIGHTS_ON];
@@ -103,10 +111,13 @@ function withoutTrailingSlashes(dir: string): string {
 }
 
 /** The `verify.yaml` text for a plan, and the cage scope (`--allow-only` globs) for a session that runs the step. */
-export function adaptPlan(text: string, opts: AdaptOptions): { scope: PlanScope; verifyYaml: string; cageAllowOnly: string[] } {
+export function adaptPlan(text: string, opts: AdaptOptions): Effect.Effect<{ scope: PlanScope; verifyYaml: string; cageAllowOnly: string[] }, AdaptRefusal> {
   const adapter = PLAN_ADAPTERS.find((a) => a.id === opts.from);
-  if (!adapter) throw planError(`unknown plan format ${opts.from} (known: ${PLAN_ADAPTERS.map((a) => a.id).join(", ")})`);
-  const scope = adapter.read(text, opts.step ?? null);
+  if (!adapter) return planError(`unknown plan format ${opts.from} (known: ${PLAN_ADAPTERS.map((a) => a.id).join(", ")})`);
+  return Effect.map(adapter.read(text, opts.step ?? null), (scope) => adapted(adapter, scope, opts));
+}
+
+function adapted(adapter: PlanAdapter, scope: PlanScope, opts: AdaptOptions): { scope: PlanScope; verifyYaml: string; cageAllowOnly: string[] } {
   const allowNew = (opts.allowNew ?? []).map(withoutTrailingSlashes);
   const allowed = [...scope.files, ...allowNew];
   const q = (s: string): string => JSON.stringify(s);

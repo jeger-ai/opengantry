@@ -1,5 +1,7 @@
 import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
+import { verifyBridge } from "#verify/live.js";
+import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
+import { SigstoreTest } from "#verify/testing/sigstore-test.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -18,7 +20,7 @@ import { getRepoRoot, gitChildEnv } from "#git/git.js";
 import { mergeRepositoryLaw, parseVerifyYaml } from "#verify/contract.js";
 import { contentDigestAt, judgeDependencies } from "#verify/dependencies.js";
 import { verifyResultJUnit, verifyResultSarif } from "#verify/export.js";
-import { checkKeylessSignature, GITHUB_ACTIONS_ISSUER, signVerifyResultKeyless, type SigstoreApi, type SigstoreBundle } from "#verify/keyless.js";
+import { checkKeylessSignature, GITHUB_ACTIONS_ISSUER, signVerifyResultKeyless, type SigstoreCalls, type SigstoreBundle } from "#verify/keyless.js";
 import { checkVerifyResult, runVerifyContract, type VerifyContractResult } from "#verify/run.js";
 
 /**
@@ -77,7 +79,7 @@ function policyYaml(mode: "audit" | "enforce", baseline: string | null = BASE_GR
     "",
   ].join("\n");
 }
-const policyOf = (mode: "audit" | "enforce", baseline: string | null = BASE_GRAPH.digest) => parseVerifyYaml(policyYaml(mode, baseline)).dependencies!;
+const policyOf = (mode: "audit" | "enforce", baseline: string | null = BASE_GRAPH.digest) => runBridgeSync(parseVerifyYaml(policyYaml(mode, baseline)), bridgePlatform()).dependencies!;
 
 function sshString(b: Buffer | string): Buffer {
   const body = typeof b === "string" ? Buffer.from(b) : b;
@@ -190,7 +192,7 @@ function repo(mode: "audit" | "enforce", extra: Record<string, string> = {}): { 
 
 const ADD_B = { "package.json": manifest(ADDED_DEPS), "package-lock.json": lock(ADDED_DEPS, ADDED_PKGS) };
 const run = (dest: string, base: string, extra: Partial<Parameters<typeof runVerifyContract>[0]> = {}): VerifyContractResult =>
-  runBridgeSync(runVerifyContract({ cwd: dest, base, now: NOW, ...extra }), bridgePlatform());
+  runBridgeSync(runVerifyContract({ cwd: dest, base, now: NOW, ...extra }), verifyBridge());
 const codes = (r: VerifyContractResult) => r.dependencies!.reasons.map((x) => x.code);
 
 // --- tests ----------------------------------------------------------------------------------------------------
@@ -345,15 +347,15 @@ test("verify --contract: a task contract cannot supply a dependencies policy wit
   const task = path.join(tmp("og-verify-depadm-taskfile-"), "task.yaml");
   fs.writeFileSync(task, policyYaml("audit", null));
   assert.throws(
-    () => runBridgeSync(runVerifyContract({ cwd: dest, base, contract: task, now: NOW }), bridgePlatform()),
+    () => runBridgeSync(runVerifyContract({ cwd: dest, base, contract: task, now: NOW }), verifyBridge()),
     (e: unknown) => ((e as { code?: string }).code ?? (e as { gxtCode?: string }).gxtCode) === "GXT_VERIFY_CONTRACT_INVALID" && /cannot supply a dependencies policy/.test((e as Error).message),
   );
   assert.throws(
-    () => mergeRepositoryLaw(parseVerifyYaml(policyYaml("enforce", null)), parseVerifyYaml("schema: opengantry.verify.v1\n")),
+    () => runBridgeSync(mergeRepositoryLaw(runBridgeSync(parseVerifyYaml(policyYaml("enforce", null)), bridgePlatform()), runBridgeSync(parseVerifyYaml("schema: opengantry.verify.v1\n"), bridgePlatform())), bridgePlatform()),
     /a task contract cannot supply a dependencies policy/,
     "a repository verify.yaml without the section is no floor either",
   );
-  const merged = mergeRepositoryLaw(parseVerifyYaml("schema: opengantry.verify.v1\n"), parseVerifyYaml(policyYaml("enforce", null)));
+  const merged = runBridgeSync(mergeRepositoryLaw(runBridgeSync(parseVerifyYaml("schema: opengantry.verify.v1\n"), bridgePlatform()), runBridgeSync(parseVerifyYaml(policyYaml("enforce", null)), bridgePlatform())), bridgePlatform());
   assert.equal(merged.dependencies?.mode, "enforce", "a task without the section inherits the repository's");
 });
 
@@ -751,7 +753,7 @@ test("verify --check-result: a v2 result binds its dependency section; malformed
   const r = run(dest, base);
   const out = path.join(tmp("og-verify-depadm-out-"), "result.json");
   const save = (v: unknown) => fs.writeFileSync(out, `${JSON.stringify(v, null, 2)}\n`);
-  const check = () => runBridgeSync(checkVerifyResult(out, { cwd: dest, base }), bridgePlatform());
+  const check = () => runBridgeSync(checkVerifyResult(out, { cwd: dest, base }), verifyBridge());
 
   save(r);
   assert.deepEqual(check().problems, []);
@@ -860,7 +862,7 @@ test("verify --sign: the signature covers the dependency section; tampering with
   assert.equal(r.signature?.kind, "ssh");
   const out = path.join(keys, "result.json");
   const save = (v: unknown) => fs.writeFileSync(out, `${JSON.stringify(v, null, 2)}\n`);
-  const problems = () => runBridgeSync(checkVerifyResult(out, { cwd: dest, base, allowedSigners: signers }), bridgePlatform()).problems;
+  const problems = () => runBridgeSync(checkVerifyResult(out, { cwd: dest, base, allowedSigners: signers }), verifyBridge()).problems;
   save(r);
   assert.deepEqual(problems(), []);
   save({ ...r, dependencies: { ...r.dependencies!, outcome: "pass" } });
@@ -872,7 +874,7 @@ test("verify --sign: the signature covers the dependency section; tampering with
 
   // Keyless (ADR-0055) signs the same canonical payload: a stand-in Sigstore records it and compares on verify.
   const signed: Buffer[] = [];
-  const sigstore: SigstoreApi = {
+  const sigstore: SigstoreCalls = {
     sign(payload) {
       signed.push(payload);
       return Promise.resolve({ fake: payload.toString("base64"), verificationMaterial: { tlogEntries: [{ logIndex: "1" }] } } as unknown as SigstoreBundle);
@@ -881,12 +883,11 @@ test("verify --sign: the signature covers the dependency section; tampering with
       return (bundle as unknown as { fake: string }).fake === payload.toString("base64") ? Promise.resolve({ identity: { subjectAlternativeName: "ci" } }) : Promise.reject(new Error("signature mismatch"));
     },
   };
-  const keyless = await signVerifyResultKeyless(run(dest, base), sigstore, { SIGSTORE_ID_TOKEN: "token" });
+  const keyless = await runBridgePromise(signVerifyResultKeyless(run(dest, base), { SIGSTORE_ID_TOKEN: "token" }), SigstoreTest(sigstore));
   assert.match(signed[0]!.toString("utf8"), /"dependencies":\{.*"enforcement":"audit"/);
-  const id = { identity: "ci", issuer: GITHUB_ACTIONS_ISSUER };
-  assert.equal((await checkKeylessSignature(keyless, id, sigstore)).problem, null);
+  assert.equal((await runBridgePromise(checkKeylessSignature(keyless, { identity: "ci", issuer: GITHUB_ACTIONS_ISSUER }), SigstoreTest(sigstore))).problem, null);
   const tampered = { ...keyless, dependencies: { ...keyless.dependencies!, outcome: "pass" as const } };
-  assert.match((await checkKeylessSignature(tampered, id, sigstore)).problem ?? "", /signature mismatch/);
+  assert.match((await runBridgePromise(checkKeylessSignature(tampered, { identity: "ci", issuer: GITHUB_ACTIONS_ISSUER }), SigstoreTest(sigstore))).problem ?? "", /signature mismatch/);
 });
 
 test("gantry verify --contract: the CLI prints the dependency verdict and exits 1 under enforce (MSN-0383)", () => {

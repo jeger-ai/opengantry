@@ -2,6 +2,7 @@
 // GXT_VERIFY_GIT_FAILED (exit 2), as the thrown GantryUserError did.
 import path from "node:path";
 import { Effect } from "effect";
+import { CLI_NAME } from "#core/constants.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { type RefusalOf, refusal } from "#core/refusal.js";
@@ -30,6 +31,23 @@ export function gitText(root: string, args: string[]): Effect.Effect<string, Dif
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: GitBroken is a service failure, not a refusal; a run without an exit code was a failed gitRun in 4.x
     Effect.catchTag("GitBroken", (e) => Effect.fail(failed(e.message))),
     Effect.flatMap((r) => (r.ok ? Effect.succeed(r.stdout) : Effect.fail(failed(r.stderr)))),
+  );
+}
+
+/**
+ * NUL-separated git output through GitService.output: a failure, or an output over the buffer, refuses
+ * GXT_VERIFY_GIT_FAILED with gitOutput's message, never an empty or short list (MSN-0388, MSN-0389, MSN-0393).
+ */
+export function gitListing(root: string, args: string[], maxBuffer?: number): Effect.Effect<string[], DiffRefusal, GitService> {
+  const failed = (message: string) => Effect.fail(refusal(GXT_ERROR.VERIFY_GIT_FAILED, message, { exitCode: EXIT_CODE.USAGE }));
+  return Effect.flatMap(Effect.service(GitService), (g) => g.output(root, args, maxBuffer === undefined ? {} : { maxBuffer })).pipe(
+    Effect.map(zlines),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed listing is GXT_VERIFY_GIT_FAILED, as gitOutput threw it in 4.x
+    Effect.catchTags({
+      GitFailed: (e) => failed(e.message),
+      // As a failed read: the broken reason stands where git's first stderr line would.
+      GitBroken: (e) => failed(`${CLI_NAME}: git ${args.join(" ")} failed: ${e.message.trim().split("\n")[0] || "exit null"}`),
+    }),
   );
 }
 

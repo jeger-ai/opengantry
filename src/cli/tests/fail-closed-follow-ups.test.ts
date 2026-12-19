@@ -1,4 +1,5 @@
 import { bridgePlatform } from "#git/bridge-platform.js";
+import { verifyBridge } from "#verify/live.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -283,7 +284,7 @@ function unapprovedAddition(prefix: string): { dest: string; base: string } {
 
 test("verify dependencies: a failed approvals listing is GXT_VERIFY_GIT_FAILED, not 'unapproved' (MSN-0393)", () => {
   const { dest, base } = unapprovedAddition("og-fc-approvals-");
-  const run = () => runBridgeSync(runVerifyContract({ cwd: dest, base, now: "2026-11-17T12:00:00Z" }), bridgePlatform());
+  const run = () => runBridgeSync(runVerifyContract({ cwd: dest, base, now: "2026-11-17T12:00:00Z" }), verifyBridge());
   const honest = run();
   assert.notEqual(honest.status, "pass");
   assert.ok(honest.dependencies!.reasons.some((r) => r.code === "unapproved_identity"), JSON.stringify(honest.dependencies!.reasons));
@@ -294,7 +295,7 @@ test("verify dependencies: a failed approvals listing is GXT_VERIFY_GIT_FAILED, 
 
 test("verify dependencies: the tree listings go through the git adapter, so a truncated listing is GXT_VERIFY_GIT_FAILED (MSN-0393)", () => {
   const { dest, base } = unapprovedAddition("og-fc-treelist-");
-  const run = () => runBridgeSync(runVerifyContract({ cwd: dest, base, now: "2026-11-17T12:00:00Z" }), bridgePlatform());
+  const run = () => runBridgeSync(runVerifyContract({ cwd: dest, base, now: "2026-11-17T12:00:00Z" }), verifyBridge());
   assert.notEqual(run().status, "pass");
 
   // Only the dependency judge's own full listing of the base tree: `ls-tree -r -z --full-tree <base>`, no pathspec.

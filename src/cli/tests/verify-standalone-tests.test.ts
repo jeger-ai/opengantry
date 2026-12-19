@@ -1,4 +1,5 @@
 import { bridgePlatform } from "#git/bridge-platform.js";
+import { verifyBridge } from "#verify/live.js";
 import type { Effect } from "effect";
 import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
@@ -58,7 +59,7 @@ function judge(change: (dest: string) => void, contract = CONTRACT): Effect.Succ
   const base = commit(dest);
   change(dest);
   commit(dest);
-  return runBridgeSync(runVerifyContract({ cwd: dest, base }), bridgePlatform());
+  return runBridgeSync(runVerifyContract({ cwd: dest, base }), verifyBridge());
 }
 
 test("test integrity: signals are counted on code, not in comments (MSN-0348)", () => {
@@ -111,6 +112,6 @@ test("test integrity: SARIF names the rule and the file; the contract validates 
   const r = judge((d) => write(d, "src/add.test.ts", JS_TEST.replace('test("adds"', 'test.only("adds"')));
   const log = verifyResultSarif(r, "4.0.0") as { runs: { results: { ruleId: string; locations: { physicalLocation: { artifactLocation: { uri: string } } }[] }[] }[] };
   assert.deepEqual(log.runs[0]!.results.map((x) => [x.ruleId, x.locations[0]!.physicalLocation.artifactLocation.uri]), [["verify/test-markers", "src/add.test.ts"]]);
-  assert.throws(() => parseVerifyYaml("schema: opengantry.verify.v1\ntests: { files: [] }\n"), /tests\.files must list at least one glob/);
-  assert.throws(() => parseVerifyYaml("schema: opengantry.verify.v1\ntests: { files: [x], allow: [y] }\n"), /allow/);
+  assert.throws(() => runBridgeSync(parseVerifyYaml("schema: opengantry.verify.v1\ntests: { files: [] }\n"), bridgePlatform()), /tests\.files must list at least one glob/);
+  assert.throws(() => runBridgeSync(parseVerifyYaml("schema: opengantry.verify.v1\ntests: { files: [x], allow: [y] }\n"), bridgePlatform()), /allow/);
 });

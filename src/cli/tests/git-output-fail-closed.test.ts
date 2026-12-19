@@ -21,6 +21,7 @@ import { evaluateTrustedAutomationCommit } from "#missions/trusted-automation.js
 import { verifyLedgerChain } from "#plane/ledger-chain.js";
 import { runTest } from "#core/testing/run-test.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
+import { verifyBridge } from "#verify/live.js";
 import { parseVerifyYaml } from "#verify/contract.js";
 import { runVerifyContract, type VerifyContractResult } from "#verify/run.js";
 import { runVerifyCheck } from "#verify/checks.js";
@@ -163,7 +164,7 @@ function approvalAndRevocation(): { approval: string; revocation: string } {
     schema: "opengantry.dependency-approval.v1",
     lockfile: "package-lock.json",
     graph_digest: head.digest,
-    policy_revision: dependencyPolicyRevision(parseVerifyYaml(policy()).dependencies!),
+    policy_revision: dependencyPolicyRevision(runBridgeSync(parseVerifyYaml(policy()), bridgePlatform()).dependencies!),
     identities: [{ name: b.name, version: b.version, source: { kind: b.source.kind, ref: b.source.ref }, integrity: b.integrity }],
     lifecycle: [],
     root_scripts: [],
@@ -194,7 +195,7 @@ test("verify --contract: a truncated approvals listing that drops a revocation h
     ".gitagent/dependency-approvals/z-revoke-b.json": revocation,
   });
   commit(dest, { "package.json": manifest(ADDED.deps), "package-lock.json": lock(ADDED.deps, ADDED.pkgs) }, "add b");
-  const run = (): VerifyContractResult => runBridgeSync(runVerifyContract({ cwd: dest, base, now: "2026-11-17T12:00:00Z" }), bridgePlatform());
+  const run = (): VerifyContractResult => runBridgeSync(runVerifyContract({ cwd: dest, base, now: "2026-11-17T12:00:00Z" }), verifyBridge());
 
   const honest = run();
   assert.equal(honest.status, "fail", "the revocation is honoured when the listing is complete");
@@ -223,7 +224,7 @@ const LOOSE = ["schema: opengantry.verify.v1", "scope:", "  allowed_paths: [app]
 test("verify --contract: a failed tracking check does not let a tracked contract be read from the change (MSN-0389)", () => {
   const { dest, base } = newRepo("og-trunc-tracked-", { "ci/strict.yaml": STRICT, "app/x.txt": "x\n" });
   commit(dest, { "ci/strict.yaml": LOOSE, "app/secret/key.txt": "k\n" }, "loosen the contract and touch the forbidden path");
-  const run = () => runBridgeSync(runVerifyContract({ cwd: dest, base, contract: "ci/strict.yaml" }), bridgePlatform());
+  const run = () => runBridgeSync(runVerifyContract({ cwd: dest, base, contract: "ci/strict.yaml" }), verifyBridge());
   assert.equal(run().status, "fail", "the base contract forbids app/secret");
 
   inject(has("ls-files"), "fail");
@@ -235,7 +236,7 @@ test("verify --contract: a failed read of the base verify.yaml is an error, not 
   commit(dest, { "app/secret/key.txt": "k\n" }, "touch the forbidden path");
   const outside = tmp("og-trunc-task-");
   fs.writeFileSync(path.join(outside, "gate.json"), JSON.stringify({ schema: "opengantry.gate.v1", base, allowed_paths: ["."], forbidden_paths: [], checks: [] }));
-  const run = () => runBridgeSync(runVerifyContract({ cwd: dest, contract: path.join(outside, "gate.json") }), bridgePlatform());
+  const run = () => runBridgeSync(runVerifyContract({ cwd: dest, contract: path.join(outside, "gate.json") }), verifyBridge());
   assert.equal(run().status, "fail", "the base verify.yaml forbids app/secret under any task contract");
 
   inject(has(`${base}:verify.yaml`), "fail");

@@ -38,7 +38,12 @@ type Platformed<A> = Effect.Effect<A, ProcBroken | FsError, FsService | ProcServ
  * failed spawnSync was; a file error throws, as fs did.
  */
 function withTempDir<A>(prefix: string, fallback: A, f: (dir: string, fs: FsService["Service"], proc: ProcService["Service"]) => Platformed<A>): A {
-  const program = Effect.scoped(
+  return runBridgeSync(inTempDir(prefix, fallback, f), bridgePlatform());
+}
+
+/** `f` in a scoped temp directory; a run that broke is the fallback, as a failed spawnSync was in 4.x. */
+function inTempDir<A>(prefix: string, fallback: A, f: (dir: string, fs: FsService["Service"], proc: ProcService["Service"]) => Platformed<A>): Effect.Effect<A, FsError, FsService | ProcService> {
+  return Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* Effect.service(FsService);
       const proc = yield* Effect.service(ProcService);
@@ -47,7 +52,6 @@ function withTempDir<A>(prefix: string, fallback: A, f: (dir: string, fs: FsServ
     }),
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: ProcBroken is a service failure, not a refusal; a failed spawnSync was the fallback in 4.x
   ).pipe(Effect.catchTag("ProcBroken", () => Effect.succeed(fallback)));
-  return runBridgeSync(program, bridgePlatform());
 }
 
 function expandHome(value: string): string {
@@ -199,9 +203,18 @@ export function verifySignatureWithAllowedSigners(
   signature: ReceiptSignature,
   allowedSignersFile: string,
 ): { status: ReceiptSignatureVerifyStatus; principal: string | null } {
-  if (signature.kind !== "ssh") return { status: "unknown", principal: null };
+  return runBridgeSync(verifySignatureWithAllowedSignersEffect(message, signature, allowedSignersFile), bridgePlatform());
+}
+
+/** {@link verifySignatureWithAllowedSigners} as an Effect over FsService and ProcService (MSN-0450, #400 S3.2c). */
+export function verifySignatureWithAllowedSignersEffect(
+  message: string,
+  signature: ReceiptSignature,
+  allowedSignersFile: string,
+): Effect.Effect<{ status: ReceiptSignatureVerifyStatus; principal: string | null }, FsError, FsService | ProcService> {
+  if (signature.kind !== "ssh") return Effect.succeed({ status: "unknown", principal: null });
   const bad = { status: "bad", principal: null } as const;
-  return withTempDir<{ status: ReceiptSignatureVerifyStatus; principal: string | null }>("gxt-receipt-verify-", bad, (dir, fs, proc) =>
+  return inTempDir<{ status: ReceiptSignatureVerifyStatus; principal: string | null }>("gxt-receipt-verify-", bad, (dir, fs, proc) =>
     Effect.gen(function* () {
       const sigPath = path.join(dir, "receipt.sig");
       yield* fs.writeAtomic(sigPath, Buffer.from(signature.signature_b64, "base64"));
