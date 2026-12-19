@@ -22,7 +22,8 @@ export interface AddedLine {
 export type DiffRefusal = RefusalOf<typeof GXT_ERROR.VERIFY_GIT_FAILED>;
 type Diff<A> = Effect.Effect<A, DiffRefusal | FsError, GitService | FsService>;
 
-function git(root: string, args: string[]): Effect.Effect<string, DiffRefusal, GitService> {
+/** git's stdout; a failed run refuses GXT_VERIFY_GIT_FAILED with git's first stderr line. */
+export function gitText(root: string, args: string[]): Effect.Effect<string, DiffRefusal, GitService> {
   const failed = (stderr: string) =>
     refusal(GXT_ERROR.VERIFY_GIT_FAILED, `verify: git ${args.join(" ")} failed: ${stderr.trim().split("\n")[0] ?? ""}`, { exitCode: EXIT_CODE.USAGE });
   return Effect.flatMap(Effect.service(GitService), (g) => g.run(root, args, { maxBuffer: 512 * 1024 * 1024 })).pipe(
@@ -42,13 +43,13 @@ function range(base: string, worktree: boolean): string {
 }
 
 function untrackedFiles(root: string): Effect.Effect<string[], DiffRefusal, GitService> {
-  return Effect.map(git(root, ["ls-files", "-z", "--others", "--exclude-standard"]), zlines);
+  return Effect.map(gitText(root, ["ls-files", "-z", "--others", "--exclude-standard"]), zlines);
 }
 
 /** Repo-relative POSIX paths changed since the base (renames as a delete and an add), sorted. */
 export function changedFiles(root: string, base: string, worktree: boolean): Effect.Effect<string[], DiffRefusal, GitService> {
   return Effect.gen(function* () {
-    const changed = zlines(yield* git(root, ["diff", "--name-only", "-z", "--no-renames", range(base, worktree)]));
+    const changed = zlines(yield* gitText(root, ["diff", "--name-only", "-z", "--no-renames", range(base, worktree)]));
     const untracked = worktree ? yield* untrackedFiles(root) : [];
     return [...new Set([...changed, ...untracked])].sort();
   });
@@ -89,7 +90,7 @@ export function countAddedLines(root: string, base: string, files: readonly stri
     let added = 0;
     if (tracked.length > 0) {
       // With -z and no renames each record is "added<TAB>deleted<TAB>path"; binary files report "-".
-      for (const row of zlines(yield* git(root, ["diff", "--numstat", "-z", "--no-renames", range(base, worktree), "--", ...tracked]))) {
+      for (const row of zlines(yield* gitText(root, ["diff", "--numstat", "-z", "--no-renames", range(base, worktree), "--", ...tracked]))) {
         added += Number(row.split("\t")[0]) || 0;
       }
     }
@@ -133,7 +134,7 @@ export function addedLinesOf(root: string, base: string, files: readonly string[
     // One diff per file: the file name comes from the list, never from a (possibly quoted) diff header.
     const out: AddedLine[] = [];
     for (const f of here.filter((x) => !untracked.has(x))) {
-      out.push(...parseUnifiedZero(f, yield* git(root, ["diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", range(base, worktree), "--", f])));
+      out.push(...parseUnifiedZero(f, yield* gitText(root, ["diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", range(base, worktree), "--", f])));
     }
     for (const f of here.filter((x) => untracked.has(x))) {
       (yield* fileLines(root, f)).forEach((text, i) => out.push({ file: f, line: i + 1, text }));

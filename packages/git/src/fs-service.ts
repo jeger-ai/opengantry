@@ -7,7 +7,7 @@ import os from "node:os";
 import nodePath from "node:path";
 import { Effect, FileSystem, Layer } from "effect";
 import type { PlatformError } from "effect/PlatformError";
-import { FsFailed, type FsError, FsService, Locked, NotFound, TransientIo } from "./services.js";
+import { type FileKind, FsFailed, type FsError, FsService, Locked, NotFound, TransientIo } from "./services.js";
 
 const TRANSIENT_ERRNO = new Set(["EAGAIN", "EBUSY", "EMFILE", "ENFILE", "EINTR", "ETIMEDOUT"]);
 const TRANSIENT_TAG = new Set(["Busy", "WouldBlock", "TimedOut"]);
@@ -24,6 +24,13 @@ function fromErrno(path: string, e: unknown): FsError {
   if (code === "ENOENT" || code === "ENOTDIR") return new NotFound({ path, message });
   return TRANSIENT_ERRNO.has(code) ? new TransientIo({ path, message }) : new FsFailed({ path, message });
 }
+
+/** NotFound as null: the path holds nothing. */
+const orAbsent = <A>(effect: Effect.Effect<A, FsError>): Effect.Effect<A | null, FsError> =>
+  Effect.catchTag(effect, "NotFound", () => Effect.succeed(null));
+
+const kindOf = (s: { isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }): FileKind =>
+  s.isSymbolicLink() ? "symlink" : s.isFile() ? "file" : s.isDirectory() ? "directory" : "other";
 
 const attempt = <A>(path: string, f: () => A): Effect.Effect<A, FsError> => Effect.try({ try: f, catch: (e) => fromErrno(path, e) });
 
@@ -44,6 +51,7 @@ export function makeFsSync(): FsService["Service"] {
     makeDirectory: (path) => attempt(path, () => void fs.mkdirSync(path, { recursive: true })),
     readDirectory: (path) => attempt(path, () => fs.readdirSync(path).sort()),
     realPath: (path) => attempt(path, () => fs.realpathSync(path)),
+    stat: (path, options = {}) => orAbsent(attempt(path, () => kindOf(options.follow === true ? fs.statSync(path) : fs.lstatSync(path)))),
     writeAtomic: (path, data, options = {}) =>
       attempt(path, () => {
         const tmp = tempNameFor(path);
@@ -119,6 +127,13 @@ export const FsAsyncLive = Layer.effect(
         ),
       makeDirectory: (path) => fsys.makeDirectory(path, { recursive: true }).pipe(Effect.mapError((e) => fromPlatform(path, e))),
       realPath: (path) => fsys.realPath(path).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      stat: (path, options = {}) =>
+        orAbsent(
+          (options.follow === true ? fsys.stat(path) : fsys.lstat(path)).pipe(
+            Effect.map((info): FileKind => (info.type === "File" ? "file" : info.type === "Directory" ? "directory" : info.type === "SymbolicLink" ? "symlink" : "other")),
+            Effect.mapError((e) => fromPlatform(path, e)),
+          ),
+        ),
       readDirectory: (path) =>
         fsys.readDirectory(path).pipe(
           Effect.map((names) => [...names].sort()),

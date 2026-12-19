@@ -1,6 +1,7 @@
 // MSN-0448 (#400 S3.2a): the contract engine on Effect over GitService, FsService, ProcService and Clock. A usage
-// problem refuses with its GXT_VERIFY_* code (InputRefusal, exit 2). The verify modules S3.2b and S3.2c port run here
-// through `unported`: what they throw becomes its refusal, anything else stays the defect it was.
+// problem refuses with its GXT_VERIFY_* code (InputRefusal, exit 2). The contract loader and the signature check, which
+// S3.2c ports, run here through `unported`: what they throw becomes its refusal, anything else stays the defect it was.
+// MSN-0449 (#400 S3.2b): imports, test integrity, criticality and dependencies run as Effects.
 import crypto from "node:crypto";
 import path from "node:path";
 import { Effect } from "effect";
@@ -33,7 +34,7 @@ import { judgeDependencies, verifyDependenciesProblem, type VerifyDependencies }
 import { addedLinesOf, changedFiles, countAddedLines } from "./diff.js";
 import { patternCoversPath } from "#core/path-glob.js";
 import { judgePath, pathLaw } from "#core/path-law.js";
-import { diskSourceTree, evaluateImports, gitSourceTree, type ImportFindings } from "./imports.js";
+import { diskSourceTree, evaluateImports, gitSourceTree, type ImportFindings, type SourceTree } from "./imports.js";
 import type { KeylessSignature } from "./keyless.js";
 import { judgeCriticality, type CriticalityVerdict } from "./criticality.js";
 import { evaluateTestIntegrity, type TestFileCounts, type TestMetric } from "./test-integrity.js";
@@ -139,7 +140,7 @@ function caught(e: unknown): Effect.Effect<never, Refusal> {
   return Effect.die(e);
 }
 
-/** Run a not-yet-ported verify function (S3.2b, S3.2c) inside the Effect. */
+/** Run a not-yet-ported verify function (the contract loader and signature check, S3.2c) inside the Effect. */
 function unported<A>(f: () => A): Effect.Effect<A, Refusal> {
   return Effect.suspend(() => {
     try {
@@ -320,8 +321,8 @@ export function runVerifyContract(opts: VerifyContractOptions = {}): Effect.Effe
     const paths = judgePaths(p, judged, problems);
     const size = yield* judgeSize(p, judged, worktree, problems);
     const rules = yield* judgeRules(p, changed, worktree, problems);
-    const found = yield* unported(() => judgeImports(p, changed, worktree, problems));
-    const tests = yield* unported(() => judgeTests(p, changed, worktree, problems));
+    const found = yield* judgeImports(p, changed, worktree, problems);
+    const tests = yield* judgeTests(p, changed, worktree, problems);
     const baseline = yield* loadBaseline(p, opts);
     const checks: VerifyCheckResult[] = [];
     for (const check of p.loaded.contract.checks) {
@@ -331,9 +332,7 @@ export function runVerifyContract(opts: VerifyContractOptions = {}): Effect.Effe
       checks.push(run.result);
     }
     const recordDir = opts.recordDir ? path.resolve(opts.cwd ?? process.cwd(), opts.recordDir) : undefined;
-    const criticality = yield* unported(() =>
-      judgeCriticality(p.loaded.contract.criticality, { root: p.root, base: p.base, head: p.head, worktree, changed, added: size.added, recordDir }),
-    );
+    const criticality = yield* judgeCriticality(p.loaded.contract.criticality, { root: p.root, base: p.base, head: p.head, worktree, changed, added: size.added, recordDir });
     const dependencies = yield* judgeDependencySection(p, changed, worktree, problems, opts.now);
     const { contract, ...loaded } = p.loaded;
     const result: VerifyContractResult = {
@@ -366,12 +365,12 @@ export function runVerifyContract(opts: VerifyContractOptions = {}): Effect.Effe
 }
 
 /** The dependency section when the effective contract has a policy; under enforce a hold or fail is a problem. */
-function judgeDependencySection(p: Prepared, changed: string[], worktree: boolean, problems: string[], now?: string): Effect.Effect<VerifyDependencies | undefined, Refusal> {
+function judgeDependencySection(p: Prepared, changed: string[], worktree: boolean, problems: string[], now?: string): Verify<VerifyDependencies | undefined> {
   const policy = p.loaded.contract.dependencies;
   if (!policy) return Effect.succeed(undefined);
   return Effect.gen(function* () {
     const at = now ?? (yield* nowUtcSeconds);
-    const found = yield* unported(() => judgeDependencies({ root: p.root, base: p.base, head: p.head, worktree, changed, policy, now: at }));
+    const found = yield* judgeDependencies({ root: p.root, base: p.base, head: p.head, worktree, changed, policy, now: at });
     if (policy.mode === "enforce" && found.outcome !== "pass") {
       const codes = [...new Set(found.reasons.filter((r) => r.severity !== "info").map((r) => r.code))];
       problems.push(`dependencies: ${found.outcome} under mode enforce (${codes.join(", ")})`);
@@ -380,28 +379,35 @@ function judgeDependencySection(p: Prepared, changed: string[], worktree: boolea
   });
 }
 
-function judgeTests(p: Prepared, changed: string[], worktree: boolean, problems: string[]): VerifyContractResult["tests"] {
-  const rule = p.loaded.contract.tests;
-  if (!rule) return null;
-  const head = worktree ? diskSourceTree(p.root) : gitSourceTree(p.root, p.head);
-  const found = evaluateTestIntegrity(rule, changed, head, gitSourceTree(p.root, p.base));
-  problems.push(...found.problems);
-  return { allow_reduction: rule.allowReduction, files: found.files, skipped: found.skipped, worse: found.worse };
+/** The head tree (the working tree with --worktree) and the base tree. */
+function trees(p: Prepared, worktree: boolean): Verify<[SourceTree, SourceTree]> {
+  return Effect.all([worktree ? diskSourceTree(p.root) : gitSourceTree(p.root, p.head), gitSourceTree(p.root, p.base)]);
 }
 
-function judgeImports(p: Prepared, changed: string[], worktree: boolean, problems: string[]): ImportFindings {
+function judgeTests(p: Prepared, changed: string[], worktree: boolean, problems: string[]): Verify<VerifyContractResult["tests"]> {
+  const rule = p.loaded.contract.tests;
+  if (!rule) return Effect.succeed(null);
+  return Effect.gen(function* () {
+    const found = yield* evaluateTestIntegrity(rule, changed, ...(yield* trees(p, worktree)));
+    problems.push(...found.problems);
+    return { allow_reduction: rule.allowReduction, files: found.files, skipped: found.skipped, worse: found.worse };
+  });
+}
+
+function judgeImports(p: Prepared, changed: string[], worktree: boolean, problems: string[]): Verify<ImportFindings> {
   const c = p.loaded.contract;
-  if (c.imports.length === 0 && !c.layers.some((l) => l.mayNotImport.length > 0)) return { imports: [], layers: [], skipped: [] };
-  const head = worktree ? diskSourceTree(p.root) : gitSourceTree(p.root, p.head);
-  const found = evaluateImports(c, changed, head, gitSourceTree(p.root, p.base));
-  for (const r of found.imports.filter((x) => x.violations.length > 0)) {
-    const why = r.why ? ` (${r.why})` : "";
-    problems.push(`import rule "${r.name}"${why}: ${r.violations.map((v) => `${v.file}:${String(v.line)} ${v.spec}`).join(", ")}`);
-  }
-  for (const l of found.layers.filter((x) => x.violations.length > 0)) {
-    problems.push(`layer "${l.name}": ${l.violations.map((v) => `${v.file}:${String(v.line)} ${v.spec} -> ${v.target} (${v.layer})`).join(", ")}`);
-  }
-  return found;
+  if (c.imports.length === 0 && !c.layers.some((l) => l.mayNotImport.length > 0)) return Effect.succeed({ imports: [], layers: [], skipped: [] });
+  return Effect.gen(function* () {
+    const found = yield* evaluateImports(c, changed, ...(yield* trees(p, worktree)));
+    for (const r of found.imports.filter((x) => x.violations.length > 0)) {
+      const why = r.why ? ` (${r.why})` : "";
+      problems.push(`import rule "${r.name}"${why}: ${r.violations.map((v) => `${v.file}:${String(v.line)} ${v.spec}`).join(", ")}`);
+    }
+    for (const l of found.layers.filter((x) => x.violations.length > 0)) {
+      problems.push(`layer "${l.name}": ${l.violations.map((v) => `${v.file}:${String(v.line)} ${v.spec} -> ${v.target} (${v.layer})`).join(", ")}`);
+    }
+    return found;
+  });
 }
 
 export interface VerifyBaselineReport {

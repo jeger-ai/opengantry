@@ -309,9 +309,9 @@ test("verify dependencies: the tree listings go through the git adapter, so a tr
 test("verify dependencies: a cut content read goes through gitRunBytes and gives no digest an approval could match (MSN-0393 review)", () => {
   const dest = initRepo("og-fc-digest-");
   const sha = commit(dest, { "vendor/x/package.json": `${JSON.stringify({ name: "x", version: "1.0.0", description: "y".repeat(256) })}\n`, "vendor/x/index.js": "module.exports = 1;\n" }, "vendor");
-  assert.match(contentDigestAt(dest, sha, "vendor/x") ?? "", /^[0-9a-f]{64}$/);
+  assert.match(runBridgeSync(contentDigestAt(dest, sha, "vendor/x"), bridgePlatform()) ?? "", /^[0-9a-f]{64}$/);
   cutGit((args) => has("cat-file", "--batch")(gitArgs(args)));
-  assert.equal(contentDigestAt(dest, sha, "vendor/x"), null);
+  assert.equal(runBridgeSync(contentDigestAt(dest, sha, "vendor/x"), bridgePlatform()), null);
 });
 
 // --- 6. npm ci time limits only tighten ---------------------------------------------------------------------------
