@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -20,7 +22,7 @@ test("runInterrogate: halt until operator answers trivial gate finding", () => {
   });
   const manifest = loadManifest(root);
   const gate = "echo OK";
-  const halt = runInterrogate({
+  const halt = runBridgeSync(runInterrogate({
     root,
     manifest,
     intent: "Small gantry cli fix",
@@ -29,13 +31,13 @@ test("runInterrogate: halt until operator answers trivial gate finding", () => {
     gateSuccessSubstring: "OK",
     paths: [],
     interrogation: [],
-  });
+  }), bridgePlatform());
   assert.equal(halt.status, "halt");
   if (halt.status !== "halt") return;
   const finding_id = stableFindingId("missing_test_criteria", `gate:${gate}`);
   assert.equal(halt.next_question.finding_id, finding_id);
 
-  const clear = runInterrogate({
+  const clear = runBridgeSync(runInterrogate({
     root,
     manifest,
     intent: "Small gantry cli fix",
@@ -52,7 +54,7 @@ test("runInterrogate: halt until operator answers trivial gate finding", () => {
         operator_answer: "Operator approved echo OK for this trivial halt test.",
       },
     ],
-  });
+  }), bridgePlatform());
   assert.equal(clear.status, "clear");
   if (clear.status !== "clear") return;
   assert.ok(clear.interrogation_sha256.length === 64);

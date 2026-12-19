@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -87,27 +89,27 @@ test("hooks install is idempotent, uninstall clears the key, and a foreign hooks
   initGitRepo(dest);
   placeTrackedHook(dest);
 
-  const first = installTmvcStrictHook(dest);
+  const first = runBridgeSync(installTmvcStrictHook(dest), bridgePlatform());
   assert.equal(first.ok, true);
   if (!first.ok) return;
   assert.equal(first.alreadyInstalled, false);
   assert.equal(localConfig(dest, "core.hooksPath"), ".githooks");
   assert.equal(localConfig(dest, TMVC_GUARD_STRICT_KEY), "true");
 
-  const second = installTmvcStrictHook(dest);
+  const second = runBridgeSync(installTmvcStrictHook(dest), bridgePlatform());
   assert.equal(second.ok, true);
   if (!second.ok) return;
   assert.equal(second.alreadyInstalled, true);
-  assert.equal(readHooksStatus(dest).strictArmed, true);
+  assert.equal(runBridgeSync(readHooksStatus(dest), bridgePlatform()).strictArmed, true);
 
-  assert.equal(uninstallTmvcStrictHook(dest).removed, true);
-  assert.equal(uninstallTmvcStrictHook(dest).removed, false);
+  assert.equal(runBridgeSync(uninstallTmvcStrictHook(dest), bridgePlatform()).removed, true);
+  assert.equal(runBridgeSync(uninstallTmvcStrictHook(dest), bridgePlatform()).removed, false);
   assert.equal(localConfig(dest, TMVC_GUARD_STRICT_KEY), "");
   assert.equal(localConfig(dest, "core.hooksPath"), ".githooks");
-  assert.equal(readHooksStatus(dest).strictArmed, false);
+  assert.equal(runBridgeSync(readHooksStatus(dest), bridgePlatform()).strictArmed, false);
 
   execSync("git config core.hooksPath .custom-hooks", { cwd: dest, stdio: "pipe" });
-  const refused = installTmvcStrictHook(dest);
+  const refused = runBridgeSync(installTmvcStrictHook(dest), bridgePlatform());
   assert.equal(refused.ok, false);
   assert.equal(localConfig(dest, TMVC_GUARD_STRICT_KEY), "");
 });
@@ -115,7 +117,7 @@ test("hooks install is idempotent, uninstall clears the key, and a foreign hooks
 test("hooks install reports a missing tracked pre-commit", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-hooks-missing-"));
   initGitRepo(dest);
-  const result = installTmvcStrictHook(dest);
+  const result = runBridgeSync(installTmvcStrictHook(dest), bridgePlatform());
   assert.equal(result.ok, false);
   if (result.ok) return;
   assert.match(result.message, /missing \.githooks\/pre-commit/);
@@ -128,7 +130,7 @@ test("the tracked pre-commit shim delegates to gantry hook pre-commit; its exit 
   initGitRepo(dest);
   placeTrackedHook(dest);
   placeStubGantry(binDir);
-  const installed = installTmvcStrictHook(dest);
+  const installed = runBridgeSync(installTmvcStrictHook(dest), bridgePlatform());
   assert.equal(installed.ok, true);
 
   fs.writeFileSync(logFile, "", "utf8");

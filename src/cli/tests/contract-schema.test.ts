@@ -106,8 +106,8 @@ test("interrogation gaps: contract tmvc_roots satisfy the empty-skill-roots boun
     gateSuccessSubstring: null,
     paths: [],
   };
-  const without = computeGaps(base);
+  const without = runBridgeSync(computeGaps(base), bridgePlatform());
   assert.ok(without.some((f) => f.kind === "undefined_boundary" && f.subject === "tmvc_roots:empty"));
-  const withContract = computeGaps({ ...base, tmvcRoots: ["src/cli/"] });
+  const withContract = runBridgeSync(computeGaps({ ...base, tmvcRoots: ["src/cli/"] }), bridgePlatform());
   assert.equal(withContract.some((f) => f.subject === "tmvc_roots:empty"), false);
 });

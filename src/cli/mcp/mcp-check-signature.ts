@@ -1,3 +1,6 @@
+import { asGantryUserError } from "#core/refusal.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { logWarn } from "../output/cli-io.js";
 import fs from "node:fs";
 import { formatRepoRelative } from "#core/posix-path.js";
@@ -25,7 +28,7 @@ export function handleCheckSignature(
 
   try {
     const warnings: string[] = [];
-    const msnId = assertPlannerMissionProof(root, missionAbs, { warnings });
+    const msnId = runBridgeSync(assertPlannerMissionProof(root, missionAbs, { warnings }), bridgePlatform());
     for (const w of warnings) logWarn(w);
     const rel = formatRepoRelative(root, missionAbs);
     return {
@@ -35,7 +38,8 @@ export function handleCheckSignature(
       message: `Planner signature valid for ${msnId}. You may pin the mission and begin executor execution.`,
       next_tools: ["gxt_pin_mission", "gxt_runtime_env"],
     };
-  } catch (err) {
+  } catch (thrown) {
+    const err = asGantryUserError(thrown);
     if (err instanceof GantryUserError) {
       return {
         status: "signature_missing",

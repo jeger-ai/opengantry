@@ -38,7 +38,7 @@ function scaffoldGantryLegislateRepo(): string {
 function legislateWithEchoOkAnswer(dest: string, msnId: string): string {
   const manifest = loadManifest(dest);
   const gate = "echo OK";
-  const halt = runInterrogate({
+  const halt = runBridgeSync(runInterrogate({
     root: dest,
     manifest,
     intent: "gantry cli helper tweak",
@@ -47,11 +47,11 @@ function legislateWithEchoOkAnswer(dest: string, msnId: string): string {
     gateSuccessSubstring: "OK",
     paths: [],
     interrogation: [],
-  });
+  }), bridgePlatform());
   assert.equal(halt.status, "halt");
   if (halt.status !== "halt") throw new Error("expected halt");
   const finding_id = stableFindingId("missing_test_criteria", `gate:${gate}`);
-  const clear = runInterrogate({
+  const clear = runBridgeSync(runInterrogate({
     root: dest,
     manifest,
     intent: "gantry cli helper tweak",
@@ -68,7 +68,7 @@ function legislateWithEchoOkAnswer(dest: string, msnId: string): string {
         operator_answer: "Operator approved echo OK for roundtrip test.",
       },
     ],
-  });
+  }), bridgePlatform());
   assert.equal(clear.status, "clear");
   if (clear.status !== "clear") throw new Error("expected clear");
 

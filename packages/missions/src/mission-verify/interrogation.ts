@@ -111,9 +111,9 @@ export function resolvePlannerStampHash(
   proofMsnId: string,
   scanDepth?: number,
   missionRel?: string,
-): Effect.Effect<string | null, MissionVerifyRefusal> {
+): Effect.Effect<string | null, MissionVerifyRefusal, GitService> {
+  if (missionRel) return Effect.map(findPlannerStamp(root, proofMsnId, missionRel, scanDepth), (stamp) => stamp?.hash ?? null);
   return unported(() => {
-    if (missionRel) return findPlannerStamp(root, proofMsnId, missionRel, scanDepth)?.hash ?? null;
     const plannerEmails = resolvePlannerEmails(root).emails;
     if (plannerEmails.length === 0) return null;
     const stampRows = listMsnSubjectCommits(root, proofMsnId, resolveMsnScanDepth(scanDepth));
@@ -131,28 +131,30 @@ interface PathDriftInput {
   scanDepth?: number;
 }
 
-function evaluatePathDrift(input: PathDriftInput): Effect.Effect<{ failures: string[]; warnings: string[] }, MissionVerifyRefusal> {
+function evaluatePathDrift(input: PathDriftInput): Effect.Effect<{ failures: string[]; warnings: string[] }, MissionVerifyRefusal, GitService> {
   const { root, manifest, mission, missionRel, msnId, scanDepth } = input;
   return Effect.gen(function* () {
     const stampHash = yield* resolvePlannerStampHash(root, msnId, scanDepth, missionRel);
     // Shallow clones may yield no MSN commits; drift passes vacuously (GXT_PERIMETER_SHALLOW_HISTORY posture).
-    const changed = yield* unported(() => changedByMsnCommits(root, msnId, normalizeRepoRelativePath(missionRel), stampHash, scanDepth));
+    const changed = yield* changedByMsnCommits(root, msnId, normalizeRepoRelativePath(missionRel), stampHash, scanDepth);
     return driftOf(manifest, mission, changed);
   });
 }
 
 /** Paths the mission's [MSN] commits changed, without the stamp's own edit of the mission file. */
-function changedByMsnCommits(root: string, msnId: string, normMissionRel: string, stampHash: string | null, scanDepth?: number): Set<string> {
-  const changed = new Set<string>();
-  for (const row of listMsnSubjectCommits(root, msnId, resolveMsnScanDepth(scanDepth))) {
-    for (const p of listCommitChangedPaths(root, row.hash)) {
-      const norm = normalizeRepoRelativePath(p);
-      // With a stamp, only its own edit of the mission file is skipped; without one, every edit of it is.
-      if (norm === normMissionRel && (!stampHash || row.hash === stampHash)) continue;
-      changed.add(norm);
+function changedByMsnCommits(root: string, msnId: string, normMissionRel: string, stampHash: string | null, scanDepth?: number): Effect.Effect<Set<string>, MissionVerifyRefusal, GitService> {
+  return Effect.gen(function* () {
+    const changed = new Set<string>();
+    for (const row of yield* unported(() => listMsnSubjectCommits(root, msnId, resolveMsnScanDepth(scanDepth)))) {
+      for (const p of yield* listCommitChangedPaths(root, row.hash)) {
+        const norm = normalizeRepoRelativePath(p);
+        // With a stamp, only its own edit of the mission file is skipped; without one, every edit of it is.
+        if (norm === normMissionRel && (!stampHash || row.hash === stampHash)) continue;
+        changed.add(norm);
+      }
     }
-  }
-  return changed;
+    return changed;
+  });
 }
 
 function driftOf(manifest: Manifest, mission: ParsedMission, changed: Set<string>): { failures: string[]; warnings: string[] } {

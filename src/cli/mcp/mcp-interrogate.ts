@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { loadWorkspace } from "#missions/workspace.js";
 import { mcpError, type McpErrorBody } from "./mcp-governance-shared.js";
 import type { InterrogationRow } from "#core/interrogation.js";
@@ -29,7 +31,7 @@ export function handleInterrogate(input: InterrogateMcpInput): InterrogateMcpRes
     gateSuccessSubstring: input.gate_success_substring,
   });
 
-  return runInterrogate({
+  return runBridgeSync(runInterrogate({
     root,
     manifest,
     intent,
@@ -38,5 +40,5 @@ export function handleInterrogate(input: InterrogateMcpInput): InterrogateMcpRes
     gateSuccessSubstring: gate.successSubstring,
     paths: input.paths ?? [],
     interrogation: input.interrogation,
-  });
+  }), bridgePlatform());
 }

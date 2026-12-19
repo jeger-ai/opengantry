@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { logInfo, setExitCode, writeStdout } from "../output/cli-io.js";
 import { GantryUserError } from "#core/user-error.js";
@@ -42,7 +44,7 @@ export function runInterrogateCommand(options: InterrogateCliOptions): void {
     });
     const interrogation = options.answersFile ? loadAnswersFile(options.answersFile) : [];
 
-    const result = runInterrogate({
+    const result = runBridgeSync(runInterrogate({
       root,
       manifest,
       intent,
@@ -51,7 +53,7 @@ export function runInterrogateCommand(options: InterrogateCliOptions): void {
       gateSuccessSubstring: gate.successSubstring,
       paths: options.paths ?? [],
       interrogation,
-    });
+    }), bridgePlatform());
 
     if (options.json) {
       const payload =

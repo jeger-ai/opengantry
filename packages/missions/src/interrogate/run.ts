@@ -1,4 +1,8 @@
+import { Effect } from "effect";
 import type { Manifest } from "#core/manifest.js";
+import type { RefusalOf } from "#core/refusal.js";
+import type { GXT_ERROR } from "#core/error-codes.js";
+import type { FsService } from "#git/services.js";
 import { mergeInterrogationAnswers } from "./answers.js";
 import { computeGaps, type ComputeGapsInput } from "./gaps.js";
 import {
@@ -47,7 +51,8 @@ function presentFinding(finding: InterrogationFinding): PresentedQuestion {
   };
 }
 
-export function runInterrogate(input: RunInterrogateInput): InterrogateResult {
+export function runInterrogate(input: RunInterrogateInput): Effect.Effect<InterrogateResult, RefusalOf<typeof GXT_ERROR.INVALID_ARGUMENT>, FsService> {
+  return Effect.gen(function* () {
   const gapsInput: ComputeGapsInput = {
     root: input.root,
     manifest: input.manifest,
@@ -58,8 +63,8 @@ export function runInterrogate(input: RunInterrogateInput): InterrogateResult {
     paths: input.paths,
     tmvcRoots: input.tmvcRoots,
   };
-  const findings = computeGaps(gapsInput);
-  const { complete, unanswered } = mergeInterrogationAnswers(
+  const findings = yield* computeGaps(gapsInput);
+  const { complete, unanswered } = yield* mergeInterrogationAnswers(
     findings,
     input.interrogation ?? [],
   );
@@ -77,7 +82,8 @@ export function runInterrogate(input: RunInterrogateInput): InterrogateResult {
     interrogation: rows,
     interrogation_sha256: interrogationSha256(rows),
     declared_paths: [...input.paths].map((p) => p.replace(/\\/g, "/")).sort(),
-  };
+  } satisfies InterrogateResult;
+  });
 }
 
 export { stableFindingId, compareFindingSeverity };

@@ -138,7 +138,7 @@ function findTeacherStampForPath(
   const rows = listMsnSubjectCommits(repoRoot, msnId);
   for (const row of rows) {
     if (!plannerEmails.includes(row.authorEmail.trim().toLowerCase())) continue;
-    const changed = listCommitChangedPaths(repoRoot, row.hash);
+    const changed = runBridgeSync(listCommitChangedPaths(repoRoot, row.hash), bridgePlatform());
     if (changed.some((p) => p.replace(/\\/g, "/") === repoRelPath.replace(/\\/g, "/"))) {
       return row;
     }

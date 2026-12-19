@@ -1,6 +1,6 @@
 import { normalizeRepoRelativePath } from "#core/posix-path.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { Effect } from "effect";
+import type { FsService } from "#git/services.js";
 import { layerForFile, loadTargetArchitecture, resolveArchScanRoots, fileMatchesScanRoots, type TargetArchitectureSpec } from "../arch/target-architecture.js";
 import { findForbiddenZoneHits } from "../legislate/legislate-forbidden-zone.js";
 import { triageIntent, isTriageEscalated } from "../triage-logic.js";
@@ -106,6 +106,7 @@ function collectUndefinedBoundaryFindings(
   skillKey: string,
   paths: string[],
   tmvcRoots: string[],
+  archSpec: TargetArchitectureSpec | null,
 ): InterrogationFinding[] {
   const findings: InterrogationFinding[] = [];
   const skill = manifest.skills[skillKey];
@@ -120,13 +121,6 @@ function collectUndefinedBoundaryFindings(
         String(skill.trust_threshold),
       ),
     );
-  }
-
-  let archSpec: TargetArchitectureSpec | null;
-  try {
-    archSpec = runBridgeSync(loadTargetArchitecture(root), bridgePlatform());
-  } catch {
-    archSpec = null;
   }
 
   const tierBuckets = new Map<string, string[]>();
@@ -196,7 +190,18 @@ function collectAdrConflictFindings(triage: ReturnType<typeof triageIntent>): In
   );
 }
 
-export function computeGaps(input: ComputeGapsInput): InterrogationFinding[] {
+/** The repository's architecture spec, or null on any failure to load it (as the catch-all was). */
+function archSpecOrNull(root: string): Effect.Effect<TargetArchitectureSpec | null, never, FsService> {
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: no or an unreadable TARGET_ARCHITECTURE.yaml maps no layer, as before
+  return Effect.catchCause(loadTargetArchitecture(root), () => Effect.succeed(null));
+}
+
+/** The interrogation findings for an intent (MSN-0460: an Effect; the architecture spec is read through FsService). */
+export function computeGaps(input: ComputeGapsInput): Effect.Effect<InterrogationFinding[], never, FsService> {
+  return Effect.flatMap(archSpecOrNull(input.root), (archSpec) => Effect.sync(() => gapsWith(input, archSpec)));
+}
+
+function gapsWith(input: ComputeGapsInput, archSpec: TargetArchitectureSpec | null): InterrogationFinding[] {
   const findings: InterrogationFinding[] = [];
   const triage = triageIntent(input.root, input.intent, input.manifest);
   const risk = collectRiskEscalationFinding(triage);
@@ -209,6 +214,7 @@ export function computeGaps(input: ComputeGapsInput): InterrogationFinding[] {
       input.skillKey,
       input.paths,
       input.tmvcRoots ?? input.manifest.skills[input.skillKey]?.tmvc_roots ?? [],
+      archSpec,
     ),
   );
   const gateFinding = collectMissingTestCriteriaFinding(
