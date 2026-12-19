@@ -170,6 +170,18 @@ for (const { name, layer, async, live } of LAYERS) {
           assert.equal((yield* Effect.flip(fsys.readDirectory(`${dir}/none`)))._tag, "NotFound");
           assert.equal(yield* fsys.realPath(`${dir}/d/a.json`), `${yield* fsys.realPath(dir)}/d/a.json`);
           assert.equal((yield* Effect.flip(fsys.realPath(`${dir}/none`)))._tag, "NotFound");
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const write = yield* fsys.openWriteScoped(`${dir}/log.txt`);
+              yield* write(enc("one "));
+              yield* write(enc("two"));
+            }),
+          );
+          assert.equal(yield* fsys.readText(`${dir}/log.txt`), "one two");
+          assert.equal(dec(yield* fsys.readTail(`${dir}/log.txt`, 3)), "two");
+          assert.equal(dec(yield* fsys.readTail(`${dir}/log.txt`, 100)), "one two");
+          assert.equal((yield* Effect.flip(fsys.readTail(`${dir}/none`, 3)))._tag, "NotFound");
+          assert.equal((yield* Effect.flip(Effect.scoped(fsys.openWriteScoped(`${dir}/missing/x.txt`))))._tag, "NotFound");
           assert.equal(yield* fsys.stat(`${dir}/d/a.json`), "file");
           assert.equal(yield* fsys.stat(`${dir}/d`, { follow: true }), "directory");
           assert.equal(yield* fsys.stat(`${dir}/none`), null);

@@ -1,6 +1,7 @@
 import type { GateExecutionResult } from "../gate-adapters/gate-adapter-types.js";
-// MSN-0451 (#400 S3.3a): the git-proof, gate and trace phases as Effects. Git proof, the gate adapters, the gate log
-// and the trace checks are ported in later slices (S3.3b, S3.6, S3.7) and run here through `unported`.
+// MSN-0451 (#400 S3.3a): the git-proof, gate and trace phases as Effects. Git proof and the trace checks are ported in
+// later slices (S3.6, S3.7) and run here through `unported`. MSN-0452 (#400 S3.3b): the gate adapter and its log are
+// Effects over ProcService and FsService.
 import { Effect } from "effect";
 import { errorMessage } from "#core/user-error.js";
 import { assertPlannerMissionProof } from "../git/git-proof.js";
@@ -21,7 +22,8 @@ import type { VerifyEvaluation } from "./options.js";
 import type { TraceVerifyWarning } from "../trace-quote.js";
 import { resolveGateExecAdapter } from "../gate-adapters/registry.js";
 import { ensureGateLogPath, readGateLogText } from "../gate-log-writer.js";
-import { type MissionVerifyRefusal, unported, unportedPromise } from "./io.js";
+import type { FsService, ProcService } from "#git/services.js";
+import { type MissionVerifyRefusal, unported } from "./io.js";
 
 function parseDeclaredAnchorLine(anchor: string): number {
   const n = Number.parseInt(anchor.trim(), 10);
@@ -71,24 +73,22 @@ type GatePhaseOutcome =
 export function evaluateGatePhase(
   input: PhaseContext,
   gate: GateSpec,
-): Effect.Effect<GatePhaseOutcome, MissionVerifyRefusal> {
+): Effect.Effect<GatePhaseOutcome, MissionVerifyRefusal, ProcService | FsService> {
   return Effect.gen(function* () {
     const { root, mission, options, executorLogPath } = input;
     const msnId = msnIdOrDefault(mission);
-    const { abs: gateLogAbs, rel: gateLogRel } = yield* unported(() => ensureGateLogPath(root, msnId));
-    const adapter = options.gateExecAdapter ?? (yield* unported(() => resolveGateExecAdapter(gate.adapter)));
+    const { abs: gateLogAbs, rel: gateLogRel } = yield* ensureGateLogPath(root, msnId);
+    const adapter = options.gateExecAdapter ?? resolveGateExecAdapter(gate.adapter);
     const cwd = resolveGateWorkDir(root, options);
 
-    const result = yield* unportedPromise(() =>
-      adapter(gate.command, {
-        cwd,
-        repoRoot: root,
-        gateLogPath: gateLogAbs,
-        successSubstring: gate.successSubstring,
-      }),
-    );
+    const result = yield* adapter(gate.command, {
+      cwd,
+      repoRoot: root,
+      gateLogPath: gateLogAbs,
+      successSubstring: gate.successSubstring,
+    });
 
-    const logText = yield* unported(() => readGateLogText(root, gateLogRel));
+    const logText = yield* readGateLogText(root, gateLogRel);
     return gateOutcome(result, gate, executorLogPath, gateLogRel, logText);
   });
 }

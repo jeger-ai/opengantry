@@ -1,4 +1,4 @@
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { missionVerifyBridge } from "#missions/mission-verify/io.js";
 import { runBridgePromise } from "#core/run-bridge.js";
 /**
  * Curated in-process API for external runtimes (iii worker, daemons).
@@ -14,7 +14,8 @@ export {
 } from "#missions/kernel-evaluate-scope.js";
 
 export type { VerifyOptions } from "./flows/verify-options.js";
-export type { GateExecAdapter, GateExecContext, GateExecutionResult } from "#missions/gate-adapters/gate-adapter-types.js";
+// MSN-0452 (#400 S3.3b, owner decision: flip now): a gate adapter is an Effect over ProcService and FsService.
+export type { GateExecAdapter, GateExecContext, GateExecError, GateExecutionResult } from "#missions/gate-adapters/gate-adapter-types.js";
 export type { VerifyResultPayload } from "#missions/mission-verify/payload.js";
 // MSN-0451 (#400 S3.3a, owner decision: flip now, ahead of S6.1): buildVerifyResultPayload is an Effect. Run it with
 // `Effect.runPromise(op.pipe(Effect.provide(KernelLive)))`; KernelEnv and KernelLive are interim (GitService, FsService
@@ -45,7 +46,7 @@ export async function verifyMission(input: VerifyMissionInput): Promise<VerifyRe
   const manifest = loadManifest(input.repoRoot);
   const mission = parseMissionFile(input.repoRoot, input.missionRelPath);
   const options = input.options ?? {};
-  return runBridgePromise(buildVerifyResultPayload(input.repoRoot, manifest, mission, options), bridgePlatform());
+  return runBridgePromise(buildVerifyResultPayload(input.repoRoot, manifest, mission, options), missionVerifyBridge());
 }
 
 /** Load manifest + mission for middleware scope checks (no verify run). */

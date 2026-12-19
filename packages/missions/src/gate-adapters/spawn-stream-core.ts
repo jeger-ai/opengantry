@@ -4,14 +4,18 @@
  * MAX_IO_BUFFER_BYTES, truncation flagged). Success-substring is checked after
  * close against the written log (fixes multibyte chunk-split false negatives).
  *
+ * MSN-0452 (#400 S3.3b): the gate runs through ProcService.spawnScoped, in this process's group (Ctrl-C reaches it,
+ * as with node's spawn); the log is an FsService sink. Both are closed with the scope: an interrupted run kills the
+ * gate. A gate killed by a signal reports exit code null, as node's `close` event did.
+ *
  * Adapter-layer module: imports only gate.ts, gate-log-writer, and sibling types.
  */
-import { spawn, type ChildProcess } from "node:child_process";
-import fs from "node:fs";
-import { MAX_IO_BUFFER_BYTES, shellForPlatform } from "../gate.js";
-import { withoutGitRepoEnv } from "#git/git.js";
+import { Effect, Stream } from "effect";
+import { withoutGitRepoEnv } from "#git/git-env.js";
+import { FsService, ProcService } from "#git/services.js";
+import { gateShell, MAX_IO_BUFFER_BYTES } from "../gate.js";
 import { readGateLogAbs } from "../gate-log-writer.js";
-import type { GateExecContext } from "./gate-adapter-types.js";
+import type { GateExecContext, GateExecError } from "./gate-adapter-types.js";
 
 interface SpawnStreamOptions {
   /** Keep a bounded copy of stdout in memory for structured parsing. */
@@ -27,38 +31,8 @@ interface SpawnStreamResult {
   stdoutTruncated: boolean;
 }
 
-function waitForChildClose(
-  child: ChildProcess,
-): Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }> {
-  return new Promise((resolve, reject) => {
-    child.once("error", reject);
-    child.once("close", (code, signal) => resolve({ exitCode: code, signal }));
-  });
-}
-
-function endWriteStream(stream: fs.WriteStream): Promise<void> {
-  return new Promise((resolve, reject) => {
-    stream.once("error", reject);
-    stream.end(() => resolve());
-  });
-}
-
-export function spawnOrDestroyStream(
-  spawnFn: typeof spawn,
-  writeStream: fs.WriteStream,
-  command: string,
-  options: Parameters<typeof spawn>[2],
-): ChildProcess {
-  try {
-    return spawnFn(command, [], options);
-  } catch (spawnErr) {
-    writeStream.destroy();
-    throw spawnErr;
-  }
-}
-
 class BoundedStdoutCapture {
-  private readonly chunks: Buffer[] = [];
+  private readonly chunks: Uint8Array[] = [];
   private bytes = 0;
   truncated = false;
 
@@ -67,7 +41,7 @@ class BoundedStdoutCapture {
     private readonly limit: number,
   ) {}
 
-  push(chunk: Buffer): void {
+  push(chunk: Uint8Array): void {
     if (!this.enabled || this.truncated) return;
     const remaining = this.limit - this.bytes;
     if (chunk.length >= remaining) {
@@ -85,50 +59,45 @@ class BoundedStdoutCapture {
   }
 }
 
-function toBuffer(chunk: Buffer | string): Buffer {
-  return Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8");
-}
+/** The gate's exit code; one killed by a signal has none. */
+const exitCodeOf = (exit: Effect.Effect<number, GateExecError>): Effect.Effect<number | null, GateExecError> =>
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a gate killed by a signal has a null exit code, as node's close event reported it in 4.x
+  Effect.catchTag(exit, "ProcBroken", (e) => (e.signal ? Effect.succeed(null) : Effect.fail(e)));
 
-export async function spawnGateStreaming(
+export function spawnGateStreaming(
   command: string,
   ctx: GateExecContext,
   options: SpawnStreamOptions = {},
-): Promise<SpawnStreamResult> {
-  const capture = new BoundedStdoutCapture(options.captureStdout === true, MAX_IO_BUFFER_BYTES);
-  const stream = fs.createWriteStream(ctx.gateLogPath, { flags: "w" });
-
-  try {
-    const child = spawnOrDestroyStream(spawn, stream, command, {
-      cwd: ctx.cwd,
-      shell: shellForPlatform(),
-      // Same as runGate: no inherited repository location for the gate (MSN-0266).
-      env: withoutGitRepoEnv(),
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-
-    const forward = (chunk: Buffer | string): void => {
-      stream.write(toBuffer(chunk));
-    };
-    child.stdout?.on("data", (chunk: Buffer | string) => {
-      const buf = toBuffer(chunk);
-      capture.push(buf);
-      forward(buf);
-    });
-    child.stderr?.on("data", forward);
-
-    const { exitCode } = await waitForChildClose(child);
-    await endWriteStream(stream);
-
+): Effect.Effect<SpawnStreamResult, GateExecError, ProcService | FsService> {
+  return Effect.gen(function* () {
+    const capture = new BoundedStdoutCapture(options.captureStdout === true, MAX_IO_BUFFER_BYTES);
+    const exitCode = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const write = yield* (yield* FsService).openWriteScoped(ctx.gateLogPath);
+        const [shell, args] = gateShell(command);
+        const child = yield* (yield* ProcService).spawnScoped(shell, args, {
+          cwd: ctx.cwd,
+          // Same as runGate: no inherited repository location for the gate (MSN-0266).
+          env: withoutGitRepoEnv(),
+          group: false,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        const stdout = Stream.runForEach(child.stdout, (chunk) => {
+          capture.push(chunk);
+          return write(chunk);
+        });
+        const stderr = Stream.runForEach(child.stderr, write);
+        yield* Effect.all([stdout, stderr], { concurrency: "unbounded" });
+        return yield* exitCodeOf(child.exit);
+      }),
+    );
     const needle = ctx.successSubstring ?? "";
-    const logText = readGateLogAbs(ctx.gateLogPath);
+    const logText = yield* readGateLogAbs(ctx.gateLogPath);
     return {
       exitCode,
       successSubstringMatched: needle.length === 0 || logText.includes(needle),
       stdout: capture.text(),
       stdoutTruncated: capture.truncated,
     };
-  } catch (e) {
-    stream.destroy();
-    throw e;
-  }
+  });
 }
