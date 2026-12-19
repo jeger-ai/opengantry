@@ -1,0 +1,407 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0457]. Executor must not run until the [MSN-0457] legislation commit + pin.
+#
+# Legislated intent: S3.6a of issue 400 (spec v5.3 phase 3): the missions arch module on Effect; its plain Error
+# throws become GXT_ARCH_* refusals (owner decision); FsService gains chmod.
+#
+# Owner request (2026-12-19). No trace rows: the evidence is .gitagent/runs/MSN-0457.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0457
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 02e7d6b1f235
+    kind: adr_conflict
+    question: Intent may relate to ADR-0043. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0043 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No ledger change (ledger is S3.6b).
+    adr_refs:
+      - ADR-0052
+      - ADR-0043
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plane or ingestion change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2175df2fba23
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0457.s3-6a-arch-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/error-codes.yaml, .gitagent/runs/MSN-0457.json,
+      packages/core/src/error-codes.ts, packages/core/src/refusal.ts,
+      packages/git/src/fs-service.ts, packages/git/src/services.ts,
+      packages/git/src/testing/platform-test.ts,
+      packages/git/tests/platform-contract.test.ts,
+      packages/missions/src/arch/domains.ts,
+      packages/missions/src/arch/external/architecture-credential.ts,
+      packages/missions/src/arch/external/architecture-fetch.ts,
+      packages/missions/src/arch/external/architecture-pointer.ts,
+      packages/missions/src/arch/target-architecture.ts,
+      packages/missions/src/contract/propose-imports.ts,
+      packages/missions/src/interrogate/gaps.ts, scripts/arch-net-sum.mjs,
+      src/cli/commands/arch.ts, src/cli/commands/migrate.ts,
+      src/cli/program-arch.ts, src/cli/tests/architecture-credential.test.ts,
+      src/cli/tests/architecture-fetch.test.ts,
+      src/cli/tests/architecture-pointer.test.ts,
+      src/cli/tests/arch-structural.test.ts,
+      src/cli/tests/content-governance-loop.test.ts,
+      src/cli/tests/domains.test.ts, src/cli/tests/effect-import-rules.test.ts,
+      src/cli/tests/law-files-dual-read.test.ts,
+      src/cli/tests/layer-live-only.test.ts,
+      src/cli/tests/target-architecture.test.ts,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/arch-cred-set.no-stdin.fresh-init.json. Changed:
+      packages/missions/src/arch/target-architecture.ts
+      (validateTargetArchitecture and its rule parsers as generators refusing
+      GXT_ARCH_SPEC_INVALID; loadTargetArchitecture,
+      checkArchBoundariesForFiles, checkArchStructure, ratchetArchBaseline,
+      runArchCheck and walkPerimeterFiles as Effects over FsService and
+      GitService, the baseline written with writeAtomic), domains.ts (domainSpec
+      refusing an unknown domain; walkDomainFiles over readDirectory and stat),
+      external/architecture-pointer.ts (validateArchitecturePointer and
+      loadArchitecturePointer as Effects refusing GXT_ARCH_POINTER_INVALID, over
+      readLawFileAtEffect), external/architecture-credential.ts (the kind, slot,
+      record and stdin parsers refusing GXT_ARCH_CREDENTIAL_INVALID; list, load,
+      write and remove over FsService, stored_at from Clock, the file written
+      atomically at 0600, the directory chmodded 0700 best-effort; the stdin
+      read as Effect.callback), external/architecture-fetch.ts
+      (fetchExternalArchitecture an Effect; fetch kept; HttpFetcher returns an
+      Effect failing ArchFetchFailed); packages/core error-codes.ts and
+      refusal.ts (three GXT_ARCH codes), the error-code registry and the
+      ADR-0064 families table; packages/git FsService chmod on both live layers
+      and FsTest with a contract case; src/cli/commands/arch.ts and
+      program-arch.ts (bridged; refusals reported with their code), migrate.ts,
+      interrogate/gaps.ts and contract/propose-imports.ts bridged;
+      scripts/arch-net-sum.mjs over the sync bridge; the arch tests keep their
+      inputs and expected values, bridged, the fetch seam an Effect; the
+      arch-cred-set.no-stdin golden gains GXT_ARCH_CREDENTIAL_INVALID with its
+      CHANGES-5.0 ledger row; ADR-0064 Conventions gains the S3.6a bullet;
+      ARCH_BASELINE.json raised. Not changed: messages, exit codes, the other
+      arch goldens, YAML and JSON syntax errors (the parser's own)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S3.6a bullet: the S3.6
+      cut into a to d, the arch Effects over FsService, GitService and Clock,
+      the validators as generators, the three new codes (GXT_ARCH_SPEC_INVALID
+      and GXT_ARCH_POINTER_INVALID LawRefusal, GXT_ARCH_CREDENTIAL_INVALID
+      InputRefusal) with today's messages and exit 2 and the one golden change
+      with its ledger row, and FsService chmod; the families table gains the
+      three codes."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 9b42a6bc8d96
+    kind: adr_conflict
+    question: Intent may relate to ADR-0026. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0026 before
+      legislation proceeds.
+    operator_answer: Accept, amend (implementation only). The fetch still goes only
+      to the pointer's http(s) location with the credential slot's auth headers,
+      the 2 MiB response cap, and every miss as the fallback result with the
+      discovery skill; fetchExternalArchitecture is an Effect, its HttpFetcher
+      seam returns an Effect, and a credential problem refuses
+      GXT_ARCH_CREDENTIAL_INVALID.
+    adr_refs:
+      - ADR-0052
+      - ADR-0026
+  - finding_id: a02fe079b553
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0457.s3-6a-arch-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/error-codes.yaml, .gitagent/runs/MSN-0457.json,
+      packages/core/src/error-codes.ts, packages/core/src/refusal.ts,
+      packages/git/src/fs-service.ts, packages/git/src/services.ts,
+      packages/git/src/testing/platform-test.ts,
+      packages/git/tests/platform-contract.test.ts,
+      packages/missions/src/arch/domains.ts,
+      packages/missions/src/arch/external/architecture-credential.ts,
+      packages/missions/src/arch/external/architecture-fetch.ts,
+      packages/missions/src/arch/external/architecture-pointer.ts,
+      packages/missions/src/arch/target-architecture.ts,
+      packages/missions/src/contract/propose-imports.ts,
+      packages/missions/src/interrogate/gaps.ts, scripts/arch-net-sum.mjs,
+      src/cli/commands/arch.ts, src/cli/commands/migrate.ts,
+      src/cli/program-arch.ts, src/cli/tests/architecture-credential.test.ts,
+      src/cli/tests/architecture-fetch.test.ts,
+      src/cli/tests/architecture-pointer.test.ts,
+      src/cli/tests/arch-structural.test.ts,
+      src/cli/tests/content-governance-loop.test.ts,
+      src/cli/tests/domains.test.ts, src/cli/tests/effect-import-rules.test.ts,
+      src/cli/tests/law-files-dual-read.test.ts,
+      src/cli/tests/layer-live-only.test.ts,
+      src/cli/tests/target-architecture.test.ts,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/arch-cred-set.no-stdin.fresh-init.json. Changed:
+      packages/missions/src/arch/target-architecture.ts
+      (validateTargetArchitecture and its rule parsers as generators refusing
+      GXT_ARCH_SPEC_INVALID; loadTargetArchitecture,
+      checkArchBoundariesForFiles, checkArchStructure, ratchetArchBaseline,
+      runArchCheck and walkPerimeterFiles as Effects over FsService and
+      GitService, the baseline written with writeAtomic), domains.ts (domainSpec
+      refusing an unknown domain; walkDomainFiles over readDirectory and stat),
+      external/architecture-pointer.ts (validateArchitecturePointer and
+      loadArchitecturePointer as Effects refusing GXT_ARCH_POINTER_INVALID, over
+      readLawFileAtEffect), external/architecture-credential.ts (the kind, slot,
+      record and stdin parsers refusing GXT_ARCH_CREDENTIAL_INVALID; list, load,
+      write and remove over FsService, stored_at from Clock, the file written
+      atomically at 0600, the directory chmodded 0700 best-effort; the stdin
+      read as Effect.callback), external/architecture-fetch.ts
+      (fetchExternalArchitecture an Effect; fetch kept; HttpFetcher returns an
+      Effect failing ArchFetchFailed); packages/core error-codes.ts and
+      refusal.ts (three GXT_ARCH codes), the error-code registry and the
+      ADR-0064 families table; packages/git FsService chmod on both live layers
+      and FsTest with a contract case; src/cli/commands/arch.ts and
+      program-arch.ts (bridged; refusals reported with their code), migrate.ts,
+      interrogate/gaps.ts and contract/propose-imports.ts bridged;
+      scripts/arch-net-sum.mjs over the sync bridge; the arch tests keep their
+      inputs and expected values, bridged, the fetch seam an Effect; the
+      arch-cred-set.no-stdin golden gains GXT_ARCH_CREDENTIAL_INVALID with its
+      CHANGES-5.0 ledger row; ADR-0064 Conventions gains the S3.6a bullet;
+      ARCH_BASELINE.json raised. Not changed: messages, exit codes, the other
+      arch goldens, YAML and JSON syntax errors (the parser's own)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: a7bb97b7d55a
+    kind: adr_conflict
+    question: Intent may relate to ADR-0022. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0022 before
+      legislation proceeds.
+    operator_answer: Accept. The MCP tools and write containment are unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0022
+  - finding_id: cfeb8130520e
+    kind: adr_conflict
+    question: Intent may relate to ADR-0049. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0049 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No flight-level or composition change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0457.s3-6a-arch-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/error-codes.yaml, .gitagent/runs/MSN-0457.json,
+      packages/core/src/error-codes.ts, packages/core/src/refusal.ts,
+      packages/git/src/fs-service.ts, packages/git/src/services.ts,
+      packages/git/src/testing/platform-test.ts,
+      packages/git/tests/platform-contract.test.ts,
+      packages/missions/src/arch/domains.ts,
+      packages/missions/src/arch/external/architecture-credential.ts,
+      packages/missions/src/arch/external/architecture-fetch.ts,
+      packages/missions/src/arch/external/architecture-pointer.ts,
+      packages/missions/src/arch/target-architecture.ts,
+      packages/missions/src/contract/propose-imports.ts,
+      packages/missions/src/interrogate/gaps.ts, scripts/arch-net-sum.mjs,
+      src/cli/commands/arch.ts, src/cli/commands/migrate.ts,
+      src/cli/program-arch.ts, src/cli/tests/architecture-credential.test.ts,
+      src/cli/tests/architecture-fetch.test.ts,
+      src/cli/tests/architecture-pointer.test.ts,
+      src/cli/tests/arch-structural.test.ts,
+      src/cli/tests/content-governance-loop.test.ts,
+      src/cli/tests/domains.test.ts, src/cli/tests/effect-import-rules.test.ts,
+      src/cli/tests/law-files-dual-read.test.ts,
+      src/cli/tests/layer-live-only.test.ts,
+      src/cli/tests/target-architecture.test.ts,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/arch-cred-set.no-stdin.fresh-init.json. Changed:
+      packages/missions/src/arch/target-architecture.ts
+      (validateTargetArchitecture and its rule parsers as generators refusing
+      GXT_ARCH_SPEC_INVALID; loadTargetArchitecture,
+      checkArchBoundariesForFiles, checkArchStructure, ratchetArchBaseline,
+      runArchCheck and walkPerimeterFiles as Effects over FsService and
+      GitService, the baseline written with writeAtomic), domains.ts (domainSpec
+      refusing an unknown domain; walkDomainFiles over readDirectory and stat),
+      external/architecture-pointer.ts (validateArchitecturePointer and
+      loadArchitecturePointer as Effects refusing GXT_ARCH_POINTER_INVALID, over
+      readLawFileAtEffect), external/architecture-credential.ts (the kind, slot,
+      record and stdin parsers refusing GXT_ARCH_CREDENTIAL_INVALID; list, load,
+      write and remove over FsService, stored_at from Clock, the file written
+      atomically at 0600, the directory chmodded 0700 best-effort; the stdin
+      read as Effect.callback), external/architecture-fetch.ts
+      (fetchExternalArchitecture an Effect; fetch kept; HttpFetcher returns an
+      Effect failing ArchFetchFailed); packages/core error-codes.ts and
+      refusal.ts (three GXT_ARCH codes), the error-code registry and the
+      ADR-0064 families table; packages/git FsService chmod on both live layers
+      and FsTest with a contract case; src/cli/commands/arch.ts and
+      program-arch.ts (bridged; refusals reported with their code), migrate.ts,
+      interrogate/gaps.ts and contract/propose-imports.ts bridged;
+      scripts/arch-net-sum.mjs over the sync bridge; the arch tests keep their
+      inputs and expected values, bridged, the fetch seam an Effect; the
+      arch-cred-set.no-stdin golden gains GXT_ARCH_CREDENTIAL_INVALID with its
+      CHANGES-5.0 ledger row; ADR-0064 Conventions gains the S3.6a bullet;
+      ARCH_BASELINE.json raised. Not changed: messages, exit codes, the other
+      arch goldens, YAML and JSON syntax errors (the parser's own). Owner
+      decisions (2026-12-19, approved in chat): (1) S3.6 is cut into four
+      slices: a = arch, b = contract, mission, ledger, doctor, c = upgrade,
+      init, d = interrogate, legislate, git; (2) the arch module's plain Error
+      throws become refusals now, with new codes GXT_ARCH_SPEC_INVALID and
+      GXT_ARCH_POINTER_INVALID (LawRefusal) and GXT_ARCH_CREDENTIAL_INVALID
+      (InputRefusal), exit 2 and today's messages, accepting the golden change
+      and its ledger row; (3) FsService gains chmod for the credential
+      directory; (4) the draft as shown: validators as generators, I/O over
+      FsService and GitService, fetch kept with an Effect HttpFetcher seam,
+      callers bridged; (5) an arch baseline raise. No trace rows: the evidence
+      is .gitagent/runs/MSN-0457.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No mission contract change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+interrogation_sha256: d877598be5a796b4d8146396079d54f3efef0b03de9b0db779a124e2569791ee
+declared_paths:
+  - .gitagent/missions/MSN-0457.s3-6a-arch-effect.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/error-codes.yaml
+  - .gitagent/runs/MSN-0457.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - packages/core/src/error-codes.ts
+  - packages/core/src/refusal.ts
+  - packages/git/src/fs-service.ts
+  - packages/git/src/services.ts
+  - packages/git/src/testing/platform-test.ts
+  - packages/git/tests/platform-contract.test.ts
+  - packages/missions/src/arch/domains.ts
+  - packages/missions/src/arch/external/architecture-credential.ts
+  - packages/missions/src/arch/external/architecture-fetch.ts
+  - packages/missions/src/arch/external/architecture-pointer.ts
+  - packages/missions/src/arch/target-architecture.ts
+  - packages/missions/src/contract/propose-imports.ts
+  - packages/missions/src/interrogate/gaps.ts
+  - scripts/arch-net-sum.mjs
+  - src/cli/commands/arch.ts
+  - src/cli/commands/migrate.ts
+  - src/cli/program-arch.ts
+  - src/cli/tests/arch-structural.test.ts
+  - src/cli/tests/architecture-credential.test.ts
+  - src/cli/tests/architecture-fetch.test.ts
+  - src/cli/tests/architecture-pointer.test.ts
+  - src/cli/tests/content-governance-loop.test.ts
+  - src/cli/tests/domains.test.ts
+  - src/cli/tests/effect-import-rules.test.ts
+  - src/cli/tests/law-files-dual-read.test.ts
+  - src/cli/tests/layer-live-only.test.ts
+  - src/cli/tests/target-architecture.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/arch-cred-set.no-stdin.fresh-init.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0457.s3-6a-arch-effect.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/error-codes.yaml
+    - .gitagent/runs/MSN-0457.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - packages/core/src/error-codes.ts
+    - packages/core/src/refusal.ts
+    - packages/git/src/fs-service.ts
+    - packages/git/src/services.ts
+    - packages/git/src/testing/platform-test.ts
+    - packages/git/tests/platform-contract.test.ts
+    - packages/missions/src/arch/domains.ts
+    - packages/missions/src/arch/external/architecture-credential.ts
+    - packages/missions/src/arch/external/architecture-fetch.ts
+    - packages/missions/src/arch/external/architecture-pointer.ts
+    - packages/missions/src/arch/target-architecture.ts
+    - packages/missions/src/contract/propose-imports.ts
+    - packages/missions/src/interrogate/gaps.ts
+    - scripts/arch-net-sum.mjs
+    - src/cli/commands/arch.ts
+    - src/cli/commands/migrate.ts
+    - src/cli/program-arch.ts
+    - src/cli/tests/arch-structural.test.ts
+    - src/cli/tests/architecture-credential.test.ts
+    - src/cli/tests/architecture-fetch.test.ts
+    - src/cli/tests/architecture-pointer.test.ts
+    - src/cli/tests/content-governance-loop.test.ts
+    - src/cli/tests/domains.test.ts
+    - src/cli/tests/effect-import-rules.test.ts
+    - src/cli/tests/law-files-dual-read.test.ts
+    - src/cli/tests/layer-live-only.test.ts
+    - src/cli/tests/target-architecture.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/arch-cred-set.no-stdin.fresh-init.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: d05fda138f61a295eff3c7c7b0b78e710878fb9613e1abbad39bbdfb7e13998e
