@@ -12,5 +12,7 @@
   ],
   "exit": 2,
   "stdout": "",
-  "stderr_codes": []
+  "stderr_codes": [
+    "GXT_ARCH_CREDENTIAL_INVALID"
+  ]
 }

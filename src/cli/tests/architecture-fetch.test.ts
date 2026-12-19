@@ -1,3 +1,9 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { Effect } from "effect";
+import { runBridgePromise } from "#core/run-bridge.js";
+import { PlatformLive } from "#git/platform.js";
+import type { Platform } from "#git/services.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -10,6 +16,8 @@ import {
 } from "#missions/arch/external/architecture-fetch.js";
 import { writeArchitectureCredential } from "#missions/arch/external/architecture-credential.js";
 import { REL_ARCHITECTURE_POINTER_JSON } from "#core/constants.js";
+
+const sync = <A, E>(effect: Effect.Effect<A, E, Platform>): A => runBridgeSync(effect, bridgePlatform());
 
 function writePointer(dest: string, body: Record<string, unknown>): void {
   fs.mkdirSync(path.join(dest, ".gitagent"), { recursive: true });
@@ -43,7 +51,7 @@ test("fetchExternalArchitecture: rejects non-external kind", async () => {
     location: "docs/ARCHITECTURE.md",
     read_hint: "read file",
   });
-  const result = await fetchExternalArchitecture({ repoRoot: dest });
+  const result = await runBridgePromise(fetchExternalArchitecture({ repoRoot: dest }), PlatformLive);
   assert.equal(result.status, "fallback");
   assert.match(result.message, /not external/);
 });
@@ -57,16 +65,17 @@ test("fetchExternalArchitecture: fetches with bearer credential", async () => {
     read_hint: "fetch wiki",
     access: { required: true, credential_slot: "architecture/wiki" },
   });
-  writeArchitectureCredential(dest, "architecture/wiki", "bearer", { token: "tok" });
+  sync(writeArchitectureCredential(dest, "architecture/wiki", "bearer", { token: "tok" }));
 
-  const fetcher: HttpFetcher = async (url, init) => {
-    assert.equal(url, "https://wiki.example.com/arch");
-    const headers = init?.headers as Record<string, string>;
-    assert.equal(headers.Authorization, "Bearer tok");
-    return { status: 200, body: "# Architecture\n", contentType: "text/plain" };
-  };
+  const fetcher: HttpFetcher = (url, init) =>
+    Effect.sync(() => {
+      assert.equal(url, "https://wiki.example.com/arch");
+      const headers = init?.headers as Record<string, string>;
+      assert.equal(headers.Authorization, "Bearer tok");
+      return { status: 200, body: "# Architecture\n", contentType: "text/plain" };
+    });
 
-  const result = await fetchExternalArchitecture({ repoRoot: dest, fetcher });
+  const result = await runBridgePromise(fetchExternalArchitecture({ repoRoot: dest, fetcher }), PlatformLive);
   assert.equal(result.status, "fetched");
   assert.equal(result.body, "# Architecture\n");
 });
@@ -80,7 +89,7 @@ test("fetchExternalArchitecture: fallback when credential missing", async () => 
     read_hint: "fetch wiki",
     access: { required: true, credential_slot: "architecture/wiki" },
   });
-  const result = await fetchExternalArchitecture({ repoRoot: dest });
+  const result = await runBridgePromise(fetchExternalArchitecture({ repoRoot: dest }), PlatformLive);
   assert.equal(result.status, "fallback");
   assert.match(result.message, /credential slot/);
   assert.ok(result.discovery_skill.includes("ARCHITECTURE-DISCOVERY"));

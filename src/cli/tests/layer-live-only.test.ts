@@ -1,5 +1,9 @@
 // MSN-0415 (#400 S1.4, A1.10, G11): a test layer is never live in a shipped bin. The *Test layers live only in
 // packages/*/src/testing/, no production module imports them (OWNER-TESTING-LAYERS), and no package ships them.
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import type { Effect } from "effect";
+import type { Platform } from "#git/services.js";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -8,10 +12,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadTargetArchitecture } from "#missions/arch/target-architecture.js";
 
+const sync = <A, E>(effect: Effect.Effect<A, E, Platform>): A => runBridgeSync(effect, bridgePlatform());
+
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 // The configured owner rule itself, so this test checks the law that `gantry arch check` enforces.
-const OWNER_RULE = loadTargetArchitecture(ROOT).rules.find((r) => r.id === "OWNER-TESTING-LAYERS");
+const OWNER_RULE = sync(loadTargetArchitecture(ROOT)).rules.find((r) => r.id === "OWNER-TESTING-LAYERS");
 assert.ok(OWNER_RULE?.kind === "owner", "TARGET_ARCHITECTURE.yaml has the OWNER-TESTING-LAYERS owner rule");
 assert.deepEqual(OWNER_RULE.owners, ["packages/*/src/testing/**"]);
 const TESTING_IMPORT = new RegExp(OWNER_RULE.pattern);

@@ -151,6 +151,7 @@ export function makeFsSync(): FsService["Service"] {
     syncDirectory: syncDirectoryNode,
     remove: (path, options = {}) => attempt(path, () => fs.rmSync(path, { recursive: options.recursive === true, force: true })),
     move: moveNode,
+    chmod: (path, mode) => attempt(path, () => fs.chmodSync(path, mode)),
     lockScoped: (path) => {
       const owner = ownerToken();
       const acquire = Effect.try({
@@ -266,6 +267,7 @@ export const FsAsyncLive = Layer.effect(
       syncDirectory: syncDirectoryNode,
       remove: (path, options = {}) => fsys.remove(path, { recursive: options.recursive === true, force: true }).pipe(Effect.mapError((e) => fromPlatform(path, e))),
       move: moveNode,
+      chmod: (path, mode) => fsys.chmod(path, mode).pipe(Effect.mapError((e) => fromPlatform(path, e))),
       lockScoped: (path) => {
         const owner = ownerToken();
         const acquire = fsys

@@ -186,6 +186,8 @@ export class FsService extends Context.Service<
     readonly remove: (path: string, options?: { readonly recursive?: boolean }) => Effect.Effect<void, FsError>;
     /** Rename `from` to `to`; across file systems (EXDEV), a copy that keeps symbolic links verbatim, then `from` is removed. */
     readonly move: (from: string, to: string) => Effect.Effect<void, FsError>;
+    /** Set the permission bits (the credential store tightens what an earlier run created, MSN-0457). */
+    readonly chmod: (path: string, mode: number) => Effect.Effect<void, FsError>;
   }
 >()("@jeger-ai/opengantry/FsService") {}
 

@@ -1,9 +1,13 @@
 import { CLI_NAME, REL_ARCHITECTURE_CREDENTIALS_DIR } from "#core/constants.js";
+import { Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
+import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { PlatformLive } from "#git/platform.js";
+import { reportUserFacingError } from "../output/errors.js";
 import { logError, logInfo, setExitCode, writeStdout } from "../output/cli-io.js";
 import {
   emitCliJson,
-  reportCommandError,
   resolveRepoRootAtBoundary,
   runUserCommand,
   runUserCommandAsync,
@@ -68,9 +72,9 @@ function resolveCredCommandRoot(cwd?: string, slot?: string): string | null {
   if (repoRoot === null) return null;
   if (slot !== undefined) {
     try {
-      validateCredentialSlot(slot);
+      runBridgeSync(validateCredentialSlot(slot), bridgePlatform());
     } catch (e) {
-      reportCommandError(e);
+      reportUserFacingError(e, EXIT_CODE.USAGE);
       return null;
     }
   }
@@ -81,7 +85,7 @@ export function runArchPointer(options: ArchOptions = {}): void {
   const repoRoot = resolveRepoRootAtBoundary(options.cwd);
   if (repoRoot === null) return;
   runUserCommand({ exitCode: EXIT_CODE.USAGE }, () => {
-    const pointer = loadArchitecturePointer(repoRoot);
+    const pointer = runBridgeSync(loadArchitecturePointer(repoRoot), bridgePlatform());
     logInfo(summarizeArchitecturePointer(pointer));
   });
 }
@@ -91,9 +95,13 @@ export async function runArchCredSet(options: ArchCredSetOptions): Promise<void>
   if (repoRoot === null) return;
 
   await runUserCommandAsync({ exitCode: EXIT_CODE.USAGE }, async () => {
-    const stdin = await readStdinCredentialPayload();
-    const values = parseCredentialValuesFromStdin(options.kind, stdin);
-    writeArchitectureCredential(repoRoot, options.slot, options.kind, values);
+    await runBridgePromise(
+      Effect.gen(function* () {
+        const values = yield* parseCredentialValuesFromStdin(options.kind, yield* readStdinCredentialPayload());
+        yield* writeArchitectureCredential(repoRoot, options.slot, options.kind, values);
+      }),
+      PlatformLive,
+    );
     logInfo(`gantry arch cred: stored slot=${options.slot} kind=${options.kind}`);
   });
 }
@@ -101,7 +109,7 @@ export async function runArchCredSet(options: ArchCredSetOptions): Promise<void>
 export function runArchCredUnset(options: ArchCredUnsetOptions): void {
   const repoRoot = resolveCredCommandRoot(options.cwd, options.slot);
   if (repoRoot === null) return;
-  if (!removeArchitectureCredential(repoRoot, options.slot)) {
+  if (!runBridgeSync(removeArchitectureCredential(repoRoot, options.slot), bridgePlatform())) {
     logError(`gantry arch cred: slot ${options.slot} not found`);
     setExitCode(EXIT_CODE.USAGE);
     return;
@@ -120,7 +128,7 @@ export async function runArchFetch(options: ArchFetchOptions = {}): Promise<void
   if (repoRoot === null) return;
 
   await runUserCommandAsync({ exitCode: EXIT_CODE.USAGE }, async () => {
-    const result = await fetchExternalArchitecture({ repoRoot });
+    const result = await runBridgePromise(fetchExternalArchitecture({ repoRoot }), PlatformLive);
     if (options.json) {
       writeStdout(JSON.stringify(result, null, 2));
     } else if (result.status === "fetched" && result.body !== undefined) {
@@ -141,10 +149,9 @@ export function runArchCheckCommand(options: ArchCheckOptions = {}): void {
   const wholeTree = files.length === 0;
   if (wholeTree) {
     try {
-      const spec = loadTargetArchitecture(repoRoot);
-      files = walkPerimeterFiles(repoRoot, spec);
+      files = runBridgeSync(Effect.flatMap(loadTargetArchitecture(repoRoot), (spec) => walkPerimeterFiles(repoRoot, spec)), bridgePlatform());
     } catch (e) {
-      reportCommandError(e);
+      reportUserFacingError(e, EXIT_CODE.USAGE);
       return;
     }
     if (files.length === 0) {
@@ -158,7 +165,7 @@ export function runArchCheckCommand(options: ArchCheckOptions = {}): void {
     const { manifest } = loadWorkspace();
     const skill = manifest.skills.gantry ?? Object.values(manifest.skills)[0];
     const manifestTmvcRoots = skill?.tmvc_roots;
-    const result = runArchCheck(repoRoot, files, { manifestTmvcRoots, wholeTree });
+    const result = runBridgeSync(runArchCheck(repoRoot, files, { manifestTmvcRoots, wholeTree }), bridgePlatform());
     let ratchet: RatchetResult | null = null;
     if (options.ratchet) {
       if (!wholeTree) {
@@ -166,7 +173,7 @@ export function runArchCheckCommand(options: ArchCheckOptions = {}): void {
         setExitCode(EXIT_CODE.USAGE);
         return;
       }
-      ratchet = ratchetArchBaseline(loadTargetArchitecture(repoRoot), repoRoot, files, options.allowRaise === true);
+      ratchet = runBridgeSync(Effect.flatMap(loadTargetArchitecture(repoRoot), (spec) => ratchetArchBaseline(spec, repoRoot, files, options.allowRaise === true)), bridgePlatform());
     }
     if (options.json) {
       emitCliJson({ schema_version: 1, ok: result.ok, violations: result.violations, ...(ratchet ? { ratchet: { written: ratchet.written, raised: ratchet.raised, layers: ratchet.layers } } : {}) });
@@ -188,7 +195,7 @@ function formatRatchetHuman(r: RatchetResult): string {
 
 function logCredentialStatus(repoRoot: string, slot?: string): void {
   if (slot) {
-    const record = loadArchitectureCredential(repoRoot, slot);
+    const record = runBridgeSync(loadArchitectureCredential(repoRoot, slot), bridgePlatform());
     if (!record) {
       logInfo(`${CLI_NAME} arch cred: slot ${slot} not stored`);
       return;
@@ -196,13 +203,13 @@ function logCredentialStatus(repoRoot: string, slot?: string): void {
     logInfo(`${CLI_NAME} arch cred: slot=${record.slot} kind=${record.kind} stored_at=${record.stored_at}`);
     return;
   }
-  const slots = listArchitectureCredentialSlots(repoRoot);
+  const slots = runBridgeSync(listArchitectureCredentialSlots(repoRoot), bridgePlatform());
   if (slots.length === 0) {
     logInfo(`${CLI_NAME} arch cred: no slots stored under ${REL_ARCHITECTURE_CREDENTIALS_DIR}`);
     return;
   }
   for (const s of slots) {
-    const record = loadArchitectureCredential(repoRoot, s);
+    const record = runBridgeSync(loadArchitectureCredential(repoRoot, s), bridgePlatform());
     if (!record) continue;
     logInfo(`  - ${record.slot} (${record.kind}, ${record.stored_at})`);
   }

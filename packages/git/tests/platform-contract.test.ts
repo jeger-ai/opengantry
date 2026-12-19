@@ -4,7 +4,7 @@
 // live layers, where a real git answers; the test layer's ProcService answers the same process cases from a script.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -232,6 +232,9 @@ for (const { name, layer, async, live } of LAYERS) {
           yield* fsys.remove(`${dir}/u`, { recursive: true });
           assert.equal(yield* fsys.stat(`${dir}/u`), null);
           yield* fsys.remove(`${dir}/u`);
+          yield* fsys.chmod(`${dir}/d/a.json`, 0o600);
+          if (live) assert.equal(statSync(`${dir}/d/a.json`).mode & 0o777, 0o600);
+          assert.equal((yield* Effect.flip(fsys.chmod(`${dir}/none`, 0o600)))._tag, "NotFound");
           return f;
         }),
       );

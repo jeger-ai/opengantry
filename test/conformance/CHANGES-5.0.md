@@ -13,6 +13,7 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `upgrade-plan.fresh-init` | 5.0.0-next.1 release | exit 0, `from_version` and `to_version` `4.1.1` | exit 0, both `5.0.0-next.1` | MSN-0444 sets the prerelease version; nothing else changes |
 | `verify.sarif.mission-pass` | 5.0.0-next.1 release | exit 0, the SARIF tool `version` `4.1.1` | exit 0, `5.0.0-next.1` | MSN-0444 sets the prerelease version; nothing else changes |
 | `harness` | 5.0.0-next.1 release | `<SEMVER>` matches `vX.Y.Z` and a bare `X.Y.Z` | both also match a semver prerelease (`5.0.0-next.1`) | MSN-0444: the doctor and upgrade-plan messages print the prerelease version; no golden changed |
+| `arch-cred-set.no-stdin.fresh-init` | S3.6a (MSN-0457) | exit 2, `stderr_codes` `[]` | exit 2, `stderr_codes` `[GXT_ARCH_CREDENTIAL_INVALID]` | the arch errors became refusals (owner decision): the empty-stdin message now carries its code; message and exit code unchanged |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

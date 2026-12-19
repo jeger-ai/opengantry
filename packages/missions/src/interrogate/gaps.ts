@@ -1,5 +1,7 @@
 import { normalizeRepoRelativePath } from "#core/posix-path.js";
-import { layerForFile, loadTargetArchitecture, resolveArchScanRoots, fileMatchesScanRoots } from "../arch/target-architecture.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { layerForFile, loadTargetArchitecture, resolveArchScanRoots, fileMatchesScanRoots, type TargetArchitectureSpec } from "../arch/target-architecture.js";
 import { findForbiddenZoneHits } from "../legislate/legislate-forbidden-zone.js";
 import { triageIntent, isTriageEscalated } from "../triage-logic.js";
 import type { Manifest } from "#core/manifest.js";
@@ -77,7 +79,7 @@ function collectForbiddenZoneFindings(
 function bucketPathByTier(
   tierBuckets: Map<string, string[]>,
   manifest: Manifest,
-  archSpec: ReturnType<typeof loadTargetArchitecture> | null,
+  archSpec: TargetArchitectureSpec | null,
   scanRoots: string[],
   raw: string,
 ): void {
@@ -120,9 +122,9 @@ function collectUndefinedBoundaryFindings(
     );
   }
 
-  let archSpec: ReturnType<typeof loadTargetArchitecture> | null;
+  let archSpec: TargetArchitectureSpec | null;
   try {
-    archSpec = loadTargetArchitecture(root);
+    archSpec = runBridgeSync(loadTargetArchitecture(root), bridgePlatform());
   } catch {
     archSpec = null;
   }

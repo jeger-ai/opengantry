@@ -47,7 +47,7 @@ const PREPARE: Readonly<Record<LawFileId, (doc: unknown) => Migrated>> = {
     if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error(`${LAW_FILES.config.json} must be an object`);
     return { doc, changes: [] };
   },
-  "architecture-pointer": (doc) => ({ doc: validateArchitecturePointer(doc), changes: [] }),
+  "architecture-pointer": (doc) => ({ doc: runBridgeSync(validateArchitecturePointer(doc), bridgePlatform()), changes: [] }),
   "policy-pointer": (doc) => ({ doc: runBridgeSync(parsePolicyPointerDocument(LAW_FILES["policy-pointer"].json, doc), bridgePlatform()), changes: [] }),
 };
 
