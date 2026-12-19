@@ -167,7 +167,7 @@ export function openHostBroker(repo: HostRepo, policyFile: string, host: Partial
   const journalFile = runBridgeSync(admissionJournalPath(repo.root), bridgePlatform())!;
   const { journal, records } = runBridgeSync(AdmissionJournalFile.open(journalFile), bridgePlatform());
   const dir = privateDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "og-host-private-"));
-  const broker = new AdmissionBroker({
+  const broker = runBridgeSync(AdmissionBroker.make({
     root: repo.root,
     host: HOST,
     policyFile,
@@ -182,7 +182,7 @@ export function openHostBroker(repo: HostRepo, policyFile: string, host: Partial
       git: host.git ?? { binary: repo.shim, transport: () => repo.bare, allowFileTransport: true },
       ...host,
     },
-  });
+  }), bridgePlatform());
   return { broker, journal, journalFile, privateDir: dir };
 }
 

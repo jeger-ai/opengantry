@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runBridgePromise } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 // MSN-0438 (#400 S2.6): the admission broker's socket lives in a Scope (A2.9, trust row "admission broker socket
@@ -166,7 +168,7 @@ for (const cgroup of ["the host's cgroup", "no delegated cgroup"] as const) for 
     try {
       const ready = path.join(root, "ready");
       const script = `sleep 30 >/dev/null 2>&1 & echo "$$ $!" > ready.tmp && mv ready.tmp ready; ${ending === "exits" ? "exit 0" : "wait"}`;
-      const running = broker.handle(spawnMessage(broker, root, ["/bin/sh", "-c", script]));
+      const running = runBridgePromise(broker.handle(spawnMessage(broker, root, ["/bin/sh", "-c", script])), PlatformLive);
       for (let i = 0; i < 400 && !fs.existsSync(ready); i++) await new Promise((r) => setTimeout(r, 10));
       const [shell, sleeper] = fs.readFileSync(ready, "utf8").trim().split(" ").map(Number);
       if (ending === "is revoked") broker.revoke();

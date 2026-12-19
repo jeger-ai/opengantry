@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runBridgePromise } from "#core/run-bridge.js";
 /**
  * Host brokers across the broker's lifetime (issue #356; PR #376 review round 5): `close` waits for a dispatch still in
  * flight before it releases the instance lock, a restart with another state dir reconciles a create by the floor its
@@ -95,7 +97,7 @@ async function closeDuringCreate(fake: FakeGitHub, send: (running: Awaited<Retur
 test("close waits for a dispatch still in flight, and only then releases the instance lock", async () => {
   await withFake(async (fake) => {
     // A dispatch no connection holds open: close must wait for the dispatch itself, not for the connections.
-    const r = await closeDuringCreate(fake, (running, msg) => void running.broker.handle(msg));
+    const r = await closeDuringCreate(fake, (running, msg) => void runBridgePromise(running.broker.handle(msg), PlatformLive));
     assert.equal(r.posts, 1);
     assert.equal(r.before.closed, false, "close waits for the dispatch");
     assert.equal(r.before.lockHeld, true, "the lock is held while the create may still be sent and journaled");
@@ -126,19 +128,19 @@ test("delivery.mutate: a restart with another state dir reconciles by the journa
     const first = await serveHost(repo, hostState(fake));
     const msg = pullMessage(first.broker, PR, fake.host);
     const { operationId, attemptId } = msg.request as { operationId: string; attemptId: string };
-    assert.equal((await first.broker.handle(msg)).state, "unknown");
+    assert.equal((await runBridgePromise(first.broker.handle(msg), PlatformLive)).state, "unknown");
     await first.close();
     // The operator restarts with another GANTRY_STATE_DIR: the journal (under the git dir) is the same, the state is not.
     const second = await serveHost(repo, hostState(fake));
     try {
       assert.equal(second.broker.attemptState(operationId, attemptId), "unknown");
-      const rec = await second.broker.handle({ type: "reconcile", request: msg.request, args: msg.args });
+      const rec = await runBridgePromise(second.broker.handle({ type: "reconcile", request: msg.request, args: msg.args }), PlatformLive);
       assert.equal(rec.refusal, "reconcile_inconclusive", JSON.stringify(rec));
       assert.equal(second.broker.attemptState(operationId, attemptId), "unknown", "the POST may have been sent: never reconciled-failed");
       assert.equal(second.broker.prepare({ kind: "delivery.mutate", operationId }).ok, false, "no new attempt, so no second create");
       // The create completes on GitHub after all, and is closed: above the journaled floor (0), it is ours.
       fake.addPull({ head: PR.head, base: PR.base, title: PR.title, body: PR.body, state: "closed" });
-      const later = await second.broker.handle({ type: "reconcile", request: msg.request, args: msg.args });
+      const later = await runBridgePromise(second.broker.handle({ type: "reconcile", request: msg.request, args: msg.args }), PlatformLive);
       assert.equal(later.state, "reconciled-confirmed", JSON.stringify(later));
       assert.equal(fake.posts, 1);
     } finally {
@@ -157,12 +159,12 @@ test("delivery.mutate: an oversized answer to the create is abandoned while it i
     fake.postMode = "oversized-after-create";
     const msg = pullMessage(broker, PR, fake.host);
     const started = Date.now();
-    const res = await broker.handle(msg);
+    const res = await runBridgePromise(broker.handle(msg), PlatformLive);
     assert.equal(res.state, "unknown", JSON.stringify(res));
     assert.match(res.detail ?? "", /too large/);
     assert.ok(Date.now() - started < 30_000, "refused while reading, before any timeout");
     fake.postMode = "normal";
-    const rec = await broker.handle({ type: "reconcile", request: msg.request, args: msg.args });
+    const rec = await runBridgePromise(broker.handle({ type: "reconcile", request: msg.request, args: msg.args }), PlatformLive);
     assert.equal(rec.state, "reconciled-confirmed", JSON.stringify(rec));
     assert.equal(fake.posts, 1, "never a second create");
   });
@@ -174,7 +176,7 @@ test("gantry admission reconcile --assume-failed prints that it is an unchecked 
   fs.writeFileSync(path.join(repo.shimDir, "reject"), "error: failed to push some refs\n");
   const msg = publishMessage(broker, { remote: "origin", branch: "feature/w", commit: repo.head }, null);
   const { operationId, attemptId } = msg.request as { operationId: string; attemptId: string };
-  return broker.handle(msg).then((res) => {
+  return runBridgePromise(broker.handle(msg), PlatformLive).then((res) => {
     assert.equal(res.state, "unknown");
     const env = gitChildEnv({ GANTRY_STATE_DIR: path.join(repo.outside, "state") });
     const run = spawnSync(process.execPath, [CLI, "admission", "reconcile", "--assume-failed", `${operationId}/${attemptId}`], { cwd: repo.root, env, encoding: "utf8" });
