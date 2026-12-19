@@ -1,3 +1,6 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgePromise } from "#core/run-bridge.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 /**
  * The first typed host brokers (issue #356, owner decision Q7; ADM01, ADM04, ADM06): `git.publish` pushes one exact
  * commit to a non-default branch of the configured GitHub repository, and `delivery.mutate` creates one pull request.
@@ -49,10 +52,10 @@ import { admissionDigest } from "#core/admission.js";
 import { decodeStrict } from "#core/schemas/issues.js";
 import type { AdmissionReasonCode, AdmissionRequest } from "#core/schemas/admission-schema.js";
 import type { DispatchCheck, DispatchOutcome } from "./dispatch.js";
-import { GitHubAmbiguousError, GitHubClient, GitHubRefusedError, type GitHubPull } from "./github-client.js";
+import { GitHubAmbiguous, GitHubClient, GitHubRefused, type GitHubPull } from "./github-client.js";
 import { branchMatches, configuredApiHost, configuredRemote, canonicalRemoteUrl, validBranchName, type HostConfig } from "./host-config.js";
-import { HostCredentialError, type HostCredentialProvider, type SecretToken } from "./host-credentials.js";
-import { CandidateRepoError, candidateRemoteUrls, copyObjects, pinnedCommonDir } from "./host-git-objects.js";
+import { type HostCredentialProvider, isHostCredentialRefusal, type SecretToken } from "./host-credentials.js";
+import { candidateRemoteUrls, copyObjects, isCandidateRepoRefusal, pinnedCommonDir } from "./host-git-objects.js";
 
 type PublishRequest = Extract<AdmissionRequest, { kind: "git.publish" }>;
 type MutateRequest = Extract<AdmissionRequest, { kind: "delivery.mutate" }>;
@@ -240,7 +243,7 @@ async function openGitSession(privateDir: string, ctx: HostBrokerContext, token:
     const readEnv = gitEnv(dir, null, protocols);
     const init = await runGit(binary, ["init", "-q", "--bare", "."], dir, readEnv, DEFAULT_READ_TIMEOUT_MS);
     if (init.status !== 0) throw new Error(`git init: ${firstLine(init.stderr) || init.spawnError}`);
-    if (objectsFrom !== null) copyObjects(objectsFrom, path.join(dir, "objects"));
+    if (objectsFrom !== null) runBridgeSync(copyObjects(objectsFrom, path.join(dir, "objects")), bridgePlatform());
     for (const f of ["alternates", "http-alternates"]) if (fs.existsSync(path.join(dir, "objects", "info", f))) throw new Error(`the private repository has objects/info/${f}`);
     return { dir, url, env, binary, remove };
   } catch (err) {
@@ -266,7 +269,7 @@ async function readRemote(s: GitSession, ref: string, timeoutMs: number): Promis
 
 /** The candidate's remote `name` must be the configured repository: its `url` lines, parsed without running git. */
 function checkRemoteName(commonDir: string, name: string, ctx: HostBrokerContext): string | null {
-  const urls = candidateRemoteUrls(commonDir, name);
+  const urls = runBridgeSync(candidateRemoteUrls(commonDir, name), bridgePlatform());
   if (urls.length === 0) return `the repository has no remote ${name}`;
   for (const url of urls) {
     if (canonicalRemoteUrl(url) !== configuredRemote(ctx.config)) return `remote ${name} (${canonicalRemoteUrl(url) ?? "an unrecognized URL"}) is not the configured repository ${configuredRemote(ctx.config)}`;
@@ -276,9 +279,9 @@ function checkRemoteName(commonDir: string, name: string, ctx: HostBrokerContext
 
 async function token(ctx: HostBrokerContext): Promise<SecretToken | { detail: string }> {
   try {
-    return await ctx.credentials.token();
+    return await runBridgePromise(ctx.credentials.token(), bridgePlatform());
   } catch (err) {
-    return { detail: err instanceof HostCredentialError ? err.message : `the host credential: ${err instanceof Error ? err.message : String(err)}` };
+    return { detail: isHostCredentialRefusal(err) ? err.message : `the host credential: ${err instanceof Error ? err.message : String(err)}` };
   }
 }
 
@@ -309,11 +312,11 @@ async function preflightPublish(r: PublishRequest, a: PublishArgs, privateDir: s
   const res = r.resourceIdentity;
   let commonDir: string;
   try {
-    commonDir = pinnedCommonDir(ctx.gitDir);
+    commonDir = runBridgeSync(pinnedCommonDir(ctx.gitDir), bridgePlatform());
     const remoteProblem = checkRemoteName(commonDir, a.remote, ctx);
     if (remoteProblem !== null) return refuse(remoteProblem);
   } catch (err) {
-    if (err instanceof CandidateRepoError) return refuse(err.message);
+    if (isCandidateRepoRefusal(err)) return refuse(err.message);
     throw err;
   }
   const t = await token(ctx);
@@ -398,7 +401,7 @@ async function preflightPull(r: HostRequest, a: PullArgs, ctx: HostBrokerContext
   // refuses with nothing journaled beyond the decision, and the floor it yields is bound into the intent record.
   let all: GitHubPull[];
   try {
-    all = await client.listPulls(t, repo, a.head, a.base, "all");
+    all = await runBridgePromise(client.listPulls(t, repo, a.head, a.base, "all"), bridgePlatform());
   } catch (err) {
     return refuse(`looking up existing pull requests failed: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -407,17 +410,17 @@ async function preflightPull(r: HostRequest, a: PullArgs, ctx: HostBrokerContext
   const run = async (): Promise<DispatchOutcome> => {
     if (existing !== undefined) return outcome("confirmed", existingDetail(existing, a), pullResult(existing, true, a), pullEvidence(existing, true, a));
     try {
-      const created = await client.createPull(t, repo, a);
+      const created = await runBridgePromise(client.createPull(t, repo, a), bridgePlatform());
       return outcome("confirmed", `created pull request #${created.number}`, pullResult(created, false, a), pullEvidence(created, false, a));
     } catch (err) {
-      if (err instanceof GitHubRefusedError) {
+      if (err instanceof GitHubRefused) {
         if (err.status === 422 && /already exists/i.test(err.githubMessage)) {
-          const again = await client.listPulls(t, repo, a.head, a.base, "open").catch(() => [] as GitHubPull[]);
+          const again = await runBridgePromise(client.listPulls(t, repo, a.head, a.base, "open"), bridgePlatform()).catch(() => [] as GitHubPull[]);
           if (again.length > 0) return outcome("confirmed", existingDetail(again[0]!, a), pullResult(again[0]!, true, a), pullEvidence(again[0]!, true, a));
         }
         return outcome("failed", `GitHub refused the pull request: ${err.message}`, { status: err.status }, { status: err.status });
       }
-      const ambiguity = err instanceof GitHubAmbiguousError ? err.ambiguity : "lost-acknowledgement";
+      const ambiguity = err instanceof GitHubAmbiguous ? err.ambiguity : "lost-acknowledgement";
       return outcome("unknown", `the create request got no definite answer (${err instanceof Error ? err.message : String(err)}); reconcile by lookup, never by a second create`, {}, { ambiguity }, ambiguity);
     }
   };
@@ -488,7 +491,7 @@ export async function reconcileHost(r: HostRequest, args: unknown, privateDir: s
   const client = new GitHubClient({ apiBaseUrl: ctx.config.github.apiBaseUrl, timeoutMs: ctx.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS });
   let all: GitHubPull[];
   try {
-    all = await client.listPulls(t, ctx.config.github.repository, a.head, a.base, "all");
+    all = await runBridgePromise(client.listPulls(t, ctx.config.github.repository, a.head, a.base, "all"), bridgePlatform());
   } catch (err) {
     return inconclusive(`looking up the pull request failed: ${err instanceof Error ? err.message : String(err)}`);
   }

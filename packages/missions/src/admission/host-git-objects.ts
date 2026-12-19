@@ -14,9 +14,17 @@
  *   symlink or a non-regular file is skipped, and a file with more than one link refuses the publish (its other name
  *   may be a file the sandbox cannot read). The caller then proves the commit's closure is complete in the copy.
  * - The remote's URLs come from `<common>/config` by a minimal parser: no `include`/`includeIf`, no `insteadOf`.
+ *
+ * MSN-0454 (#400 S3.4b): the exported reads are Effects. Their fd-held reads stay node:fs on purpose (owner decision:
+ * the directory pinning through `/proc/self/fd` and the fd-relative opens are the TOCTOU defence), each run inside the
+ * Effect; CandidateRepoError became the GXT_ADMISSION_CANDIDATE_REPO refusal, its messages unchanged (A3.8).
  */
 import fs from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { type RefusalOf, refusal } from "#core/refusal.js";
 
 const C = fs.constants;
 const fdPath = (fd: number, name?: string): string => (name === undefined ? `/proc/self/fd/${fd}` : `/proc/self/fd/${fd}/${name}`);
@@ -27,7 +35,24 @@ const MAX_OBJECT_COPY_BYTES = 8 * 1024 ** 3;
 const MAX_CONFIG_BYTES = 1024 * 1024;
 const COPY_CHUNK = 1024 * 1024;
 
-export class CandidateRepoError extends Error {}
+/** The candidate repository cannot be read safely: what the broker refuses a publish with. */
+export type CandidateRepoRefusal = RefusalOf<typeof GXT_ERROR.ADMISSION_CANDIDATE_REPO>;
+
+const candidateRepo = (message: string): CandidateRepoRefusal => refusal(GXT_ERROR.ADMISSION_CANDIDATE_REPO, message, { exitCode: EXIT_CODE.FAILURE });
+
+/** Whether `e` is the candidate-repository refusal. */
+export const isCandidateRepoRefusal = (e: unknown): e is CandidateRepoRefusal => (e as { gxtCode?: string } | null)?.gxtCode === GXT_ERROR.ADMISSION_CANDIDATE_REPO;
+
+/** A hardened read run inside the Effect: its refusal fails it, anything else stays the defect it was. */
+function hardened<A>(f: () => A): Effect.Effect<A, CandidateRepoRefusal> {
+  return Effect.suspend(() => {
+    try {
+      return Effect.succeed(f());
+    } catch (e) {
+      return isCandidateRepoRefusal(e) ? Effect.fail(e) : Effect.die(e);
+    }
+  });
+}
 
 function closeQuietly(fd: number | null): void {
   if (fd === null) return;
@@ -44,12 +69,12 @@ function holdDir(physical: string): number {
   try {
     fd = fs.openSync(physical, C.O_RDONLY | C.O_DIRECTORY | C.O_NOFOLLOW);
     const held = fs.readlinkSync(fdPath(fd));
-    if (held !== physical) throw new CandidateRepoError(`${physical} resolves to ${held}`);
+    if (held !== physical) throw candidateRepo(`${physical} resolves to ${held}`);
     return fd;
   } catch (err) {
     closeQuietly(fd);
-    if (err instanceof CandidateRepoError) throw err;
-    throw new CandidateRepoError(`${physical}: ${errCode(err) === "ELOOP" ? "a symlink" : errCode(err)}`);
+    if (isCandidateRepoRefusal(err)) throw err;
+    throw candidateRepo(`${physical}: ${errCode(err) === "ELOOP" ? "a symlink" : errCode(err)}`);
   }
 }
 
@@ -70,12 +95,12 @@ function readSmallFileAt(dirFd: number, name: string, max: number, where: string
     fd = fs.openSync(fdPath(dirFd, name), C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK);
   } catch (err) {
     if (errCode(err) === "ENOENT") return null;
-    throw new CandidateRepoError(`${where}/${name}: ${errCode(err) === "ELOOP" ? "a symlink" : errCode(err)}`);
+    throw candidateRepo(`${where}/${name}: ${errCode(err) === "ELOOP" ? "a symlink" : errCode(err)}`);
   }
   try {
     const st = fs.fstatSync(fd);
-    if (!st.isFile()) throw new CandidateRepoError(`${where}/${name} is not a regular file`);
-    if (st.size > max) throw new CandidateRepoError(`${where}/${name} is larger than ${max} bytes`);
+    if (!st.isFile()) throw candidateRepo(`${where}/${name} is not a regular file`);
+    if (st.size > max) throw candidateRepo(`${where}/${name} is larger than ${max} bytes`);
     return fs.readFileSync(fd, "utf8");
   } finally {
     closeQuietly(fd);
@@ -96,12 +121,12 @@ function readNoFollow(file: string, max: number): string {
   try {
     fd = fs.openSync(file, C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK);
     const st = fs.fstatSync(fd);
-    if (!st.isFile()) throw new CandidateRepoError(`${file} is not a regular file`);
-    if (st.size > max) throw new CandidateRepoError(`${file} is larger than ${max} bytes`);
+    if (!st.isFile()) throw candidateRepo(`${file} is not a regular file`);
+    if (st.size > max) throw candidateRepo(`${file} is larger than ${max} bytes`);
     return fs.readFileSync(fd, "utf8");
   } catch (err) {
-    if (err instanceof CandidateRepoError) throw err;
-    throw new CandidateRepoError(`${file}: ${errCode(err) === "ELOOP" ? "a symlink" : errCode(err)}`);
+    if (isCandidateRepoRefusal(err)) throw err;
+    throw candidateRepo(`${file}: ${errCode(err) === "ELOOP" ? "a symlink" : errCode(err)}`);
   } finally {
     closeQuietly(fd);
   }
@@ -118,30 +143,30 @@ function readNoFollow(file: string, max: number): string {
  *   `<common>`. Anything else (a submodule's `modules/` dir, another repository, another repository's worktree entry)
  *   refuses.
  */
-export function brokerGitDir(root: string): string {
+function brokerGitDirSync(root: string): string {
   const dotGit = path.join(root, ".git");
   let st: fs.Stats;
   try {
     st = fs.lstatSync(dotGit);
   } catch (err) {
-    throw new CandidateRepoError(`${dotGit}: ${errCode(err)}; not a git work tree`);
+    throw candidateRepo(`${dotGit}: ${errCode(err)}; not a git work tree`);
   }
   if (st.isDirectory()) return dotGit;
-  if (!st.isFile()) throw new CandidateRepoError(`${dotGit} is neither a directory nor a regular file (a symlink?); refusing to guess the git dir`);
+  if (!st.isFile()) throw candidateRepo(`${dotGit} is neither a directory nor a regular file (a symlink?); refusing to guess the git dir`);
   const lines = readNoFollow(dotGit, 4096).split(/\r?\n/).filter((l) => l.trim() !== "");
   const m = lines.length === 1 ? /^gitdir: (.+)$/.exec(lines[0]!) : null;
-  if (m === null) throw new CandidateRepoError(`${dotGit} does not hold exactly one gitdir: line`);
+  if (m === null) throw candidateRepo(`${dotGit} does not hold exactly one gitdir: line`);
   const target = realOrNull(path.resolve(root, m[1]!.trim()));
-  if (target === null) throw new CandidateRepoError(`${dotGit} names ${m[1]!.trim()}, which does not exist`);
+  if (target === null) throw candidateRepo(`${dotGit} names ${m[1]!.trim()}, which does not exist`);
   const common = path.dirname(path.dirname(target));
   if (path.basename(path.dirname(target)) !== "worktrees" || !fs.lstatSync(target).isDirectory()) {
-    throw new CandidateRepoError(`${dotGit} names ${target}, which is not a linked worktree entry (<common>/worktrees/<name>); refusing`);
+    throw candidateRepo(`${dotGit} names ${target}, which is not a linked worktree entry (<common>/worktrees/<name>); refusing`);
   }
   const back = readNoFollow(path.join(target, "gitdir"), 4096).split("\n")[0]!.trim();
   const backReal = realOrNull(path.resolve(target, back));
-  if (backReal !== dotGit) throw new CandidateRepoError(`${target}/gitdir points at ${backReal ?? back}, not ${dotGit}: that worktree entry belongs to another work tree; refusing`);
+  if (backReal !== dotGit) throw candidateRepo(`${target}/gitdir points at ${backReal ?? back}, not ${dotGit}: that worktree entry belongs to another work tree; refusing`);
   const named = readNoFollow(path.join(target, "commondir"), 4096).split("\n")[0]!.trim();
-  if (realOrNull(path.resolve(target, named)) !== common) throw new CandidateRepoError(`${target}/commondir does not name ${common}; refusing`);
+  if (realOrNull(path.resolve(target, named)) !== common) throw candidateRepo(`${target}/commondir does not name ${common}; refusing`);
   return target;
 }
 
@@ -149,7 +174,7 @@ export function brokerGitDir(root: string): string {
  * The common dir of the broker's git dir. `gitDir` is the physical path the broker resolved at start; the result is
  * `gitDir` itself, or its linked-worktree parent when a `commondir` file names exactly that.
  */
-export function pinnedCommonDir(gitDir: string): string {
+function pinnedCommonDirSync(gitDir: string): string {
   const fd = holdDir(gitDir);
   try {
     const content = readSmallFileAt(fd, "commondir", 4096, gitDir);
@@ -160,9 +185,9 @@ export function pinnedCommonDir(gitDir: string): string {
     try {
       physical = fs.realpathSync(path.resolve(gitDir, named));
     } catch {
-      throw new CandidateRepoError(`${gitDir}/commondir names ${named}, which does not exist`);
+      throw candidateRepo(`${gitDir}/commondir names ${named}, which does not exist`);
     }
-    if (physical !== expected) throw new CandidateRepoError(`${gitDir}/commondir points at ${physical}, not ${expected ?? "nothing (this git dir is not a linked worktree)"}; refusing to read objects from another repository`);
+    if (physical !== expected) throw candidateRepo(`${gitDir}/commondir points at ${physical}, not ${expected ?? "nothing (this git dir is not a linked worktree)"}; refusing to read objects from another repository`);
     return expected;
   } finally {
     closeQuietly(fd);
@@ -184,15 +209,15 @@ function copyFileAt(dirFd: number, name: string, dest: string, budget: { left: n
     if (!st.isFile()) return false;
     // A second name for the file may be one the sandbox cannot read (an owner can hardlink their own unreadable file,
     // even under protected_hardlinks=1); the copy would then export it. `git clone --local` hardlinks objects too.
-    if (st.nlink > 1) throw new CandidateRepoError(`${name} has ${st.nlink} links (a hardlink, as \`git clone --local\` makes); run \`git repack -a -d\` in the repository so its objects have one link each, then retry`);
-    if (st.size > budget.left) throw new CandidateRepoError(`the repository's objects exceed ${MAX_OBJECT_COPY_BYTES} bytes; refusing to copy them`);
+    if (st.nlink > 1) throw candidateRepo(`${name} has ${st.nlink} links (a hardlink, as \`git clone --local\` makes); run \`git repack -a -d\` in the repository so its objects have one link each, then retry`);
+    if (st.size > budget.left) throw candidateRepo(`the repository's objects exceed ${MAX_OBJECT_COPY_BYTES} bytes; refusing to copy them`);
     budget.left -= st.size;
     out = fs.openSync(dest, C.O_WRONLY | C.O_CREAT | C.O_EXCL | C.O_NOFOLLOW, 0o444);
     const buf = Buffer.alloc(COPY_CHUNK);
     for (let pos = 0; ; ) {
       const n = fs.readSync(src, buf, 0, buf.length, pos);
       if (n === 0) break;
-      if (pos + n > st.size) throw new CandidateRepoError(`${name} grew while it was copied`);
+      if (pos + n > st.size) throw candidateRepo(`${name} grew while it was copied`);
       fs.writeSync(out, buf, 0, n);
       pos += n;
     }
@@ -208,7 +233,7 @@ const LOOSE_FILE = /^(?:[0-9a-f]{38}|[0-9a-f]{62})$/;
 const PACK_FILE = /^pack-(?:[0-9a-f]{40}|[0-9a-f]{64})\.(?:pack|idx)$/;
 
 /** Copy the candidate's loose and packed objects into `destObjects` (a broker-private `objects` dir). */
-export function copyObjects(commonDir: string, destObjects: string, maxBytes = MAX_OBJECT_COPY_BYTES): { copied: number; skipped: number } {
+function copyObjectsSync(commonDir: string, destObjects: string, maxBytes: number): { copied: number; skipped: number } {
   const budget = { left: maxBytes };
   let copied = 0;
   let skipped = 0;
@@ -216,7 +241,7 @@ export function copyObjects(commonDir: string, destObjects: string, maxBytes = M
   let objects: number | null = null;
   try {
     objects = holdSubdir(top, "objects");
-    if (objects === null) throw new CandidateRepoError(`${commonDir}/objects is missing or not a real directory`);
+    if (objects === null) throw candidateRepo(`${commonDir}/objects is missing or not a real directory`);
     for (const name of fs.readdirSync(fdPath(objects))) {
       const files = LOOSE_DIR.test(name) ? LOOSE_FILE : name === "pack" ? PACK_FILE : null;
       if (files === null) continue;
@@ -281,7 +306,7 @@ function remoteUrlsIn(configText: string, name: string): string[] {
 }
 
 /** The URLs of remote `name` in the candidate's `<common>/config`, read through a held directory. */
-export function candidateRemoteUrls(commonDir: string, name: string): string[] {
+function candidateRemoteUrlsSync(commonDir: string, name: string): string[] {
   const fd = holdDir(commonDir);
   try {
     const text = readSmallFileAt(fd, "config", MAX_CONFIG_BYTES, commonDir);
@@ -290,3 +315,16 @@ export function candidateRemoteUrls(commonDir: string, name: string): string[] {
     closeQuietly(fd);
   }
 }
+
+/** {@link brokerGitDirSync} as an Effect: the git dir of the work tree at `root`, resolved without running git. */
+export const brokerGitDir = (root: string): Effect.Effect<string, CandidateRepoRefusal> => hardened(() => brokerGitDirSync(root));
+
+/** {@link pinnedCommonDirSync} as an Effect: the common dir of the broker's git dir. */
+export const pinnedCommonDir = (gitDir: string): Effect.Effect<string, CandidateRepoRefusal> => hardened(() => pinnedCommonDirSync(gitDir));
+
+/** {@link copyObjectsSync} as an Effect: copy the candidate's object files into `destObjects`. */
+export const copyObjects = (commonDir: string, destObjects: string, maxBytes = MAX_OBJECT_COPY_BYTES): Effect.Effect<{ copied: number; skipped: number }, CandidateRepoRefusal> =>
+  hardened(() => copyObjectsSync(commonDir, destObjects, maxBytes));
+
+/** {@link candidateRemoteUrlsSync} as an Effect: one remote's URLs from `<common>/config`. */
+export const candidateRemoteUrls = (commonDir: string, name: string): Effect.Effect<string[], CandidateRepoRefusal> => hardened(() => candidateRemoteUrlsSync(commonDir, name));

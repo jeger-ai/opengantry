@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgePromise } from "#core/run-bridge.js";
 /**
  * The first typed host brokers (issue #356, owner decision Q7; ADM01, ADM04, ADM06, ADM-T04), offline: `git.publish`
  * pushes to a local bare repository, `delivery.mutate` talks to a fake GitHub API on 127.0.0.1. Every refusal happens
@@ -11,7 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { buildAdmissionRequest } from "#missions/admission/client.js";
-import { GitHubActionsOidcCredentialProvider, GitHubAppCredentialProvider, HostCredentialError, SecretToken } from "#missions/admission/host-credentials.js";
+import { GitHubActionsOidcCredentialProvider, GitHubAppCredentialProvider, isHostCredentialRefusal, SecretToken } from "#missions/admission/host-credentials.js";
 import { canonicalRemoteUrl, branchMatches, hostConfigSchema } from "#missions/admission/host-config.js";
 import { BrokerSetupError, loadHostBrokers, startBroker } from "#missions/admission/serve.js";
 import { CONTRACT_DIGEST, journalTrail, openBroker, template } from "./fixtures.js";
@@ -612,8 +614,8 @@ function stateWithKey(fake: FakeGitHub, mode = 0o600): string {
 test("GitHub App credentials: a signed JWT buys an installation token scoped to the repository and two permissions, cached in memory", async () => {
   await withFake(async (fake) => {
     const provider = new GitHubAppCredentialProvider({ ...appSettings(fake), stateRoot: stateWithKey(fake) });
-    const t1 = await provider.token();
-    const t2 = await provider.token();
+    const t1 = await runBridgePromise(provider.token(), bridgePlatform());
+    const t2 = await runBridgePromise(provider.token(), bridgePlatform());
     assert.equal(fake.tokenRequests.length, 1, "cached in memory for its short TTL");
     assert.equal(t1.reveal(), fake.issued[0]);
     assert.equal(t2.reveal(), t1.reveal());
@@ -630,29 +632,29 @@ test("GitHub App credentials: a token granted more than was asked is refused", a
   await withFake(async (fake) => {
     fake.extraPermission = true;
     const provider = new GitHubAppCredentialProvider({ ...appSettings(fake), stateRoot: stateWithKey(fake) });
-    await assert.rejects(provider.token(), (e: unknown) => e instanceof HostCredentialError && /administration/.test(e.message) && !e.message.includes(fake.issued[0]!));
+    await assert.rejects(runBridgePromise(provider.token(), bridgePlatform()), (e: unknown) => isHostCredentialRefusal(e) && /administration/.test(e.message) && !e.message.includes(fake.issued[0]!));
   });
 });
 
 test("GitHub App credentials: a key file readable by group or others, a symlink, or one outside the state dir is refused", async () => {
   await withFake(async (fake) => {
     const loose = new GitHubAppCredentialProvider({ ...appSettings(fake), stateRoot: stateWithKey(fake, 0o644) });
-    await assert.rejects(loose.token(), (e: unknown) => e instanceof HostCredentialError && e.code === "key_file" && /0600/.test(e.message));
+    await assert.rejects(runBridgePromise(loose.token(), bridgePlatform()), (e: unknown) => isHostCredentialRefusal(e) && e.gxtCode === "GXT_ADMISSION_HOST_KEY_FILE" && /0600/.test(e.message));
     const stateRoot = stateWithKey(fake);
     fs.renameSync(path.join(stateRoot, "github-app.pem"), path.join(stateRoot, "real.pem"));
     fs.symlinkSync(path.join(stateRoot, "real.pem"), path.join(stateRoot, "github-app.pem"));
     const linked = new GitHubAppCredentialProvider({ ...appSettings(fake), stateRoot });
-    await assert.rejects(linked.token(), (e: unknown) => e instanceof HostCredentialError && e.code === "key_file");
+    await assert.rejects(runBridgePromise(linked.token(), bridgePlatform()), (e: unknown) => isHostCredentialRefusal(e) && e.gxtCode === "GXT_ADMISSION_HOST_KEY_FILE");
     const outside = stateWithKey(fake);
     const escaped = new GitHubAppCredentialProvider({ ...appSettings(fake), privateKeyFile: path.join(outside, "github-app.pem"), stateRoot: stateWithKey(fake) });
-    await assert.rejects(escaped.token(), (e: unknown) => e instanceof HostCredentialError && e.code === "key_file" && /state dir/.test(e.message));
+    await assert.rejects(runBridgePromise(escaped.token(), bridgePlatform()), (e: unknown) => isHostCredentialRefusal(e) && e.gxtCode === "GXT_ADMISSION_HOST_KEY_FILE" && /state dir/.test(e.message));
     assert.equal(fake.tokenRequests.length, 0, "no key was used");
   });
 });
 
 test("GitHub Actions OIDC credentials refuse plainly as not implemented", async () => {
   const provider = new GitHubActionsOidcCredentialProvider();
-  await assert.rejects(provider.token(), (e: unknown) => e instanceof HostCredentialError && e.code === "not_implemented" && /not implemented/.test(e.message));
+  await assert.rejects(runBridgePromise(provider.token(), bridgePlatform()), (e: unknown) => isHostCredentialRefusal(e) && e.gxtCode === "GXT_ADMISSION_HOST_NOT_IMPLEMENTED" && /not implemented/.test(e.message));
 });
 
 test("SecretToken never serializes its value", () => {
