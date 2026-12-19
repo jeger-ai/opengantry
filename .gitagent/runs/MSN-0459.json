@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0459",
+  "mission_path": ".gitagent/missions/MSN-0459.s3-6c-upgrade-init-effect.yaml",
+  "head": "42e6f9c62043899040d4dc6e3d08629c5077fa2e",
+  "tree": "412337a4a34b9ce1c08917bb5df8a79be8be5174",
+  "law_sha256": "eab43ca380be057f89232c577e750c7a5722d256a90f0e352ef8a595d74a5c00",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "npm run lint && npm run build && node --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import ./dist/cli/tests/test-tmpdir-setup.js --test \"dist/cli/tests/**/*.test.js\" && npm run test:packages && npm run test:cage && npm run test:verify && npm run pack:check && npm run test:conformance && node scripts/conformance-ledger-check.mjs origin/release/5.0 && node dist/cli/index.js arch check",
+      "exit": 0,
+      "duration_ms": 331765,
+      "output_sha256": "52ab398925d6847549983f5bc3259f6b63c797d3bdae9adc39422a0367a939c7"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-12-19T21:41:31.091Z"
+}
