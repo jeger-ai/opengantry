@@ -12,13 +12,20 @@
  *   count against `denialMaxBytes`: once that is spent the broker answers new requests with a fixed refusal and journals
  *   nothing more for them, while dispatches already authorized keep their room. Records are never dropped or rotated,
  *   so the run-record anchor stays checkable.
+ *
+ * MSN-0453 (#400 S3.4a): on Effect over FsService, GitService and Clock. The lock is FsService.lockScoped (the same
+ * exclusive file with an owner token, retried every 10 ms until the wait runs out); the append goes through
+ * FsService.openAppendScoped. AdmissionJournalFileError became refusals, one GXT_ADMISSION_JOURNAL_* code per kind,
+ * their messages unchanged (A3.8).
  */
-import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
+import { Clock, Effect } from "effect";
 import { appendAdmissionJournal, encodeAdmissionJournalRecord, verifyAdmissionJournal, type AdmissionJournalAnchor } from "#core/admission-journal.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { type RefusalOf, refusal } from "#core/refusal.js";
 import type { AdmissionJournalRecord, AdmissionReceipt } from "#core/schemas/admission-schema.js";
-import { gitRunOk } from "#git/git.js";
+import { type AppendHandle, FsService, GitService } from "#git/services.js";
 
 /** The journal, relative to the git dir (`git rev-parse --absolute-git-dir`); a linked worktree has its own. */
 export const ADMISSION_JOURNAL_REL = "opengantry/admission/journal.jsonl";
@@ -30,69 +37,78 @@ const ADMISSION_JOURNAL_OUTCOME_RESERVE_BYTES = 1024 * 1024;
 const ADMISSION_JOURNAL_DENIAL_MAX_BYTES = 8 * 1024 * 1024;
 const LOCK_WAIT_MS = 2000;
 
-type JournalFileErrorCode = "invalid" | "locked" | "full" | "denial_full" | "io" | "changed" | "broken";
+const CODES = [
+  GXT_ERROR.ADMISSION_JOURNAL_INVALID,
+  GXT_ERROR.ADMISSION_JOURNAL_LOCKED,
+  GXT_ERROR.ADMISSION_JOURNAL_FULL,
+  GXT_ERROR.ADMISSION_JOURNAL_DENIAL_FULL,
+  GXT_ERROR.ADMISSION_JOURNAL_IO,
+  GXT_ERROR.ADMISSION_JOURNAL_CHANGED,
+  GXT_ERROR.ADMISSION_JOURNAL_BROKEN,
+] as const;
+type JournalCode = (typeof CODES)[number];
+
+/** What the journal refuses with: one code per kind (TraceRefusal for integrity, GateRefusal for availability). */
+export type AdmissionJournalRefusal = RefusalOf<JournalCode>;
+
+/** Whether `e` is a journal refusal (the broker maps them to its answers). */
+export function isAdmissionJournalRefusal(e: unknown): e is AdmissionJournalRefusal {
+  return typeof e === "object" && e !== null && (CODES as readonly string[]).includes((e as { gxtCode?: string }).gxtCode ?? "");
+}
+
+const refuse = (code: JournalCode, message: string) => Effect.fail(refusal(code, message, { exitCode: EXIT_CODE.FAILURE }) as AdmissionJournalRefusal);
+
+/** The errno code of a file error, as `err.code` read in 4.x. */
+const errnoOf = (e: unknown): string =>
+  (e as NodeJS.ErrnoException).code ?? /^(E[A-Z]+)\b/.exec((e as { message?: string }).message ?? "")?.[1] ?? (e instanceof Error ? e.message : String(e));
+
+type Journal<A> = Effect.Effect<A, AdmissionJournalRefusal, FsService>;
 
 /** A refusal receipt (counted against the denial budget): a decision that is not `allow`. */
 const isDenialReceipt = (r: AdmissionReceipt): boolean => r.receiptKind === "decision" && r.decision !== "allow";
 
-export class AdmissionJournalFileError extends Error {
-  constructor(
-    readonly code: JournalFileErrorCode,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
 /** The journal path for the repository at `root`, or null outside a git repository. */
-export function admissionJournalPath(root: string): string | null {
-  const r = gitRunOk(root, ["rev-parse", "--absolute-git-dir"]);
-  if (!r.ok || r.stdout.trim() === "") return null;
-  return path.join(r.stdout.trim(), ...ADMISSION_JOURNAL_REL.split("/"));
+export function admissionJournalPath(root: string): Effect.Effect<string | null, never, GitService> {
+  return Effect.flatMap(Effect.service(GitService), (g) => g.run(root, ["rev-parse", "--absolute-git-dir"])).pipe(
+    Effect.map((r) => (r.ok && r.stdout.trim() !== "" ? path.join(r.stdout.trim(), ...ADMISSION_JOURNAL_REL.split("/")) : null)),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a git dir that cannot be read is no repository, as gitRunOk's failed run was in 4.x
+    Effect.catchTag("GitBroken", () => Effect.succeed(null)),
+  );
 }
 
-const sleep = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
-function readOwner(lock: string): string | null {
-  try {
-    return fs.readFileSync(lock, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
-  }
-}
-
-/** Run `fn` holding `<file>.lock`; wait briefly for another holder, never take over a lock someone else made. */
-export function withAdmissionJournalLock<T>(file: string, fn: () => T, waitMs = LOCK_WAIT_MS): T {
-  const lock = `${file}.lock`;
-  const owner = `${JSON.stringify({ token: crypto.randomUUID(), pid: process.pid })}\n`;
-  for (const deadline = Date.now() + waitMs; ; sleep(10)) {
-    try {
-      fs.writeFileSync(lock, owner, { flag: "wx", mode: 0o600 });
-      break;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code !== "EEXIST") throw new AdmissionJournalFileError("io", `admission journal lock ${lock}: ${code ?? String(err)}`);
+/** Take `<file>.lock` in the current scope; wait briefly for another holder, never take over a lock someone else made. */
+function acquireLock(lock: string, waitMs: number): Effect.Effect<void, AdmissionJournalRefusal, FsService | import("effect").Scope.Scope> {
+  return Effect.gen(function* () {
+    const fs = yield* FsService;
+    const deadline = (yield* Clock.currentTimeMillis) + waitMs;
+    for (;;) {
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a held lock is waited for; any other failure is the io refusal below
+      const taken = yield* Effect.result(fs.lockScoped(lock));
+      if (taken._tag === "Success") return;
+      if (taken.failure._tag !== "Locked") return yield* refuse(GXT_ERROR.ADMISSION_JOURNAL_IO, `admission journal lock ${lock}: ${errnoOf(taken.failure)}`);
+      if ((yield* Clock.currentTimeMillis) > deadline) {
+        return yield* refuse(GXT_ERROR.ADMISSION_JOURNAL_LOCKED, `admission journal locked: ${lock} exists. Another gantry process holds it, or one crashed holding it; delete it only if no gantry process is running.`);
+      }
+      yield* Effect.sleep("10 millis");
     }
-    if (Date.now() > deadline) {
-      throw new AdmissionJournalFileError("locked", `admission journal locked: ${lock} exists. Another gantry process holds it, or one crashed holding it; delete it only if no gantry process is running.`);
-    }
-  }
-  try {
-    return fn();
-  } finally {
-    // Only the owner removes the lock; a lock replaced while held is left for the operator.
-    if (readOwner(lock) === owner) fs.rmSync(lock, { force: true });
-  }
+  });
 }
 
-function readText(file: string): string | null {
-  try {
-    return fs.readFileSync(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw new AdmissionJournalFileError("io", `admission journal ${file}: ${(err as NodeJS.ErrnoException).code ?? String(err)}`);
-  }
+/** Run `fn` holding `<file>.lock`; only the owner removes the lock, and a lock replaced while held is left for the operator. */
+export function withAdmissionJournalLock<A, E, R>(file: string, fn: Effect.Effect<A, E, R>, waitMs = LOCK_WAIT_MS): Effect.Effect<A, E | AdmissionJournalRefusal, R | FsService> {
+  return Effect.scoped(Effect.andThen(acquireLock(`${file}.lock`, waitMs), fn));
+}
+
+function readText(file: string): Journal<string | null> {
+  return Effect.flatMap(Effect.service(FsService), (fs) => fs.readText(file)).pipe(
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a missing journal is none; any other read failure is the io refusal, as in 4.x
+    Effect.catchTag("NotFound", () => Effect.succeed(null)),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable journal is the io refusal 4.x threw
+    Effect.catchTags({
+      TransientIo: (e) => refuse(GXT_ERROR.ADMISSION_JOURNAL_IO, `admission journal ${file}: ${errnoOf(e)}`),
+      FsFailed: (e) => refuse(GXT_ERROR.ADMISSION_JOURNAL_IO, `admission journal ${file}: ${errnoOf(e)}`),
+    }),
+  );
 }
 
 function parseRecords(text: string): AdmissionJournalRecord[] {
@@ -102,11 +118,16 @@ function parseRecords(text: string): AdmissionJournalRecord[] {
 type JournalRead = { exists: false } | { exists: true; verdict: ReturnType<typeof verifyAdmissionJournal> };
 
 /** Read and verify the journal under its lock (an append in progress is never read half-written). */
-export function readAdmissionJournalFile(file: string, anchor?: AdmissionJournalAnchor): JournalRead {
-  if (!fs.existsSync(path.dirname(file))) return { exists: false };
-  return withAdmissionJournalLock(file, () => {
-    const text = readText(file);
-    return text === null ? { exists: false } : { exists: true, verdict: verifyAdmissionJournal(text, anchor) };
+export function readAdmissionJournalFile(file: string, anchor?: AdmissionJournalAnchor): Journal<JournalRead> {
+  return Effect.gen(function* () {
+    // As existsSync did, a directory that cannot be checked reads as absent.
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable parent is an absent journal, as existsSync's false was in 4.x
+    const dir = yield* Effect.orElseSucceed((yield* FsService).stat(path.dirname(file), { follow: true }), () => null);
+    if (dir === null) return { exists: false } as const;
+    return yield* withAdmissionJournalLock(
+      file,
+      Effect.map(readText(file), (text): JournalRead => (text === null ? { exists: false } : { exists: true, verdict: verifyAdmissionJournal(text, anchor) })),
+    );
   });
 }
 
@@ -136,7 +157,7 @@ export class AdmissionJournalFile {
   readonly reserveBytes: number;
   readonly denialMaxBytes: number;
   private readonly lockWaitMs: number;
-  private readonly write: JournalWrite;
+  private readonly writeSeam: JournalWrite | undefined;
 
   private constructor(
     readonly file: string,
@@ -157,26 +178,31 @@ export class AdmissionJournalFile {
     this.denialMaxBytes = opts.denialMaxBytes ?? ADMISSION_JOURNAL_DENIAL_MAX_BYTES;
     this.denialExhausted = this.denialBytes >= this.denialMaxBytes;
     this.lockWaitMs = opts.lockWaitMs ?? LOCK_WAIT_MS;
-    this.write = opts.write ?? ((fd, buf, offset, length) => fs.writeSync(fd, buf, offset, length));
+    this.writeSeam = opts.write;
   }
 
   /**
    * Open (or create) the journal and verify every record. A journal that does not verify is refused, never repaired:
    * the returned records are what crash recovery reads.
    */
-  static open(file: string, opts: JournalFileOptions = {}): { journal: AdmissionJournalFile; records: AdmissionJournalRecord[] } {
-    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    return withAdmissionJournalLock(
-      file,
-      () => {
-        const text = readText(file) ?? "";
-        const verdict = verifyAdmissionJournal(text);
-        if (!verdict.ok) throw new AdmissionJournalFileError("invalid", `admission journal ${file} does not verify: ${verdict.problem} at record ${verdict.index} (${verdict.detail})`);
-        const records = parseRecords(text);
-        return { journal: new AdmissionJournalFile(file, records, Buffer.byteLength(text, "utf8"), opts), records };
-      },
-      opts.lockWaitMs ?? LOCK_WAIT_MS,
-    );
+  static open(file: string, opts: JournalFileOptions = {}): Journal<{ journal: AdmissionJournalFile; records: AdmissionJournalRecord[] }> {
+    return Effect.gen(function* () {
+      yield* (yield* FsService).makeDirectory(path.dirname(file), { mode: 0o700 }).pipe(
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a journal dir that cannot be made is the io refusal (4.x threw the raw error here)
+        Effect.mapError((e) => refusal(GXT_ERROR.ADMISSION_JOURNAL_IO, `admission journal ${file}: ${errnoOf(e)}`, { exitCode: EXIT_CODE.FAILURE }) as AdmissionJournalRefusal),
+      );
+      return yield* withAdmissionJournalLock(
+        file,
+        Effect.gen(function* () {
+          const text = (yield* readText(file)) ?? "";
+          const verdict = verifyAdmissionJournal(text);
+          if (!verdict.ok) return yield* refuse(GXT_ERROR.ADMISSION_JOURNAL_INVALID, `admission journal ${file} does not verify: ${verdict.problem} at record ${verdict.index} (${verdict.detail})`);
+          const records = parseRecords(text);
+          return { journal: new AdmissionJournalFile(file, records, Buffer.byteLength(text, "utf8"), opts), records };
+        }),
+        opts.lockWaitMs ?? LOCK_WAIT_MS,
+      );
+    });
   }
 
   get anchor(): AdmissionJournalAnchor {
@@ -209,79 +235,94 @@ export class AdmissionJournalFile {
   /**
    * Append one receipt and fsync it before returning. A refusal receipt must fit the denial budget; a dispatch record
    * must fit under the dispatch cap, and the intent or outcome of an authorized dispatch (`reserve: true`) may use the
-   * reserve. Throws on any failure: the
-   * caller must then not dispatch.
+   * reserve. Fails on any failure: the caller must then not dispatch.
    */
-  append(receipt: AdmissionReceipt, opts: { reserve?: boolean } = {}): AdmissionJournalRecord {
-    if (this.broken !== null) throw new AdmissionJournalFileError("broken", `admission journal is broken: ${this.broken}`);
-    const record = appendAdmissionJournal(this.last, receipt);
-    const line = encodeAdmissionJournalRecord(record);
-    const bytes = Buffer.byteLength(line, "utf8");
-    const denial = isDenialReceipt(receipt);
-    if (denial && this.denialBytes + bytes > this.denialMaxBytes) {
-      this.denialExhausted = true;
-      throw new AdmissionJournalFileError("denial_full", `the admission journal's denial budget is spent (${this.denialBytes} of ${this.denialMaxBytes} bytes); new requests are refused unjournaled`);
-    }
-    const limit = opts.reserve === true ? this.maxBytes + this.reserveBytes : this.maxBytes;
-    if (!denial && this.dispatchBytes + bytes > limit) throw new AdmissionJournalFileError("full", `admission journal is full (${this.dispatchBytes} of ${this.maxBytes} bytes); new dispatches are refused, no record is dropped`);
-    withAdmissionJournalLock(this.file, () => this.writeLine(line), this.lockWaitMs);
-    this.last = record;
-    this.count += 1;
-    this.size += bytes;
-    if (denial) this.denialBytes += bytes;
-    else this.dispatchBytes += bytes;
-    return record;
-  }
-
-  private writeLine(line: string): void {
-    const created = !fs.existsSync(this.file);
-    let fd: number;
-    try {
-      fd = fs.openSync(this.file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_APPEND | fs.constants.O_NOFOLLOW, 0o600);
-    } catch (err) {
-      throw new AdmissionJournalFileError("io", `admission journal ${this.file}: ${(err as NodeJS.ErrnoException).code ?? String(err)}`);
-    }
-    try {
-      // Someone else wrote, cut or replaced the file since the last append: refuse rather than chain onto it.
-      if (fs.fstatSync(fd).size !== this.size) {
-        this.broken = "the journal changed outside this broker";
-        throw new AdmissionJournalFileError("changed", `admission journal ${this.file} changed outside this broker`);
+  append(receipt: AdmissionReceipt, opts: { reserve?: boolean } = {}): Journal<AdmissionJournalRecord> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.broken !== null) return yield* refuse(GXT_ERROR.ADMISSION_JOURNAL_BROKEN, `admission journal is broken: ${this.broken}`);
+      const record = appendAdmissionJournal(this.last, receipt);
+      const line = encodeAdmissionJournalRecord(record);
+      const bytes = Buffer.byteLength(line, "utf8");
+      const denial = isDenialReceipt(receipt);
+      if (denial && this.denialBytes + bytes > this.denialMaxBytes) {
+        this.denialExhausted = true;
+        return yield* refuse(GXT_ERROR.ADMISSION_JOURNAL_DENIAL_FULL, `the admission journal's denial budget is spent (${this.denialBytes} of ${this.denialMaxBytes} bytes); new requests are refused unjournaled`);
       }
-      try {
-        // Every byte or nothing: a short write (ENOSPC) is never fsynced and treated as durable.
-        const buf = Buffer.from(line, "utf8");
-        for (let off = 0; off < buf.length; ) {
-          const n = this.write(fd, buf, off, buf.length - off);
-          if (!Number.isSafeInteger(n) || n <= 0) throw Object.assign(new Error(`short write: ${off} of ${buf.length} bytes`), { code: "ESHORTWRITE" });
-          off += n;
-        }
-        fs.fsyncSync(fd);
-      } catch (err) {
-        this.cutBack(fd);
-        throw new AdmissionJournalFileError("io", `admission journal write failed: ${(err as NodeJS.ErrnoException).code ?? String(err)}`);
+      const limit = opts.reserve === true ? this.maxBytes + this.reserveBytes : this.maxBytes;
+      if (!denial && this.dispatchBytes + bytes > limit) return yield* refuse(GXT_ERROR.ADMISSION_JOURNAL_FULL, `admission journal is full (${this.dispatchBytes} of ${this.maxBytes} bytes); new dispatches are refused, no record is dropped`);
+      yield* withAdmissionJournalLock(this.file, this.writeLine(line), this.lockWaitMs);
+      this.last = record;
+      this.count += 1;
+      this.size += bytes;
+      if (denial) this.denialBytes += bytes;
+      else this.dispatchBytes += bytes;
+      return record;
+    });
+  }
+
+  private writeLine(line: string): Journal<void> {
+    return Effect.gen({ self: this }, function* () {
+      const fs = yield* FsService;
+      const io = (detail: string) => refuse(GXT_ERROR.ADMISSION_JOURNAL_IO, detail);
+      // As existsSync did, a file that cannot be checked counts as one to create (its directory is fsynced).
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable target reads as not existing, as existsSync's false was in 4.x
+      const created = (yield* Effect.orElseSucceed(fs.stat(this.file), () => null)) === null;
+      yield* Effect.scoped(
+        Effect.gen({ self: this }, function* () {
+          const handle = yield* fs.openAppendScoped(this.file, { mode: 0o600 }).pipe(
+            // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a journal that cannot be opened is the io refusal 4.x threw
+            Effect.catch((e) => io(`admission journal ${this.file}: ${errnoOf(e)}`)),
+          );
+          // Someone else wrote, cut or replaced the file since the last append: refuse rather than chain onto it.
+          // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a size that cannot be read is the io refusal
+          const size = yield* handle.size.pipe(Effect.catch((e) => io(`admission journal ${this.file}: ${errnoOf(e)}`)));
+          if (size !== this.size) {
+            this.broken = "the journal changed outside this broker";
+            return yield* refuse(GXT_ERROR.ADMISSION_JOURNAL_CHANGED, `admission journal ${this.file} changed outside this broker`);
+          }
+          // Every byte or nothing: a short write (ENOSPC) is never fsynced and treated as durable.
+          // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed write is cut back, then the io refusal 4.x threw
+          const written = yield* Effect.result(this.writeAll(handle, Buffer.from(line, "utf8")));
+          if (written._tag === "Failure") {
+            yield* this.cutBack(handle);
+            return yield* io(`admission journal write failed: ${written.failure}`);
+          }
+        }),
+      );
+      if (created) {
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a directory fsync that fails is the io refusal (4.x threw the raw error)
+        yield* fs.syncDirectory(path.dirname(this.file)).pipe(Effect.catch((e) => io(`admission journal ${this.file}: ${errnoOf(e)}`)));
       }
-    } finally {
-      fs.closeSync(fd);
-    }
-    if (created) fsyncDir(path.dirname(this.file));
+    });
   }
 
-  private cutBack(fd: number): void {
-    try {
-      fs.ftruncateSync(fd, this.size);
-      fs.fsyncSync(fd);
-    } catch (err) {
-      this.broken = `a failed write could not be cut back (${(err as NodeJS.ErrnoException).code ?? String(err)})`;
-    }
+  /** Write every byte, then fsync; fails with the errno code (ESHORTWRITE for a write that made no progress). */
+  private writeAll(handle: AppendHandle, buf: Buffer): Effect.Effect<void, string> {
+    const seam = this.writeSeam;
+    const writeAt = (off: number): Effect.Effect<number, string> =>
+      seam
+        ? Effect.try({ try: () => seam(handle.fd, buf, off, buf.length - off), catch: errnoOf })
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the write's file error is reduced to its errno code for the io refusal
+        : Effect.mapError(handle.write(buf, off), errnoOf);
+    return Effect.gen(function* () {
+      for (let off = 0; off < buf.length; ) {
+        const n = yield* writeAt(off);
+        if (!Number.isSafeInteger(n) || n <= 0) return yield* Effect.fail("ESHORTWRITE");
+        off += n;
+      }
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the fsync's file error is reduced to its errno code for the io refusal
+      yield* Effect.mapError(handle.sync, errnoOf);
+    });
   }
-}
 
-/** fsync a directory so a new entry in it survives a crash. */
-function fsyncDir(dir: string): void {
-  const fd = fs.openSync(dir, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY);
-  try {
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
+  private cutBack(handle: AppendHandle): Effect.Effect<void> {
+    return Effect.andThen(handle.truncate(this.size), handle.sync).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed cut-back marks the journal broken, as in 4.x; the write's own refusal follows
+      Effect.catch((e) =>
+        Effect.sync(() => {
+          this.broken = `a failed write could not be cut back (${errnoOf(e)})`;
+        }),
+      ),
+    );
   }
 }

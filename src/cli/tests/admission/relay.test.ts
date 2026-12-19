@@ -1,3 +1,6 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgePromise } from "#core/run-bridge.js";
 /**
  * The MCP relay to the admission broker (issue #356, MSN-0394): gxt_admission_request forwards one broker message to the
  * socket named by GANTRY_BROKER_SOCKET. The relay is a client of the same socket, so the broker's framing, size bound,
@@ -50,7 +53,7 @@ function answered(r: AdmissionRelayResult): BrokerResponse {
 }
 
 async function writeThroughRelay(relay: { env: NodeJS.ProcessEnv; root: string }, root: string, rel: string, content: string, nonce?: string): Promise<BrokerResponse> {
-  const prepared = answered(await relayAdmissionMessage({ type: "prepare", kind: "workspace.write" }, relay));
+  const prepared = answered(await runBridgePromise(relayAdmissionMessage({ type: "prepare", kind: "workspace.write" }, relay), bridgePlatform()));
   if (prepared.refusal === "denial_budget_exhausted") return prepared;
   assert.equal(prepared.ok, true, JSON.stringify(prepared));
   const t = prepared.template as RequestTemplate;
@@ -59,18 +62,18 @@ async function writeThroughRelay(relay: { env: NodeJS.ProcessEnv; root: string }
   const args = { contentBase64: Buffer.from(content).toString("base64") };
   const resource = { path: path.join(parent.path, path.basename(abs)), parent, priorContentDigest: fs.existsSync(abs) ? sha256File(abs) : "absent" };
   const request = { ...buildAdmissionRequest(t, resource, args), ...(nonce === undefined ? {} : { nonce }) };
-  return answered(await relayAdmissionMessage({ type: "dispatch", request, args }, relay));
+  return answered(await runBridgePromise(relayAdmissionMessage({ type: "dispatch", request, args }, relay), bridgePlatform()));
 }
 
 test("relay: capabilities and a workspace.write dispatch reach the broker; the intent is journaled before the outcome", async () => {
   const f = await brokerFixture();
   try {
-    const caps = answered(await relayAdmissionMessage({ type: "capabilities" }, f.relay));
+    const caps = answered(await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }, f.relay), bridgePlatform()));
     assert.equal(caps.ok, true, JSON.stringify(caps));
     const res = await writeThroughRelay(f.relay, f.root, "note.txt", "hello\n");
     assert.equal(res.state, "confirmed", JSON.stringify(res).slice(0, 400));
     assert.equal(fs.readFileSync(path.join(f.root, "note.txt"), "utf8"), "hello\n");
-    const trail = journalTrail(admissionJournalPath(f.root)!);
+    const trail = journalTrail(runBridgeSync(admissionJournalPath(f.root), bridgePlatform())!);
     assert.deepEqual(trail.slice(-3), ["decision:allow", "effect:dispatch-intent", "effect:confirmed"]);
     assert.equal("permit" in res, false, "the permit never leaves the broker");
   } finally {
@@ -82,11 +85,11 @@ test("relay: malformed, unknown-shape and oversized messages get the broker's de
   const f = await brokerFixture();
   try {
     for (const message of [{ type: "dispatch", request: { x: 1 }, args: null }, { type: "nope" }, ["not", "an", "object"]]) {
-      assert.equal(answered(await relayAdmissionMessage(message, f.relay)).refusal, "request_malformed");
+      assert.equal(answered(await runBridgePromise(relayAdmissionMessage(message, f.relay), bridgePlatform())).refusal, "request_malformed");
     }
     const big = { type: "capabilities", pad: "a".repeat(BROKER_MAX + 10) };
-    assert.equal(answered(await relayAdmissionMessage(big, f.relay)).refusal, "request_malformed");
-    assert.equal(answered(await relayAdmissionMessage({ type: "capabilities" }, f.relay)).ok, true);
+    assert.equal(answered(await runBridgePromise(relayAdmissionMessage(big, f.relay), bridgePlatform())).refusal, "request_malformed");
+    assert.equal(answered(await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }, f.relay), bridgePlatform())).ok, true);
   } finally {
     await f.running.close();
   }
@@ -95,7 +98,7 @@ test("relay: malformed, unknown-shape and oversized messages get the broker's de
 test("relay: a message cannot smuggle a second line (JSON never carries a raw newline), so one call is one message", async () => {
   const f = await brokerFixture();
   try {
-    const r = answered(await relayAdmissionMessage({ type: "nope", note: "x\n{\"type\":\"capabilities\"}" }, f.relay));
+    const r = answered(await runBridgePromise(relayAdmissionMessage({ type: "nope", note: "x\n{\"type\":\"capabilities\"}" }, f.relay), bridgePlatform()));
     assert.equal(r.refusal, "request_malformed");
   } finally {
     await f.running.close();
@@ -112,7 +115,7 @@ test("relay: once the denial budget is spent the relay gets the broker's fixed r
       if (last.refusal !== "denial_budget_exhausted") assert.equal(last.refusal, "permit_unknown");
     }
     assert.equal(last?.refusal, "denial_budget_exhausted");
-    assert.equal(answered(await relayAdmissionMessage({ type: "capabilities" }, f.relay)).refusal, "denial_budget_exhausted");
+    assert.equal(answered(await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }, f.relay), bridgePlatform())).refusal, "denial_budget_exhausted");
   } finally {
     await f.running.close();
   }
@@ -135,7 +138,7 @@ test("relay fails closed without a broker: unset, relative, missing, not a socke
     ["nobody listening", { GANTRY_BROKER_SOCKET: stale }],
   ];
   for (const [name, env] of cases) {
-    const r = await relayAdmissionMessage({ type: "capabilities" }, { env });
+    const r = await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }, { env }), bridgePlatform());
     assert.equal(r.status, "unavailable", `${name}: ${JSON.stringify(r)}`);
     assert.equal((r as { code: string }).code, "ADMISSION_BROKER_UNAVAILABLE", name);
   }
@@ -154,22 +157,22 @@ test("relay refuses a same-user socket that is not the broker this repository's 
   const info = path.join(f.running.plan.stateDir, "broker.json");
   const recorded = fs.readFileSync(info, "utf8");
   try {
-    const impostor = await relayAdmissionMessage({ type: "capabilities" }, { root: f.root, env: { ...f.relay.env, GANTRY_BROKER_SOCKET: fake } });
+    const impostor = await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }, { root: f.root, env: { ...f.relay.env, GANTRY_BROKER_SOCKET: fake } }), bridgePlatform());
     assert.equal(impostor.status, "unavailable", JSON.stringify(impostor));
     assert.match((impostor as { message: string }).message, /not the socket this repository's broker\.json records/);
     // Another repository (no broker recorded) cannot borrow this one's broker either.
     const other = brokerRepo();
     made.push(other.root, other.outside);
-    const unrecorded = await relayAdmissionMessage({ type: "capabilities" }, { root: other.root, env: f.relay.env });
+    const unrecorded = await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }, { root: other.root, env: f.relay.env }), bridgePlatform());
     assert.equal(unrecorded.status, "unavailable", JSON.stringify(unrecorded));
     assert.match((unrecorded as { message: string }).message, /no admission broker is recorded/);
     // The recorded socket, but broker.json names a process that no longer runs (a recycled or dead pid).
     fs.writeFileSync(info, `${JSON.stringify({ ...JSON.parse(recorded), startTime: "0" })}\n`, { mode: 0o600 });
-    const gone = await relayAdmissionMessage({ type: "capabilities" }, f.relay);
+    const gone = await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }, f.relay), bridgePlatform());
     assert.equal(gone.status, "unavailable", JSON.stringify(gone));
     assert.match((gone as { message: string }).message, /is not running/);
     fs.writeFileSync(info, recorded, { mode: 0o600 });
-    assert.equal(answered(await relayAdmissionMessage({ type: "capabilities" }, f.relay)).ok, true, "the recorded, running broker answers");
+    assert.equal(answered(await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }, f.relay), bridgePlatform())).ok, true, "the recorded, running broker answers");
   } finally {
     fs.writeFileSync(info, recorded, { mode: 0o600 });
     for (const c of conns) c.destroy();

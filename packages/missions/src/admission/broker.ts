@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 /**
  * The admission broker (ADR-0063 decisions 4, 6 and 8; issue #356 slice 3): a stateful wrapper around the pure
  * functions of `#core/admission.js`. It holds the permit ledger, its authority (`brokerId`, `epoch`), the resolved
@@ -58,7 +60,7 @@ import {
   type AdmissionState,
 } from "#core/schemas/admission-schema.js";
 import { decodeStrict } from "#core/schemas/issues.js";
-import { AdmissionJournalFile, AdmissionJournalFileError } from "./journal-file.js";
+import { AdmissionJournalFile, isAdmissionJournalRefusal } from "./journal-file.js";
 import { BROKER_SPAWN_ENV_ALLOWLIST, brokerArgsSchemas, checkProcessSpawn, checkWorkspaceWrite, environmentNamesDigest, type DispatchCheck, type DispatchOutcome } from "./dispatch.js";
 import { HOST_FAMILIES, dependencyDispatch, bindHostArgs, isHostRequest, preflightHost, reconcileHost, type HostBrokerContext } from "./host-dispatch.js";
 
@@ -265,7 +267,7 @@ export class AdmissionBroker {
       const recovered = recoverAdmissionState(state);
       if (recovered === state || (recovered !== "unknown" && recovered !== "expired")) continue;
       const ambiguity = recovered === "unknown" ? "crash" : null;
-      this.journal.append(this.effectReceipt(receipt, recovered, ambiguity, null), { reserve: true });
+      runBridgeSync(this.journal.append(this.effectReceipt(receipt, recovered, ambiguity, null), { reserve: true }), bridgePlatform());
       this.attempts.set(key, recovered);
     }
     for (const [key, receipt] of last) {
@@ -533,9 +535,9 @@ export class AdmissionBroker {
     const state = stateOfDecision(decision.decision);
     let record: AdmissionJournalRecord;
     try {
-      record = this.journal.append(this.decisionReceipt(r, decision));
+      record = runBridgeSync(this.journal.append(this.decisionReceipt(r, decision)), bridgePlatform());
     } catch (err) {
-      if (err instanceof AdmissionJournalFileError && err.code === "denial_full") return { kind: "final", response: denialBudgetResponse() };
+      if (isAdmissionJournalRefusal(err) && err.gxtCode === "GXT_ADMISSION_JOURNAL_DENIAL_FULL") return { kind: "final", response: denialBudgetResponse() };
       return { kind: "final", response: journalRefusal(decision, err) };
     }
     // Only ids the broker issued for this nonce are registered: a forged or replayed request names nothing it tracks,
@@ -558,7 +560,7 @@ export class AdmissionBroker {
   private lapse(r: AdmissionRequest, decision: AdmissionDecision, receipts: string[], refusal: string, detail?: string): Authorization & { kind: "final" } {
     const base = this.decisionReceipt(r, decision);
     try {
-      const rec = this.journal.append(this.effectReceipt(base, "expired", null, null), { reserve: true });
+      const rec = runBridgeSync(this.journal.append(this.effectReceipt(base, "expired", null, null), { reserve: true }), bridgePlatform());
       receipts.push(rec.recordDigest);
       this.attempts.set(attemptKey(r.operationId, r.attemptId), "expired");
     } catch {
@@ -616,7 +618,7 @@ export class AdmissionBroker {
     const base = this.decisionReceipt(r, decision);
     try {
       // An authorized dispatch keeps room for its intent and its outcome: both may use the reserve above the cap.
-      receipts.push(this.journal.append(this.effectReceipt(base, "dispatch-intent", null, check.intentEvidence ?? null), { reserve: true }).recordDigest);
+      receipts.push(runBridgeSync(this.journal.append(this.effectReceipt(base, "dispatch-intent", null, check.intentEvidence ?? null), { reserve: true }), bridgePlatform()).recordDigest);
     } catch (err) {
       check.release();
       return this.lapse(r, decision, receipts, journalErrorCode(err), "the dispatch intent could not be journaled; nothing was dispatched").response;
@@ -629,7 +631,7 @@ export class AdmissionBroker {
       check.release();
     }
     try {
-      receipts.push(this.journal.append(this.effectReceipt(base, outcome.state, outcome.ambiguity, outcome.evidenceDigest), { reserve: true }).recordDigest);
+      receipts.push(runBridgeSync(this.journal.append(this.effectReceipt(base, outcome.state, outcome.ambiguity, outcome.evidenceDigest), { reserve: true }), bridgePlatform()).recordDigest);
     } catch {
       // The effect's outcome is observed but not durable: the journal shows an open intent, which recovery makes unknown.
       // This process treats it the same way now, so a reconcile can settle it without waiting for a restart.
@@ -673,7 +675,7 @@ export class AdmissionBroker {
       if (found.state === null) return reply("reconcile", { ok: false, state: "unknown", refusal: "reconcile_inconclusive", receipts: [], result: found.result, detail: found.detail });
       let digest: string;
       try {
-        digest = this.journal.append(this.effectReceipt(base, found.state, null, found.evidenceDigest), { reserve: true }).recordDigest;
+        digest = runBridgeSync(this.journal.append(this.effectReceipt(base, found.state, null, found.evidenceDigest), { reserve: true }), bridgePlatform()).recordDigest;
       } catch (err) {
         return reply("reconcile", { ok: false, state: "unknown", refusal: journalErrorCode(err), receipts: [], result: found.result, detail: `${found.detail}; the reconciliation could not be journaled` });
       }
@@ -734,7 +736,7 @@ function stateOfDecision(d: AdmissionDecision["decision"]): AdmissionState {
 }
 
 function journalErrorCode(err: unknown): string {
-  return err instanceof AdmissionJournalFileError && err.code === "full" ? "journal_full" : "journal_unavailable";
+  return isAdmissionJournalRefusal(err) && err.gxtCode === "GXT_ADMISSION_JOURNAL_FULL" ? "journal_full" : "journal_unavailable";
 }
 
 function journalRefusal(decision: AdmissionDecision, err: unknown): BrokerResponse {

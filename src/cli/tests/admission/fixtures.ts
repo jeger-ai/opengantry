@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 /** Shared fixtures for the admission broker tests (issue #356 slice 3). */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -58,11 +60,11 @@ interface OpenBrokerOptions {
 }
 
 export function openBroker(root: string, policyFile: string, opts: OpenBrokerOptions = {}): OpenedBroker {
-  const journalFile = admissionJournalPath(root)!;
-  const { journal, records } = AdmissionJournalFile.open(journalFile, {
+  const journalFile = runBridgeSync(admissionJournalPath(root), bridgePlatform())!;
+  const { journal, records } = runBridgeSync(AdmissionJournalFile.open(journalFile, {
     ...(opts.maxBytes === undefined ? {} : { maxBytes: opts.maxBytes }),
     ...(opts.denialMaxBytes === undefined ? {} : { denialMaxBytes: opts.denialMaxBytes }),
-  });
+  }), bridgePlatform());
   const broker = new AdmissionBroker({
     root,
     host: HOST,

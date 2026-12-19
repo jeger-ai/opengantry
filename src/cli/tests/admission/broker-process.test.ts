@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 /**
  * `gantry admission serve` as a real process (issue #356 slice 3): untrusted socket input, concurrent clients in separate
  * processes, and a broker killed between the dispatch intent and the outcome (ADM-T04).
@@ -176,7 +178,7 @@ test("crash between intent and outcome: after kill -9 a restart records unknown 
   child.kill("SIGKILL");
   await new Promise((r) => child.once("exit", r));
   process.kill(Number(fs.readFileSync(pidFile, "utf8").trim()), "SIGKILL");
-  const journalFile = admissionJournalPath(f.root)!;
+  const journalFile = runBridgeSync(admissionJournalPath(f.root), bridgePlatform())!;
   assert.deepEqual(journalTrail(journalFile), ["decision:allow", "effect:dispatch-intent"], "the intent was durable before the effect");
 
   // No stale takeover: the crashed broker's lock and socket refuse a restart until the operator removes them.
@@ -267,7 +269,7 @@ test("a spawn that runs longer than the 10 s connection timeout gets its true re
     assert.equal(res.state, "confirmed", JSON.stringify(res).slice(0, 300));
     assert.equal(res.refusal, null);
     assert.equal(fs.readFileSync(path.join(f.root, "slept.txt"), "utf8"), "slept\n");
-    assert.deepEqual(journalTrail(admissionJournalPath(f.root)!), ["decision:allow", "effect:dispatch-intent", "effect:confirmed"]);
+    assert.deepEqual(journalTrail(runBridgeSync(admissionJournalPath(f.root), bridgePlatform())!), ["decision:allow", "effect:dispatch-intent", "effect:confirmed"]);
   } finally {
     await stop(child);
   }
@@ -311,7 +313,7 @@ function inProcessOptions(f: Fixture, extra: Record<string, unknown> = {}) {
 test("a flood of malformed and oversized input is counted per window, not journaled per message", async () => {
   const f = fixture();
   const running = await startBroker(inProcessOptions(f, { summaryWindowMs: 60_000 }));
-  const journalFile = admissionJournalPath(f.root)!;
+  const journalFile = runBridgeSync(admissionJournalPath(f.root), bridgePlatform())!;
   const sizeBefore = fs.existsSync(journalFile) ? fs.statSync(journalFile).size : 0;
   try {
     const sends: Promise<string>[] = [];
@@ -334,7 +336,7 @@ const BROKER_MAX = 1024 * 1024 + 64 * 1024;
 test("denial budget over the socket: once spent, new connections get a fixed refusal and an authorized dispatch in flight completes", async () => {
   const f = fixture();
   const running = await startBroker(inProcessOptions(f, { journalDenialMaxBytes: 4000 }));
-  const journalFile = admissionJournalPath(f.root)!;
+  const journalFile = runBridgeSync(admissionJournalPath(f.root), bridgePlatform())!;
   try {
     const slow = await spawnDispatch(f.socket, f.root, ["sh", "-c", "sleep 1.5; echo done > done.txt"]);
     const inflight = sendBrokerMessage(f.socket, slow) as Promise<BrokerResponse>;
@@ -476,7 +478,7 @@ test("concurrent connections are capped: over the cap a new connection is refuse
     for (const s of idle) s.destroy();
     await running.close();
   }
-  const summary = fs.readFileSync(path.join(path.dirname(admissionJournalPath(f.root)!), "input-summary.jsonl"), "utf8");
+  const summary = fs.readFileSync(path.join(path.dirname(runBridgeSync(admissionJournalPath(f.root), bridgePlatform())!), "input-summary.jsonl"), "utf8");
   assert.match(summary, /"connection_limit":1/);
 });
 

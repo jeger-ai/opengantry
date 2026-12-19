@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 /**
@@ -11,7 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { evaluateRunRecord, RUN_RECORD_SCHEMA, type RunRecord } from "#core/run-record.js";
 import { verifyAdmissionJournal } from "#core/admission-journal.js";
-import { ADMISSION_JOURNAL_REL, AdmissionJournalFile, AdmissionJournalFileError, admissionJournalPath, withAdmissionJournalLock } from "#missions/admission/journal-file.js";
+import { ADMISSION_JOURNAL_REL, AdmissionJournalFile, isAdmissionJournalRefusal, admissionJournalPath, withAdmissionJournalLock } from "#missions/admission/journal-file.js";
 import { ADMISSION_JOURNAL_NOT_VERIFIED_LABEL, admissionJournalAnchorForRecord, admissionJournalProblem, checkAdmissionJournalAnchor, evaluateRunRecordPhase, writeRunRecord } from "#missions/mission-verify/run-record.js";
 import { brokerStateDir } from "#missions/admission/serve.js";
 import { loadManifest } from "#missions/manifest.js";
@@ -39,9 +40,9 @@ function receipt(i: number): Parameters<AdmissionJournalFile["append"]>[0] {
 
 function journalWith(n: number): { root: string; file: string; journal: AdmissionJournalFile } {
   const { root } = brokerRepo();
-  const file = admissionJournalPath(root)!;
-  const { journal } = AdmissionJournalFile.open(file);
-  for (let i = 0; i < n; i += 1) journal.append(receipt(i));
+  const file = runBridgeSync(admissionJournalPath(root), bridgePlatform())!;
+  const { journal } = runBridgeSync(AdmissionJournalFile.open(file), bridgePlatform());
+  for (let i = 0; i < n; i += 1) runBridgeSync(journal.append(receipt(i)), bridgePlatform());
   return { root, file, journal };
 }
 
@@ -59,11 +60,11 @@ test("a lock held by someone else is waited for and then refused; it is never ta
   const lock = `${file}.lock`;
   fs.writeFileSync(lock, "someone else\n");
   const reopened = AdmissionJournalFile.open;
-  assert.throws(() => withAdmissionJournalLock(file, () => 1, 50), (e: unknown) => e instanceof AdmissionJournalFileError && e.code === "locked");
-  assert.throws(() => reopened(file, { lockWaitMs: 50 }), /locked/);
+  assert.throws(() => runBridgeSync(withAdmissionJournalLock(file, Effect.succeed(1), 50), bridgePlatform()), (e: unknown) => isAdmissionJournalRefusal(e) && e.gxtCode === "GXT_ADMISSION_JOURNAL_LOCKED");
+  assert.throws(() => runBridgeSync(reopened(file, { lockWaitMs: 50 }), bridgePlatform()), /locked/);
   assert.equal(fs.readFileSync(lock, "utf8"), "someone else\n", "the foreign lock is left in place");
   fs.rmSync(lock);
-  journal.append(receipt(9));
+  runBridgeSync(journal.append(receipt(9)), bridgePlatform());
   assert.equal(fs.existsSync(lock), false, "our own lock is released");
 });
 
@@ -71,17 +72,17 @@ test("opening a journal that does not verify is refused, never repaired", () => 
   const { file } = journalWith(2);
   const lines = fs.readFileSync(file, "utf8").split("\n");
   fs.writeFileSync(file, `${lines[1]}\n${lines[0]}\n`);
-  assert.throws(() => AdmissionJournalFile.open(file), (e: unknown) => e instanceof AdmissionJournalFileError && e.code === "invalid");
+  assert.throws(() => runBridgeSync(AdmissionJournalFile.open(file), bridgePlatform()), (e: unknown) => isAdmissionJournalRefusal(e) && e.gxtCode === "GXT_ADMISSION_JOURNAL_INVALID");
 });
 
 test("the cap refuses new records, lets an outcome use the reserve, and drops nothing", () => {
   const { root } = brokerRepo();
-  const file = admissionJournalPath(root)!;
+  const file = runBridgeSync(admissionJournalPath(root), bridgePlatform())!;
   const oneRecord = Buffer.byteLength(fs.readFileSync(journalWith(1).file, "utf8"));
-  const { journal } = AdmissionJournalFile.open(file, { maxBytes: oneRecord + 10, reserveBytes: 2 * oneRecord });
-  journal.append(receipt(0));
-  assert.throws(() => journal.append(receipt(1)), (e: unknown) => e instanceof AdmissionJournalFileError && e.code === "full");
-  journal.append(receipt(1), { reserve: true });
+  const { journal } = runBridgeSync(AdmissionJournalFile.open(file, { maxBytes: oneRecord + 10, reserveBytes: 2 * oneRecord }), bridgePlatform());
+  runBridgeSync(journal.append(receipt(0)), bridgePlatform());
+  assert.throws(() => runBridgeSync(journal.append(receipt(1)), bridgePlatform()), (e: unknown) => isAdmissionJournalRefusal(e) && e.gxtCode === "GXT_ADMISSION_JOURNAL_FULL");
+  runBridgeSync(journal.append(receipt(1), { reserve: true }), bridgePlatform());
   assert.equal(verifyAdmissionJournal(fs.readFileSync(file, "utf8")).ok, true);
   assert.equal(journal.anchor.count, 2);
   assert.equal(journal.hasRoomForNewDispatch(), false);
@@ -91,7 +92,7 @@ test("run record: the anchor binds the journal; a later append still matches", (
   const { root, journal } = journalWith(2);
   const anchor = runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform());
   assert.deepEqual(anchor, { path: ADMISSION_JOURNAL_REL, count: 2, head_digest: journal.anchor.headDigest });
-  journal.append(receipt(5));
+  runBridgeSync(journal.append(receipt(5)), bridgePlatform());
   assert.equal(runBridgeSync(admissionJournalProblem(root, anchor), bridgePlatform()), null);
 });
 
@@ -112,8 +113,8 @@ test("run record: verify detects a journal rewritten from genesis with the same 
   const { root, file } = journalWith(3);
   const anchor = runBridgeSync(admissionJournalAnchorForRecord(root), bridgePlatform());
   fs.rmSync(file);
-  const { journal } = AdmissionJournalFile.open(file);
-  for (let i = 10; i < 13; i += 1) journal.append(receipt(i));
+  const { journal } = runBridgeSync(AdmissionJournalFile.open(file), bridgePlatform());
+  for (let i = 10; i < 13; i += 1) runBridgeSync(journal.append(receipt(i)), bridgePlatform());
   assert.match(runBridgeSync(admissionJournalProblem(root, anchor), bridgePlatform()) ?? "", /anchor_mismatch/);
 });
 
@@ -183,7 +184,7 @@ function denialReceipt(i: number): Parameters<AdmissionJournalFile["append"]>[0]
 
 test("a short write (ENOSPC after part of the line) is cut back and refused, never fsynced as durable", () => {
   const { root } = brokerRepo();
-  const file = admissionJournalPath(root)!;
+  const file = runBridgeSync(admissionJournalPath(root), bridgePlatform())!;
   let calls = 0;
   const write = (fd: number, buf: Buffer, off: number, len: number): number => {
     calls += 1;
@@ -191,40 +192,40 @@ test("a short write (ENOSPC after part of the line) is cut back and refused, nev
     if (calls === 3) throw Object.assign(new Error("no space"), { code: "ENOSPC" });
     return fs.writeSync(fd, buf, off, len);
   };
-  const { journal } = AdmissionJournalFile.open(file, { write });
-  journal.append(receipt(0));
+  const { journal } = runBridgeSync(AdmissionJournalFile.open(file, { write }), bridgePlatform());
+  runBridgeSync(journal.append(receipt(0)), bridgePlatform());
   const before = fs.statSync(file).size;
-  assert.throws(() => journal.append(receipt(1)), (e: unknown) => e instanceof AdmissionJournalFileError && e.code === "io" && /ENOSPC/.test(e.message));
+  assert.throws(() => runBridgeSync(journal.append(receipt(1)), bridgePlatform()), (e: unknown) => isAdmissionJournalRefusal(e) && e.gxtCode === "GXT_ADMISSION_JOURNAL_IO" && /ENOSPC/.test(e.message));
   assert.equal(fs.statSync(file).size, before, "the partial line was cut back");
   assert.equal(journal.anchor.count, 1);
   assert.equal(journal.brokenReason, null, "a cut-back journal stays usable");
-  journal.append(receipt(2));
+  runBridgeSync(journal.append(receipt(2)), bridgePlatform());
   const verdict = verifyAdmissionJournal(fs.readFileSync(file, "utf8"));
   assert.equal(verdict.ok && verdict.count, 2);
 });
 
 test("a write that makes no progress is refused and leaves the journal unchanged", () => {
   const { root } = brokerRepo();
-  const file = admissionJournalPath(root)!;
-  const { journal } = AdmissionJournalFile.open(file, { write: () => 0 });
-  assert.throws(() => journal.append(receipt(0)), (e: unknown) => e instanceof AdmissionJournalFileError && /ESHORTWRITE|short write/.test(e.message));
+  const file = runBridgeSync(admissionJournalPath(root), bridgePlatform())!;
+  const { journal } = runBridgeSync(AdmissionJournalFile.open(file, { write: () => 0 }), bridgePlatform());
+  assert.throws(() => runBridgeSync(journal.append(receipt(0)), bridgePlatform()), (e: unknown) => isAdmissionJournalRefusal(e) && /ESHORTWRITE|short write/.test(e.message));
   assert.equal(fs.existsSync(file) ? fs.statSync(file).size : 0, 0);
 });
 
 test("refusal receipts have their own budget: once spent they are refused, and dispatch records still fit", () => {
   const { root } = brokerRepo();
-  const file = admissionJournalPath(root)!;
-  const { journal } = AdmissionJournalFile.open(file, { denialMaxBytes: 2500, maxBytes: 64 * 1024 });
+  const file = runBridgeSync(admissionJournalPath(root), bridgePlatform())!;
+  const { journal } = runBridgeSync(AdmissionJournalFile.open(file, { denialMaxBytes: 2500, maxBytes: 64 * 1024 }), bridgePlatform());
   let denied = 0;
   assert.throws(() => {
-    for (;;) journal.append(denialReceipt((denied += 1)));
-  }, (e: unknown) => e instanceof AdmissionJournalFileError && e.code === "denial_full");
+    for (;;) runBridgeSync(journal.append(denialReceipt((denied += 1))), bridgePlatform());
+  }, (e: unknown) => isAdmissionJournalRefusal(e) && e.gxtCode === "GXT_ADMISSION_JOURNAL_DENIAL_FULL");
   assert.equal(journal.denialBudgetExhausted, true);
   assert.ok(journal.budgets.denialBytes <= 2500);
   assert.equal(journal.hasRoomForNewDispatch(), true, "the dispatch budget is untouched");
-  journal.append(receipt(1));
-  journal.append(receipt(2), { reserve: true });
-  const reopened = AdmissionJournalFile.open(file, { denialMaxBytes: 2500 });
+  runBridgeSync(journal.append(receipt(1)), bridgePlatform());
+  runBridgeSync(journal.append(receipt(2), { reserve: true }), bridgePlatform());
+  const reopened = runBridgeSync(AdmissionJournalFile.open(file, { denialMaxBytes: 2500 }), bridgePlatform());
   assert.deepEqual(reopened.journal.budgets, journal.budgets, "both budgets are recounted from the file");
 });
 
@@ -312,15 +313,15 @@ function phaseRepo() {
 test("verify's run-record phase: an anchor not verifiable here passes with a visible label; a broken local journal fails", () => {
   const { msn, dest, ctx, recordFile, record } = phaseRepo();
   // A record written where a journal exists carries its anchor.
-  const { journal } = AdmissionJournalFile.open(admissionJournalPath(dest)!);
-  journal.append(receipt(0));
-  journal.append(receipt(1));
+  const { journal } = runBridgeSync(AdmissionJournalFile.open(runBridgeSync(admissionJournalPath(dest), bridgePlatform())!), bridgePlatform());
+  runBridgeSync(journal.append(receipt(0)), bridgePlatform());
+  runBridgeSync(journal.append(receipt(1)), bridgePlatform());
   record();
   assert.equal((JSON.parse(fs.readFileSync(recordFile, "utf8")) as RunRecord).admission_journal?.count, 2);
   assert.deepEqual(runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform()), { kind: "ok", recordPath: `.gitagent/runs/${msn}.json`, notes: [] }, "verified where the journal lives");
 
   // The same record in a clone without the admission dir: passes, labelled.
-  const admissionDir = path.dirname(admissionJournalPath(dest)!);
+  const admissionDir = path.dirname(runBridgeSync(admissionJournalPath(dest), bridgePlatform())!);
   const moved = `${admissionDir}.moved`;
   fs.renameSync(admissionDir, moved);
   const labelled = runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform());
@@ -329,7 +330,7 @@ test("verify's run-record phase: an anchor not verifiable here passes with a vis
 
   // Back, but truncated: fails.
   fs.renameSync(moved, admissionDir);
-  const file = admissionJournalPath(dest)!;
+  const file = runBridgeSync(admissionJournalPath(dest), bridgePlatform())!;
   fs.writeFileSync(file, `${fs.readFileSync(file, "utf8").split("\n")[0]}\n`);
   const failed = runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform());
   assert.equal(failed.kind, "fail");
@@ -362,13 +363,13 @@ function freshHomeAndState(): { HOME: string; GANTRY_STATE_DIR: string } {
   return { HOME: fs.mkdtempSync(path.join(os.tmpdir(), "og-home-")), GANTRY_STATE_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "og-state-")) };
 }
 
-const gitDirOf = (root: string): string => path.dirname(path.dirname(path.dirname(admissionJournalPath(root)!)));
+const gitDirOf = (root: string): string => path.dirname(path.dirname(path.dirname(runBridgeSync(admissionJournalPath(root), bridgePlatform())!)));
 
 test("anchor removed: a run record without admission_journal fails where the local admission journal exists", () => {
   const { msn, dest, ctx, recordFile, planner } = phaseRepo();
   withEnv(freshHomeAndState(), () => {
-    const { journal } = AdmissionJournalFile.open(admissionJournalPath(dest)!);
-    journal.append(receipt(0));
+    const { journal } = runBridgeSync(AdmissionJournalFile.open(runBridgeSync(admissionJournalPath(dest), bridgePlatform())!), bridgePlatform());
+    runBridgeSync(journal.append(receipt(0)), bridgePlatform());
     runBridgeSync(writeRunRecord(ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" }), bridgePlatform());
     const rec = JSON.parse(fs.readFileSync(recordFile, "utf8")) as RunRecord;
     assert.equal(rec.admission_journal?.count, 1);
@@ -408,14 +409,14 @@ test("a broker that served the repository but journaled nothing: --record writes
   withEnv(freshHomeAndState(), () => {
     // As a broker that served and journaled nothing leaves it: its state dir, and an admission dir without a journal.
     fs.mkdirSync(brokerStateDir(dest, gitDirOf(dest)), { recursive: true });
-    AdmissionJournalFile.open(admissionJournalPath(dest)!);
-    assert.equal(fs.existsSync(admissionJournalPath(dest)!), false);
+    runBridgeSync(AdmissionJournalFile.open(runBridgeSync(admissionJournalPath(dest), bridgePlatform())!), bridgePlatform());
+    assert.equal(fs.existsSync(runBridgeSync(admissionJournalPath(dest), bridgePlatform())!), false);
     record();
     const rec = JSON.parse(fs.readFileSync(recordFile, "utf8")) as RunRecord;
     assert.deepEqual(rec.admission_journal, { path: ADMISSION_JOURNAL_REL, count: 0, head_digest: "0".repeat(64) });
     assert.deepEqual(runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform()), { kind: "ok", recordPath: `.gitagent/runs/${msn}.json`, notes: [] });
     // With the admission dir gone, the zero-record anchor still holds where the broker served.
-    fs.rmSync(path.dirname(admissionJournalPath(dest)!), { recursive: true });
+    fs.rmSync(path.dirname(runBridgeSync(admissionJournalPath(dest), bridgePlatform())!), { recursive: true });
     assert.deepEqual(runBridgeSync(evaluateRunRecordPhase(ctx(), msn), bridgePlatform()), { kind: "ok", recordPath: `.gitagent/runs/${msn}.json`, notes: [] });
   });
 });

@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import assert from "node:assert/strict";
 import childProcess, { ChildProcess, execFileSync } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
@@ -95,7 +97,7 @@ async function exerciseCrash(): Promise<void> {
       try {
         assert.equal(fs.existsSync(leaf), false);
         assert.ok(fs.existsSync(unrelated), "recovery preserves another broker's leaf");
-        assert.deepEqual(journalTrail(admissionJournalPath(root)!), ["decision:allow", "effect:dispatch-intent", "effect:unknown"]);
+        assert.deepEqual(journalTrail(runBridgeSync(admissionJournalPath(root), bridgePlatform())!), ["decision:allow", "effect:dispatch-intent", "effect:unknown"]);
       } finally { await restarted.close(); }
     } finally { fs.rmdirSync(unrelated); }
   } finally {

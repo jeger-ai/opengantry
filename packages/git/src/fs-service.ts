@@ -5,9 +5,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
-import { Effect, FileSystem, Layer, Semaphore } from "effect";
+import { Effect, FileSystem, Layer, type Scope, Semaphore } from "effect";
 import type { PlatformError } from "effect/PlatformError";
-import { type FileKind, FsFailed, type FsError, FsService, Locked, NotFound, TransientIo } from "./services.js";
+import { type AppendHandle, type FileKind, FsFailed, type FsError, FsService, Locked, NotFound, TransientIo } from "./services.js";
 
 const TRANSIENT_ERRNO = new Set(["EAGAIN", "EBUSY", "EMFILE", "ENFILE", "EINTR", "ETIMEDOUT"]);
 const TRANSIENT_TAG = new Set(["Busy", "WouldBlock", "TimedOut"]);
@@ -29,8 +29,10 @@ function fromErrno(path: string, e: unknown): FsError {
 const orAbsent = <A>(effect: Effect.Effect<A, FsError>): Effect.Effect<A | null, FsError> =>
   Effect.catchTag(effect, "NotFound", () => Effect.succeed(null));
 
-const kindOf = (s: { isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }): FileKind =>
-  s.isSymbolicLink() ? "symlink" : s.isFile() ? "file" : s.isDirectory() ? "directory" : "other";
+const kindOf = (s: { isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean; isSocket(): boolean }): FileKind =>
+  s.isSymbolicLink() ? "symlink" : s.isFile() ? "file" : s.isDirectory() ? "directory" : s.isSocket() ? "socket" : "other";
+
+const PLATFORM_KIND: Partial<Record<FileSystem.File.Type, FileKind>> = { File: "file", Directory: "directory", SymbolicLink: "symlink", Socket: "socket" };
 
 const attempt = <A>(path: string, f: () => A): Effect.Effect<A, FsError> => Effect.try({ try: f, catch: (e) => fromErrno(path, e) });
 
@@ -44,14 +46,50 @@ function writeSync(file: string, data: string | Uint8Array, mode: number | undef
   }
 }
 
+/**
+ * The append handle and directory fsync over node:fs on both layers: effect's FileSystem cannot open with O_NOFOLLOW
+ * or fsync a directory, and these are small durable writes (the admission journal, MSN-0453).
+ */
+function openAppendNode(path: string, mode: number): Effect.Effect<AppendHandle, FsError, Scope.Scope> {
+  const open = attempt(path, () => fs.openSync(path, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_APPEND | fs.constants.O_NOFOLLOW, mode));
+  return Effect.map(
+    Effect.acquireRelease(open, (fd) => Effect.sync(() => fs.closeSync(fd)).pipe(Effect.ignore)),
+    (fd): AppendHandle => ({
+      fd,
+      size: attempt(path, () => fs.fstatSync(fd).size),
+      write: (data, offset) => attempt(path, () => fs.writeSync(fd, data, offset, data.length - offset)),
+      sync: attempt(path, () => fs.fsyncSync(fd)),
+      truncate: (length) => attempt(path, () => fs.ftruncateSync(fd, length)),
+    }),
+  );
+}
+
+function syncDirectoryNode(path: string): Effect.Effect<void, FsError> {
+  return attempt(path, () => {
+    const fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY);
+    try {
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  });
+}
+
 export function makeFsSync(): FsService["Service"] {
   return {
     readText: (path) => attempt(path, () => fs.readFileSync(path, "utf8")),
     readBytes: (path) => attempt(path, () => new Uint8Array(fs.readFileSync(path))),
-    makeDirectory: (path) => attempt(path, () => void fs.mkdirSync(path, { recursive: true })),
+    makeDirectory: (path, options = {}) => attempt(path, () => void fs.mkdirSync(path, { recursive: true, ...(options.mode !== undefined ? { mode: options.mode } : {}) })),
     readDirectory: (path) => attempt(path, () => fs.readdirSync(path).sort()),
     realPath: (path) => attempt(path, () => fs.realpathSync(path)),
     stat: (path, options = {}) => orAbsent(attempt(path, () => kindOf(options.follow === true ? fs.statSync(path) : fs.lstatSync(path)))),
+    info: (path, options = {}) =>
+      orAbsent(
+        attempt(path, () => {
+          const s = options.follow === true ? fs.statSync(path) : fs.lstatSync(path);
+          return { kind: kindOf(s), uid: s.uid, size: s.size };
+        }),
+      ),
     readTail: (path, maxBytes) =>
       attempt(path, () => {
         const size = fs.statSync(path).size;
@@ -96,6 +134,8 @@ export function makeFsSync(): FsService["Service"] {
             }
           }),
       ),
+    openAppendScoped: (path, options = {}) => openAppendNode(path, options.mode ?? 0o600),
+    syncDirectory: syncDirectoryNode,
     lockScoped: (path) => {
       const owner = ownerToken();
       const acquire = Effect.try({
@@ -126,6 +166,29 @@ export function fromPlatform(path: string, e: PlatformError): FsError {
   return TRANSIENT_TAG.has(tag) ? new TransientIo({ path, message: e.message }) : new FsFailed({ path, message: e.message });
 }
 
+/** The async layer's tail read: seek to the last `maxBytes` and read them. */
+function readTailAsync(fsys: FileSystem.FileSystem, path: string, maxBytes: number): Effect.Effect<Uint8Array, FsError> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const file = yield* fsys.open(path, { flag: "r" });
+      const size = Number((yield* file.stat).size);
+      const want = Math.min(size, maxBytes);
+      if (want === 0) return new Uint8Array();
+      const read = yield* file.readAlloc(want, { position: BigInt(size - want) });
+      return read._tag === "Some" ? new Uint8Array(read.value.buffer, read.value.byteOffset, read.value.byteLength) : new Uint8Array();
+    }),
+  ).pipe(Effect.mapError((e) => fromPlatform(path, e)));
+}
+
+/** The async layer's write sink: one write at a time, so concurrent writers never interleave inside a chunk. */
+function openWriteAsync(fsys: FileSystem.FileSystem, path: string): Effect.Effect<(data: Uint8Array) => Effect.Effect<void, FsError>, FsError, Scope.Scope> {
+  return Effect.gen(function* () {
+    const file = yield* fsys.open(path, { flag: "w" }).pipe(Effect.mapError((e) => fromPlatform(path, e)));
+    const lock = yield* Semaphore.make(1);
+    return (data: Uint8Array) => lock.withPermits(1)(file.writeAll(data).pipe(Effect.mapError((e) => fromPlatform(path, e))));
+  });
+}
+
 export const FsAsyncLive = Layer.effect(
   FsService,
   Effect.gen(function* () {
@@ -146,30 +209,22 @@ export const FsAsyncLive = Layer.effect(
           Effect.map((b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength)),
           Effect.mapError((e) => fromPlatform(path, e)),
         ),
-      makeDirectory: (path) => fsys.makeDirectory(path, { recursive: true }).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      makeDirectory: (path, options = {}) =>
+        fsys.makeDirectory(path, { recursive: true, ...(options.mode !== undefined ? { mode: options.mode } : {}) }).pipe(Effect.mapError((e) => fromPlatform(path, e))),
       realPath: (path) => fsys.realPath(path).pipe(Effect.mapError((e) => fromPlatform(path, e))),
-      readTail: (path, maxBytes) =>
-        Effect.scoped(
-          Effect.gen(function* () {
-            const file = yield* fsys.open(path, { flag: "r" });
-            const size = Number((yield* file.stat).size);
-            const want = Math.min(size, maxBytes);
-            if (want === 0) return new Uint8Array();
-            const read = yield* file.readAlloc(want, { position: BigInt(size - want) });
-            return read._tag === "Some" ? new Uint8Array(read.value.buffer, read.value.byteOffset, read.value.byteLength) : new Uint8Array();
-          }),
-        ).pipe(Effect.mapError((e) => fromPlatform(path, e))),
-      openWriteScoped: (path) =>
-        Effect.gen(function* () {
-          const file = yield* fsys.open(path, { flag: "w" }).pipe(Effect.mapError((e) => fromPlatform(path, e)));
-          // One write at a time, so concurrent writers (a gate's stdout and stderr) never interleave inside a chunk.
-          const lock = yield* Semaphore.make(1);
-          return (data: Uint8Array) => lock.withPermits(1)(file.writeAll(data).pipe(Effect.mapError((e) => fromPlatform(path, e))));
-        }),
+      readTail: (path, maxBytes) => readTailAsync(fsys, path, maxBytes),
+      openWriteScoped: (path) => openWriteAsync(fsys, path),
       stat: (path, options = {}) =>
         orAbsent(
           (options.follow === true ? fsys.stat(path) : fsys.lstat(path)).pipe(
-            Effect.map((info): FileKind => (info.type === "File" ? "file" : info.type === "Directory" ? "directory" : info.type === "SymbolicLink" ? "symlink" : "other")),
+            Effect.map((info): FileKind => PLATFORM_KIND[info.type] ?? "other"),
+            Effect.mapError((e) => fromPlatform(path, e)),
+          ),
+        ),
+      info: (path, options = {}) =>
+        orAbsent(
+          (options.follow === true ? fsys.stat(path) : fsys.lstat(path)).pipe(
+            Effect.map((i) => ({ kind: PLATFORM_KIND[i.type] ?? "other", uid: i.uid._tag === "Some" ? i.uid.value : -1, size: Number(i.size) })),
             Effect.mapError((e) => fromPlatform(path, e)),
           ),
         ),
@@ -192,6 +247,8 @@ export const FsAsyncLive = Layer.effect(
           fsys.makeTempDirectory({ prefix, directory: directory ?? os.tmpdir() }).pipe(Effect.mapError((e) => fromPlatform(directory ?? os.tmpdir(), e))),
           (dir) => fsys.remove(dir, { recursive: true, force: true }).pipe(Effect.ignore),
         ),
+      openAppendScoped: (path, options = {}) => openAppendNode(path, options.mode ?? 0o600),
+      syncDirectory: syncDirectoryNode,
       lockScoped: (path) => {
         const owner = ownerToken();
         const acquire = fsys
