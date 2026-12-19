@@ -1,3 +1,7 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import type { Effect } from "effect";
+import type { Platform } from "#git/services.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -6,10 +10,12 @@ import path from "node:path";
 import { getRepoRoot } from "#git/git.js";
 import { checkArchBoundariesForFiles, loadTargetArchitecture } from "#missions/arch/target-architecture.js";
 
+const sync = <A, E>(effect: Effect.Effect<A, E, Platform>): A => runBridgeSync(effect, bridgePlatform());
+
 // ADR-0064: the Effect import rules of the real TARGET_ARCHITECTURE.yaml, judged by the production checker.
 // The registry rules are left out: they read registry files that the fixture tree does not have.
 const ROOT = getRepoRoot();
-const dogfood = loadTargetArchitecture(ROOT);
+const dogfood = sync(loadTargetArchitecture(ROOT));
 const spec = { ...dogfood, rules: dogfood.rules.filter((r) => r.kind === "pattern" || r.kind === "owner") };
 
 const NET = "RULE-NET-EFFECT";
@@ -28,7 +34,7 @@ function ruleIds(file: string, body: string): string[] {
     const abs = path.join(dest, file);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, body, "utf8");
-    return checkArchBoundariesForFiles(spec, dest, [abs]).violations.map((v) => v.rule_id).sort();
+    return sync(checkArchBoundariesForFiles(spec, dest, [abs])).violations.map((v) => v.rule_id).sort();
   } finally {
     fs.rmSync(dest, { recursive: true, force: true });
   }

@@ -1,3 +1,7 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import type { Effect } from "effect";
+import type { Platform } from "#git/services.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,15 +14,17 @@ import {
   walkPerimeterFiles,
 } from "#missions/arch/target-architecture.js";
 
+const sync = <A, E>(effect: Effect.Effect<A, E, Platform>): A => runBridgeSync(effect, bridgePlatform());
+
 const fixtureRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../../examples/content-governance",
 );
 
 test("content-governance fixture: arch check fails with seeded violations", () => {
-  const spec = loadTargetArchitecture(fixtureRoot);
-  const files = walkPerimeterFiles(fixtureRoot, spec);
-  const result = checkArchBoundariesForFiles(spec, fixtureRoot, files);
+  const spec = sync(loadTargetArchitecture(fixtureRoot));
+  const files = sync(walkPerimeterFiles(fixtureRoot, spec));
+  const result = sync(checkArchBoundariesForFiles(spec, fixtureRoot, files));
   assert.equal(result.ok, false);
   assert.ok(result.violations.some((v) => v.rule_id === "forbid-cure-claim"));
   assert.ok(result.violations.some((v) => v.rule_id === "require-fda-disclaimer"));
@@ -38,9 +44,9 @@ test("content-governance fixture: clean copy passes arch check", () => {
     fs.readFileSync(path.join(fixtureRoot, "content", "ad-good.md"), "utf8"),
     "utf8",
   );
-  const spec = loadTargetArchitecture(tmp);
-  const files = walkPerimeterFiles(tmp, spec);
-  const result = checkArchBoundariesForFiles(spec, tmp, files);
+  const spec = sync(loadTargetArchitecture(tmp));
+  const files = sync(walkPerimeterFiles(tmp, spec));
+  const result = sync(checkArchBoundariesForFiles(spec, tmp, files));
   assert.equal(result.ok, true);
   fs.rmSync(tmp, { recursive: true, force: true });
 });

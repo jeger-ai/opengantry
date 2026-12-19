@@ -34,8 +34,11 @@ function extract(ref, dir) {
   execFileSync("tar", ["-xf", tar, "-C", dir], { stdio: ["ignore", "ignore", "pipe"] });
 }
 
-function countTree(arch, spec, treeRoot) {
-  return arch.ratchetArchBaseline(spec, treeRoot, arch.walkPerimeterFiles(treeRoot, spec), true).layers;
+/** The arch module's Effects run over the sync bridge platform (MSN-0457). */
+const run = (m, effect) => m.bridge.runBridgeSync(effect, m.platform.bridgePlatform());
+
+function countTree(m, spec, treeRoot) {
+  return run(m, m.arch.ratchetArchBaseline(spec, treeRoot, run(m, m.arch.walkPerimeterFiles(treeRoot, spec)), true)).layers;
 }
 
 const ZERO = { files: 0, lines: 0, exports: 0 };
@@ -59,17 +62,21 @@ function report(baseRef, baseSha, headSha, layerIds, base, head) {
 
 async function main(baseRef, tmp) {
   if (!fs.existsSync(path.join(ROOT, ARCH_MODULE))) throw new Error(`${ARCH_MODULE} missing: run npm run build first`);
-  const arch = await import("../dist/packages/missions/src/arch/target-architecture.js");
+  const m = {
+    arch: await import("../dist/packages/missions/src/arch/target-architecture.js"),
+    bridge: await import("../dist/packages/core/src/run-bridge.js"),
+    platform: await import("../dist/packages/git/src/bridge-platform.js"),
+  };
   const baseDir = path.join(tmp, "base");
   const headDir = path.join(tmp, "head");
   extract(baseRef, baseDir);
   extract("HEAD", headDir);
-  const spec = arch.loadTargetArchitecture(headDir);
+  const spec = run(m, m.arch.loadTargetArchitecture(headDir));
   const baseline = JSON.parse(fs.readFileSync(path.join(headDir, "ARCH_BASELINE.json"), "utf8"));
   const layerIds = Object.keys(baseline.layers ?? {});
   if (layerIds.length === 0) throw new Error("ARCH_BASELINE.json at HEAD lists no layers");
-  const base = countTree(arch, spec, baseDir);
-  const head = countTree(arch, spec, headDir);
+  const base = countTree(m, spec, baseDir);
+  const head = countTree(m, spec, headDir);
   const summed = report(baseRef, git(["rev-parse", `${baseRef}^{commit}`]), git(["rev-parse", "HEAD"]), layerIds, base, head);
   if (summed > 0) {
     console.error(`arch-net-sum: summed production lines rose by ${summed} against ${baseRef} (G2: net <= 0)`);

@@ -1,7 +1,8 @@
 import { EXIT_CODE } from "#core/exit-codes.js";
 import type { Command } from "commander";
-import { logError, setExitCode } from "./output/cli-io.js";
-import { errorMessage } from "#core/user-error.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { reportUserFacingError } from "./output/errors.js";
 import { parseArchitectureCredentialKind, type ArchitectureCredentialKind } from "#missions/arch/external/architecture-credential.js";
 import {
   runArchCredSet,
@@ -44,10 +45,9 @@ export function registerArchCommands(program: Command): void {
     .action(async (opts: { slot: string; kind: string }) => {
       let kind: ArchitectureCredentialKind;
       try {
-        kind = parseArchitectureCredentialKind(opts.kind);
+        kind = runBridgeSync(parseArchitectureCredentialKind(opts.kind), bridgePlatform());
       } catch (e) {
-        logError(errorMessage(e));
-        setExitCode(EXIT_CODE.USAGE);
+        reportUserFacingError(e, EXIT_CODE.USAGE);
         return;
       }
       await runArchCredSet({ slot: opts.slot, kind });

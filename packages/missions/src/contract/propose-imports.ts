@@ -2,6 +2,8 @@ import { normalizeRepoRelativePath } from "#core/posix-path.js";
 import fs from "node:fs";
 import path from "node:path";
 import { importMatchesBan, isBuiltinSpecifier } from "#core/specifier.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { layerForFile, loadTargetArchitecture, type TargetArchitectureSpec } from "../arch/target-architecture.js";
 import { extractImportSites } from "#core/import-scanner.js";
 import { listSourcesUnderRoots } from "./contract-scan.js";
@@ -14,7 +16,7 @@ interface WorkspacePackage {
 
 function tryLoadArch(root: string): TargetArchitectureSpec | null {
   try {
-    return loadTargetArchitecture(root);
+    return runBridgeSync(loadTargetArchitecture(root), bridgePlatform());
   } catch {
     return null;
   }

@@ -64,6 +64,15 @@ entries:
   - name: GXT_ARCH_BOUNDARY_VIOLATION
     since: MSN-0082
     defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ARCH_CREDENTIAL_INVALID
+    since: MSN-0457
+    defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ARCH_POINTER_INVALID
+    since: MSN-0457
+    defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ARCH_SPEC_INVALID
+    since: MSN-0457
+    defined_in: packages/core/src/error-codes.ts
   - name: GXT_CAGE_CHECK_NOT_GIT
     since: MSN-0267
     defined_in: literal

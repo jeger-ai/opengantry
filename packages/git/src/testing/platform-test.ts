@@ -129,9 +129,10 @@ function appendTest(files: Map<string, string>, hasDir: (d: string) => boolean, 
 }
 
 /** FsTest's remove and move: a path and everything under it. */
-function treeTest(files: Map<string, string>, dirs: Set<string>, hasDir: (d: string) => boolean): Pick<FsService["Service"], "remove" | "move"> {
+function treeTest(files: Map<string, string>, dirs: Set<string>, hasDir: (d: string) => boolean): Pick<FsService["Service"], "remove" | "move" | "chmod"> {
   const under = (k: string, p: string) => k === p || k.startsWith(`${p}/`);
   return {
+    chmod: (path) => (files.has(path) || hasDir(path) ? Effect.void : Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }))),
     remove: (path, options = {}) =>
       Effect.sync(() => {
         for (const k of [...files.keys()]) if (k === path || (options.recursive === true && under(k, path))) files.delete(k);

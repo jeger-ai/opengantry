@@ -1,3 +1,7 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import type { Effect } from "effect";
+import type { Platform } from "#git/services.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getRepoRoot } from "#git/git.js";
@@ -8,32 +12,34 @@ import {
 import { composeArchitecturePointer } from "#missions/init/init-compose.js";
 import { defaultInitProfile } from "#missions/init/init-profile.js";
 
+const sync = <A, E>(effect: Effect.Effect<A, E, Platform>): A => runBridgeSync(effect, bridgePlatform());
+
 test("validateArchitecturePointer: accepts file, directory, external", () => {
   assert.deepEqual(
-    validateArchitecturePointer({
+    sync(validateArchitecturePointer({
       schema_version: "0.1.0",
       kind: "file",
       location: "docs/ARCHITECTURE.md",
       read_hint: "Read the markdown file.",
-    }).kind,
+    })).kind,
     "file",
   );
   assert.deepEqual(
-    validateArchitecturePointer({
+    sync(validateArchitecturePointer({
       schema_version: "0.1.0",
       kind: "directory",
       location: "docs/architecture",
       read_hint: "List the folder; read README first.",
-    }).kind,
+    })).kind,
     "directory",
   );
   assert.deepEqual(
-    validateArchitecturePointer({
+    sync(validateArchitecturePointer({
       schema_version: "0.1.0",
       kind: "external",
       location: "https://wiki.example.com/architecture",
       read_hint: "Fetch the wiki index via browser or MCP.",
-    }).kind,
+    })).kind,
     "external",
   );
 });
@@ -45,18 +51,18 @@ test("composeArchitecturePointer: default profile is unset", () => {
 });
 
 test("validateArchitecturePointer: accepts unset without location", () => {
-  const pointer = validateArchitecturePointer({
+  const pointer = sync(validateArchitecturePointer({
     schema_version: "0.1.0",
     kind: "unset",
     location: "",
     read_hint: "Ask the user.",
     discovery: { skill: ".gitagent/planner/ARCHITECTURE-DISCOVERY.md" },
-  });
+  }));
   assert.equal(pointer.kind, "unset");
 });
 
 test("validateArchitecturePointer: accepts access block", () => {
-  const pointer = validateArchitecturePointer({
+  const pointer = sync(validateArchitecturePointer({
     schema_version: "0.1.0",
     kind: "external",
     location: "https://wiki.example.com/arch",
@@ -68,14 +74,14 @@ test("validateArchitecturePointer: accepts access block", () => {
       auth_hint: "PAT",
       detect: ["atlassian"],
     },
-  });
+  }));
   assert.equal(pointer.access?.required, true);
   assert.equal(pointer.access?.credential_slot, "architecture/confluence");
 });
 
 test("loadArchitecturePointer: loads specimen repo pointer", () => {
   const root = getRepoRoot();
-  const pointer = loadArchitecturePointer(root);
+  const pointer = sync(loadArchitecturePointer(root));
   assert.equal(pointer.kind, "file");
   assert.equal(pointer.location, "docs/ARCHITECTURE.md");
 });

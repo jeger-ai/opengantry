@@ -1,3 +1,7 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import type { Effect } from "effect";
+import type { Platform } from "#git/services.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -15,6 +19,8 @@ import { loadArchitecturePointer } from "#missions/arch/external/architecture-po
 import { lawFileRelAt, readLawFileAt, readLawFileAtEffect, writeLawFileYaml } from "#git/repo-text.js";
 import { runLawFileFormDoctorChecks } from "../doctor/law-file-doctor.js";
 import { migratedManifest } from "../commands/migrate.js";
+
+const sync = <A, E>(effect: Effect.Effect<A, E, Platform>): A => runBridgeSync(effect, bridgePlatform());
 
 const M = LAW_FILES.manifest;
 const manifest: Manifest = {
@@ -54,7 +60,7 @@ test("every loader reads the 3.x JSON form and doctor names its migrate verb; th
   assert.deepEqual(loadManifest(legacy), manifest);
   assert.deepEqual(loadGxtConfig(legacy), config);
   assert.equal(loadTrustedAutomationRules(legacy).length, 1);
-  assert.equal(loadArchitecturePointer(legacy).kind, "file");
+  assert.equal(sync(loadArchitecturePointer(legacy)).kind, "file");
   assert.equal(lawFileRelAt(legacy, "architecture-pointer"), LAW_FILES["architecture-pointer"].json);
   assert.equal((await runTest(loadPolicyPointer(legacy), PlatformLive)).kind, "scaffold");
   const warned = runLawFileFormDoctorChecks(legacy).map((l) => l.message.split("run gantry migrate ")[1]?.split(" ")[0]);
@@ -69,7 +75,7 @@ test("every loader reads the 3.x JSON form and doctor names its migrate verb; th
   assert.deepEqual(loadManifest(current), manifest);
   assert.deepEqual(loadGxtConfig(current), config);
   assert.equal(loadTrustedAutomationRules(current)[0]?.id, "bots");
-  assert.deepEqual(loadArchitecturePointer(current), pointer);
+  assert.deepEqual(sync(loadArchitecturePointer(current)), pointer);
   assert.equal((await runTest(loadPolicyPointer(current), PlatformLive)).kind, "scaffold");
   assert.equal(lawFileRelAt(current, "policy-pointer"), LAW_FILES["policy-pointer"].yaml);
   assert.deepEqual(runLawFileFormDoctorChecks(current), []);
@@ -81,7 +87,7 @@ test("absent files: the loaders name the YAML form; both forms present and diffe
   assert.equal(lawFileRelAt(none, "manifest"), M.yaml);
   assert.throws(() => loadManifest(none), /missing \.gitagent\/foreman\/MANIFEST\.yaml/);
   assert.deepEqual(loadGxtConfig(none), {});
-  assert.throws(() => loadArchitecturePointer(none), /ARCHITECTURE\.pointer\.yaml missing/);
+  assert.throws(() => sync(loadArchitecturePointer(none)), /ARCHITECTURE\.pointer\.yaml missing/);
   assert.equal((await runTest(loadPolicyPointer(none), PlatformLive)).kind, "absent");
   assert.equal(lawFileRelAt(none, "policy-pointer"), LAW_FILES["policy-pointer"].yaml);
 
@@ -95,7 +101,7 @@ test("absent files: the loaders name the YAML form; both forms present and diffe
     [LAW_FILES["policy-pointer"].json]: JSON.stringify({ ...policy, bundle_path: "OTHER.yaml" }),
     [LAW_FILES["policy-pointer"].yaml]: lawFileToYaml(LAW_FILES["policy-pointer"], policy),
   });
-  for (const load of [() => loadManifest(both), () => loadGxtConfig(both), () => loadTrustedAutomationRules(both), () => loadArchitecturePointer(both)]) {
+  for (const load of [() => loadManifest(both), () => loadGxtConfig(both), () => loadTrustedAutomationRules(both), () => sync(loadArchitecturePointer(both))]) {
     assert.throws(load, /GXT_LAW_FILE_AMBIGUOUS|both exist and differ/);
   }
   await assert.rejects(runTest(loadPolicyPointer(both), PlatformLive), /GXT_LAW_FILE_AMBIGUOUS|both exist and differ/);
@@ -108,7 +114,7 @@ test("a broken YAML form names the file it read", async () => {
     [LAW_FILES["policy-pointer"].yaml]: "source: [\n",
   });
   assert.throws(() => loadTrustedAutomationRules(broken), /invalid YAML in \.gitagent\/config\.yaml/);
-  assert.throws(() => loadArchitecturePointer(broken), /ARCHITECTURE\.pointer\.yaml is not valid YAML/);
+  assert.throws(() => sync(loadArchitecturePointer(broken)), /ARCHITECTURE\.pointer\.yaml is not valid YAML/);
   await assert.rejects(runTest(loadPolicyPointer(broken), PlatformLive), /POLICY\.pointer\.yaml is not valid YAML/);
 });
 
