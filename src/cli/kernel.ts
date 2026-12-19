@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { missionVerifyBridge } from "#missions/mission-verify/io.js";
 import { runBridgePromise } from "#core/run-bridge.js";
 /**
@@ -44,7 +46,7 @@ export interface VerifyMissionInput {
 /** Run full verify phases in-process and return structured JSON payload. */
 export async function verifyMission(input: VerifyMissionInput): Promise<VerifyResultPayload> {
   const manifest = loadManifest(input.repoRoot);
-  const mission = parseMissionFile(input.repoRoot, input.missionRelPath);
+  const mission = runBridgeSync(parseMissionFile(input.repoRoot, input.missionRelPath), bridgePlatform());
   const options = input.options ?? {};
   return runBridgePromise(buildVerifyResultPayload(input.repoRoot, manifest, mission, options), missionVerifyBridge());
 }
@@ -53,7 +55,7 @@ export async function verifyMission(input: VerifyMissionInput): Promise<VerifyRe
 export function loadGovernanceBundle(repoRoot: string, missionRelPath: string) {
   return {
     manifest: loadManifest(repoRoot),
-    mission: parseMissionFile(repoRoot, missionRelPath),
+    mission: runBridgeSync(parseMissionFile(repoRoot, missionRelPath), bridgePlatform()),
   };
 }
 

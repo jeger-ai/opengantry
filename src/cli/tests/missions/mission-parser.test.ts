@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -44,7 +46,7 @@ test("extractMsnIdFromMissionPath: YAML frontmatter on markdown", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-msn-ex-"));
   const p = path.join(dir, "m.md");
   fs.writeFileSync(p, "---\nmsn_id: MSN-0888\n---\n# body\n", "utf8");
-  assert.equal(extractMsnIdFromMissionPath(p), "MSN-0888");
+  assert.equal(runBridgeSync(extractMsnIdFromMissionPath(p), bridgePlatform()), "MSN-0888");
 });
 
 
@@ -52,7 +54,7 @@ test("extractMsnIdFromMissionPath: line-start bracket id", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-msn-ex-"));
   const p = path.join(dir, "m.md");
   fs.writeFileSync(p, "[MSN-0777] Title line\nrest\n", "utf8");
-  assert.equal(extractMsnIdFromMissionPath(p), "MSN-0777");
+  assert.equal(runBridgeSync(extractMsnIdFromMissionPath(p), bridgePlatform()), "MSN-0777");
 });
 
 
@@ -73,7 +75,7 @@ gate_success_substring: "OK"
 trace_rows: []
 `;
   fs.writeFileSync(path.join(dest, ".gitagent", "missions", "id.yaml"), missionYaml, "utf8");
-  const parsed = parseMissionFile(dest, ".gitagent/missions/id.yaml");
+  const parsed = runBridgeSync(parseMissionFile(dest, ".gitagent/missions/id.yaml"), bridgePlatform());
   assert.equal(parsed.msnId, "MSN-0555");
 });
 
@@ -99,36 +101,36 @@ function writeGateAdapterFixture(
 
 test("parseMissionFile: gate_adapter parsed into GateSpec.adapter", () => {
   const dest = writeGateAdapterFixture("gate_adapter: tsc\n");
-  const parsed = parseMissionFile(dest, ".gitagent/missions/ga.yaml");
+  const parsed = runBridgeSync(parseMissionFile(dest, ".gitagent/missions/ga.yaml"), bridgePlatform());
   assert.equal(parsed.gate?.adapter, "tsc");
 });
 
 test("parseMissionFile: gate_adapter defaults to generic when omitted", () => {
   const dest = writeGateAdapterFixture("");
-  const parsed = parseMissionFile(dest, ".gitagent/missions/ga.yaml");
+  const parsed = runBridgeSync(parseMissionFile(dest, ".gitagent/missions/ga.yaml"), bridgePlatform());
   assert.equal(parsed.gate?.adapter, "generic");
 });
 
 test("parseMissionFile: unknown gate_adapter rejected by schema", () => {
   const dest = writeGateAdapterFixture("gate_adapter: jest\n");
-  assert.throws(() => parseMissionFile(dest, ".gitagent/missions/ga.yaml"), /gate_adapter|enum|schema/i);
+  assert.throws(() => runBridgeSync(parseMissionFile(dest, ".gitagent/missions/ga.yaml"), bridgePlatform()), /gate_adapter|enum|schema/i);
 });
 
 test("assertMissionGatePresent: tsc + && fails closed before spawn", () => {
   const dest = writeGateAdapterFixture("gate_adapter: tsc\n", "npx tsc --noEmit && npm run lint:json");
-  const parsed = parseMissionFile(dest, ".gitagent/missions/ga.yaml");
-  assert.throws(() => assertMissionGatePresent(parsed), /GATE_ADAPTER_COMPOUND_COMMAND/);
+  const parsed = runBridgeSync(parseMissionFile(dest, ".gitagent/missions/ga.yaml"), bridgePlatform());
+  assert.throws(() => runBridgeSync(assertMissionGatePresent(parsed), bridgePlatform()), /GATE_ADAPTER_COMPOUND_COMMAND/);
 });
 
 test("assertMissionGatePresent: generic + && is allowed", () => {
   const dest = writeGateAdapterFixture("", "npm run build && npm test");
-  const parsed = parseMissionFile(dest, ".gitagent/missions/ga.yaml");
-  assert.doesNotThrow(() => assertMissionGatePresent(parsed));
+  const parsed = runBridgeSync(parseMissionFile(dest, ".gitagent/missions/ga.yaml"), bridgePlatform());
+  assert.doesNotThrow(() => runBridgeSync(assertMissionGatePresent(parsed), bridgePlatform()));
 });
 
 test("assertMissionGatePresent: eslint piped json is allowed", () => {
   const dest = writeGateAdapterFixture("gate_adapter: eslint\n", "eslint --format json | tee out.json");
-  const parsed = parseMissionFile(dest, ".gitagent/missions/ga.yaml");
-  assert.doesNotThrow(() => assertMissionGatePresent(parsed));
+  const parsed = runBridgeSync(parseMissionFile(dest, ".gitagent/missions/ga.yaml"), bridgePlatform());
+  assert.doesNotThrow(() => runBridgeSync(assertMissionGatePresent(parsed), bridgePlatform()));
 });
 

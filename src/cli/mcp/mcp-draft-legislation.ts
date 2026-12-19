@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { MSN_ID_PATTERN } from "#core/constants.js";
 import { createDraftToken, DraftTokenError } from "#missions/draft-token.js";
 import {
@@ -112,7 +114,7 @@ export function handleDraftLegislation(
   if (input.contract) {
     sealed = normalizeContract(input.contract);
     try {
-      tmvcRoots = resolveEffectiveScope({ manifest, skillKey, contract: sealed }).tmvcRoots;
+      tmvcRoots = runBridgeSync(resolveEffectiveScope({ manifest, skillKey, contract: sealed }), bridgePlatform()).tmvcRoots;
     } catch (e) {
       return mcpError(
         "CONTRACT_SCOPE_ESCAPE",

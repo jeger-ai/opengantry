@@ -105,7 +105,7 @@ test("interrogation tamper: verify fails GXT_INTERROGATION_MISMATCH when answer 
       ),
       "utf8",
     );
-    const mission = parseMissionFile(dest, missionRel);
+    const mission = runBridgeSync(parseMissionFile(dest, missionRel), bridgePlatform());
     const manifest = loadManifest(dest);
     const outcome = runBridgeSync(evaluateInterrogationPhase({
       root: dest,

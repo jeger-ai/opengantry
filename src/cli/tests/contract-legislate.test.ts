@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -97,7 +99,7 @@ test("legislate --from-intent --yes writes contract + contract_sha256", () => {
   assert.equal(r.status, 0, r.stderr + r.stdout);
   const files = fs.readdirSync(path.join(dest, ".gitagent", "missions")).filter((f) => f.endsWith(".yaml"));
   assert.equal(files.length, 1);
-  const mission = parseMissionFile(dest, `.gitagent/missions/${files[0]!}`);
+  const mission = runBridgeSync(parseMissionFile(dest, `.gitagent/missions/${files[0]!}`), bridgePlatform());
   assert.ok(mission.contract);
   assert.equal(mission.contractSha256, contractSha256(mission.contract!));
   assert.deepEqual(mission.contract?.tmvc_roots, ["src/ui/"]);
@@ -140,7 +142,7 @@ test("MCP propose + draft/execute forwards a hand-written contract", () => {
     const executed = handleExecuteLegislation(draft.draft_token);
     assert.equal(executed.status, "pending_signature");
     if (executed.status !== "pending_signature") return;
-    const mission = parseMissionFile(dest, executed.mission_file_path);
+    const mission = runBridgeSync(parseMissionFile(dest, executed.mission_file_path), bridgePlatform());
     assert.deepEqual(mission.contract?.tmvc_roots, ["src/ui/"]);
     assert.deepEqual(mission.contract?.banned_imports, ["prisma"]);
     assert.equal(mission.contractSha256, contractSha256(mission.contract!));

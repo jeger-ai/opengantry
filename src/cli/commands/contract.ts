@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { logError, setExitCode } from "../output/cli-io.js";
 import { runUserCommand, runUserCommandAsync, type CommandPresentation } from "../output/command-boundary.js";
@@ -50,7 +52,7 @@ function humanLines(missionRel: string, scope: EffectiveScope, violations: reado
 export function runContractCheck(options: ContractCheckCliOptions): void {
   runUserCommand({ json: options.json }, (): CommandPresentation => {
     const workspace = loadWorkspace();
-    const missionRel = options.mission?.trim() || resolvePinnedMission(workspace.root);
+    const missionRel = options.mission?.trim() || runBridgeSync(resolvePinnedMission(workspace.root), bridgePlatform());
     if (!missionRel) {
       throw new GantryUserError(
         "MISSION_REQUIRED",
@@ -59,13 +61,13 @@ export function runContractCheck(options: ContractCheckCliOptions): void {
         2,
       );
     }
-    const mission = parseMissionFile(workspace.root, missionRel);
-    const scope = resolveEffectiveScopeForMission(workspace.root, workspace.manifest, mission);
-    const violations = scanContractImports(
+    const mission = runBridgeSync(parseMissionFile(workspace.root, missionRel), bridgePlatform());
+    const scope = runBridgeSync(resolveEffectiveScopeForMission(workspace.root, workspace.manifest, mission), bridgePlatform());
+    const violations = runBridgeSync(scanContractImports(
       workspace.root,
       scope,
       options.files && options.files.length > 0 ? { files: options.files } : {},
-    );
+    ), bridgePlatform());
     if (violations.length > 0) setExitCode(EXIT_CODE.FAILURE);
     return {
       json: {
@@ -105,15 +107,15 @@ export async function runContractPropose(options: ContractProposeCliOptions): Pr
     if (!resolved.ok) {
       throw new GantryUserError("INVALID_ARGUMENT", `contract propose: ${resolved.reason}`, undefined, 2);
     }
-    const proposed = proposeContract({
+    const proposed = runBridgeSync(proposeContract({
       root: workspace.root,
       manifest: workspace.manifest,
       intent: options.intent,
       skillKey: resolved.skillKey,
       paths: options.paths,
-    });
+    }), bridgePlatform());
     const contract = normalizeContract(proposed.contract);
-    resolveEffectiveScope({ manifest: workspace.manifest, skillKey: resolved.skillKey, contract });
+    runBridgeSync(resolveEffectiveScope({ manifest: workspace.manifest, skillKey: resolved.skillKey, contract }), bridgePlatform());
     const sha = contractSha256(contract);
     const human = [formatContractBlock(contract, proposed.gate), "", "Rationale:", ...proposed.rationale.map((r) => `  - ${r}`)];
     return {
@@ -139,11 +141,11 @@ export interface ContractShowCliOptions {
 export function runContractShow(options: ContractShowCliOptions): void {
   runUserCommand({ json: options.json }, (): CommandPresentation => {
     const workspace = loadWorkspace();
-    const missionRel = options.mission?.trim() || resolvePinnedMission(workspace.root);
+    const missionRel = options.mission?.trim() || runBridgeSync(resolvePinnedMission(workspace.root), bridgePlatform());
     if (!missionRel) {
       throw new GantryUserError("MISSION_REQUIRED", "gantry contract show: pass --mission <path> or pin a mission first", undefined, 2);
     }
-    const mission = parseMissionFile(workspace.root, missionRel);
+    const mission = runBridgeSync(parseMissionFile(workspace.root, missionRel), bridgePlatform());
     const contract = mission.contract ?? {};
     return {
       json: { ok: true, mission: missionRel, msn_id: mission.msnId, contract, contract_sha256: mission.contractSha256 },

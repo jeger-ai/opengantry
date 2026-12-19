@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import fs from "node:fs";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { PlatformLive } from "#git/platform.js";
@@ -138,7 +140,7 @@ export function handlePinMission(
   if (resolution.kind === "denied") return resolution.error;
 
   try {
-    const rel = pinActiveMission(root, resolution.missionAbs);
+    const rel = runBridgeSync(pinActiveMission(root, resolution.missionAbs), bridgePlatform());
     return {
       status: "pinned",
       mission_file_path: rel,
@@ -151,10 +153,10 @@ export function handlePinMission(
 
 export function handleResolveMission(explicit?: string): ResolveMissionResult {
   const { root } = loadWorkspace();
-  const resolved = resolvePinnedMission(root, {
+  const resolved = runBridgeSync(resolvePinnedMission(root, {
     explicit,
     profile: "full",
-  });
+  }), bridgePlatform());
 
   if (resolved) {
     return { status: "resolved", mission_file_path: resolved };

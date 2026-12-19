@@ -45,7 +45,7 @@ function loadVerifyContext(options: VerifyOptions, reporter: Reporter): VerifyPr
   return {
     root,
     manifest,
-    mission: parseMissionFile(root, resolved.missionRel),
+    mission: runBridgeSync(parseMissionFile(root, resolved.missionRel), bridgePlatform()),
     resolved,
     options: { ...options, mission: resolved.missionRel },
     reporter,
@@ -56,7 +56,7 @@ async function evaluateOrInitFailure(
   ctx: VerifyPresentContext,
 ): Promise<{ ok: true; result: VerifyPhaseResult } | { ok: false; error: unknown }> {
   try {
-    assertMissionGatePresent(ctx.mission);
+    runBridgeSync(assertMissionGatePresent(ctx.mission), bridgePlatform());
     const result = await runBridgePromise(evaluateVerifyPhases(ctx.root, ctx.mission, ctx.options, ctx.manifest), missionVerifyBridge());
     if (ctx.options.record === true && result.ok && result.outcome === "full") {
       ctx.reporter.info(`gantry verify --record: wrote ${runRecordRelPath(result.proofMsnId)}; commit it (RULES §3)`);
@@ -100,13 +100,13 @@ function appendVerifyOutcomeLedger(ctx: VerifyPresentContext, result: VerifyPhas
   if (result.ok) {
     const record = passRunRecord(ctx, result);
     const payload = record ? { verify_status: "passed", run_record_sha256: runRecordDigest(record) } : { verify_status: "passed" };
-    warnOnLedgerFailure(ctx, appendLedgerIfEnabled(ctx.root, "receipt", msnId, payload));
+    warnOnLedgerFailure(ctx, runBridgeSync(appendLedgerIfEnabled(ctx.root, "receipt", msnId, payload), bridgePlatform()));
     return;
   }
-  warnOnLedgerFailure(ctx, appendLedgerIfEnabled(ctx.root, "verify_findings", msnId, {
+  warnOnLedgerFailure(ctx, runBridgeSync(appendLedgerIfEnabled(ctx.root, "verify_findings", msnId, {
     failed_gate: result.phase,
     message: result.message,
-  }));
+  }), bridgePlatform()));
 }
 
 /** Settle the run: a failure becomes its final shape once and is persisted (findings breaker). */
@@ -145,8 +145,8 @@ export async function buildVerifyResultPayloadFromOptions(options: VerifyOptions
   try {
     const { root, manifest } = loadWorkspace();
     const resolved = resolveMissionArg(root, options.mission);
-    const mission = parseMissionFile(root, resolved.missionRel);
-    assertMissionGatePresent(mission);
+    const mission = runBridgeSync(parseMissionFile(root, resolved.missionRel), bridgePlatform());
+    runBridgeSync(assertMissionGatePresent(mission), bridgePlatform());
     const payload = await runBridgePromise(buildVerifyResultPayload(root, manifest, mission, { ...options, mission: resolved.missionRel }), missionVerifyBridge());
     return {
       ...payload,

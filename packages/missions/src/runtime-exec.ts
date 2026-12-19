@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { Cause, Effect } from "effect";
-import type { ProcService } from "#git/services.js";
+import type { FsService, GitService, ProcService } from "#git/services.js";
 import path from "node:path";
 import { errorMessage } from "#core/user-error.js";
 import { scanContractImports } from "./contract/contract-scan.js";
@@ -174,15 +174,11 @@ function parseJoinedLines(s: string): string[] {
 }
 
 /** Contract import scan runs only for missions that sealed a contract block. */
-function scanContractAfterWorker(
-  repoRoot: string,
-  scope: EffectiveScope,
-  writer: TelemetryWriter,
-): ContractImportViolation[] {
-  if (!scope.hasContract) return [];
-  const violations = scanContractImports(repoRoot, scope);
-  writer.logEvent({ type: "contract_scan", violations, violation_count: violations.length });
-  return violations;
+function scanContractAfterWorker(repoRoot: string, scope: EffectiveScope, writer: TelemetryWriter): Effect.Effect<ContractImportViolation[], unknown, FsService | GitService> {
+  if (!scope.hasContract) return Effect.succeed([]);
+  return Effect.tap(scanContractImports(repoRoot, scope), (violations) =>
+    Effect.sync(() => writer.logEvent({ type: "contract_scan", violations, violation_count: violations.length })),
+  );
 }
 
 function chooseWorkingDirectory(repoRoot: string, cwd?: string): string {
@@ -272,7 +268,7 @@ function beginRuntimeFlight(
 export function runRuntimeExec(
   workspace: Workspace,
   options: RuntimeExecOptions,
-): Effect.Effect<RuntimeExecResult, never, ProcService> {
+): Effect.Effect<RuntimeExecResult, never, ProcService | FsService | GitService> {
   if (options.workerCommand.length === 0) {
     return Effect.succeed(emptyWorkerCommandResult());
   }
@@ -296,7 +292,7 @@ export function runRuntimeExec(
   });
 }
 
-function workerFlight(flight: ReturnType<typeof beginRuntimeFlight>, options: RuntimeExecOptions): Effect.Effect<RuntimeExecResult, never, ProcService> {
+function workerFlight(flight: ReturnType<typeof beginRuntimeFlight>, options: RuntimeExecOptions): Effect.Effect<RuntimeExecResult, unknown, ProcService | FsService | GitService> {
   const { resolved, envPayload, repoRoot, forbiddenZones, executorLogPath, cwd, flightId, streamOutput, baseline, writer, telemetryBodyMode } = flight;
   const timeoutMs = options.timeoutMs;
   const [cmd, ...argv] = options.workerCommand;
@@ -311,27 +307,17 @@ function workerFlight(flight: ReturnType<typeof beginRuntimeFlight>, options: Ru
       writer,
       telemetryBodyMode,
     });
-    return yield* Effect.sync(() => {
+    const violations = yield* Effect.sync(() => {
       if (exit.timedOut) {
         writer.logEvent({ type: "timeout_kill", timeout_ms: timeoutMs ?? null });
       }
-
-      writer.logEvent({
-        type: "proc_exit",
-        code: exit.code,
-        signal: exit.signal,
-        timed_out: exit.timedOut,
-      });
-
-      const violations = detectForbiddenViolations(baseline, forbiddenZones);
-      writer.logEvent({
-        type: "forbidden_scan",
-        violations,
-        violation_count: violations.length,
-      });
-
-      const contractViolations = scanContractAfterWorker(repoRoot, resolved.scope, writer);
-
+      writer.logEvent({ type: "proc_exit", code: exit.code, signal: exit.signal, timed_out: exit.timedOut });
+      const found = detectForbiddenViolations(baseline, forbiddenZones);
+      writer.logEvent({ type: "forbidden_scan", violations: found, violation_count: found.length });
+      return found;
+    });
+    const contractViolations = yield* scanContractAfterWorker(repoRoot, resolved.scope, writer);
+    return yield* Effect.sync(() => {
       const result = buildRuntimeExecResult({
         violations,
         contractViolations,
@@ -341,7 +327,6 @@ function workerFlight(flight: ReturnType<typeof beginRuntimeFlight>, options: Ru
         executorLogPath,
         flightId,
       });
-
       logFlightEnd(writer, result, violations.length + contractViolations.length);
       if (result.exitCode !== 0) {
         writeAgentErrorPayload(repoRoot, resolved, result);

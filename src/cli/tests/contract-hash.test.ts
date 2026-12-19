@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { contractSha256, normalizeContract, normalizeContractPath } from "#missions/contract/contract-hash.js";
@@ -46,7 +48,7 @@ test("contract hash: normalizeContractPath collapses ./, backslashes, duplicate 
 });
 
 test("effective scope: contract narrows TMVC and unions forbidden/banned (tighten-only)", () => {
-  const scope = resolveEffectiveScope({
+  const scope = runBridgeSync(resolveEffectiveScope({
     manifest: manifest({ tmvc_roots: ["src/"], forbidden_zones: [".gitagent/foreman/"] }),
     skillKey: "ui",
     contract: {
@@ -59,7 +61,7 @@ test("effective scope: contract narrows TMVC and unions forbidden/banned (tighte
       banned_imports: [{ specifier: "left-pad" }],
       manifest_constraints: { forbidden_zones_add: ["infra/"] },
     } as never,
-  });
+  }), bridgePlatform());
   assert.deepEqual(scope.tmvcRoots, ["src/ui/"]);
   assert.deepEqual(scope.forbiddenZones, [".gitagent/foreman/", "infra/", "src/db/"]);
   assert.deepEqual(scope.bannedImports, ["left-pad", "prisma"]);
@@ -68,11 +70,11 @@ test("effective scope: contract narrows TMVC and unions forbidden/banned (tighte
 });
 
 test("effective scope: no contract falls back to skill roots", () => {
-  const scope = resolveEffectiveScope({
+  const scope = runBridgeSync(resolveEffectiveScope({
     manifest: manifest({ tmvc_roots: ["src/"], forbidden_zones: [] }),
     skillKey: "ui",
     contract: null,
-  });
+  }), bridgePlatform());
   assert.deepEqual(scope.tmvcRoots, ["src/"]);
   assert.equal(scope.hasContract, false);
   assert.equal(scope.allowDynamicSpecifiers, false);
@@ -81,11 +83,11 @@ test("effective scope: no contract falls back to skill roots", () => {
 test("effective scope: contract root outside skill roots fails GXT_CONTRACT_SCOPE_ESCAPE", () => {
   assert.throws(
     () =>
-      resolveEffectiveScope({
+      runBridgeSync(resolveEffectiveScope({
         manifest: manifest({ tmvc_roots: ["src/ui/"], forbidden_zones: [] }),
         skillKey: "ui",
         contract: { tmvc_roots: ["src/db/"] },
-      }),
+      }), bridgePlatform()),
     (e: unknown) => e instanceof Error && e.message.includes(GXT_ERROR.CONTRACT_SCOPE_ESCAPE),
   );
 });
@@ -93,20 +95,20 @@ test("effective scope: contract root outside skill roots fails GXT_CONTRACT_SCOP
 test("effective scope: contract root inside a forbidden zone fails GXT_CONTRACT_SCOPE_ESCAPE", () => {
   assert.throws(
     () =>
-      resolveEffectiveScope({
+      runBridgeSync(resolveEffectiveScope({
         manifest: manifest({ tmvc_roots: ["src/"], forbidden_zones: ["src/secrets/"] }),
         skillKey: "ui",
         contract: { tmvc_roots: ["src/secrets/keys/"] },
-      }),
+      }), bridgePlatform()),
     /overlap forbidden zones/,
   );
 });
 
 test("effective scope: empty skill roots accept any contract roots (substrate skills)", () => {
-  const scope = resolveEffectiveScope({
+  const scope = runBridgeSync(resolveEffectiveScope({
     manifest: manifest({ tmvc_roots: [], forbidden_zones: [] }),
     skillKey: "ui",
     contract: { tmvc_roots: ["src/cli/"] },
-  });
+  }), bridgePlatform());
   assert.deepEqual(scope.tmvcRoots, ["src/cli/"]);
 });

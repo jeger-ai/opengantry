@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import path from "node:path";
 import { extractMsnIdFromMissionPath, isValidMsnId } from "./mission/parser.js";
 import { listMissionFiles } from "./mission/resolution.js";
@@ -48,7 +50,7 @@ function collectMsnIdsFromGitHistory(repoRoot: string, band: MsnBand | "all"): S
 export function collectUsedMsnIds(repoRoot: string, opts: CollectUsedMsnIdsOptions = {}): Set<string> {
   const band = opts.band ?? "all";
   const used = new Set<string>();
-  for (const abs of listMissionFiles(repoRoot)) {
+  for (const abs of runBridgeSync(listMissionFiles(repoRoot), bridgePlatform())) {
     const name = path.basename(abs);
     const fromName = name.match(/^(MSN-\d{4})/);
     if (fromName && isValidMsnId(fromName[1]!)) {
@@ -56,7 +58,7 @@ export function collectUsedMsnIds(repoRoot: string, opts: CollectUsedMsnIdsOptio
       if (bandFilter(num, band)) used.add(fromName[1]!);
     }
     try {
-      const fromContent = extractMsnIdFromMissionPath(abs);
+      const fromContent = runBridgeSync(extractMsnIdFromMissionPath(abs), bridgePlatform());
       if (fromContent && isValidMsnId(fromContent)) {
         const num = msnNumeric(fromContent);
         if (bandFilter(num, band)) used.add(fromContent);

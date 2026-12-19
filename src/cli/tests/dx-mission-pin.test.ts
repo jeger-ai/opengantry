@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -28,7 +30,7 @@ test("resolveMissionArg: explicit flag wins over pin", () => {
     "msn_id: MSN-0001\nskill_key: ui\ngate_command: echo OK\ntrace_rows: []\n",
     "utf8",
   );
-  pinMissionFile(root, path.join(root, missionRel));
+  runBridgeSync(pinMissionFile(root, path.join(root, missionRel)), bridgePlatform());
   const resolved = resolveMissionArg(root, otherRel);
   assert.equal(resolved.source, "flag");
   assert.equal(resolved.missionRel, otherRel);
@@ -36,7 +38,7 @@ test("resolveMissionArg: explicit flag wins over pin", () => {
 
 test("resolveMissionArg: pin when flag omitted", () => {
   const { root, missionRel } = setupRepo();
-  pinMissionFile(root, path.join(root, missionRel));
+  runBridgeSync(pinMissionFile(root, path.join(root, missionRel)), bridgePlatform());
   const resolved = resolveMissionArg(root);
   assert.equal(resolved.source, "pin");
   assert.equal(resolved.missionRel, missionRel);
@@ -52,13 +54,13 @@ test("resolveMissionArg: MISSION_REQUIRED when unset", () => {
 
 test("pinMissionFile writes repo-relative path", () => {
   const { root, missionRel } = setupRepo();
-  pinMissionFile(root, path.join(root, missionRel));
-  assert.equal(readActiveMissionPin(root), missionRel);
+  runBridgeSync(pinMissionFile(root, path.join(root, missionRel)), bridgePlatform());
+  assert.equal(runBridgeSync(readActiveMissionPin(root), bridgePlatform()), missionRel);
 });
 
 test("emitPinnedMissionBanner only for pin source", () => {
   const { root, missionRel } = setupRepo();
   assert.equal(resolveMissionArg(root, missionRel).source, "flag");
-  pinMissionFile(root, path.join(root, missionRel));
+  runBridgeSync(pinMissionFile(root, path.join(root, missionRel)), bridgePlatform());
   assert.equal(resolveMissionArg(root).source, "pin");
 });

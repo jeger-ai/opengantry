@@ -1,7 +1,10 @@
 import crypto from "node:crypto";
 import YAML from "yaml";
 import { canonicalJson } from "#core/canonical-json.js";
-import { GantryUserError } from "#core/user-error.js";
+import { Effect } from "effect";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { refusal, type RefusalOf } from "#core/refusal.js";
 import { CONTRACT_ARRAY_KEYS, CONTRACT_BOOLEAN_KEYS, type MissionContract } from "#core/contract-types.js";
 
 /**
@@ -52,11 +55,12 @@ export function contractSha256(contract: MissionContract): string {
 }
 
 /** Accept a bare contract object or `{ contract: … }` YAML document. */
-export function parseContractYaml(body: string): MissionContract {
-  const doc = YAML.parse(body) as { contract?: MissionContract } | MissionContract | null;
-  if (!doc || typeof doc !== "object") {
-    throw new GantryUserError("INVALID_ARGUMENT", "contract YAML is not an object", undefined, 2);
-  }
-  const block = "contract" in doc && doc.contract ? doc.contract : (doc as MissionContract);
-  return normalizeContract(block);
+export function parseContractYaml(body: string): Effect.Effect<MissionContract, RefusalOf<typeof GXT_ERROR.INVALID_ARGUMENT>> {
+  return Effect.gen(function* () {
+    // A body that is not YAML stays the parser's own error (a defect), as it was.
+    const doc = yield* Effect.sync(() => YAML.parse(body) as { contract?: MissionContract } | MissionContract | null);
+    if (!doc || typeof doc !== "object") return yield* Effect.fail(refusal(GXT_ERROR.INVALID_ARGUMENT, "contract YAML is not an object", { exitCode: EXIT_CODE.USAGE }));
+    const block = "contract" in doc && doc.contract ? doc.contract : (doc as MissionContract);
+    return normalizeContract(block);
+  });
 }

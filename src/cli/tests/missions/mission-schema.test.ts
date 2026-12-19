@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -21,7 +23,7 @@ trace_rows: []
 `;
   const file = path.join(root, "bad.yaml");
   fs.writeFileSync(file, body, "utf8");
-  assert.throws(() => validateYamlMission(root, file, body), /GXT_MISSION_SCHEMA_INVALID/);
+  assert.throws(() => runBridgeSync(validateYamlMission(root, file, body), bridgePlatform()), /GXT_MISSION_SCHEMA_INVALID/);
 });
 
 test("mission schema: kpi_gate, llm_verifiers and aggregators are refused as removed in 4.0 (MSN-0355)", () => {
@@ -52,7 +54,7 @@ trace_rows: []
 `;
   const file = path.join(root, "kpi-mission.yaml");
   fs.writeFileSync(file, body, "utf8");
-  assert.throws(() => validateYamlMission(root, file, body), /GXT_MISSION_SCHEMA_INVALID: .*kpi_gate, llm_verifiers, aggregators were removed in 4\.0 \(ADR-0061\)/);
+  assert.throws(() => runBridgeSync(validateYamlMission(root, file, body), bridgePlatform()), /GXT_MISSION_SCHEMA_INVALID: .*kpi_gate, llm_verifiers, aggregators were removed in 4\.0 \(ADR-0061\)/);
 });
 
 test("mission schema: depends_on[].expected_repository_hash is refused as removed in 4.0 (ADR-0061)", () => {
@@ -73,14 +75,14 @@ depends_on:
 `;
   const file = path.join(root, "dep-mission.yaml");
   fs.writeFileSync(file, body, "utf8");
-  assert.throws(() => validateYamlMission(root, file, body), /GXT_MISSION_SCHEMA_INVALID: .*depends_on\[\]\.expected_repository_hash was removed in 4\.0 \(ADR-0061\)/);
+  assert.throws(() => runBridgeSync(validateYamlMission(root, file, body), bridgePlatform()), /GXT_MISSION_SCHEMA_INVALID: .*depends_on\[\]\.expected_repository_hash was removed in 4\.0 \(ADR-0061\)/);
 });
 
 test("mission schema: example.verify.yaml passes validateYamlMission", () => {
   const ogRoot = getRepoRoot();
   const rel = ".gitagent/missions/example.verify.yaml";
   const body = fs.readFileSync(path.join(ogRoot, rel), "utf8");
-  const parsed = validateYamlMission(ogRoot, rel, body);
+  const parsed = runBridgeSync(validateYamlMission(ogRoot, rel, body), bridgePlatform());
   assert.equal(parsed.skillKey, "logic");
 });
 
@@ -105,5 +107,5 @@ trace_rows: []
 `;
   const file = path.join(root, "bad-interrogate.yaml");
   fs.writeFileSync(file, body, "utf8");
-  assert.throws(() => validateYamlMission(root, file, body), /GXT_MISSION_SCHEMA_INVALID/);
+  assert.throws(() => runBridgeSync(validateYamlMission(root, file, body), bridgePlatform()), /GXT_MISSION_SCHEMA_INVALID/);
 });

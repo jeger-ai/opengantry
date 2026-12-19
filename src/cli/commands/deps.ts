@@ -14,7 +14,7 @@ import { gitOutput, gitRun } from "#git/git.js";
 
 function loadMissionDeps(root: string, missionArg?: string) {
   const resolved = resolveMissionArg(root, missionArg);
-  const mission = parseMissionFile(root, resolved.missionRel);
+  const mission = runBridgeSync(parseMissionFile(root, resolved.missionRel), bridgePlatform());
   return { mission, resolved };
 }
 
@@ -78,7 +78,7 @@ function runDepsCheckSince(since: string, json: boolean | undefined): void {
     for (const rel of files) {
       const abs = path.join(root, rel);
       if (!fs.existsSync(abs)) continue;
-      results.push(...runBridgeSync(checkMissionDependencies(root, parseMissionFile(root, rel)), bridgePlatform()));
+      results.push(...runBridgeSync(checkMissionDependencies(root, runBridgeSync(parseMissionFile(root, rel), bridgePlatform())), bridgePlatform()));
     }
     return reportDependencyResults(results, { headline: "gantry deps check" });
   });

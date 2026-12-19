@@ -16,11 +16,11 @@ export function runPolicyPull(opts: { json?: boolean }): void {
   runUserCommand({ json: opts.json }, () => {
     const { root } = loadWorkspace();
     const result = runBridgeSync(pullOrgPolicy(root), bridgePlatform());
-    reportLedger(appendLedgerIfEnabled(root, "policy_pin", msnIdOrDefault(undefined), {
+    reportLedger(runBridgeSync(appendLedgerIfEnabled(root, "policy_pin", msnIdOrDefault(undefined), {
       policy_id: result.pointer.bundle_sha256,
       bundle_sha256: result.bundle_sha256,
       pinned_commit: result.pinned_commit,
-    }));
+    }), bridgePlatform()));
     return {
       json: { status: "ok", ...result },
       human: `gantry policy pull: pinned ${result.pinned_commit} sha=${result.bundle_sha256.slice(0, 12)}`,

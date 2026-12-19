@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import path from "node:path";
 import {
@@ -38,7 +40,7 @@ export function runContextRequest(options: ContextRequestCliOptions): void {
     }
 
     const workspace = loadWorkspace();
-    const missionRel = options.mission?.trim() || resolvePinnedMission(workspace.root) || null;
+    const missionRel = options.mission?.trim() || runBridgeSync(resolvePinnedMission(workspace.root), bridgePlatform()) || null;
 
     if (!missionRel) {
       logError(

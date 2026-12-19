@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { manifestExists } from "#missions/manifest.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import path from "node:path";
@@ -16,7 +18,7 @@ const ADOPTION_DOC = "docs/ADOPTION.md";
 const TUTORIAL_MSN_ID = "MSN-9001";
 
 function findExistingTutorialMission(repoRoot: string): string | null {
-  for (const abs of listMissionFiles(repoRoot)) {
+  for (const abs of runBridgeSync(listMissionFiles(repoRoot), bridgePlatform())) {
     const name = path.basename(abs);
     if (name.startsWith(`${TUTORIAL_MSN_ID}.`) && name.endsWith(".yaml")) {
       return `.gitagent/missions/${name}`;

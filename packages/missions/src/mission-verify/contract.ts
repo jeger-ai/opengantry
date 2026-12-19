@@ -1,7 +1,6 @@
 // MSN-0451 (#400 S3.3a): the contract phase on Effect; git is read through GitService.
 import { Effect } from "effect";
 import YAML from "yaml";
-import { errorMessage, isGantryUserError } from "#core/user-error.js";
 import { contractSha256, normalizeContract } from "../contract/contract-hash.js";
 import { contractViolationCode, formatContractViolation, scanContractImports } from "../contract/contract-scan.js";
 import type { ContractImportViolation, EffectiveScope, MissionContract } from "#core/contract-types.js";
@@ -13,7 +12,7 @@ import { SHALLOW_HISTORY_HINT } from "../perimeter.js";
 import type { CodedFailure } from "./failure.js";
 import { verifyFinding, type VerifyFinding } from "./finding.js";
 import { readMissionAtCommit, resolvePlannerStampHash } from "./interrogation.js";
-import { gitOk, type MissionVerifyRefusal, revParse, unported } from "./io.js";
+import { gitOk, type MissionVerifyRefusal, revParse } from "./io.js";
 import type { PhaseContext } from "./phase-steps.js";
 import { missionRunRecord, runRecordRelPath } from "./run-record.js";
 
@@ -135,8 +134,8 @@ function violationFindings(violations: readonly ContractImportViolation[]): Veri
   );
 }
 
-function scanCage(input: ContractPhaseInput, scope: EffectiveScope): Effect.Effect<ContractPhaseOutcome | null, MissionVerifyRefusal> {
-  return Effect.map(unported(() => scanContractImports(input.root, scope)), (violations) => cageOutcome(input, violations));
+function scanCage(input: ContractPhaseInput, scope: EffectiveScope): Effect.Effect<ContractPhaseOutcome | null, MissionVerifyRefusal, FsService | GitService> {
+  return Effect.map(scanContractImports(input.root, scope), (violations) => cageOutcome(input, violations));
 }
 
 function cageOutcome(input: ContractPhaseInput, violations: readonly ContractImportViolation[]): ContractPhaseOutcome | null {
@@ -161,14 +160,14 @@ export function evaluateContractPhase(input: ContractPhaseInput): Effect.Effect<
     const sealFailure = stampHash ? yield* checkSeal(input, stampHash) : null;
     if (sealFailure) return sealFailure;
 
-    let scope: EffectiveScope;
-    try {
-      scope = resolveEffectiveScopeForMission(input.root, input.manifest, input.mission);
-    } catch (e) {
-      // Any scope failure is the contract phase's finding, as in 4.x (effective scope is ported in a later slice).
-      const code = isGantryUserError(e) && e.code.startsWith("GXT_CONTRACT_") ? (e.code as GxtErrorCode) : GXT_ERROR.CONTRACT_SCOPE_ESCAPE;
-      return contractFailure(input, code, errorMessage(e).replace(`${code}: `, ""));
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: any scope refusal is the contract phase's finding, as in 4.x
+    const scoped = yield* Effect.result(resolveEffectiveScopeForMission(input.root, input.manifest, input.mission));
+    if (scoped._tag === "Failure") {
+      const e = scoped.failure;
+      const code = e.gxtCode.startsWith("GXT_CONTRACT_") ? e.gxtCode : GXT_ERROR.CONTRACT_SCOPE_ESCAPE;
+      return contractFailure(input, code, e.message.replace(`${code}: `, ""));
     }
+    const scope = scoped.success;
     const changed = stampHash ? yield* judgeChangedPaths(input, scope, stampHash) : { kind: "ok" as const, skipped: false };
     if (changed.kind === "fail") return changed;
     const ok = { ...changed, skipped: input.mission.contract === null };

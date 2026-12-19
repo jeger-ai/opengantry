@@ -1,13 +1,10 @@
 import { isPathUnderRoot } from "#core/law.js";
-import fs from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
+import { exists, type Io } from "./contract-io.js";
 import { normalizeContractPath } from "./contract-hash.js";
 
 const PATH_TOKEN_RE = /(?:\.{0,2}\/)?[A-Za-z0-9_.@-]+(?:\/[A-Za-z0-9_.@-]+)+\/?/g;
-
-function existsRepoPath(root: string, rel: string): boolean {
-  return fs.existsSync(path.join(root, rel));
-}
 
 /** Path-like tokens from intent prose (same regex as contract propose). */
 function intentPathTokens(intent: string): string[] {
@@ -33,8 +30,7 @@ export function existingHintedPaths(
   intent: string,
   paths: readonly string[] | undefined,
   skillRoots: readonly string[],
-): string[] {
-  const hinted = [...intentPathTokens(intent), ...(paths ?? []).map(normalizeContractPath)];
-  const existing = [...new Set(hinted)].filter((p) => existsRepoPath(root, p.replace(/\/$/, ""))).sort();
-  return intersectWithSkillRoots(existing, skillRoots);
+): Io<string[]> {
+  const hinted = [...new Set([...intentPathTokens(intent), ...(paths ?? []).map(normalizeContractPath)])];
+  return Effect.map(Effect.filter(hinted, (p) => exists(path.join(root, p.replace(/\/$/, "")))), (existing) => intersectWithSkillRoots([...existing].sort(), skillRoots));
 }
