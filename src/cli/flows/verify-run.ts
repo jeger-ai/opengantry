@@ -1,3 +1,4 @@
+import { missionVerifyBridge } from "#missions/mission-verify/io.js";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { Reporter } from "../output/reporter.js";
 import { assertMissionGatePresent, parseMissionFile } from "#missions/mission/parser.js";
@@ -56,7 +57,7 @@ async function evaluateOrInitFailure(
 ): Promise<{ ok: true; result: VerifyPhaseResult } | { ok: false; error: unknown }> {
   try {
     assertMissionGatePresent(ctx.mission);
-    const result = await runBridgePromise(evaluateVerifyPhases(ctx.root, ctx.mission, ctx.options, ctx.manifest), bridgePlatform());
+    const result = await runBridgePromise(evaluateVerifyPhases(ctx.root, ctx.mission, ctx.options, ctx.manifest), missionVerifyBridge());
     if (ctx.options.record === true && result.ok && result.outcome === "full") {
       ctx.reporter.info(`gantry verify --record: wrote ${runRecordRelPath(result.proofMsnId)}; commit it (RULES §3)`);
     }
@@ -146,7 +147,7 @@ export async function buildVerifyResultPayloadFromOptions(options: VerifyOptions
     const resolved = resolveMissionArg(root, options.mission);
     const mission = parseMissionFile(root, resolved.missionRel);
     assertMissionGatePresent(mission);
-    const payload = await runBridgePromise(buildVerifyResultPayload(root, manifest, mission, { ...options, mission: resolved.missionRel }), bridgePlatform());
+    const payload = await runBridgePromise(buildVerifyResultPayload(root, manifest, mission, { ...options, mission: resolved.missionRel }), missionVerifyBridge());
     return {
       ...payload,
       mission_file_path: resolved.missionRel,

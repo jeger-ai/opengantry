@@ -139,6 +139,10 @@ export class FsService extends Context.Service<
     readonly realPath: (path: string) => Effect.Effect<string, FsError>;
     /** What is at the path (`follow`: through a final symbolic link, as stat; else lstat); null when nothing is. */
     readonly stat: (path: string, options?: { readonly follow?: boolean }) => Effect.Effect<FileKind | null, FsError>;
+    /** The last `maxBytes` bytes of a file, or all of it when it is smaller (a gate log is read tail-capped). */
+    readonly readTail: (path: string, maxBytes: number) => Effect.Effect<Uint8Array, FsError>;
+    /** A new (truncated) file written chunk by chunk, in order; closed when the scope closes. */
+    readonly openWriteScoped: (path: string) => Effect.Effect<(data: Uint8Array) => Effect.Effect<void, FsError>, FsError, Scope.Scope>;
     /** The names in a directory, sorted. */
     readonly readDirectory: (path: string) => Effect.Effect<ReadonlyArray<string>, FsError>;
     /** Temp file in the same directory, then rename; `durable` fsyncs before the rename. */

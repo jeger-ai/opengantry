@@ -23,3 +23,9 @@ const NodeSpawner = NodeChildProcessSpawner.layer.pipe(Layer.provide(NodeBase));
 export const PlatformLive = Layer.mergeAll(GitServiceLive.pipe(Layer.provideMerge(ProcAsyncLive)), FsAsyncLive).pipe(
   Layer.provide(Layer.merge(NodeSpawner, NodeBase)),
 );
+
+/**
+ * The asynchronous ProcService alone (MSN-0452, #400 S3.3b): a bridge whose git and files stay on the swappable bridge
+ * platform merges it in for ProcService.spawnScoped, which the sync layer cannot run (the gate spawn).
+ */
+export const ProcLive = ProcAsyncLive.pipe(Layer.provide(NodeSpawner));

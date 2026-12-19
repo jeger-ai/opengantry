@@ -100,6 +100,22 @@ export function FsTest(files: Map<string, string> = new Map()): Layer.Layer<FsSe
         }),
       realPath: (path) => (hasDir(path) || files.has(path) ? Effect.succeed(path) : Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }))),
       stat: (path) => Effect.succeed(files.has(path) ? "file" : hasDir(path) ? "directory" : null),
+      readTail: (path, maxBytes) => {
+        const t = files.get(path);
+        if (t === undefined) return Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }));
+        const bytes = new TextEncoder().encode(t);
+        return Effect.succeed(bytes.subarray(Math.max(0, bytes.length - maxBytes)));
+      },
+      openWriteScoped: (path) =>
+        hasDir(parent(path))
+          ? Effect.acquireRelease(
+              Effect.sync(() => {
+                files.set(path, "");
+                return (data: Uint8Array) => Effect.sync(() => void files.set(path, `${files.get(path) ?? ""}${text(data)}`));
+              }),
+              () => Effect.void,
+            )
+          : Effect.fail(new NotFound({ path, message: `ENOENT: ${parent(path)}` })),
       readDirectory: (path) => {
         if (!hasDir(path)) return Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }));
         const names = [...files.keys(), ...dirs].filter((k) => parent(k) === path).map((k) => k.slice(path.length + 1));

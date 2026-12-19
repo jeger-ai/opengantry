@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
-import { Effect, FileSystem, Layer } from "effect";
+import { Effect, FileSystem, Layer, Semaphore } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 import { type FileKind, FsFailed, type FsError, FsService, Locked, NotFound, TransientIo } from "./services.js";
 
@@ -52,6 +52,27 @@ export function makeFsSync(): FsService["Service"] {
     readDirectory: (path) => attempt(path, () => fs.readdirSync(path).sort()),
     realPath: (path) => attempt(path, () => fs.realpathSync(path)),
     stat: (path, options = {}) => orAbsent(attempt(path, () => kindOf(options.follow === true ? fs.statSync(path) : fs.lstatSync(path)))),
+    readTail: (path, maxBytes) =>
+      attempt(path, () => {
+        const size = fs.statSync(path).size;
+        if (size <= maxBytes) return new Uint8Array(fs.readFileSync(path));
+        const fd = fs.openSync(path, "r");
+        try {
+          const buffer = Buffer.alloc(maxBytes);
+          const read = fs.readSync(fd, buffer, 0, maxBytes, size - maxBytes);
+          return new Uint8Array(buffer.buffer, buffer.byteOffset, read);
+        } finally {
+          fs.closeSync(fd);
+        }
+      }),
+    openWriteScoped: (path) =>
+      Effect.map(
+        Effect.acquireRelease(attempt(path, () => fs.openSync(path, "w")), (fd) => Effect.sync(() => fs.closeSync(fd)).pipe(Effect.ignore)),
+        (fd) => (data: Uint8Array) =>
+          attempt(path, () => {
+            for (let at = 0; at < data.length; ) at += fs.writeSync(fd, data, at);
+          }),
+      ),
     writeAtomic: (path, data, options = {}) =>
       attempt(path, () => {
         const tmp = tempNameFor(path);
@@ -127,6 +148,24 @@ export const FsAsyncLive = Layer.effect(
         ),
       makeDirectory: (path) => fsys.makeDirectory(path, { recursive: true }).pipe(Effect.mapError((e) => fromPlatform(path, e))),
       realPath: (path) => fsys.realPath(path).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      readTail: (path, maxBytes) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const file = yield* fsys.open(path, { flag: "r" });
+            const size = Number((yield* file.stat).size);
+            const want = Math.min(size, maxBytes);
+            if (want === 0) return new Uint8Array();
+            const read = yield* file.readAlloc(want, { position: BigInt(size - want) });
+            return read._tag === "Some" ? new Uint8Array(read.value.buffer, read.value.byteOffset, read.value.byteLength) : new Uint8Array();
+          }),
+        ).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      openWriteScoped: (path) =>
+        Effect.gen(function* () {
+          const file = yield* fsys.open(path, { flag: "w" }).pipe(Effect.mapError((e) => fromPlatform(path, e)));
+          // One write at a time, so concurrent writers (a gate's stdout and stderr) never interleave inside a chunk.
+          const lock = yield* Semaphore.make(1);
+          return (data: Uint8Array) => lock.withPermits(1)(file.writeAll(data).pipe(Effect.mapError((e) => fromPlatform(path, e))));
+        }),
       stat: (path, options = {}) =>
         orAbsent(
           (options.follow === true ? fsys.stat(path) : fsys.lstat(path)).pipe(
