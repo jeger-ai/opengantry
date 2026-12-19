@@ -40,7 +40,7 @@ import { BrokerSocket } from "#git/services.js";
 import { decodeStrict, formatSchemaProblems, schemaProblems } from "#core/schemas/issues.js";
 import { hostConfigSchema } from "./host-config.js";
 import { brokerGitDir } from "./host-git-objects.js";
-import { GitHubAppCredentialProvider, HostCredentialError } from "./host-credentials.js";
+import { GitHubAppCredentialProvider, isHostCredentialRefusal } from "./host-credentials.js";
 import type { HostBrokerContext } from "./host-dispatch.js";
 
 /** One message: a 64 KiB request plus the raw arguments it binds (file content up to 768 KiB, base64). */
@@ -188,7 +188,7 @@ function planBroker(opts: ServeOptions): BrokerPlan {
   // pin, the journal or the object source to another repository (PR #376 review round 2).
   let gitDir: string;
   try {
-    gitDir = brokerGitDir(root);
+    gitDir = runBridgeSync(brokerGitDir(root), bridgePlatform());
   } catch (err) {
     throw new BrokerSetupError("config", `the git dir of ${root} could not be verified: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -243,9 +243,9 @@ function githubHostBrokers(value: unknown, adminDir: string): Omit<HostBrokerCon
   }
   const credentials = new GitHubAppCredentialProvider({ appId: c.appId, installationId: c.installationId, privateKeyFile: c.privateKeyFile, apiBaseUrl: config.github.apiBaseUrl, repository: config.github.repository, stateRoot: adminDir });
   try {
-    credentials.checkKey();
+    runBridgeSync(credentials.checkKey(), bridgePlatform());
   } catch (err) {
-    throw new BrokerSetupError("config", err instanceof HostCredentialError ? err.message : String(err));
+    throw new BrokerSetupError("config", isHostCredentialRefusal(err) ? err.message : String(err));
   }
   return { config, credentials };
 }
@@ -629,7 +629,7 @@ export function assumeAttemptFailed(rootIn: string, attempt: string, env: NodeJS
   if (journalFile === null) throw new BrokerSetupError("config", "not a git repository: the journal lives under the git dir");
   let gitDir: string;
   try {
-    gitDir = brokerGitDir(root);
+    gitDir = runBridgeSync(brokerGitDir(root), bridgePlatform());
   } catch (err) {
     throw new BrokerSetupError("config", `the git dir of ${root} could not be verified: ${err instanceof Error ? err.message : String(err)}`);
   }

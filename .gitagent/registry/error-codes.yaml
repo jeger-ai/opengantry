@@ -19,6 +19,21 @@ entries:
   - name: GXT_ADMISSION_BROKER_UNSUPPORTED
     since: MSN-0386
     defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ADMISSION_CANDIDATE_REPO
+    since: MSN-0454
+    defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ADMISSION_HOST_EXCHANGE
+    since: MSN-0454
+    defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ADMISSION_HOST_KEY_FILE
+    since: MSN-0454
+    defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ADMISSION_HOST_NOT_IMPLEMENTED
+    since: MSN-0454
+    defined_in: packages/core/src/error-codes.ts
+  - name: GXT_ADMISSION_HOST_SCOPE
+    since: MSN-0454
+    defined_in: packages/core/src/error-codes.ts
   - name: GXT_ADMISSION_JOURNAL_BROKEN
     since: MSN-0453
     defined_in: packages/core/src/error-codes.ts

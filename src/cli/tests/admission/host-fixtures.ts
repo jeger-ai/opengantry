@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 /**
@@ -18,7 +19,7 @@ import { gitChildEnv } from "#git/git.js";
 import { AdmissionBroker, type BrokerResponse } from "#missions/admission/broker.js";
 import { buildAdmissionRequest } from "#missions/admission/client.js";
 import { pullRequestObjectId, type HostBrokerContext } from "#missions/admission/host-dispatch.js";
-import { SecretToken, type HostCredentialProvider } from "#missions/admission/host-credentials.js";
+import { SecretToken, type HostCredentialProvider, type HostCredentialRefusal } from "#missions/admission/host-credentials.js";
 import { hostConfigSchema, type HostConfig } from "#missions/admission/host-config.js";
 import { AdmissionJournalFile, admissionJournalPath } from "#missions/admission/journal-file.js";
 import { CONTRACT_DIGEST, HOST, manualClock, template } from "./fixtures.js";
@@ -35,9 +36,11 @@ export class TestCredentialProvider implements HostCredentialProvider {
   readonly kind = "test";
   calls = 0;
   constructor(private readonly value: string) {}
-  async token(): Promise<SecretToken> {
-    this.calls += 1;
-    return new SecretToken(this.value);
+  token(): Effect.Effect<SecretToken, HostCredentialRefusal> {
+    return Effect.sync(() => {
+      this.calls += 1;
+      return new SecretToken(this.value);
+    });
   }
 }
 
