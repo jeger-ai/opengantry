@@ -1,7 +1,6 @@
 // MSN-0448 (#400 S3.2a): the contract engine on Effect over GitService, FsService, ProcService and Clock. A usage
-// problem refuses with its GXT_VERIFY_* code (InputRefusal, exit 2). The contract loader and the signature check, which
-// S3.2c ports, run here through `unported`: what they throw becomes its refusal, anything else stays the defect it was.
-// MSN-0449 (#400 S3.2b): imports, test integrity, criticality and dependencies run as Effects.
+// problem refuses with its GXT_VERIFY_* code (InputRefusal, exit 2). MSN-0449 (#400 S3.2b): imports, test integrity,
+// criticality and dependencies run as Effects. MSN-0450 (#400 S3.2c): so do the contract loader and the signature check.
 import crypto from "node:crypto";
 import path from "node:path";
 import { Effect } from "effect";
@@ -9,9 +8,7 @@ import { nowIso, nowUtcSeconds } from "#core/clock.js";
 import { dependencyPolicyRevision } from "#core/dependency-policy.js";
 import { GXT_ERROR, type GxtErrorCode } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
-import { fromGantryUserError, hasRefusalFamily, isRefusal, type Refusal, refusal } from "#core/refusal.js";
-import { isGantryUserError } from "#core/user-error.js";
-import { gitRevParse } from "#git/git.js";
+import { type Refusal, refusal } from "#core/refusal.js";
 import { type FsError, FsService, GitService, type ProcService } from "#git/services.js";
 import {
   parseVerifyBaseline,
@@ -21,7 +18,7 @@ import {
   type VerifyCheckResult,
   type VerifyMode,
 } from "./checks.js";
-import { canonicalReceiptUtf8, signReceiptMessageEffect, verifySignatureWithAllowedSigners, type ReceiptSignature } from "#git/receipt-signing.js";
+import { canonicalReceiptUtf8, signReceiptMessageEffect, verifySignatureWithAllowedSignersEffect, type ReceiptSignature } from "#git/receipt-signing.js";
 import {
   contractError,
   loadVerifyContract,
@@ -35,17 +32,16 @@ import { addedLinesOf, changedFiles, countAddedLines } from "./diff.js";
 import { patternCoversPath } from "#core/path-glob.js";
 import { judgePath, pathLaw } from "#core/path-law.js";
 import { diskSourceTree, evaluateImports, gitSourceTree, type ImportFindings, type SourceTree } from "./imports.js";
-import type { KeylessSignature } from "./keyless.js";
+import type { KeylessSignature, SigstoreApi } from "./keyless.js";
 import { judgeCriticality, type CriticalityVerdict } from "./criticality.js";
 import { evaluateTestIntegrity, type TestFileCounts, type TestMetric } from "./test-integrity.js";
 
 /**
- * What the contract engine fails with: a refusal family, or a file error it could not read or write past (S3.2b/c
- * narrow the families as they port the rest of verify).
+ * What the contract engine fails with: a refusal family, or a file error it could not read or write past.
  */
 export type VerifyRefusal = Refusal | FsError;
-/** The services the contract engine runs over (SigstoreApi joins with keyless signing in S3.2c). */
-export type VerifyEnv = GitService | FsService | ProcService;
+/** The services verify runs over. */
+export type VerifyEnv = GitService | FsService | ProcService | SigstoreApi;
 type Verify<A> = Effect.Effect<A, VerifyRefusal, VerifyEnv>;
 
 export const VERIFY_RESULT_SCHEMA = "opengantry.verify-result.v1" as const;
@@ -133,24 +129,6 @@ function prep(code: VerifyCode, message: string, hint?: string): Refusal {
   return refusal(code, `verify: ${message}`, { ...(hint === undefined ? {} : { hint }), exitCode: EXIT_CODE.USAGE });
 }
 
-/** A thrown failure as this engine's error: a refusal stays one, a GantryUserError becomes its refusal, else a defect. */
-function caught(e: unknown): Effect.Effect<never, Refusal> {
-  if (isRefusal(e)) return Effect.fail(e);
-  if (isGantryUserError(e) && hasRefusalFamily(e.gxtCode)) return Effect.fail(fromGantryUserError(e));
-  return Effect.die(e);
-}
-
-/** Run a not-yet-ported verify function (the contract loader and signature check, S3.2c) inside the Effect. */
-function unported<A>(f: () => A): Effect.Effect<A, Refusal> {
-  return Effect.suspend(() => {
-    try {
-      return Effect.succeed(f());
-    } catch (e) {
-      return caught(e);
-    }
-  });
-}
-
 /** stdout of a git run, or null when it failed or broke (as gitRun's `ok`). */
 function gitStdout(root: string, args: ReadonlyArray<string>): Effect.Effect<string | null, never, GitService> {
   return Effect.flatMap(Effect.service(GitService), (g) => g.run(root, args)).pipe(
@@ -177,22 +155,22 @@ function prepare(opts: VerifyContractOptions): Verify<Prepared> {
     const root = yield* repoRoot(path.resolve(opts.cwd ?? process.cwd()));
     // An explicit file is relative to the working directory; the default lives at the repository root.
     const file = opts.contract ? path.resolve(opts.cwd ?? process.cwd(), opts.contract) : path.join(root, DEFAULT_VERIFY_CONTRACT);
-    // The base callback runs inside the unported contract loader (S3.2c), which reads the contract at the commit it
-    // returns; it resolves the base through the same git bridge the loader runs under and throws its refusal, which
-    // `unported` passes on.
-    const { loaded, base } = yield* unported(() =>
-      loadVerifyContract(root, file, (contractBase, tracked) => {
+    // The loader reads a tracked contract at the commit this callback resolves.
+    const { loaded, base } = yield* loadVerifyContract(root, file, (contractBase, tracked) =>
+      Effect.gen(function* () {
         const ref = opts.base ?? contractBase;
         if (!ref && tracked) {
-          throw prep(
-            GXT_ERROR.VERIFY_BASE_REQUIRED,
-            "the contract is committed in this repository, so it cannot name its own base: pass --base <ref>",
-            "In CI, pass the pull request's base commit, e.g. --base ${{ github.event.pull_request.base.sha }}.",
+          return yield* Effect.fail(
+            prep(
+              GXT_ERROR.VERIFY_BASE_REQUIRED,
+              "the contract is committed in this repository, so it cannot name its own base: pass --base <ref>",
+              "In CI, pass the pull request's base commit, e.g. --base ${{ github.event.pull_request.base.sha }}.",
+            ),
           );
         }
-        if (!ref) throw prep(GXT_ERROR.VERIFY_BASE_MISSING, "no base commit: pass --base <ref> or set base: in the contract");
-        const sha = gitRevParse(root, ref);
-        if (!sha) throw prep(GXT_ERROR.VERIFY_BASE_INVALID, `base ${ref} does not resolve to a commit`, "In CI, fetch full history (actions/checkout fetch-depth: 0).");
+        if (!ref) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASE_MISSING, "no base commit: pass --base <ref> or set base: in the contract"));
+        const sha = yield* revParse(root, ref);
+        if (!sha) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASE_INVALID, `base ${ref} does not resolve to a commit`, "In CI, fetch full history (actions/checkout fetch-depth: 0)."));
         return sha;
       }),
     );
@@ -224,18 +202,16 @@ function withRepositoryLaw(root: string, base: string, loaded: LoadedVerifyContr
       // Dependency authority comes from the base verify.yaml only (ADR-0062 owner decision 2): with no floor to tighten,
       // a task contract's own section would supply it.
       if (loaded.contract.dependencies) {
-        return yield* caught(contractError(`dependencies: ${loaded.path} cannot supply a dependencies policy; the base commit has no ${DEFAULT_VERIFY_CONTRACT} to inherit one from`));
+        return yield* Effect.fail(contractError(`dependencies: ${loaded.path} cannot supply a dependencies policy; the base commit has no ${DEFAULT_VERIFY_CONTRACT} to inherit one from`));
       }
       return { contract: loaded.contract, inherited: null };
     }
-    const repo = yield* unported(() => parseVerifyYaml(text)).pipe(
-      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an invalid base verify.yaml is the GXT_VERIFY_CONTRACT_INVALID refusal 4.x threw, with the path in front
-      Effect.catch((err) =>
-        caught(contractError(`the repository ${DEFAULT_VERIFY_CONTRACT} at ${base.slice(0, 12)}: ${err.message.replace(/^verify contract: /, "")}`)),
-      ),
+    const repo = yield* parseVerifyYaml(text).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an invalid base verify.yaml stays GXT_VERIFY_CONTRACT_INVALID, with the path in front as in 4.x
+      Effect.mapError((err) => contractError(`the repository ${DEFAULT_VERIFY_CONTRACT} at ${base.slice(0, 12)}: ${err.message.replace(/^verify contract: /, "")}`)),
     );
     const sha256 = crypto.createHash("sha256").update(text).digest("hex");
-    return { contract: mergeRepositoryLaw(loaded.contract, repo), inherited: { path: DEFAULT_VERIFY_CONTRACT, sha256 } };
+    return { contract: yield* mergeRepositoryLaw(loaded.contract, repo), inherited: { path: DEFAULT_VERIFY_CONTRACT, sha256 } };
   });
 }
 
@@ -471,7 +447,7 @@ export function checkVerifyResult(
       else if (result.signature.kind === "sigstore") problems.push("the result is signed keyless (Sigstore): check it with --certificate-identity");
       else {
         const signature = result.signature;
-        const v = yield* unported(() => verifySignatureWithAllowedSigners(canonicalReceiptUtf8(result), signature, signers));
+        const v = yield* verifySignatureWithAllowedSignersEffect(canonicalReceiptUtf8(result), signature, signers);
         if (v.status === "good") signer = v.principal;
         else problems.push(`the signature does not verify against ${opts.allowedSigners} (${v.status})`);
       }

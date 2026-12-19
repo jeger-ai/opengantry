@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import fs from "node:fs";
 import path from "node:path";
 import type { Command } from "commander";
@@ -41,7 +43,7 @@ export function runAdaptCommand(plan: string, opts: AdaptCliOptions): void {
     } catch (err) {
       throw new GantryUserError("GXT_ADAPT_PLAN_INVALID", `adapt: cannot read plan ${plan}: ${err instanceof Error ? err.message : String(err)}`, undefined, 2);
     }
-    const adapted = adaptPlan(text, { from: opts.from, source: plan, step: opts.step ?? null, allowNew: opts.allowNew, checks: opts.check });
+    const adapted = runBridgeSync(adaptPlan(text, { from: opts.from, source: plan, step: opts.step ?? null, allowNew: opts.allowNew, checks: opts.check }), bridgePlatform());
     const cageFlags = adapted.cageAllowOnly.flatMap((g) => ["--allow-only", g]);
     if (opts.out) {
       fs.mkdirSync(path.dirname(path.resolve(opts.out)), { recursive: true });

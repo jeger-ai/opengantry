@@ -111,7 +111,7 @@ function basePolicy(top: string, base: string): Policy {
   const r = gitRun(top, ["cat-file", "blob", `${base}:${VERIFY_YAML}`]);
   if (!r.ok) return { reason: installReason("policy_missing", "hold", VERIFY_YAML, `the base commit has no ${VERIFY_YAML}`) };
   try {
-    const policy = parseVerifyYaml(r.stdout).dependencies;
+    const policy = runBridgeSync(parseVerifyYaml(r.stdout), bridgePlatform()).dependencies;
     if (!policy) return { reason: installReason("policy_missing", "hold", VERIFY_YAML, `the base ${VERIFY_YAML} has no dependencies section`) };
     return { policy, verifyYaml: r.stdout };
   } catch (e) {

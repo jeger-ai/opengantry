@@ -1,4 +1,5 @@
 import { bridgePlatform } from "#git/bridge-platform.js";
+import { verifyBridge } from "#verify/live.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -84,7 +85,7 @@ test("verify contract: imports, layers, path_aliases and python_paths are valida
     ["python_paths: [../src]", /repository-relative path without/],
   ];
   for (const [body, pattern] of bad) {
-    assert.throws(() => parseVerifyYaml(`schema: opengantry.verify.v1\n${body}\n`), (e: Error & { code?: string }) => e.code === "GXT_VERIFY_CONTRACT_INVALID" && pattern.test(e.message), body);
+    assert.throws(() => runBridgeSync(parseVerifyYaml(`schema: opengantry.verify.v1\n${body}\n`), bridgePlatform()), (e: Error & { code?: string }) => (e.code ?? (e as { gxtCode?: string }).gxtCode) === "GXT_VERIFY_CONTRACT_INVALID" && pattern.test(e.message), body);
   }
 });
 
@@ -121,7 +122,7 @@ test("verify imports (TS): new imports only; aliases, .js-to-.ts and index.* res
     ].join("\n"),
   );
   commit(dest, "work");
-  const r = runBridgeSync(runVerifyContract({ cwd: dest, base }), bridgePlatform());
+  const r = runBridgeSync(runVerifyContract({ cwd: dest, base }), verifyBridge());
   assert.deepEqual(r.imports, [
     { name: "components do not use HttpClient", why: "web layers", violations: [{ file: "client/src/app/components/new.component.ts", line: 1, spec: "@angular/common/http/testing" }] },
   ], "the legacy component's existing imports do not count");
@@ -171,7 +172,7 @@ test("verify imports (Python): from X import Y resolves to the submodule or __in
     ].join("\n"),
   );
   commit(dest, "work");
-  const r = runBridgeSync(runVerifyContract({ cwd: dest, base }), bridgePlatform());
+  const r = runBridgeSync(runVerifyContract({ cwd: dest, base }), verifyBridge());
   assert.deepEqual(r.layers.find((l) => l.name === "services")!.violations.map((v) => [v.line, v.spec, v.target]), [
     [1, "shop", "src/shop/api/__init__.py"],
     [2, "shop.api.routes", "src/shop/api/routes.py"],
@@ -202,12 +203,12 @@ test("verify imports: a gate.json inherits the base verify.yaml's imports and la
     rules: [{ name: "no TODO", approach: "task", files: ["src/**/*.py"], forbid: "TODO" }],
     checks: [],
   }));
-  const r = runBridgeSync(runVerifyContract({ cwd: dest, contract: path.join(handover, "gate.json") }), bridgePlatform());
+  const r = runBridgeSync(runVerifyContract({ cwd: dest, contract: path.join(handover, "gate.json") }), verifyBridge());
   assert.equal(r.contract.source, "disk");
   assert.equal(r.inherited?.path, "verify.yaml");
   assert.match(r.inherited?.sha256 ?? "", /^[0-9a-f]{64}$/);
   assert.equal(r.layers.find((l) => l.name === "services")!.violations.length, 1, "the repository's layers apply to the task");
   assert.deepEqual(r.rules.map((x) => [x.name, x.violations.length]), [["no print", 1], ["no TODO", 0]], "repository rules first, then the task's");
   assert.deepEqual(r.skipped, ["src/shop/services/tool.go"]);
-  assert.equal(runBridgeSync(runVerifyContract({ cwd: dest, base }), bridgePlatform()).inherited, null, "the repository's own verify.yaml inherits nothing");
+  assert.equal(runBridgeSync(runVerifyContract({ cwd: dest, base }), verifyBridge()).inherited, null, "the repository's own verify.yaml inherits nothing");
 });

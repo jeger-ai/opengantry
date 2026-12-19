@@ -1,5 +1,4 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -11,7 +10,8 @@ import { CLI_VERSION } from "../version.gen.js";
 import { GantryUserError } from "#core/user-error.js";
 import { outputTail, type CheckRun, type VerifyMode } from "#verify/checks.js";
 import { verifyResultJUnit, verifyResultSarif } from "#verify/export.js";
-import { checkKeylessSignature, GITHUB_ACTIONS_ISSUER, keylessLogIndex, signVerifyResultKeyless } from "#verify/keyless.js";
+import { checkKeylessSignature, GITHUB_ACTIONS_ISSUER, keylessLogIndex, SigstoreLive, signVerifyResultKeyless } from "#verify/keyless.js";
+import { verifyBridge } from "#verify/live.js";
 import {
   checkVerifyResult,
   runVerifyContract,
@@ -144,11 +144,11 @@ function writeResult(file: string, result: VerifyContractResult): void {
 
 /** `--check-result`: the stored result against HEAD, the base and the contract, and its signature when asked. */
 async function runCheckResult(o: VerifyContractCliOptions, file: string, base: { contract?: string; base?: string; baselineFile?: string }, json: boolean): Promise<void> {
-  const checked = runBridgeSync(checkVerifyResult(file, { ...base, allowedSigners: o.allowedSigners }), bridgePlatform());
+  const checked = runBridgeSync(checkVerifyResult(file, { ...base, allowedSigners: o.allowedSigners }), verifyBridge());
   const { problems } = checked;
   let { signer } = checked;
   if (o.certificateIdentity) {
-    const keyless = await checkKeylessSignature(checked.result, { identity: o.certificateIdentity, issuer: o.certificateOidcIssuer ?? GITHUB_ACTIONS_ISSUER });
+    const keyless = await runBridgePromise(checkKeylessSignature(checked.result, { identity: o.certificateIdentity, issuer: o.certificateOidcIssuer ?? GITHUB_ACTIONS_ISSUER }), SigstoreLive);
     if (keyless.problem) problems.push(keyless.problem);
     signer = keyless.signer;
   }
@@ -169,7 +169,7 @@ export async function runVerifyContractCommand(o: VerifyContractCliOptions): Pro
     const base = { contract: o.contract === true ? undefined : o.contract, base: o.base, baselineFile: o.baselineFile };
     const onCheck = json ? undefined : printCheck;
     if (o.baseline) {
-      const report = runBridgeSync(writeVerifyBaseline({ ...base, onCheck: json ? undefined : printBaselineCheck }), bridgePlatform());
+      const report = runBridgeSync(writeVerifyBaseline({ ...base, onCheck: json ? undefined : printBaselineCheck }), verifyBridge());
       if (json) emitCliJson(report);
       else console.error(`verify: baseline of ${String(Object.keys(report.checks).length)} check(s) written to ${report.file}`);
       return;
@@ -178,8 +178,8 @@ export async function runVerifyContractCommand(o: VerifyContractCliOptions): Pro
       await runCheckResult(o, o.checkResult, base, json);
       return;
     }
-    const run = runBridgeSync(runVerifyContract({ ...base, mode: modeOf(o), onCheck, sign: o.sign === true, recordDir: o.criticalityRecord }), bridgePlatform());
-    const result = o.sign === "keyless" ? await signVerifyResultKeyless(run) : run;
+    const run = runBridgeSync(runVerifyContract({ ...base, mode: modeOf(o), onCheck, sign: o.sign === true, recordDir: o.criticalityRecord }), verifyBridge());
+    const result = o.sign === "keyless" ? await runBridgePromise(signVerifyResultKeyless(run), SigstoreLive) : run;
     if (o.out) writeResult(o.out, result);
     if (json) emitCliJson(result);
     else for (const line of summary(result)) console.error(line);

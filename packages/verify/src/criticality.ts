@@ -1,12 +1,16 @@
 // MSN-0449 (#400 S3.2b): judgeCriticality on Effect. The diff comes through GitService, the classifier runs `sh -c`
 // through ProcService (A3.4), the record is written through FsService at a Clock time. A broken classifier or diff is
-// still the `unknown` verdict, never a failure; parseCriticality and mergeCriticality port with contract.ts (S3.2c).
+// still the `unknown` verdict, never a failure. MSN-0450 (#400 S3.2c): parseCriticality refuses GXT_VERIFY_CONTRACT_INVALID
+// as an Effect; mergeCriticality stays pure.
 import path from "node:path";
 import { Clock, Effect } from "effect";
 import { patternCoversPath } from "#core/path-glob.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { refusal } from "#core/refusal.js";
 import { withoutGitRepoEnv } from "#git/git-env.js";
 import { type FsError, FsService, GitService, ProcService } from "#git/services.js";
+import type { ContractRefusal } from "./contract.js";
 
 /**
  * The criticality verdict (ADR-0051 decisions 13-16, MSN-0375): how much a change needs a person, for a tool that
@@ -43,50 +47,60 @@ export interface CriticalityVerdict {
   classifier: { level: CriticalityLevel; confidence: number | null; rationale: string | null; error: string | null } | null;
 }
 
-function invalid(message: string): GantryUserError {
-  return new GantryUserError("GXT_VERIFY_CONTRACT_INVALID", `verify contract: criticality${message}`, undefined, 2);
+function invalid(message: string): Effect.Effect<never, ContractRefusal> {
+  return Effect.fail(refusal(GXT_ERROR.VERIFY_CONTRACT_INVALID, `verify contract: criticality${message}`, { exitCode: EXIT_CODE.USAGE }));
 }
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function keys(v: unknown, allowed: readonly string[], where: string): Record<string, unknown> {
-  if (!isObj(v)) throw invalid(`${where} must be a mapping`);
-  for (const k of Object.keys(v)) if (!allowed.includes(k)) throw invalid(`${where}: unknown key "${k}"`);
-  return v;
+function keys(v: unknown, allowed: readonly string[], where: string): Effect.Effect<Record<string, unknown>, ContractRefusal> {
+  if (!isObj(v)) return invalid(`${where} must be a mapping`);
+  const extra = Object.keys(v).find((k) => !allowed.includes(k));
+  return extra === undefined ? Effect.succeed(v) : invalid(`${where}: unknown key "${extra}"`);
 }
 
-function level(v: unknown, where: string, fallback: Ranked): Ranked {
-  if (v === undefined || v === null) return fallback;
-  if (typeof v !== "string" || !(RANK as readonly string[]).includes(v)) throw invalid(`${where} must be one of ${RANK.join(", ")}`);
-  return v as Ranked;
+function level(v: unknown, where: string, fallback: Ranked): Effect.Effect<Ranked, ContractRefusal> {
+  if (v === undefined || v === null) return Effect.succeed(fallback);
+  if (typeof v !== "string" || !(RANK as readonly string[]).includes(v)) return invalid(`${where} must be one of ${RANK.join(", ")}`);
+  return Effect.succeed(v as Ranked);
+}
+
+function parseClass(x: unknown, i: number): Effect.Effect<CriticalityClass, ContractRefusal> {
+  const where = `.classes[${String(i)}]`;
+  return Effect.gen(function* () {
+    const k = yield* keys(x, ["name", "paths", "level", "never_auto"], where);
+    if (typeof k.name !== "string" || !k.name.trim()) return yield* invalid(`${where}.name must be a non-empty string`);
+    if (!Array.isArray(k.paths) || k.paths.length === 0 || k.paths.some((p) => typeof p !== "string" || !p.trim())) return yield* invalid(`${where}.paths must list at least one path`);
+    if (k.never_auto !== undefined && typeof k.never_auto !== "boolean") return yield* invalid(`${where}.never_auto must be true or false`);
+    const neverAuto = k.never_auto === true;
+    return { name: k.name, paths: k.paths as string[], level: neverAuto ? "critical" : yield* level(k.level, `${where}.level`, "high"), neverAuto };
+  });
+}
+
+function parseClassifier(raw: unknown): Effect.Effect<CriticalityRule["classifier"], ContractRefusal> {
+  if (raw === undefined || raw === null) return Effect.succeed(null);
+  return Effect.gen(function* () {
+    const k = yield* keys(raw, ["run", "timeout_seconds"], ".classifier");
+    if (typeof k.run !== "string" || !k.run.trim()) return yield* invalid(".classifier.run must be a non-empty string");
+    const t = k.timeout_seconds ?? 60;
+    if (typeof t !== "number" || !Number.isInteger(t) || t < 1) return yield* invalid(".classifier.timeout_seconds must be a positive integer");
+    return { run: k.run, timeoutSeconds: t };
+  });
 }
 
 /** `criticality:` in verify.yaml or the JSON gate contract (same keys); null when absent. */
-export function parseCriticality(raw: unknown): CriticalityRule | null {
-  if (raw === undefined || raw === null) return null;
-  const c = keys(raw, ["classes", "default_level", "classifier"], "");
-  if (c.classes !== undefined && !Array.isArray(c.classes)) throw invalid(".classes must be a list");
-  const classes = ((c.classes as unknown[] | undefined) ?? []).map((x, i) => {
-    const where = `.classes[${String(i)}]`;
-    const k = keys(x, ["name", "paths", "level", "never_auto"], where);
-    if (typeof k.name !== "string" || !k.name.trim()) throw invalid(`${where}.name must be a non-empty string`);
-    if (!Array.isArray(k.paths) || k.paths.length === 0 || k.paths.some((p) => typeof p !== "string" || !p.trim())) throw invalid(`${where}.paths must list at least one path`);
-    if (k.never_auto !== undefined && typeof k.never_auto !== "boolean") throw invalid(`${where}.never_auto must be true or false`);
-    const neverAuto = k.never_auto === true;
-    return { name: k.name, paths: k.paths as string[], level: neverAuto ? "critical" : level(k.level, `${where}.level`, "high"), neverAuto };
+export function parseCriticality(raw: unknown): Effect.Effect<CriticalityRule | null, ContractRefusal> {
+  if (raw === undefined || raw === null) return Effect.succeed(null);
+  return Effect.gen(function* () {
+    const c = yield* keys(raw, ["classes", "default_level", "classifier"], "");
+    if (c.classes !== undefined && !Array.isArray(c.classes)) return yield* invalid(".classes must be a list");
+    const classes = yield* Effect.forEach((c.classes as unknown[] | undefined) ?? [], parseClass);
+    if (new Set(classes.map((x) => x.name)).size !== classes.length) return yield* invalid(".classes: duplicate name");
+    const classifier = yield* parseClassifier(c.classifier);
+    return { classes, defaultLevel: yield* level(c.default_level, ".default_level", "high"), classifier };
   });
-  if (new Set(classes.map((x) => x.name)).size !== classes.length) throw invalid(".classes: duplicate name");
-  let classifier: CriticalityRule["classifier"] = null;
-  if (c.classifier !== undefined && c.classifier !== null) {
-    const k = keys(c.classifier, ["run", "timeout_seconds"], ".classifier");
-    if (typeof k.run !== "string" || !k.run.trim()) throw invalid(".classifier.run must be a non-empty string");
-    const t = k.timeout_seconds ?? 60;
-    if (typeof t !== "number" || !Number.isInteger(t) || t < 1) throw invalid(".classifier.timeout_seconds must be a positive integer");
-    classifier = { run: k.run, timeoutSeconds: t };
-  }
-  return { classes, defaultLevel: level(c.default_level, ".default_level", "high"), classifier };
 }
 
 const higher = (a: Ranked, b: Ranked): Ranked => (RANK.indexOf(a) >= RANK.indexOf(b) ? a : b);

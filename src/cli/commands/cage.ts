@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -123,7 +125,7 @@ export async function runCageSuggestCommand(options: { write?: boolean; force?: 
 export async function runCagePolicyCommand(options: { agent?: string; contract?: string; out?: string; force?: boolean; json?: boolean; strictNetwork?: boolean }): Promise<void> {
   await runUserCommandAsync({ json: options.json, exitCode: EXIT_CODE.USAGE }, () => {
     assertOutsideCageSession(process.env, "policy");
-    const forbidden = options.contract ? parseVerifyContract(fs.readFileSync(options.contract, "utf8"), options.contract).forbiddenPaths : [];
+    const forbidden = options.contract ? runBridgeSync(parseVerifyContract(fs.readFileSync(options.contract, "utf8"), options.contract), bridgePlatform()).forbiddenPaths : [];
     const fragment = cageAgentPolicy(resolveCageRoot(process.cwd()), options.agent, forbidden, process.env, { strictNetwork: options.strictNetwork === true });
     if (options.out) writeCageSetupFile(options.out, fragment, options.force === true, "policy");
     if (options.json) emitCliJson({ agent: options.agent, written: options.out ?? null, settings: JSON.parse(fragment) as unknown });

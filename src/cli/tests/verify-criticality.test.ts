@@ -1,5 +1,6 @@
 // MSN-0375: the criticality verdict next to the verify result (ADR-0051 decisions 13-16).
 import { bridgePlatform } from "#git/bridge-platform.js";
+import { verifyBridge } from "#verify/live.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -47,7 +48,7 @@ function run(contractLines: string[], files: Record<string, string>, opts: { rec
   commit(dest);
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), "og-crit-contract-"));
   write(outside, "verify.yaml", ["schema: opengantry.verify.v1", `base: ${base}`, ...contractLines, ""].join("\n"));
-  return runBridgeSync(runVerifyContract({ cwd: dest, contract: path.join(outside, "verify.yaml"), recordDir: opts.recordDir }), bridgePlatform());
+  return runBridgeSync(runVerifyContract({ cwd: dest, contract: path.join(outside, "verify.yaml"), recordDir: opts.recordDir }), verifyBridge());
 }
 
 /** A classifier script that answers `body` (or exits/sleeps), returning the run command. */
@@ -124,9 +125,9 @@ test("criticality: the section is strict, reads the same in the JSON gate contra
     [{ classes: [{ name: "a", paths: ["x"] }, { name: "a", paths: ["y"] }] }, /duplicate name/],
     [{ classifier: { run: "x", timeout_seconds: 0 } }, /timeout_seconds must be a positive integer/],
   ] as const) {
-    assert.throws(() => parseCriticality(raw), (e: Error & { code?: string }) => e.code === "GXT_VERIFY_CONTRACT_INVALID" && pattern.test(e.message));
+    assert.throws(() => runBridgeSync(parseCriticality(raw), bridgePlatform()), (e: Error & { code?: string }) => (e.code ?? (e as { gxtCode?: string }).gxtCode) === "GXT_VERIFY_CONTRACT_INVALID" && pattern.test(e.message));
   }
-  const gate = parseVerifyContract(JSON.stringify({ schema: GATE_SCHEMA, allowed_paths: ["."], forbidden_paths: [], checks: [], criticality: { classes: [{ name: "db", paths: ["migrations"], never_auto: true }] } }), "gate.json");
+  const gate = runBridgeSync(parseVerifyContract(JSON.stringify({ schema: GATE_SCHEMA, allowed_paths: ["."], forbidden_paths: [], checks: [], criticality: { classes: [{ name: "db", paths: ["migrations"], never_auto: true }] } }), "gate.json"), bridgePlatform());
   assert.deepEqual(gate.criticality, { classes: [{ name: "db", paths: ["migrations"], level: "critical", neverAuto: true }], defaultLevel: "high", classifier: null });
 
   // A task contract (gate.json outside the repository) inherits the base verify.yaml's classes.
@@ -138,7 +139,7 @@ test("criticality: the section is strict, reads the same in the JSON gate contra
   commit(dest);
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), "og-crit-task-"));
   write(outside, "gate.json", JSON.stringify({ schema: GATE_SCHEMA, base, allowed_paths: ["."], forbidden_paths: [], checks: [], criticality: { classes: [{ name: "auth", paths: ["lib/auth"], level: "low" }] } }));
-  const r = runBridgeSync(runVerifyContract({ cwd: dest, contract: path.join(outside, "gate.json") }), bridgePlatform());
+  const r = runBridgeSync(runVerifyContract({ cwd: dest, contract: path.join(outside, "gate.json") }), verifyBridge());
   assert.equal(r.criticality.level, "critical");
-  assert.equal(parseVerifyYaml(["schema: opengantry.verify.v1", ...CLASSES, ""].join("\n")).criticality?.defaultLevel, "medium");
+  assert.equal(runBridgeSync(parseVerifyYaml(["schema: opengantry.verify.v1", ...CLASSES, ""].join("\n")), bridgePlatform()).criticality?.defaultLevel, "medium");
 });

@@ -59,10 +59,12 @@ test("the distance is the symmetric difference, and --expect fails above 0", () 
   assert.match(bad.stderr, /- @jeger-ai\/opengantry\/kernel c /);
 });
 
-test("A1.11, A2.13: today's surface is api-surface.4x.txt but for verifyInput (an Effect Schema since S2.8), VerifyInput (test evidence since S2.8c) and the verify engine on Effect (S3.2a), as api-surface.5.0.txt lists them, and contentDigestAt on Effect (S3.2b)", () => {
+test("A1.11, A2.13: today's surface is api-surface.4x.txt but for verifyInput (an Effect Schema since S2.8), VerifyInput (test evidence since S2.8c) and the verify engine on Effect (S3.2a), as api-surface.5.0.txt lists them, contentDigestAt on Effect (S3.2b), and the contract, keyless, adapt and factory functions on Effect (S3.2c)", () => {
   const r = run("--expect", "api-surface.4x.txt");
   assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 31 \(25 only now, 6 only in the file\)/);
+  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 47 \(36 only now, 11 only in the file\)/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify signVerifyResultKeyless function \(result: VerifyContractResult, env\?: NodeJS\.ProcessEnv\) => Effect\.Effect<VerifyContractResult, KeylessRefusal, SigstoreApi>/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify SigstoreLive const Layer\.Layer<SigstoreApi, never, never>/);
   // A failed read stays "no digest" (MSN-0393), so the error channel is never, not the 5.0 file's GitRefusal (S6.1).
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify contentDigestAt function \(root: string, rev: string, rel: string\) => Effect\.Effect<string \| null, never, GitService>/);
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify VerifyInput type \{[^\n]*testGates\?: string\[\]/);

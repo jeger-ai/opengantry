@@ -4,17 +4,13 @@
 import { createHash } from "node:crypto";
 import { Effect, type Types } from "effect";
 import { canonicalJson } from "#core/canonical-json.js";
-import { CLI_NAME } from "#core/constants.js";
 import { evaluateDependencyAdmission } from "#core/dependency-admission.js";
 import { diffNpmGraphs, parseNpmLockfile, type NpmGraph, type NpmGraphLimits, type NpmGraphResult } from "#core/dependency-graph.js";
 import { dependencyPolicyRevision, type DependencyPolicy } from "#core/dependency-policy.js";
 import { globToRegExp } from "#core/path-glob.js";
 import { verifyDependenciesProblem as schemaProblem, type VerifyDependencies as SchemaDependencies } from "#core/schemas/verify-dependencies-schema.js";
-import { GXT_ERROR } from "#core/error-codes.js";
-import { EXIT_CODE } from "#core/exit-codes.js";
-import { refusal } from "#core/refusal.js";
 import { FsService, GitService } from "#git/services.js";
-import type { DiffRefusal } from "./diff.js";
+import { type DiffRefusal, gitListing } from "./diff.js";
 import { diskSourceTree, gitSourceTree, type SourceTree, type Tree } from "./imports.js";
 
 /**
@@ -244,16 +240,7 @@ interface TreeListing {
  * or short list (MSN-0388, MSN-0393).
  */
 function gitList(input: DependencyJudgeInput, args: string[]): Effect.Effect<string[], DiffRefusal, GitService> {
-  const failed = (message: string) => Effect.fail(refusal(GXT_ERROR.VERIFY_GIT_FAILED, message, { exitCode: EXIT_CODE.USAGE }));
-  return Effect.flatMap(Effect.service(GitService), (g) => g.output(input.root, args, { maxBuffer: input.listMaxBytes ?? LIST_MAX_BYTES })).pipe(
-    Effect.map((out) => out.split("\0").filter(Boolean)),
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed listing is GXT_VERIFY_GIT_FAILED, as gitOutput threw it in 4.x
-    Effect.catchTags({
-      GitFailed: (e) => failed(e.message),
-      // As a failed read: the broken reason stands where git's first stderr line would.
-      GitBroken: (e) => failed(`${CLI_NAME}: git ${args.join(" ")} failed: ${e.message.trim().split("\n")[0] || "exit null"}`),
-    }),
-  );
+  return gitListing(input.root, args, input.listMaxBytes ?? LIST_MAX_BYTES);
 }
 
 type Dep<A> = Tree<A>;

@@ -80,6 +80,11 @@ export const REFUSAL_FAMILY = {
   [E.VERIFY_RESULT_UNREADABLE]: "InputRefusal",
   [E.VERIFY_SIGN_NO_KEY]: "InputRefusal",
   [E.VERIFY_CONTRACT_INVALID]: "InputRefusal",
+  [E.VERIFY_CONTRACT_NOT_AT_BASE]: "InputRefusal",
+  [E.VERIFY_SIGN_NO_IDENTITY]: "InputRefusal",
+  [E.VERIFY_SIGN_FAILED]: "InputRefusal",
+  [E.VERIFY_INPUT_INVALID]: "InputRefusal",
+  [E.ADAPT_PLAN_INVALID]: "InputRefusal",
 } as const satisfies Record<GxtErrorCode, string>;
 
 type Family = typeof REFUSAL_FAMILY;

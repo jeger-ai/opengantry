@@ -1,3 +1,5 @@
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { runBridgeSync } from "#core/run-bridge.js";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -50,7 +52,7 @@ test("approved rename passes; inventory, evidence and approval must belong to th
   const f = fixture(t);
   f.write(label, "Preferences");
   const input = f.input(f.commit());
-  assert.equal(verifyFactoryCandidate(f.root, input).eligible, true);
+  assert.equal(runBridgeSync(verifyFactoryCandidate(f.root, input), bridgePlatform()).eligible, true);
   for (const [code, mutate] of [
     ["authorization_mismatch", (v: VerifyInput) => { v.authorization.attempt = "another"; }],
     ["dirty_handoff", (v: VerifyInput) => { v.inventory.dirty.push("ui/untracked"); }],
@@ -61,9 +63,9 @@ test("approved rename passes; inventory, evidence and approval must belong to th
   ] as const) {
     const changed = structuredClone(input);
     mutate(changed);
-    assert.deepEqual(verifyFactoryCandidate(f.root, changed).findings.map(row => row.code), [code]);
+    assert.deepEqual(runBridgeSync(verifyFactoryCandidate(f.root, changed), bridgePlatform()).findings.map(row => row.code), [code]);
   }
-  assert.throws(() => verifyFactoryCandidate(f.root, { ...input, risk_keywords: ["safe"] }));
+  assert.throws(() => runBridgeSync(verifyFactoryCandidate(f.root, { ...input, risk_keywords: ["safe"] }), bridgePlatform()));
 });
 
 test("declaring policy or workflow files cannot authorize them; scope violations accumulate", t => {
@@ -71,7 +73,7 @@ test("declaring policy or workflow files cannot authorize them; scope violations
   for (const file of [manifest, ".github/workflows/build", "ui/extra", "src/cli/tool"]) f.write(file, "changed");
   const v = f.input(f.commit());
   v.authorization.allowed.push(manifest, ".github/workflows/build");
-  assert.deepEqual(verifyFactoryCandidate(f.root, v).findings, [
+  assert.deepEqual(runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform()).findings, [
     { code: "forbidden", subject: manifest }, { code: "forbidden", subject: ".github/workflows/build" },
     { code: "undeclared", subject: "src/cli/tool" }, { code: "tier2_trace_review", subject: "src/cli/tool" },
     { code: "undeclared", subject: "ui/extra" },
@@ -83,7 +85,7 @@ test("moving a Tier 2 file retains its source obligations", t => {
   f.git("mv", "src/cli/tool", "ui/tool");
   const v = f.input(f.commit());
   v.authorization.allowed.push("ui/tool");
-  assert.deepEqual(verifyFactoryCandidate(f.root, v).findings, [
+  assert.deepEqual(runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform()).findings, [
     { code: "undeclared", subject: "src/cli/tool" }, { code: "tier2_trace_review", subject: "src/cli/tool" },
   ]);
 });
@@ -97,7 +99,7 @@ test("tree modes block symlink, gitlink and executable changes at approved paths
   f.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "-c", "commit.gpgsign=false", "commit", "-qm", "modes");
   const v = f.input(f.git("rev-parse", "HEAD"));
   v.authorization.allowed.push("ui/module", "ui/link");
-  assert.deepEqual(verifyFactoryCandidate(f.root, v).findings.map(row => row.code),
+  assert.deepEqual(runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform()).findings.map(row => row.code),
     ["executable_change", "restricted_entry", "restricted_entry"]);
 });
 
@@ -107,16 +109,16 @@ test("approval covers exactly one literal in a pinned assertion", t => {
   f.write(assertion, newCheck);
   const v = f.input(f.commit());
   v.authorization.allowed.push(assertion);
-  assert.equal(verifyFactoryCandidate(f.root, v).findings[0]?.code, "protected_check");
+  assert.equal(runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform()).findings[0]?.code, "protected_check");
   v.amendments.push({ record: v.job.record, approver: "owner", path: assertion,
     baseBlob: f.git("rev-parse", f.base + ":" + assertion), offset: newCheck.indexOf('"'),
     oldLiteral: "Settings", newLiteral: "Preferences" });
-  assert.equal(verifyFactoryCandidate(f.root, v).eligible, true);
+  assert.equal(runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform()).eligible, true);
   f.write(assertion, newCheck.replace("button", "other"));
   const changed = f.input(f.commit());
   changed.authorization = v.authorization;
   changed.amendments = v.amendments;
-  assert.equal(verifyFactoryCandidate(f.root, changed).findings[0]?.code, "protected_check");
+  assert.equal(runBridgeSync(verifyFactoryCandidate(f.root, changed), bridgePlatform()).findings[0]?.code, "protected_check");
 });
 
 test("trusted inventory catches a loose file; repair constructs a clean candidate from the base", t => {
@@ -128,7 +130,7 @@ test("trusted inventory catches a loose file; repair constructs a clean candidat
   f.write("ui/worker.local", "ignored build input");
   f.git("config", "factory.worker", "yes");
   rejected.inventory.dirty = f.git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter(Boolean);
-  assert.deepEqual(verifyFactoryCandidate(f.root, rejected).findings, [
+  assert.deepEqual(runBridgeSync(verifyFactoryCandidate(f.root, rejected), bridgePlatform()).findings, [
     { code: "dirty_handoff", subject: "ui/loose" }, { code: "undeclared", subject: "ui/incidental" },
   ]);
   const clean = fs.mkdtempSync(path.join(os.tmpdir(), "factory-clean-"));
@@ -144,8 +146,8 @@ test("trusted inventory catches a loose file; repair constructs a clean candidat
   assert.equal(fs.existsSync(path.join(clean, "ui/worker.local")), false);
   assert.throws(() => gitOutput(clean, ["config", "--local", "--get", "factory.worker"]));
   repaired.evidence[0]!.passed = fs.readFileSync(path.join(clean, label), "utf8") === "Preferences";
-  assert.equal(verifyFactoryCandidate(clean, { ...repaired, evidence: rejected.evidence }).eligible, false);
-  assert.equal(verifyFactoryCandidate(clean, repaired).eligible, true);
+  assert.equal(runBridgeSync(verifyFactoryCandidate(clean, { ...repaired, evidence: rejected.evidence }), bridgePlatform()).eligible, false);
+  assert.equal(runBridgeSync(verifyFactoryCandidate(clean, repaired), bridgePlatform()).eligible, true);
 });
 
 test("Tier 3, ambiguous paths, missing gates and duplicate evidence fail closed", t => {
@@ -154,7 +156,7 @@ test("Tier 3, ambiguous paths, missing gates and duplicate evidence fail closed"
   f.write("authentic/label", "change");
   const v = f.input(f.commit());
   v.authorization.allowed.push("auth/action", "authentic/label");
-  const result = () => verifyFactoryCandidate(f.root, v);
+  const result = () => runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform());
   assert.deepEqual(result().findings, [{ code: "tier3_review", subject: "auth/action" }]);
   v.evidence.push({ ...v.evidence[0]! });
   assert.ok(result().findings.some(row => row.code === "gate_unsatisfied"));
@@ -179,7 +181,7 @@ test("a gitlink pointer update on an already allowed path still blocks", t => {
   const v = f.input(commitIndex());
   v.job.base = v.authorization.base = v.policy.base = base;
   v.authorization.allowed.push("ui/module");
-  assert.deepEqual(verifyFactoryCandidate(f.root, v).findings, [{ code: "restricted_entry", subject: "ui/module" }]);
+  assert.deepEqual(runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform()).findings, [{ code: "restricted_entry", subject: "ui/module" }]);
 });
 
 test("literal approvals preserve exact bytes, UTF-16 offsets, BOM and empty values", t => {
@@ -192,7 +194,7 @@ test("literal approvals preserve exact bytes, UTF-16 offsets, BOM and empty valu
       v.authorization.allowed.push(assertion);
       v.amendments.push({ record: v.job.record, approver: "owner", path: assertion,
         baseBlob: f.git("rev-parse", f.base + ":" + assertion), offset: prefix.length, oldLiteral, newLiteral });
-      return verifyFactoryCandidate(f.root, v);
+      return runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform());
     };
     const valid = Buffer.from(prefix + JSON.stringify(newLiteral));
     assert.equal(evaluate(valid).eligible, true);
@@ -209,7 +211,7 @@ test("an invalid UTF-8 base cannot authorize a text amendment", t => {
   v.authorization.allowed.push(assertion);
   v.amendments.push({ record: v.job.record, approver: "owner", path: assertion,
     baseBlob: f.git("rev-parse", f.base + ":" + assertion), offset: 1, oldLiteral: "a", newLiteral: "b" });
-  assert.equal(verifyFactoryCandidate(f.root, v).findings[0]?.code, "protected_check");
+  assert.equal(runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform()).findings[0]?.code, "protected_check");
 });
 
 // MSN-0442 (#400 S2.8c, spec v5.4 C2, ADR-0065): structured test evidence for the gates in authorization.testGates.
@@ -224,7 +226,7 @@ test("A2.19: a test gate needs a report; R1 nothing ran; R2 a drop needs a testC
     v.evidence[0]!.report = executed === 0 ? { collected: 0, executed: 0, passed: 0, failed: 0, skipped: 0 } : report(executed);
     v.baseEvidence = [{ gate, candidate: f.base, report: baseExecuted === 0 ? { collected: 0, executed: 0, passed: 0, failed: 0, skipped: 0 } : report(baseExecuted) }];
     mutate(v);
-    return verifyFactoryCandidate(f.root, v).findings.map(row => row.code);
+    return runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform()).findings.map(row => row.code);
   };
   const floor = (value: number, record = "approval") => (v: VerifyInput) => {
     v.amendments.push({ kind: "testCount", record, approver: "owner", gate, floor: value });
@@ -248,7 +250,7 @@ test("A2.20: without testGates the reports are not judged; reports, test gates a
   const input = f.input(f.commit());
   const nothingRan = structuredClone(input);
   nothingRan.evidence[0]!.report = { collected: 0, executed: 0, passed: 0, failed: 0, skipped: 0 };
-  assert.deepEqual(verifyFactoryCandidate(f.root, nothingRan).findings, []);
+  assert.deepEqual(runBridgeSync(verifyFactoryCandidate(f.root, nothingRan), bridgePlatform()).findings, []);
   const invalid: ((v: VerifyInput) => void)[] = [
     v => { v.evidence[0]!.report = { collected: 5, executed: 3, passed: 1, failed: 1, skipped: 0 }; },
     v => { v.evidence[0]!.report = { collected: 2, executed: 2, passed: 2, failed: 0, skipped: 1 }; },
@@ -258,7 +260,7 @@ test("A2.20: without testGates the reports are not judged; reports, test gates a
   for (const mutate of invalid) {
     const v = structuredClone(input);
     mutate(v);
-    assert.throws(() => verifyFactoryCandidate(f.root, v));
+    assert.throws(() => runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform()));
   }
 });
 
@@ -271,7 +273,7 @@ test("A2.21: every runner config file, at the root and nested, reports runner_co
       f.write(`${dir}${file}`, "changed");
       const v = f.input(f.commit());
       v.authorization.allowed.push(`${dir}${file}`);
-      assert.deepEqual(verifyFactoryCandidate(f.root, v).findings, [{ code: "runner_config", subject: `${dir}${file}` }], `${dir}${file}`);
+      assert.deepEqual(runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform()).findings, [{ code: "runner_config", subject: `${dir}${file}` }], `${dir}${file}`);
     }
   }
   const f = fixture(t);
@@ -279,7 +281,7 @@ test("A2.21: every runner config file, at the root and nested, reports runner_co
   f.write("src/cli/conftest.py", "changed");
   const v = f.input(f.commit());
   v.authorization.allowed.push("ui/jest.config", "pyproject.toml.bak", "ui/xconftest.py", "src/cli/conftest.py");
-  assert.deepEqual(verifyFactoryCandidate(f.root, v).findings, [
+  assert.deepEqual(runBridgeSync(verifyFactoryCandidate(f.root, v), bridgePlatform()).findings, [
     { code: "tier2_trace_review", subject: "src/cli/conftest.py" }, { code: "runner_config", subject: "src/cli/conftest.py" },
   ], "near misses pass, and the prefix policy keeps its own finding beside runner_config");
 });
