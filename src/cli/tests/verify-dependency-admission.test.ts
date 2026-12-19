@@ -885,10 +885,9 @@ test("verify --sign: the signature covers the dependency section; tampering with
   };
   const keyless = await runBridgePromise(signVerifyResultKeyless(run(dest, base), { SIGSTORE_ID_TOKEN: "token" }), SigstoreTest(sigstore));
   assert.match(signed[0]!.toString("utf8"), /"dependencies":\{.*"enforcement":"audit"/);
-  const id = { identity: "ci", issuer: GITHUB_ACTIONS_ISSUER };
-  assert.equal((await runBridgePromise(checkKeylessSignature(keyless, id), SigstoreTest(sigstore))).problem, null);
+  assert.equal((await runBridgePromise(checkKeylessSignature(keyless, { identity: "ci", issuer: GITHUB_ACTIONS_ISSUER }), SigstoreTest(sigstore))).problem, null);
   const tampered = { ...keyless, dependencies: { ...keyless.dependencies!, outcome: "pass" as const } };
-  assert.match((await runBridgePromise(checkKeylessSignature(tampered, id), SigstoreTest(sigstore))).problem ?? "", /signature mismatch/);
+  assert.match((await runBridgePromise(checkKeylessSignature(tampered, { identity: "ci", issuer: GITHUB_ACTIONS_ISSUER }), SigstoreTest(sigstore))).problem ?? "", /signature mismatch/);
 });
 
 test("gantry verify --contract: the CLI prints the dependency verdict and exits 1 under enforce (MSN-0383)", () => {
