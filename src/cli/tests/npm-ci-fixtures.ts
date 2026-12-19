@@ -10,6 +10,11 @@ import { gzipSync } from "node:zlib";
 import { parseNpmLockfile } from "#core/dependency-graph.js";
 import { nodeTarProblem } from "#core/dependency-tarball.js";
 import { gitChildEnv } from "#git/git.js";
+import type { Effect } from "effect";
+import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { PlatformLive } from "#git/platform.js";
+import type { Platform } from "#git/services.js";
 import { isolatedNpm } from "#missions/npm-ci/npm.js";
 
 /**
@@ -100,6 +105,10 @@ export function npmTarball(manifest: Record<string, unknown>, files: Record<stri
 
 export const sri = (b: Buffer): string => `sha512-${createHash("sha512").update(b).digest("base64")}`;
 
+/** An Effect of the executor run on the sync platform (npm and git) or on the live one (a fetch needs it). */
+export const sync = <A, E>(effect: Effect.Effect<A, E, Platform>): A => runBridgeSync(effect, bridgePlatform());
+export const live = <A, E>(effect: Effect.Effect<A, E, Platform>): Promise<A> => runBridgePromise(effect, PlatformLive);
+
 let npmSeen: { version: string; tarProblem: string | null } | null = null;
 
 /** The npm the executor runs, resolved and run by the executor's own rule (`isolatedNpm`). */
@@ -107,8 +116,8 @@ function executorNpm(): { version: string; tarProblem: string | null } {
   if (npmSeen !== null) return npmSeen;
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "gantry-npm-version-"));
   try {
-    const npm = isolatedNpm(work);
-    const v = npm.version();
+    const npm = sync(isolatedNpm(work));
+    const v = sync(npm.version());
     assert.ok(npm.path !== null && v !== null, `no npm the executor would run (${String(npm.path)})`);
     npmSeen = { version: v, tarProblem: nodeTarProblem(npm.tarVersion()) };
     return npmSeen;

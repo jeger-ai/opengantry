@@ -75,6 +75,19 @@ function syncDirectoryNode(path: string): Effect.Effect<void, FsError> {
   });
 }
 
+/** A move over node:fs on both layers: effect's FileSystem copy does not keep symbolic links verbatim (npm ci's node_modules, MSN-0456). */
+function moveNode(from: string, to: string): Effect.Effect<void, FsError> {
+  return attempt(from, () => {
+    try {
+      fs.renameSync(from, to);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
+      fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+      fs.rmSync(from, { recursive: true, force: true });
+    }
+  });
+}
+
 export function makeFsSync(): FsService["Service"] {
   return {
     readText: (path) => attempt(path, () => fs.readFileSync(path, "utf8")),
@@ -136,6 +149,8 @@ export function makeFsSync(): FsService["Service"] {
       ),
     openAppendScoped: (path, options = {}) => openAppendNode(path, options.mode ?? 0o600),
     syncDirectory: syncDirectoryNode,
+    remove: (path, options = {}) => attempt(path, () => fs.rmSync(path, { recursive: options.recursive === true, force: true })),
+    move: moveNode,
     lockScoped: (path) => {
       const owner = ownerToken();
       const acquire = Effect.try({
@@ -249,6 +264,8 @@ export const FsAsyncLive = Layer.effect(
         ),
       openAppendScoped: (path, options = {}) => openAppendNode(path, options.mode ?? 0o600),
       syncDirectory: syncDirectoryNode,
+      remove: (path, options = {}) => fsys.remove(path, { recursive: options.recursive === true, force: true }).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      move: moveNode,
       lockScoped: (path) => {
         const owner = ownerToken();
         const acquire = fsys

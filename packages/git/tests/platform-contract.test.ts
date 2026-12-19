@@ -223,6 +223,15 @@ for (const { name, layer, async, live } of LAYERS) {
             }),
           );
           yield* Effect.scoped(fsys.lockScoped(lock));
+          yield* fsys.makeDirectory(`${dir}/t/n`);
+          yield* fsys.writeAtomic(`${dir}/t/n/x.txt`, "x");
+          yield* fsys.move(`${dir}/t`, `${dir}/u`);
+          assert.equal(yield* fsys.readText(`${dir}/u/n/x.txt`), "x", "a moved tree keeps its contents");
+          assert.equal(yield* fsys.stat(`${dir}/t`), null);
+          assert.equal((yield* Effect.flip(fsys.move(`${dir}/t`, `${dir}/v`)))._tag, "NotFound");
+          yield* fsys.remove(`${dir}/u`, { recursive: true });
+          assert.equal(yield* fsys.stat(`${dir}/u`), null);
+          yield* fsys.remove(`${dir}/u`);
           return f;
         }),
       );

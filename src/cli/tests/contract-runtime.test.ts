@@ -1,4 +1,6 @@
 import test from "node:test";
+import { runBridgePromise } from "#core/run-bridge.js";
+import { PlatformLive } from "#git/platform.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -84,7 +86,7 @@ test("runtime env: contract widening beyond skill roots fails GXT_CONTRACT_SCOPE
 
 test("runtime exec: worker introducing a banned import ends the flight as contract_violation (exit 3)", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] }, { "src/ui/a.ts": "export const a = 1;\n" });
-  const result = await runRuntimeExec(
+  const result = await runBridgePromise(runRuntimeExec(
     { root: dest, manifest: loadManifest(dest) },
     {
       mission: MISSION_REL,
@@ -95,7 +97,7 @@ test("runtime exec: worker introducing a banned import ends the flight as contra
       ],
       streamOutput: false,
     },
-  );
+  ), PlatformLive);
   assert.equal(result.status, "contract_violation");
   assert.equal(result.exitCode, 3);
   assert.equal(result.contractViolations.length, 1);
@@ -109,10 +111,10 @@ test("runtime exec: worker introducing a banned import ends the flight as contra
 
 test("runtime exec: clean worker under a contract succeeds", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] }, { "src/ui/a.ts": `import z from "zod";\n` });
-  const result = await runRuntimeExec(
+  const result = await runBridgePromise(runRuntimeExec(
     { root: dest, manifest: loadManifest(dest) },
     { mission: MISSION_REL, workerCommand: ["node", "-e", "process.exit(0)"], streamOutput: false },
-  );
+  ), PlatformLive);
   assert.equal(result.status, "success");
   assert.deepEqual(result.contractViolations, []);
 });
