@@ -1,7 +1,6 @@
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { readGantryEnv } from "#missions/config-namespace.js";
 import { logError, logFixHint, setExitCode } from "./cli-io.js";
-import { asGantryUserError } from "#core/refusal.js";
 import { isGantryUserError } from "#core/user-error.js";
 import { hintGitProofFromMessage } from "#missions/fix-hints.js";
 
@@ -15,7 +14,7 @@ function logUnexpectedError(error: Error): void {
 
 /** User-facing failure reporter: message + optional Fix: hint, no stack by default; `exitCode` is for errors that carry none. */
 export function reportUserFacingError(thrown: unknown, exitCode: number = EXIT_CODE.FAILURE): void {
-  const e = asGantryUserError(thrown);
+  const e = thrown;
   if (isGantryUserError(e)) {
     logError(`[${e.gxtCode}] ${e.message}`);
     if (e.hint) logFixHint(e.hint);

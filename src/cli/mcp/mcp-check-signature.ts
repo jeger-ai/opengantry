@@ -1,4 +1,3 @@
-import { asGantryUserError } from "#core/refusal.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { logWarn } from "../output/cli-io.js";
@@ -39,7 +38,7 @@ export function handleCheckSignature(
       next_tools: ["gxt_pin_mission", "gxt_runtime_env"],
     };
   } catch (thrown) {
-    const err = asGantryUserError(thrown);
+    const err = thrown;
     if (err instanceof GantryUserError) {
       return {
         status: "signature_missing",

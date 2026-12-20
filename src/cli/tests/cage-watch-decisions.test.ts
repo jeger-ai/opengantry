@@ -221,12 +221,12 @@ test("cage watch runner: answers come from the terminal, Ctrl-C stops, the repor
 test("cage watch runner: refuses without a terminal and while another cage session runs (MSN-0268 DoD 1, 4)", async () => {
   const root = makeRepo("og-cage-wr-refuse-");
   const notTty = Object.assign(new EventEmitter(), { resume: () => undefined, pause: () => undefined });
-  await assert.rejects(runCageWatch({ cwd: root, input: notTty }), (e: Error & { code?: string; exitCode?: number }) => e.code === "GXT_CAGE_WATCH_NO_TTY" && e.exitCode === 2);
+  await assert.rejects(runCageWatch({ cwd: root, input: notTty }), (e: Error & { gxtCode?: string; exitCode?: number }) => e.gxtCode === "GXT_CAGE_WATCH_NO_TTY" && e.exitCode === 2);
 
   const plan = buildCagePlan(root);
   const live = writeCageJournal(resolveCageJournalDir(root), root, takeCageSnapshot(plan, SNAP), []);
   try {
-    await assert.rejects(runCageWatch({ cwd: root, input: new FakeTty(), notify: false }), (e: Error & { code?: string }) => e.code === "GXT_CAGE_SESSION_ACTIVE");
+    await assert.rejects(runCageWatch({ cwd: root, input: new FakeTty(), notify: false }), (e: Error & { gxtCode?: string }) => e.gxtCode === "GXT_CAGE_SESSION_ACTIVE");
   } finally {
     live.dispose();
   }

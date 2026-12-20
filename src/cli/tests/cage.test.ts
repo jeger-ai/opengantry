@@ -94,8 +94,8 @@ test("cage caps: a revert-rule file over --max-file-bytes refuses to start with 
   const dest = makeRepo("og-cage-cap-", false);
   fs.writeFileSync(path.join(dest, ".env.production"), "X".repeat(4096));
   const probe = nodeScript(`require("fs").writeFileSync("probe-ran.txt", "ran");`);
-  await assert.rejects(runCage({ cwd: dest, maxFileBytes: 1024, command: probe }), (err: Error & { exitCode?: number; code?: string }) => {
-    assert.equal(err.code, "GXT_CAGE_FILE_TOO_LARGE");
+  await assert.rejects(runCage({ cwd: dest, maxFileBytes: 1024, command: probe }), (err: Error & { exitCode?: number; gxtCode?: string }) => {
+    assert.equal(err.gxtCode, "GXT_CAGE_FILE_TOO_LARGE");
     assert.match(err.message, /1 protected file\(s\) exceed the 1024-byte per-file snapshot cap .*\.env\.production \(4096 bytes\).*the command was not run/);
     return err.exitCode === 2;
   });
@@ -134,8 +134,8 @@ test("cage caps: revert-rule files over the total snapshot budget refuse to star
   const dest = makeRepo("og-cage-budget-", false);
   const probe = nodeScript(`require("fs").writeFileSync("probe-ran.txt", "ran");`);
   // Budget fits nothing beyond the first few bytes; .env alone (well under the per-file cap) exceeds it.
-  await assert.rejects(runCage({ cwd: dest, maxTotalBytes: 4, command: probe }), (err: Error & { exitCode?: number; code?: string }) => {
-    assert.equal(err.code, "GXT_CAGE_SNAPSHOT_BUDGET_EXCEEDED");
+  await assert.rejects(runCage({ cwd: dest, maxTotalBytes: 4, command: probe }), (err: Error & { exitCode?: number; gxtCode?: string }) => {
+    assert.equal(err.gxtCode, "GXT_CAGE_SNAPSHOT_BUDGET_EXCEEDED");
     assert.match(err.message, /protected files total \d+ bytes, over the 4-byte in-memory snapshot budget; the command was not run/);
     return err.exitCode === 2;
   });
@@ -409,8 +409,8 @@ test("cage .cage.yaml: invalid, unknown or subtractive config fails closed befor
     writeFile(dest, ".cage.yaml", body);
     await assert.rejects(
       runCage({ cwd: dest, command: nodeScript(`require("fs").writeFileSync("ran.txt", "1");`) }),
-      (err: Error & { exitCode?: number; code?: string }) =>
-        pattern.test(err.message) && err.exitCode === 2 && err.code === "GXT_CAGE_CONFIG_INVALID",
+      (err: Error & { exitCode?: number; gxtCode?: string }) =>
+        pattern.test(err.message) && err.exitCode === 2 && err.gxtCode === "GXT_CAGE_CONFIG_INVALID",
       name,
     );
     assert.equal(fs.existsSync(path.join(dest, "ran.txt")), false, `${name}: command must not run`);
@@ -463,8 +463,8 @@ test("cage caps: a protected set over the file or byte cap aborts before the com
   for (let i = 0; i < 6; i += 1) writeFile(dest, `data/f${String(i)}.dat`, "x".repeat(1000));
   const ran = path.join(dest, "ran.txt");
   const command = nodeScript(`require("fs").writeFileSync("ran.txt", "1");`);
-  await assert.rejects(runCage({ cwd: dest, command, maxTargets: 4 }), (err: Error & { exitCode?: number; code?: string }) => {
-    assert.equal(err.code, "GXT_CAGE_LIMITS_EXCEEDED");
+  await assert.rejects(runCage({ cwd: dest, command, maxTargets: 4 }), (err: Error & { exitCode?: number; gxtCode?: string }) => {
+    assert.equal(err.gxtCode, "GXT_CAGE_LIMITS_EXCEEDED");
     assert.match(err.message, /protected set too large: \d+ file\(s\), [\d.]+ MiB \(limits 4 files/);
     assert.ok(Number(/(\d+) file\(s\)/.exec(err.message)![1]) >= 9, "counts the whole set, not the first overflow");
     return err.exitCode === 2;
@@ -783,8 +783,8 @@ test("cage dependency freeze: invalid values fail closed; dependencies: report a
     writeFile(dest, ".cage.yaml", body);
     await assert.rejects(
       runCage({ cwd: dest, command: nodeScript(`require("fs").writeFileSync("ran.txt", "1");`) }),
-      (err: Error & { exitCode?: number; code?: string }) =>
-        /top level: dependencies must be revert or report/.test(err.message) && err.exitCode === 2 && err.code === "GXT_CAGE_CONFIG_INVALID",
+      (err: Error & { exitCode?: number; gxtCode?: string }) =>
+        /top level: dependencies must be revert or report/.test(err.message) && err.exitCode === 2 && err.gxtCode === "GXT_CAGE_CONFIG_INVALID",
       body,
     );
     assert.equal(fs.existsSync(path.join(dest, "ran.txt")), false, `${body}: command must not run`);

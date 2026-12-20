@@ -5,8 +5,7 @@ import { runBreakGlassAuditFlow } from "../break-glass.js";
 import { toPosixRel } from "#core/posix-path.js";
 import type { Manifest } from "#core/manifest.js";
 import type { ParsedMission } from "#core/mission-types.js";
-import { GXT_ERROR, gxtCodeFromGantryUserError, type GxtErrorCode } from "#core/error-codes.js";
-import { asGantryUserError } from "#core/refusal.js";
+import { GXT_ERROR, type GxtErrorCode } from "#core/error-codes.js";
 import { errorMessage, isGantryUserError } from "#core/user-error.js";
 import { extractImportLayerGateReport } from "../repair.js";
 import type { ExportFinding, JUnitCase } from "#verify/export.js";
@@ -144,7 +143,7 @@ export function verifyFailure(root: string, mission: ParsedMission, failure: Ver
 
 /** Init/pre-phase errors (mission load, envelope export) as a failed payload. */
 export function initFailurePayload(thrown: unknown): VerifyFailedPayload {
-  const e = asGantryUserError(thrown);
+  const e = thrown;
   const userError = isGantryUserError(e) ? e : null;
   const message = userError ? userError.message : errorMessage(e);
   const fixHints = userError?.hint ? [userError.hint] : [];
@@ -152,7 +151,7 @@ export function initFailurePayload(thrown: unknown): VerifyFailedPayload {
     status: "failed",
     phase: "init",
     message,
-    error_code: userError ? gxtCodeFromGantryUserError(userError.code) : GXT_ERROR.PARSE_ERROR,
+    error_code: userError ? userError.gxtCode : GXT_ERROR.PARSE_ERROR,
     fix_hints: fixHints,
     next_actions: [],
     exit_code: userError ? userError.exitCode : 1,

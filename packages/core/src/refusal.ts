@@ -4,7 +4,6 @@
 import { Data } from "effect";
 import { GXT_ERROR, type GxtErrorCode } from "./error-codes.js";
 import { EXIT_CODE } from "./exit-codes.js";
-import { GantryUserError } from "./user-error.js";
 
 const E = GXT_ERROR;
 
@@ -103,6 +102,28 @@ export const REFUSAL_FAMILY = {
   [E.MANIFEST_MISSING]: "LawRefusal",
   [E.MSN_BAND_FULL]: "MissionRefusal",
   [E.BREAK_GLASS_REFUSED]: "PolicyRefusal",
+  [E.CAGE_CHECK_NOT_GIT]: "InputRefusal",
+  [E.CAGE_CHECK_REF_INVALID]: "InputRefusal",
+  [E.CAGE_SCOPE_NOT_GIT]: "InputRefusal",
+  [E.CAGE_SCOPE_GIT_FAILED]: "InputRefusal",
+  [E.CAGE_WATCH_NO_TTY]: "InputRefusal",
+  [E.CAGE_POLICY_EXISTS]: "InputRefusal",
+  [E.CAGE_SUGGEST_EXISTS]: "InputRefusal",
+  [E.CAGE_CHECK_RULES_INVALID]: "LawRefusal",
+  [E.CAGE_CONFIG_INVALID]: "LawRefusal",
+  [E.CAGE_OVERRIDE_INVALID]: "LawRefusal",
+  [E.CAGE_POLICY_INVALID]: "LawRefusal",
+  [E.CAGE_SCOPE_INVALID]: "LawRefusal",
+  [E.CAGE_SESSION_ACTIVE]: "ScopeRefusal",
+  [E.CAGE_POLICY_IN_SESSION]: "ScopeRefusal",
+  [E.CAGE_SUGGEST_IN_SESSION]: "ScopeRefusal",
+  [E.CAGE_LIMITS_EXCEEDED]: "ScopeRefusal",
+  [E.CAGE_FILE_TOO_LARGE]: "ScopeRefusal",
+  [E.CAGE_SNAPSHOT_BUDGET_EXCEEDED]: "ScopeRefusal",
+  [E.CAGE_JOURNAL_CORRUPT]: "TraceRefusal",
+  [E.CAGE_RECOVERY_FAILED]: "GateRefusal",
+  [E.ADMISSION_PROBE_UNAVAILABLE]: "GateRefusal",
+  [E.ADMISSION_PROBE_RUNTIME]: "GateRefusal",
 } as const satisfies Record<GxtErrorCode, string>;
 
 type Family = typeof REFUSAL_FAMILY;
@@ -157,31 +178,9 @@ export function hasRefusalFamily(code: string): code is GxtErrorCode {
   return Object.hasOwn(REFUSAL_FAMILY, code);
 }
 
-/**
- * The refusal with the same GXT code, message, hint and exit code as a thrown GantryUserError (for porting slices).
- * Some thrown codes are not in GXT_ERROR yet (GXT_VERIFY_*, GXT_CAGE_*, GXT_ADMISSION_*, …); the slice that ports
- * their thrower adds them to GXT_ERROR and REFUSAL_FAMILY (ADR-0064). Until then this throws, naming the code.
- */
-export function fromGantryUserError(e: GantryUserError): Refusal {
-  const code = e.gxtCode;
-  if (!hasRefusalFamily(code)) {
-    throw new Error(`${code} has no refusal family: add it to GXT_ERROR and REFUSAL_FAMILY in the slice that ports its thrower (ADR-0064)`);
-  }
-  return refusal(code, e.message, { hint: e.hint, exitCode: e.exitCode });
-}
-
 const CLASS_LIST: ReadonlyArray<Classes[RefusalTag]> = Object.values(CLASSES);
 
 /** True for an instance of any refusal family. */
 export function isRefusal(u: unknown): u is Refusal {
   return CLASS_LIST.some((C) => u instanceof C);
-}
-
-/**
- * A refusal that crossed a bridge (ADR-0064 §4a) as the GantryUserError it replaced: the same GXT code, message, hint
- * and exit code. The boundaries that still test for GantryUserError report refusals through it (MSN-0446); anything
- * else is returned unchanged. S3.8 makes GantryUserError an alias over Refusal and deletes this.
- */
-export function asGantryUserError(e: unknown): unknown {
-  return isRefusal(e) ? new GantryUserError(e.gxtCode, e.message, e.hint, e.exitCode) : e;
 }

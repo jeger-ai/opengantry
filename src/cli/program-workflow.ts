@@ -1,4 +1,3 @@
-import { asGantryUserError } from "#core/refusal.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { Option, type Command } from "commander";
 import { runLegislate } from "./flows/legislate.js";
@@ -75,7 +74,7 @@ async function legislate(intentParts: string[], options: LegislateCliOptions): P
     const result = options.fromIntent === true || options.contractFile?.trim() ? await runLegislateFromIntent(mapped) : runLegislate(mapped);
     if (!result.ok) setExitCode(result.exitCode);
   } catch (thrown) {
-    const e = asGantryUserError(thrown);
+    const e = thrown;
     logError(isGantryUserError(e) ? e.message : errorMessage(e));
     setExitCode(isGantryUserError(e) ? e.exitCode : 2);
   }

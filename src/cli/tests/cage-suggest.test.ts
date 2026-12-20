@@ -167,7 +167,7 @@ test("cage suggest: proposal only; --write creates .cage.yaml.suggested, never .
 test("cage suggest: cage marks its session and suggest refuses to run inside it (MSN-0240 DoD 4)", async () => {
   assert.throws(
     () => assertOutsideCageSession({ [CAGE_SESSION_ENV]: "1" }),
-    (err: Error & { code?: string }) => /refused inside a cage session/.test(err.message) && err.code === "GXT_CAGE_SUGGEST_IN_SESSION",
+    (err: Error & { gxtCode?: string }) => /refused inside a cage session/.test(err.message) && err.gxtCode === "GXT_CAGE_SUGGEST_IN_SESSION",
   );
   assert.doesNotThrow(() => assertOutsideCageSession({}));
 
