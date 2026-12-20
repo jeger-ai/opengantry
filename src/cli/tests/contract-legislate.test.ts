@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { contractSha256, normalizeContract } from "#missions/contract/contract-hash.js";
-import { createDraftToken, DraftTokenError, verifyDraftToken } from "#missions/draft-token.js";
+import { createDraftToken, DraftTokenRefused, verifyDraftToken } from "#missions/draft-token.js";
 import { getRepoRoot } from "#git/git.js";
 import { handleDraftLegislation } from "../mcp/mcp-draft-legislation.js";
 import { handleExecuteLegislation } from "../mcp/mcp-execute-legislation.js";
@@ -71,7 +71,7 @@ test("draft token v3: contract round-trips; v2 with contract is rejected", () =>
   tampered.contract = contract;
   tampered.contract_sha256 = contractSha256(contract);
   const raw = `${Buffer.from(JSON.stringify(tampered)).toString("base64url")}.${v3empty.draft_token.split(".")[1]}`;
-  assert.throws(() => verifyDraftToken(dest, raw, { consume: false }), DraftTokenError);
+  assert.throws(() => verifyDraftToken(dest, raw, { consume: false }), DraftTokenRefused);
 });
 
 test("legislate --from-intent --yes writes contract + contract_sha256", () => {

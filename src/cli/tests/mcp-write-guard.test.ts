@@ -7,7 +7,7 @@ import { execSync } from "node:child_process";
 import {
   assertMcpMissionWritePath,
   assertMcpSubstrateUpgradeWritePaths,
-  McpWriteDeniedError,
+  isMcpWriteDenied,
 } from "#missions/substrate-write-guard.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { handlePinMission } from "../mcp/mcp-runtime.js";
@@ -30,7 +30,7 @@ function scaffoldRepo(): string {
 test("mcp-write-guard: mission path must stay under .gitagent/missions/", () => {
   assert.throws(
     () => assertMcpMissionWritePath("src/cli/evil.ts"),
-    (err: unknown) => err instanceof McpWriteDeniedError,
+    (err: unknown) => isMcpWriteDenied(err),
   );
   assert.doesNotThrow(() => assertMcpMissionWritePath(".gitagent/missions/MSN-0001.foo.yaml"));
 });
@@ -50,11 +50,11 @@ test("mcp-write-guard: substrate upgrade allows forbidden paths listed in planne
   );
 });
 
-test("mcp-write-guard: McpWriteDeniedError maps to GXT_MCP_WRITE_DENIED", () => {
+test("mcp-write-guard: the write refusal maps to GXT_MCP_WRITE_DENIED", () => {
   try {
     assertMcpMissionWritePath("outside.yaml");
   } catch (err) {
-    assert.ok(err instanceof McpWriteDeniedError);
+    assert.ok(isMcpWriteDenied(err));
     assert.equal(err.gxtCode, GXT_ERROR.MCP_WRITE_DENIED);
   }
 });

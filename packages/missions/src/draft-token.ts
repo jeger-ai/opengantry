@@ -1,3 +1,4 @@
+import { Data } from "effect";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -53,15 +54,18 @@ type DraftTokenErrorCode =
   | "TOKEN_STATE_INVALID"
   | "TOKEN_STATE_LOCKED";
 
-export class DraftTokenError extends Error {
+/**
+ * A draft token the tools refuse, with the MCP code and retryable flag the draft and execute tools return (MSN-0465:
+ * a tagged error, not an Error subclass; the TOKEN_* codes are MCP codes, not GXT refusal codes).
+ */
+export class DraftTokenRefused extends Data.TaggedError("DraftTokenRefused")<{
   readonly code: DraftTokenErrorCode;
+  readonly message: string;
   readonly retryable: boolean;
+}> {}
 
-  constructor(code: DraftTokenErrorCode, message: string, retryable = true) {
-    super(message);
-    this.code = code;
-    this.retryable = retryable;
-  }
+function tokenRefused(code: DraftTokenErrorCode, message: string, retryable = true): DraftTokenRefused {
+  return new DraftTokenRefused({ code, message, retryable });
 }
 
 function base64UrlEncode(buf: Buffer): string {
@@ -87,8 +91,8 @@ interface DraftTokenState {
   used: { id: string; exp: number }[];
 }
 
-const stateError = (message: string, retryable = false): DraftTokenError =>
-  new DraftTokenError("TOKEN_STATE_INVALID", `${CLI_NAME} draft token state: ${message}`, retryable);
+const stateError = (message: string, retryable = false): DraftTokenRefused =>
+  tokenRefused("TOKEN_STATE_INVALID", `${CLI_NAME} draft token state: ${message}`, retryable);
 /** The physical path, also for a dir that does not exist yet: the nearest existing ancestor resolved, the rest appended. */
 function physicalPath(p: string): string {
   const missing: string[] = [];
@@ -114,7 +118,7 @@ function statePath(root: string): string {
 function assertNoLegacyKey(root: string): void {
   if (!fs.existsSync(path.join(root, fromPosix(DRAFT_TOKEN_LEGACY_KEY_REL)))) return;
   const message = `${CLI_NAME} draft token: ${DRAFT_TOKEN_LEGACY_KEY_REL} is readable by the agent and no longer trusted; delete it. The key now lives in ~/${GANTRY_STATE_HOME_REL}; drafts signed with the old key are refused.`;
-  throw new DraftTokenError("TOKEN_LEGACY_KEY", message, false);
+  throw tokenRefused("TOKEN_LEGACY_KEY", message, false);
 }
 
 /** Missing is null (draft mints a key); unreadable or malformed refuses, so a damaged ledger never reads as empty. */
@@ -143,7 +147,7 @@ const readOwner = (file: string): string | null => {
   }
 };
 const sleep = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const lockUnclear = (): DraftTokenError => stateError("lock ownership is unclear (the lock file was removed or replaced while held); retry", true);
+const lockUnclear = (): DraftTokenRefused => stateError("lock ownership is unclear (the lock file was removed or replaced while held); retry", true);
 
 /**
  * A lock file with a unique owner token, created exclusively. There is no stale-lock takeover (review round 2): Node has
@@ -160,7 +164,7 @@ function acquireLock(lock: string, owner: string): void {
     }
     if (Date.now() > deadline) {
       const message = `${CLI_NAME} draft token state: locked: ${lock} exists. Another gantry process holds it, or one crashed holding it; delete it only if no gantry process is running.`;
-      throw new DraftTokenError("TOKEN_STATE_LOCKED", message, true);
+      throw tokenRefused("TOKEN_STATE_LOCKED", message, true);
     }
   }
 }
@@ -286,36 +290,36 @@ const SHA256_HEX = /^[a-f0-9]{64}$/;
 
 function assertDraftPayloadShape(payload: DraftLegislationPayload): void {
   if (!SHA256_HEX.test(payload.interrogation_sha256)) {
-    throw new DraftTokenError(
+    throw tokenRefused(
       "TOKEN_MALFORMED",
       `${CLI_NAME} draft token interrogation_sha256 must be 64 hex chars`,
       false,
     );
   }
   if (!Array.isArray(payload.interrogation)) {
-    throw new DraftTokenError("TOKEN_MALFORMED", `${CLI_NAME} draft token interrogation must be an array`, false);
+    throw tokenRefused("TOKEN_MALFORMED", `${CLI_NAME} draft token interrogation must be an array`, false);
   }
   if (!Array.isArray(payload.declared_paths)) {
-    throw new DraftTokenError(
+    throw tokenRefused(
       "TOKEN_MALFORMED",
       `${CLI_NAME} draft token declared_paths must be an array`,
       false,
     );
   }
   if (payload.gate_adapter !== undefined && !isGateAdapterId(payload.gate_adapter)) {
-    throw new DraftTokenError(
+    throw tokenRefused(
       "TOKEN_MALFORMED",
       `${CLI_NAME} draft token gate_adapter must be generic|eslint|tsc`,
       false,
     );
   }
   if (payload.v === 2 && (payload.contract !== undefined || payload.contract_sha256 !== undefined)) {
-    throw new DraftTokenError("TOKEN_MALFORMED", `${CLI_NAME} draft token v2 cannot carry a contract (require v3)`, false);
+    throw tokenRefused("TOKEN_MALFORMED", `${CLI_NAME} draft token v2 cannot carry a contract (require v3)`, false);
   }
   if (payload.v === 3 && payload.contract) {
     const expected = contractSha256(normalizeContract(payload.contract));
     if (payload.contract_sha256 !== expected) {
-      throw new DraftTokenError("TOKEN_MALFORMED", `${CLI_NAME} draft token contract_sha256 does not match contract`, false);
+      throw tokenRefused("TOKEN_MALFORMED", `${CLI_NAME} draft token contract_sha256 does not match contract`, false);
     }
   }
 }
@@ -323,48 +327,48 @@ function assertDraftPayloadShape(payload: DraftLegislationPayload): void {
 export function verifyDraftToken(root: string, draftToken: string, options?: { consume?: boolean }): DraftLegislationPayload {
   const parts = draftToken.trim().split(".");
   if (parts.length !== 2 || !parts[0] || !parts[1]) {
-    throw new DraftTokenError("TOKEN_MALFORMED", `${CLI_NAME} draft token malformed`, true);
+    throw tokenRefused("TOKEN_MALFORMED", `${CLI_NAME} draft token malformed`, true);
   }
 
   let payloadRaw: string;
   try {
     payloadRaw = base64UrlDecode(parts[0]).toString("utf8");
   } catch {
-    throw new DraftTokenError("TOKEN_MALFORMED", `${CLI_NAME} draft token payload decode failed`, true);
+    throw tokenRefused("TOKEN_MALFORMED", `${CLI_NAME} draft token payload decode failed`, true);
   }
 
   let payload: DraftLegislationPayload;
   try {
     payload = JSON.parse(payloadRaw) as DraftLegislationPayload;
   } catch {
-    throw new DraftTokenError("TOKEN_MALFORMED", `${CLI_NAME} draft token payload JSON invalid`, true);
+    throw tokenRefused("TOKEN_MALFORMED", `${CLI_NAME} draft token payload JSON invalid`, true);
   }
 
   if (payload.v !== 2 && payload.v !== 3) {
-    throw new DraftTokenError("TOKEN_MALFORMED", `${CLI_NAME} draft token version unsupported (require v2 or v3)`, false);
+    throw tokenRefused("TOKEN_MALFORMED", `${CLI_NAME} draft token version unsupported (require v2 or v3)`, false);
   }
 
   assertDraftPayloadShape(payload);
 
   return withState(root, (state, write) => {
     if (!state) {
-      throw new DraftTokenError("TOKEN_KEY_MISSING", `${CLI_NAME} draft token key missing in ~/${GANTRY_STATE_HOME_REL}; re-run gxt_draft_legislation`, false);
+      throw tokenRefused("TOKEN_KEY_MISSING", `${CLI_NAME} draft token key missing in ~/${GANTRY_STATE_HOME_REL}; re-run gxt_draft_legislation`, false);
     }
     const expectedSig = signPayload(payload, base64UrlDecode(state.key));
     const expectedBuf = Buffer.from(expectedSig, "utf8");
     const providedBuf = Buffer.from(parts[1]!, "utf8");
     if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
-      throw new DraftTokenError("TOKEN_SIGNATURE_INVALID", `${CLI_NAME} draft token signature invalid`, true);
+      throw tokenRefused("TOKEN_SIGNATURE_INVALID", `${CLI_NAME} draft token signature invalid`, true);
     }
 
     const now = Math.floor(Date.now() / 1000);
     if (payload.exp < now) {
-      throw new DraftTokenError("TOKEN_EXPIRED", `${CLI_NAME} draft token expired; re-run gxt_draft_legislation`, true);
+      throw tokenRefused("TOKEN_EXPIRED", `${CLI_NAME} draft token expired; re-run gxt_draft_legislation`, true);
     }
 
     const fingerprint = computeRepoFingerprint(root);
     if (payload.repo_fingerprint !== fingerprint) {
-      throw new DraftTokenError(
+      throw tokenRefused(
         "TOKEN_REPO_MISMATCH",
         `${CLI_NAME} draft token was issued for a different repository state`,
         true,
@@ -372,7 +376,7 @@ export function verifyDraftToken(root: string, draftToken: string, options?: { c
     }
 
     if (state.used.some((u) => u.id === payload.draft_id)) {
-      throw new DraftTokenError("TOKEN_REPLAYED", `${CLI_NAME} draft token already executed`, true);
+      throw tokenRefused("TOKEN_REPLAYED", `${CLI_NAME} draft token already executed`, true);
     }
 
     if (options?.consume !== false) {

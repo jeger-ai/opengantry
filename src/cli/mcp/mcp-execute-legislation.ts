@@ -1,5 +1,5 @@
 import { formatRepoRelative } from "#core/posix-path.js";
-import { DraftTokenError, verifyDraftToken } from "#missions/draft-token.js";
+import { DraftTokenRefused, verifyDraftToken } from "#missions/draft-token.js";
 import { runLegislate, type LegislateOptions } from "../flows/legislate.js";
 import {
   mcpError,
@@ -7,7 +7,7 @@ import {
   type ExecuteLegislationResult,
   type McpErrorBody,
 } from "./mcp-governance-shared.js";
-import { assertMcpMissionWritePath, McpWriteDeniedError } from "#missions/substrate-write-guard.js";
+import { assertMcpMissionWritePath, isMcpWriteDenied } from "#missions/substrate-write-guard.js";
 import { loadWorkspace } from "#missions/workspace.js";
 
 export function handleExecuteLegislation(
@@ -19,7 +19,7 @@ export function handleExecuteLegislation(
   try {
     payload = verifyDraftToken(root, draftToken, { consume: true });
   } catch (err) {
-    if (err instanceof DraftTokenError) {
+    if (err instanceof DraftTokenRefused) {
       return mcpError(err.code, err.message, err.retryable);
     }
     throw err;
@@ -50,7 +50,7 @@ export function handleExecuteLegislation(
   try {
     assertMcpMissionWritePath(missionRel);
   } catch (err) {
-    if (err instanceof McpWriteDeniedError) return mcpWriteDenied(err);
+    if (isMcpWriteDenied(err)) return mcpWriteDenied(err);
     throw err;
   }
   const escapedTitle = payload.title.replace(/\\/g, "\\\\").replace(/"/g, '\\"');

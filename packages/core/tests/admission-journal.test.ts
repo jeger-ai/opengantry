@@ -1,9 +1,10 @@
 /** The hash-chained admission journal (MSN-0384, ADR-0063 decision 8, owner decision Q6): append, encode, verify. */
+import { isRefusal } from "../src/refusal.js";
+import { GXT_ERROR } from "../src/error-codes.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ADMISSION_JOURNAL_GENESIS,
-  AdmissionJournalError,
   appendAdmissionJournal,
   encodeAdmissionJournalRecord,
   verifyAdmissionJournal,
@@ -36,8 +37,8 @@ test("journal: records chain from genesis, seq counts from 0, and an intact jour
 });
 
 test("journal: a receipt the schema refuses is not journaled (nothing may dispatch)", () => {
-  assert.throws(() => appendAdmissionJournal(null, { ...receipts()[1], state: "rolled-back" }), AdmissionJournalError);
-  assert.throws(() => appendAdmissionJournal(null, { ...receipts()[0], rawArgs: "rm -rf /" }), AdmissionJournalError);
+  assert.throws(() => appendAdmissionJournal(null, { ...receipts()[1], state: "rolled-back" }), (e: unknown) => isRefusal(e) && e.gxtCode === GXT_ERROR.ADMISSION_JOURNAL_INVALID);
+  assert.throws(() => appendAdmissionJournal(null, { ...receipts()[0], rawArgs: "rm -rf /" }), (e: unknown) => isRefusal(e) && e.gxtCode === GXT_ERROR.ADMISSION_JOURNAL_INVALID);
 });
 
 test("journal: edits, reordering and truncation are detected", () => {

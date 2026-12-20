@@ -197,3 +197,51 @@ test("effect import rules: the existing network paths still pass (ADR-0055, ADR-
     assert.deepEqual(ruleIds(file, fs.readFileSync(path.join(ROOT, file), "utf8")), [], file);
   }
 });
+
+const NODE_NET = "OWNER-NODE-NET";
+const CHILD = "OWNER-CHILD-PROCESS";
+
+test("node import rules: the network built-ins only in the named exception files (G7, MSN-0465)", () => {
+  for (const m of ["http", "https", "http2", "tls", "net", "dgram", "dns", "dns/promises", "_http_agent", "_tls_wrap"]) {
+    for (const s of [`node:${m}`, m]) {
+      for (const [form, body] of Object.entries(FORMS)) {
+        assert.deepEqual(ruleIds(MISSIONS_FILE, body(s)), [NODE_NET], `${form} import of ${s}`);
+      }
+    }
+    assert.deepEqual(ruleIds(CORE_FILE, `export const m = process.getBuiltinModule("node:${m}");\n`), [NODE_NET], `getBuiltinModule ${m}`);
+  }
+  for (const [file, m] of [
+    ["packages/missions/src/npm-ci/fetch.ts", "node:https"],
+    ["packages/cage/src/sandbox-probe/probe.ts", "node:dgram"],
+    ["packages/git/src/broker-socket-live.ts", "node:net"],
+  ] as const) {
+    assert.deepEqual(ruleIds(file, FORMS.named!(m)), [], file);
+  }
+  for (const s of ["node:fs", "node:path", "./net.js", "netmask", "node:crypto", "httpx"]) {
+    assert.deepEqual(ruleIds(MISSIONS_FILE, FORMS.named!(s)), [], s);
+  }
+});
+
+test("node import rules: node:child_process only in the platform files and the named exceptions (S3.8)", () => {
+  for (const s of ["node:child_process", "child_process"]) {
+    for (const [form, body] of Object.entries(FORMS)) {
+      assert.deepEqual(ruleIds(MISSIONS_FILE, body(s)), [CHILD], `${form} import of ${s}`);
+      assert.deepEqual(ruleIds("src/cli/commands/fixture.ts", body(s)), [CHILD], `${form} import of ${s} in the CLI`);
+    }
+  }
+  assert.deepEqual(ruleIds(MISSIONS_FILE, `export const cp = process.getBuiltinModule("child_process");\n`), [CHILD]);
+  for (const file of ["packages/git/src/proc-service.ts", "packages/git/src/platform.ts", "packages/cage/src/cage-process.ts", "src/cli/flows/approve-prompt.ts"]) {
+    assert.deepEqual(ruleIds(file, FORMS.named!("node:child_process")), [], file);
+  }
+});
+
+test("node import rules: the current exception files pass on their own source", () => {
+  for (const file of [
+    "packages/git/src/proc-service.ts",
+    "packages/missions/src/admission/dispatch.ts",
+    "packages/cage/src/sandbox-probe/canaries.ts",
+    "packages/git/src/broker-socket-live.ts",
+  ]) {
+    assert.deepEqual(ruleIds(file, fs.readFileSync(path.join(ROOT, file), "utf8")), [], file);
+  }
+});

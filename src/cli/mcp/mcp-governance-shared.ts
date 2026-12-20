@@ -2,7 +2,8 @@ import type { AgentErrorPayload } from "#missions/error-payloads.js";
 import type { GateAdapterId } from "#core/gate-adapter.js";
 import type { MissionContract } from "#core/contract-types.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { assertMcpMissionWritePath, McpWriteDeniedError } from "#missions/substrate-write-guard.js";
+import { assertMcpMissionWritePath, isMcpWriteDenied } from "#missions/substrate-write-guard.js";
+import type { Refusal } from "#core/refusal.js";
 import { resolveMissionFilePath } from "#missions/mission/resolution.js";
 import type { InterrogationRow } from "#core/interrogation.js";
 
@@ -74,7 +75,7 @@ export function mcpError(code: string, message: string, retryable: boolean): { s
   return { status: "error", error: { code, message, retryable } };
 }
 
-export function mcpWriteDenied(err: McpWriteDeniedError): { status: "error"; error: McpErrorBody } {
+export function mcpWriteDenied(err: Refusal): { status: "error"; error: McpErrorBody } {
   return mcpError(GXT_ERROR.MCP_WRITE_DENIED, err.message, false);
 }
 
@@ -86,7 +87,7 @@ export function resolveGuardedMissionAbs(root: string, missionFilePath: string):
   try {
     assertMcpMissionWritePath(missionFilePath);
   } catch (err) {
-    if (err instanceof McpWriteDeniedError) return { kind: "denied", error: mcpWriteDenied(err) };
+    if (isMcpWriteDenied(err)) return { kind: "denied", error: mcpWriteDenied(err) };
     throw err;
   }
   return { kind: "resolved", missionAbs: resolveMissionFilePath(root, missionFilePath) };

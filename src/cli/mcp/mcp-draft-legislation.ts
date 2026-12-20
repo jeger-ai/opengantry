@@ -1,7 +1,7 @@
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { MSN_ID_PATTERN } from "#core/constants.js";
-import { createDraftToken, DraftTokenError } from "#missions/draft-token.js";
+import { createDraftToken, DraftTokenRefused } from "#missions/draft-token.js";
 import {
   mcpError,
   type DraftLegislationInput,
@@ -151,7 +151,7 @@ export function handleDraftLegislation(
     token = createDraftToken(root, { title: input.title, msn_id: input.msn_id.trim(), skill_key: skillKey, ...gateFields, interrogation, interrogation_sha256, declared_paths, contract: sealed });
   } catch (err) {
     // A legacy in-repo key or a bad state dir refuses the draft (MSN-0381); the message tells the operator what to fix.
-    if (err instanceof DraftTokenError) return mcpError(err.code, err.message, err.retryable);
+    if (err instanceof DraftTokenRefused) return mcpError(err.code, err.message, err.retryable);
     throw err;
   }
 

@@ -1,3 +1,5 @@
+import { GXT_ERROR } from "./error-codes.js";
+import { refusal } from "./refusal.js";
 import { admissionDigest } from "./admission.js";
 import { canonicalJson } from "./canonical-json.js";
 import {
@@ -17,8 +19,6 @@ import { decodeStrict, formatSchemaProblems, schemaProblems } from "./schemas/is
 /** `prevDigest` of the first record. */
 export const ADMISSION_JOURNAL_GENESIS = "0".repeat(64);
 
-export class AdmissionJournalError extends Error {}
-
 /** Where a journal stood when it was bound (the run record keeps this). */
 export interface AdmissionJournalAnchor {
   count: number;
@@ -31,10 +31,10 @@ type AdmissionJournalVerdict =
   | { ok: true; count: number; headDigest: string }
   | { ok: false; problem: AdmissionJournalProblem; index: number; detail: string };
 
-/** The next record after `prev` (null for the first). Throws on a receipt the schema refuses. */
+/** The next record after `prev` (null for the first). Throws a `GXT_ADMISSION_JOURNAL_INVALID` refusal on a receipt the schema refuses. */
 export function appendAdmissionJournal(prev: AdmissionJournalRecord | null, receipt: unknown): AdmissionJournalRecord {
   const parsed = decodeStrict(admissionReceiptSchema, receipt);
-  if (parsed === null) throw new AdmissionJournalError(`receipt refused: ${formatSchemaProblems(schemaProblems(admissionReceiptSchema, receipt) ?? [])}`);
+  if (parsed === null) throw refusal(GXT_ERROR.ADMISSION_JOURNAL_INVALID, `receipt refused: ${formatSchemaProblems(schemaProblems(admissionReceiptSchema, receipt) ?? [])}`);
   const body = {
     schema: ADMISSION_SCHEMA_IDS.journalRecord,
     seq: prev === null ? 0 : prev.seq + 1,

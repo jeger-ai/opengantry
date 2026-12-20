@@ -1,3 +1,5 @@
+import { GXT_ERROR } from "./error-codes.js";
+import { refusal } from "./refusal.js";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { canonicalJson } from "./canonical-json.js";
 import { canonicalRegistry } from "./dependency-policy.js";
@@ -23,8 +25,6 @@ const UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 /** npm's `hasInstallScript` says one of these runs; the lockfile does not say which. */
 export const INSTALL_SCRIPTS = ["install", "postinstall", "preinstall"] as const;
 const ROOT_SCRIPTS = ["preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare", "dependencies"];
-
-export class DependencyApprovalError extends Error {}
 
 /** A package as the graph names it: resolved name and version, source kind and canonical ref, integrity. */
 interface ApprovedNode {
@@ -63,8 +63,9 @@ interface DependencyRevocation {
 
 type Obj = Record<string, unknown>;
 
+/** An approval or revocation file that does not parse (MSN-0465: a `GXT_PARSE_ERROR` refusal; callers show its message). */
 function fail(message: string): never {
-  throw new DependencyApprovalError(message);
+  throw refusal(GXT_ERROR.PARSE_ERROR, message);
 }
 
 function isObj(v: unknown): v is Obj {
@@ -169,7 +170,7 @@ function rootWorkspaces(v: unknown): string[] | null {
   return [...xs].sort();
 }
 
-/** Parse an approval file: closed, bounded, every field checked; a {@link DependencyApprovalError} otherwise. */
+/** Parse an approval file: closed, bounded, every field checked; a `GXT_PARSE_ERROR` refusal otherwise. */
 export function parseDependencyApproval(raw: string): DependencyApproval {
   const a = closed(readJson(raw, "approval file"), "approval", APPROVAL_KEYS);
   if (a.schema !== DEPENDENCY_APPROVAL_SCHEMA) fail(`schema must be ${DEPENDENCY_APPROVAL_SCHEMA}`);
@@ -251,7 +252,7 @@ class Reader {
   private at = 0;
   constructor(private readonly buf: Buffer) {}
   bytes(n: number): Buffer {
-    if (this.at + n > this.buf.length) throw new DependencyApprovalError("truncated");
+    if (this.at + n > this.buf.length) fail("truncated");
     const out = this.buf.subarray(this.at, this.at + n);
     this.at += n;
     return out;
