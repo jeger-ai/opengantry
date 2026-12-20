@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -21,9 +23,7 @@ import { writeManifest } from "./test-fixtures.js";
 const SECRET = "TOKEN=SECRET-MARKER-7f3a";
 
 /** Caged command: a silent `node -e` script run with the fixture as cwd. */
-function nodeScript(body: string): string[] {
-  return [process.execPath, "-e", body];
-}
+const nodeScript = (body: string): string[] => [process.execPath, "-e", body];
 
 function makeRepo(prefix: string, git: boolean): string {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -606,7 +606,7 @@ async function startTamperedSession(dest: string): Promise<{ wrapper: CageWrappe
   const journalDir = resolveCageJournalDir(dest);
   const wrapper = spawnCageWrapper(dest, TAMPER_THEN_IDLE);
   await waitFor(() => read(dest, ".env") === "TOKEN=tampered\n" && journaledPids(journalDir).length >= 3, "tamper + journaled tree");
-  const tree = listDescendantPids(wrapper.proc.pid!);
+  const tree = runBridgeSync(listDescendantPids(wrapper.proc.pid!), bridgePlatform());
   assert.ok(tree.length >= 3, `sh and two sleeps enumerated, got ${String(tree.length)}`);
   return { wrapper, tree, journalDir };
 }

@@ -280,8 +280,9 @@ rules:
       - packages/git/src/broker-socket-live.ts
       - packages/missions/src/npm-ci/fetch.ts
   # ADR-0064 (spec v5.3 S3.8, MSN-0465 S3.8a): node:child_process belongs to the git platform files. The other owners are
-  # named exceptions until the slice that ports each one removes it (owner decision 2026-12-20): cage (S4.1 to S4.3),
-  # admission dispatch and the CLI (S5); the sandbox probe stays one (it spawns the probe target it measures).
+  # named exceptions until the slice that ports each one removes it (owner decision 2026-12-20): cage (S4.2, S4.3; S4.1
+  # removed cage-process and cage-host-git), admission dispatch and the CLI (S5); the sandbox probe stays one (it spawns
+  # the probe target it measures).
   - id: OWNER-CHILD-PROCESS
     kind: owner
     pattern: '\b(?:from|import|require)\s*\(?\s*["''`](?:node:)?child_process(?:/[^"''`]*)?["''`]|\bgetBuiltinModule\s*\(\s*["''`](?:node:)?child_process\b'
@@ -290,9 +291,7 @@ rules:
       - packages/git/src/proc-service.ts
       - packages/git/src/git-service.ts
       - packages/git/src/fs-service.ts
-      - packages/cage/src/cage-host-git.ts
       - packages/cage/src/cage-journal.ts
-      - packages/cage/src/cage-process.ts
       - packages/cage/src/cage-scope.ts
       - packages/cage/src/cage-watch-run.ts
       - packages/cage/src/sandbox-probe/fixture.ts
