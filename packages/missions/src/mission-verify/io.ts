@@ -1,32 +1,14 @@
-// MSN-0451 (#400 S3.3a): the services mission verify runs over, and the adapter for the modules later slices port.
+// MSN-0451 (#400 S3.3a): the services mission verify runs over. MSN-0464 (#400 S3.7d) removed the `unported` adapter.
 import { Effect, Layer } from "effect";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { ProcLive } from "#git/platform.js";
-import { fromGantryUserError, hasRefusalFamily, isRefusal, type Refusal } from "#core/refusal.js";
-import { isGantryUserError } from "#core/user-error.js";
+import type { Refusal } from "#core/refusal.js";
 import { type FsError, FsService, GitService, type ProcBroken, type ProcService } from "#git/services.js";
 
 /** What mission verify fails with: a refusal family, a file error it could not read or write past, or a gate that could not run. */
 export type MissionVerifyRefusal = Refusal | FsError | ProcBroken;
 /** The services mission verify runs over. */
 export type MissionVerifyEnv = GitService | FsService | ProcService;
-
-/**
- * Run a function of a module a later slice ports (git-proof, msn-commits, trace-quote, trace-evidence, the admission
- * journal, break-glass, effective scope) inside the Effect: a refusal stays one, a thrown GantryUserError
- * with a family becomes its refusal, anything else stays the defect it was.
- */
-export function unported<A>(f: () => A): Effect.Effect<A, Refusal> {
-  return Effect.suspend(() => {
-    try {
-      return Effect.succeed(f());
-    } catch (e) {
-      if (isRefusal(e)) return Effect.fail(e);
-      if (isGantryUserError(e) && hasRefusalFamily(e.gxtCode)) return Effect.fail(fromGantryUserError(e));
-      return Effect.die(e);
-    }
-  });
-}
 
 /** A git run as gitRun read it: `ok` false for a failed run and for one that broke. */
 export function gitOk(root: string, args: string[]): Effect.Effect<{ ok: boolean; stdout: string; stderr: string }, never, GitService> {

@@ -5,7 +5,7 @@ import type { FsError, FsService, GitService } from "#git/services.js";
 import { gitRun, gitRunOk, trimmedOrNull } from "./git-io.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { toPosixRel } from "#core/posix-path.js";
-import { commitSubjectHasMsnPrefix, listMsnSubjectCommits, type MsnCommitRow } from "#git/msn-commits.js";
+import { commitSubjectHasMsnPrefix, listMsnSubjectCommitsEffect, type MsnCommitRow } from "#git/msn-commits.js";
 import { listCommitChangedPaths } from "./git/git-proof.js";
 import { resolvePlannerEmails } from "./planner-identity.js";
 import type { Manifest } from "#core/manifest.js";
@@ -144,8 +144,7 @@ function findTeacherStampForPath(
   plannerEmails: string[],
 ): Perimeter<MsnCommitRow | null> {
   return Effect.gen(function* () {
-    // listMsnSubjectCommits is the git package's MSN listing; it runs inside this Effect.
-    const rows = yield* Effect.sync(() => listMsnSubjectCommits(repoRoot, msnId));
+    const rows = yield* listMsnSubjectCommitsEffect(repoRoot, msnId);
     for (const row of rows) {
       if (!plannerEmails.includes(row.authorEmail.trim().toLowerCase())) continue;
       const changed = yield* listCommitChangedPaths(repoRoot, row.hash);

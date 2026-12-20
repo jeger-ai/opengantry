@@ -19,7 +19,7 @@ import {
 import { resolveMissionPathRequired } from "../mission/resolution.js";
 import { assertMissionSchemaValid } from "../mission/validator.js";
 import { assertMcpSubstrateUpgradeWritePaths, McpWriteDeniedError } from "../substrate-write-guard.js";
-import { loadManifest } from "../manifest.js";
+import { loadManifestEffect } from "../manifest.js";
 import { writeSubstrateVersionFile } from "../substrate-version.js";
 import { parseUpgradePayloadFromMissionBody } from "./upgrade-plan-scaffold.js";
 import { REL_UPGRADE_TMP, type UpgradePayload } from "./upgrade-plan-types.js";
@@ -137,8 +137,9 @@ export function runUpgradeApply(options: RunUpgradeApplyOptions): Apply<UpgradeA
     const proof = yield* Effect.exit(assertPlannerMissionProof(repoRoot, missionAbs, { warnings }));
     if (proof._tag === "Failure") return { status: "blocked", message: errorMessage(Cause.squash(proof.cause)) } satisfies UpgradeApplyResult;
 
+    const manifest = yield* loadManifestEffect(repoRoot);
     try {
-      assertMcpSubstrateUpgradeWritePaths(loadManifest(repoRoot), payload.planned_writes);
+      assertMcpSubstrateUpgradeWritePaths(manifest, payload.planned_writes);
     } catch (e) {
       if (e instanceof McpWriteDeniedError) return yield* Effect.fail(fromGantryUserError(e));
       throw e;

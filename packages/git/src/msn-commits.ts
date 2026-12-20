@@ -1,6 +1,11 @@
 /** Commits whose subject starts with `[MSN-NNNN]` (ADR-0052 step 5c-ii). */
 import { MSN_ID_PATTERN } from "#core/constants.js";
+import { Effect } from "effect";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type RefusalOf } from "#core/refusal.js";
 import { gitRun } from "./git.js";
+import { GitService } from "./services.js";
 
 export const ENV_MSN_SCAN_DEPTH = "GANTRY_MSN_SCAN_DEPTH" as const;
 export const DEFAULT_MSN_SCAN_DEPTH = 200;
@@ -59,6 +64,30 @@ export function listMsnSubjectCommits(
       `git log failed: ${stderr.trim() || stdout.trim() || "unknown"}`,
     );
   }
+  return msnRowsOf(stdout, msnId);
+}
+
+/**
+ * listMsnSubjectCommits as an Effect over GitService (MSN-0464): a failed or broken `git log` refuses
+ * GXT_VERIFY_GIT_FAILED with the listing's message, at exit 1 (the plain error read as exit 1 before).
+ */
+export function listMsnSubjectCommitsEffect(
+  root: string,
+  msnId: string,
+  scanDepth?: number,
+): Effect.Effect<MsnCommitRow[], RefusalOf<typeof GXT_ERROR.VERIFY_GIT_FAILED>, GitService> {
+  const args = ["log", "-z", "--format=%H%x1f%s%x1f%aE", "-n", String(resolveMsnScanDepth(scanDepth))];
+  const failed = (detail: string) => refusal(GXT_ERROR.VERIFY_GIT_FAILED, `git log failed: ${detail || "unknown"}`, { exitCode: EXIT_CODE.FAILURE });
+  return Effect.flatMap(Effect.service(GitService), (git) =>
+    git.run(root, args).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken git log is the listing's git refusal, as the thrown error was
+      Effect.catch((e) => Effect.fail(failed(e.message.trim()))),
+      Effect.flatMap((r) => (r.ok ? Effect.succeed(msnRowsOf(r.stdout, msnId)) : Effect.fail(failed(r.stderr.trim() || r.stdout.trim())))),
+    ),
+  );
+}
+
+function msnRowsOf(stdout: string, msnId: string): MsnCommitRow[] {
   if (!stdout.trim()) return [];
   const chunks = stdout.split("\0").filter((c) => c.length > 0);
   const rows: MsnCommitRow[] = [];

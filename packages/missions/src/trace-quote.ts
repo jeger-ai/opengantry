@@ -1,5 +1,5 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { Effect } from "effect";
+import type { FsError, FsService } from "#git/services.js";
 import path from "node:path";
 import { LEGISLATE_TRACE_PLACEHOLDER, EXECUTOR_LOG_FILENAME } from "#core/constants.js";
 import { quoteLineNumbers, type ExecutorLogLineMap, buildExecutorLogLineMapForQuotes } from "./executor-log-line-map.js";
@@ -176,13 +176,25 @@ export function verifyTraceRows(
   executorLogPath: string,
   rows: TraceRow[],
   options: TraceVerifyOptions = {},
+): Effect.Effect<TraceVerifyResult, FsError, FsService> {
+  return Effect.map(
+    buildExecutorLogLineMapForQuotes(
+      executorLogPath,
+      rows.filter((r) => isPassTraceRow(r.status)).map((r) => r.traceQuote),
+    ),
+    (map) => traceRowsAgainst(executorLogPath, rows, options, map),
+  );
+}
+
+function traceRowsAgainst(
+  executorLogPath: string,
+  rows: TraceRow[],
+  options: TraceVerifyOptions,
+  map: ExecutorLogLineMap | null,
 ): TraceVerifyResult {
   const forceFuzzy = options.fuzzyNumericAnchor === true;
   const autoFuzzy = options.strictTrace !== true;
   const passRows = rows.filter((r) => isPassTraceRow(r.status));
-
-  const quotes = passRows.map((r) => r.traceQuote);
-  const map = runBridgeSync(buildExecutorLogLineMapForQuotes(executorLogPath, quotes), bridgePlatform());
 
   if (!map) {
     return {

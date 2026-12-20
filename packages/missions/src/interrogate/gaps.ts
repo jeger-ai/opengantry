@@ -5,6 +5,7 @@ import { layerForFile, loadTargetArchitecture, resolveArchScanRoots, fileMatches
 import { findForbiddenZoneHits } from "../legislate/legislate-forbidden-zone.js";
 import { triageIntent, isTriageEscalated } from "../triage-logic.js";
 import type { Manifest } from "#core/manifest.js";
+import type { TriageResult } from "#core/mission-types.js";
 import { pathRiskTier } from "../tmvc-path.js";
 import {
   compareFindingSeverity,
@@ -45,7 +46,7 @@ function makeFinding(
   };
 }
 
-function collectRiskEscalationFinding(triage: ReturnType<typeof triageIntent>): InterrogationFinding | null {
+function collectRiskEscalationFinding(triage: TriageResult): InterrogationFinding | null {
   if (!isTriageEscalated(triage)) return null;
   const subject = `triage:${triage.reason}`;
   return makeFinding(
@@ -176,7 +177,7 @@ function collectMissingTestCriteriaFinding(
   );
 }
 
-function collectAdrConflictFindings(triage: ReturnType<typeof triageIntent>): InterrogationFinding[] {
+function collectAdrConflictFindings(triage: TriageResult): InterrogationFinding[] {
   const hints = triage.adr_hints ?? [];
   return hints.map((h) =>
     makeFinding(
@@ -198,12 +199,20 @@ function archSpecOrNull(root: string): Effect.Effect<TargetArchitectureSpec | nu
 
 /** The interrogation findings for an intent (MSN-0460: an Effect; the architecture spec is read through FsService). */
 export function computeGaps(input: ComputeGapsInput): Effect.Effect<InterrogationFinding[], never, FsService> {
-  return Effect.flatMap(archSpecOrNull(input.root), (archSpec) => Effect.sync(() => gapsWith(input, archSpec)));
+  return Effect.gen(function* () {
+    const archSpec = yield* archSpecOrNull(input.root);
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable out-of-scope directory stays a defect, as under the bridge
+    const triage = yield* Effect.orDie(triageIntent(input.root, input.intent, input.manifest));
+    return gapsWith(input, archSpec, triage);
+  });
 }
 
-function gapsWith(input: ComputeGapsInput, archSpec: TargetArchitectureSpec | null): InterrogationFinding[] {
+function gapsWith(
+  input: ComputeGapsInput,
+  archSpec: TargetArchitectureSpec | null,
+  triage: TriageResult,
+): InterrogationFinding[] {
   const findings: InterrogationFinding[] = [];
-  const triage = triageIntent(input.root, input.intent, input.manifest);
   const risk = collectRiskEscalationFinding(triage);
   if (risk) findings.push(risk);
   findings.push(...collectForbiddenZoneFindings(input.manifest, input.skillKey, input.intent));

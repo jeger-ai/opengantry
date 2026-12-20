@@ -22,8 +22,16 @@ export function loadGxtConfig(root: string): GxtConfig {
 }
 
 /** The local config as the floor the org policy tightens (plane compares it with `configFloorViolations`). */
+export function localConfigFloorEffect(root: string): Effect.Effect<PolicyConfigFloor, FsError | Refusal, FsService> {
+  return Effect.map(loadGxtConfigEffect(root), floorOf);
+}
+
+/** The sync form stays for the unported policy command and legislate warning (MSN-0464). */
 export function localConfigFloor(root: string): PolicyConfigFloor {
-  const config = loadGxtConfig(root);
+  return floorOf(loadGxtConfig(root));
+}
+
+function floorOf(config: GxtConfig): PolicyConfigFloor {
   return {
     planner_signature: resolvePlannerSignatureTier(config),
     ledger_signature: resolveLedgerSignatureTier(config),

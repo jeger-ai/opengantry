@@ -1,6 +1,6 @@
 import type { GateExecutionResult } from "../gate-adapters/gate-adapter-types.js";
-// MSN-0451 (#400 S3.3a): the git-proof, gate and trace phases as Effects. Git proof and the trace checks are ported in
-// later slices (S3.6, S3.7) and run here through `unported`. MSN-0452 (#400 S3.3b): the gate adapter and its log are
+// MSN-0451 (#400 S3.3a): the git-proof, gate and trace phases as Effects. Git proof and the trace checks are Effects
+// since S3.6d and S3.7d. MSN-0452 (#400 S3.3b): the gate adapter and its log are
 // Effects over ProcService and FsService.
 import { Cause, Effect } from "effect";
 import { errorMessage } from "#core/user-error.js";
@@ -23,7 +23,7 @@ import type { TraceVerifyWarning } from "../trace-quote.js";
 import { resolveGateExecAdapter } from "../gate-adapters/registry.js";
 import { ensureGateLogPath, readGateLogText } from "../gate-log-writer.js";
 import type { FsService, GitService, ProcService } from "#git/services.js";
-import { type MissionVerifyRefusal, unported } from "./io.js";
+import { type MissionVerifyRefusal } from "./io.js";
 
 function parseDeclaredAnchorLine(anchor: string): number {
   const n = Number.parseInt(anchor.trim(), 10);
@@ -137,7 +137,7 @@ export interface PhaseContext {
   executorLogPath: string;
 }
 
-export function evaluateTracePhase(input: PhaseContext): Effect.Effect<TracePhaseOutcome, MissionVerifyRefusal, GitService> {
+export function evaluateTracePhase(input: PhaseContext): Effect.Effect<TracePhaseOutcome, MissionVerifyRefusal, GitService | FsService> {
   return Effect.gen(function* () {
   const { root, manifest, mission, options, executorLogPath } = input;
   const hasPending = mission.traceRows.some((row) => isPendingStatus(row.status));
@@ -156,10 +156,10 @@ export function evaluateTracePhase(input: PhaseContext): Effect.Effect<TracePhas
     };
   }
 
-  // verifyTraceRows ports with trace-quote.ts (S3.7d).
-  const traceResult = yield* unported(() =>
-    verifyTraceRows(executorLogPath, mission.traceRows, { fuzzyNumericAnchor: options.fuzzyTrace === true, strictTrace: options.strictTrace === true }),
-  );
+  const traceResult = yield* verifyTraceRows(executorLogPath, mission.traceRows, {
+    fuzzyNumericAnchor: options.fuzzyTrace === true,
+    strictTrace: options.strictTrace === true,
+  });
 
   if (traceResult.failures.length > 0) {
     const first = traceResult.failures[0]!;

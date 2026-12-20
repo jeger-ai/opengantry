@@ -5,7 +5,7 @@ import type { GxtErrorCode } from "#core/error-codes.js";
 import { Effect } from "effect";
 import type { FsService, GitService } from "#git/services.js";
 import { listCommitChangedPaths, findPlannerStamp } from "../git/git-proof.js";
-import { listMsnSubjectCommits, resolveMsnScanDepth } from "#git/msn-commits.js";
+import { listMsnSubjectCommitsEffect, resolveMsnScanDepth } from "#git/msn-commits.js";
 import { resolvePlannerEmails } from "../planner-identity.js";
 import { isStubOperatorAnswer } from "../interrogate/answers.js";
 import { interrogationSha256 } from "#core/interrogation.js";
@@ -17,7 +17,7 @@ import { pathRiskTier } from "../tmvc-path.js";
 import type { VerifyEvaluation } from "./options.js";
 import { SHALLOW_HISTORY_HINT } from "../perimeter.js";
 import type { CodedFailure } from "./failure.js";
-import { gitOk, type MissionVerifyRefusal, revParse, unported } from "./io.js";
+import { gitOk, type MissionVerifyRefusal, revParse } from "./io.js";
 
 type InterrogationFailure = CodedFailure<"interrogation">;
 
@@ -116,7 +116,7 @@ export function resolvePlannerStampHash(
   return Effect.gen(function* () {
     const plannerEmails = (yield* resolvePlannerEmails(root)).emails;
     if (plannerEmails.length === 0) return null;
-    const stampRows = yield* unported(() => listMsnSubjectCommits(root, proofMsnId, resolveMsnScanDepth(scanDepth)));
+    const stampRows = yield* listMsnSubjectCommitsEffect(root, proofMsnId, resolveMsnScanDepth(scanDepth));
     const stamp = stampRows.find((r) => plannerEmails.includes(r.authorEmail.trim().toLowerCase()));
     return stamp?.hash ?? null;
   });
@@ -145,7 +145,7 @@ function evaluatePathDrift(input: PathDriftInput): Effect.Effect<{ failures: str
 function changedByMsnCommits(root: string, msnId: string, normMissionRel: string, stampHash: string | null, scanDepth?: number): Effect.Effect<Set<string>, MissionVerifyRefusal, GitService> {
   return Effect.gen(function* () {
     const changed = new Set<string>();
-    for (const row of yield* unported(() => listMsnSubjectCommits(root, msnId, resolveMsnScanDepth(scanDepth)))) {
+    for (const row of yield* listMsnSubjectCommitsEffect(root, msnId, resolveMsnScanDepth(scanDepth))) {
       for (const p of yield* listCommitChangedPaths(root, row.hash)) {
         const norm = normalizeRepoRelativePath(p);
         // With a stamp, only its own edit of the mission file is skipped; without one, every edit of it is.

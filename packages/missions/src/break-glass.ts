@@ -8,7 +8,7 @@ import { refusal, type RefusalOf } from "#core/refusal.js";
 import { toPosixRel } from "#core/posix-path.js";
 import { BYPASS_NOTE_NAMESPACE, bypassNoteVerdict } from "#core/trusted-automation.js";
 import { sshSignWithGitKey } from "#git/receipt-signing.js";
-import { GitService } from "#git/services.js";
+import { type FsService, GitService } from "#git/services.js";
 import { msnIdOrDefault, type ParsedMission } from "#core/mission-types.js";
 import type { VerifyEvaluation } from "./mission-verify/options.js";
 import { appendLedgerIfEnabled, ledgerFailureLine } from "./ledger/ledger-append.js";
@@ -238,7 +238,7 @@ interface BreakGlassAuditFail {
 type BreakGlassAuditOutcome = BreakGlassAuditOk | BreakGlassAuditFail;
 
 /** Single break-glass audit path shared by human and JSON presenters: every failure, refusal or not, is the fail outcome. */
-export function runBreakGlassAuditFlow(root: string, mission: ParsedMission, options: VerifyEvaluation): Effect.Effect<BreakGlassAuditOutcome, never, GitService> {
+export function runBreakGlassAuditFlow(root: string, mission: ParsedMission, options: VerifyEvaluation): Effect.Effect<BreakGlassAuditOutcome, never, GitService | FsService> {
   const flow = Effect.gen(function* () {
     const reason = yield* validateBreakGlassReason(options.breakGlassReason);
     yield* assertBypassSecretAuthorized(root);

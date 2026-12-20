@@ -29,7 +29,7 @@ import {
 } from "./phase-steps.js";
 import { evaluateDependenciesPhase, evaluatePolicyPhase } from "./org-phases.js";
 import { assertCleanTreeForRecord, evaluateRunRecordPhase, missionRunRecord, runRecordRelPath, writeRunRecord } from "./run-record.js";
-import { type MissionVerifyEnv, type MissionVerifyRefusal, unported } from "./io.js";
+import { type MissionVerifyEnv, type MissionVerifyRefusal } from "./io.js";
 
 const MISSION_EXTENSIONS = new Set([".yaml", ".yml", ".md"]);
 
@@ -150,7 +150,7 @@ export function evaluateVerifyPhases(
   manifest: Manifest,
 ): Effect.Effect<VerifyPhaseResult, MissionVerifyRefusal, MissionVerifyEnv> {
   return Effect.gen(function* () {
-    const executorLogPath = yield* unported(() => resolveExecutorLogPath(root, options));
+    const executorLogPath = resolveExecutorLogPath(root, options);
     const phaseCtx: PhaseContext = { root, manifest, mission, options, executorLogPath };
 
     const proof = yield* evaluateGitProof(root, mission, options, executorLogPath);

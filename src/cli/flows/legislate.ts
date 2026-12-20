@@ -61,17 +61,17 @@ export function resolveSkillKeyForLegislation(opts: {
     if (!manifestHasSkill(opts.manifest, explicit)) {
       return {
         ok: false,
-        triage: triageIntent(opts.root, opts.intent, opts.manifest),
+        triage: runBridgeSync(triageIntent(opts.root, opts.intent, opts.manifest), bridgePlatform()),
         reason: `unknown skill_key "${explicit}" (manifest skills: ${Object.keys(opts.manifest.skills).join(", ")})`,
         kind: "unknown_skill",
       };
     }
-    const triage = triageIntent(opts.root, opts.intent, opts.manifest);
+    const triage = runBridgeSync(triageIntent(opts.root, opts.intent, opts.manifest), bridgePlatform());
     const canonical = explicit;
     return { ok: true, skillKey: canonical, triage };
   }
 
-  const triage = triageIntent(opts.root, opts.intent, opts.manifest);
+  const triage = runBridgeSync(triageIntent(opts.root, opts.intent, opts.manifest), bridgePlatform());
   if (isTriageEscalated(triage)) {
     return {
       ok: false,
