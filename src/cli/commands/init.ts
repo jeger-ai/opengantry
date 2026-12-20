@@ -109,7 +109,7 @@ function loadInitWorkspace(options: InitOptions): InitWorkspace | null {
 
   try {
     const templatesRoot = resolveTemplateRootFromModule();
-    const compat = loadIntegrationCompat(templatesRoot);
+    const compat = runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform());
     runBridgeSync(recipeFilesExist(templatesRoot, compat), bridgePlatform());
     return { repoRoot, templatesRoot, compat };
   } catch (e) {
@@ -253,8 +253,8 @@ async function scaffoldSubstrate(
   }
 
   runBridgeSync(applyInitWrites(allWrites), bridgePlatform());
-  ensureSubstrateVersionOnInit(repoRoot, templatesRoot);
-  ensurePlannerAllowlistOnInit(repoRoot);
+  runBridgeSync(ensureSubstrateVersionOnInit(repoRoot, templatesRoot), bridgePlatform());
+  runBridgeSync(ensurePlannerAllowlistOnInit(repoRoot), bridgePlatform());
   if (docWrite) {
     logInfo(`${CLI_NAME} init: wrote composed ${profile.integrationsDocPath}`);
   }
@@ -267,7 +267,7 @@ async function scaffoldSubstrate(
 
 /** Append the gitignore and prettierignore fragments and say what was appended. */
 function mergeFragments(repoRoot: string, templatesRoot: string): void {
-  reportMerged([mergeGitignoreFromTemplate(repoRoot, templatesRoot), mergePrettierignoreFromTemplate(repoRoot, templatesRoot)]);
+  reportMerged([runBridgeSync(mergeGitignoreFromTemplate(repoRoot, templatesRoot), bridgePlatform()), runBridgeSync(mergePrettierignoreFromTemplate(repoRoot, templatesRoot), bridgePlatform())]);
 }
 
 function planFailed(plan: InitPlanResult): null {

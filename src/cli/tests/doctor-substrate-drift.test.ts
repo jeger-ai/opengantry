@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -17,8 +19,8 @@ import type { Manifest } from "#core/manifest.js";
 test("runSubstrateDriftDoctorChecks: behind bundled suggests gantry upgrade", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-drift-behind-"));
   const templatesRoot = resolveTemplateRootFromModule();
-  const bundled = loadIntegrationCompat(templatesRoot).opengantry_version;
-  writeSubstrateVersionFile(dest, "0.8.1", "test");
+  const bundled = runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform()).opengantry_version;
+  runBridgeSync(writeSubstrateVersionFile(dest, "0.8.1", "test"), bridgePlatform());
   const r = runSubstrateDriftDoctorChecks(dest, templatesRoot);
   assert.ok(r.lines.some((l) => l.level === "warn" && l.message.includes("behind bundled gantry")));
   assert.equal(r.nextStep, "gantry upgrade");
@@ -28,8 +30,8 @@ test("runSubstrateDriftDoctorChecks: behind bundled suggests gantry upgrade", ()
 test("runSubstrateDriftDoctorChecks: matches bundled is ok", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-drift-ok-"));
   const templatesRoot = resolveTemplateRootFromModule();
-  const bundled = loadIntegrationCompat(templatesRoot).opengantry_version;
-  writeSubstrateVersionFile(dest, bundled, "test");
+  const bundled = runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform()).opengantry_version;
+  runBridgeSync(writeSubstrateVersionFile(dest, bundled, "test"), bridgePlatform());
   const r = runSubstrateDriftDoctorChecks(dest, templatesRoot);
   assert.ok(r.lines.some((l) => l.level === "ok" && l.message.includes("matches bundled gantry")));
   assert.equal(r.nextStep, null);
@@ -38,7 +40,7 @@ test("runSubstrateDriftDoctorChecks: matches bundled is ok", () => {
 test("runSubstrateDriftDoctorChecks: ahead of bundled warns without nextStep", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-drift-ahead-"));
   const templatesRoot = resolveTemplateRootFromModule();
-  writeSubstrateVersionFile(dest, "99.0.0", "test");
+  runBridgeSync(writeSubstrateVersionFile(dest, "99.0.0", "test"), bridgePlatform());
   const r = runSubstrateDriftDoctorChecks(dest, templatesRoot);
   assert.ok(r.lines.some((l) => l.level === "warn" && l.message.includes("ahead of bundled gantry")));
   assert.equal(r.nextStep, null);
@@ -57,7 +59,7 @@ test("collectDoctorReport: drift behind sets nextStep gantry upgrade", () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-drift-report-"));
   writeMiniGantryRepo(dest, ogRoot);
-  writeSubstrateVersionFile(dest, "0.8.1", "test");
+  runBridgeSync(writeSubstrateVersionFile(dest, "0.8.1", "test"), bridgePlatform());
   fs.mkdirSync(path.join(dest, ".gitagent/missions"), { recursive: true });
   fs.copyFileSync(
     path.join(ogRoot, ".gitagent/missions/example.verify.yaml"),
@@ -85,7 +87,7 @@ test("runDoctor --json: drift warn keeps exit_code 0", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-drift-json-"));
   writeMiniGantryRepo(dest, ogRoot);
   gitInitCommit(dest, "[MSN-0999] init", PLANNER_EMAIL);
-  writeSubstrateVersionFile(dest, "0.8.1", "test");
+  runBridgeSync(writeSubstrateVersionFile(dest, "0.8.1", "test"), bridgePlatform());
   const prevCwd = process.cwd();
   const prevTeachers = process.env.GANTRY_PLANNER_EMAILS;
   process.env.GANTRY_PLANNER_EMAILS = PLANNER_EMAIL;

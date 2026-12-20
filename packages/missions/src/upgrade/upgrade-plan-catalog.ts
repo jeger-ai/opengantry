@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import { Effect } from "effect";
+import type { Refusal } from "#core/refusal.js";
 import { type FsError, FsService } from "#git/services.js";
 import {
   INTEGRATION_IDE_KEYS,
@@ -34,10 +35,10 @@ function detectIntegrationPresent(
 }
 
 /** Infer init profile from on-disk substrate assets for upgrade planning. */
-export function inferInitProfileFromRepo(repoRoot: string, templatesRoot: string): Io<InitProfile> {
+export function inferInitProfileFromRepo(repoRoot: string, templatesRoot: string): Effect.Effect<InitProfile, FsError | Refusal, FsService> {
   return Effect.gen(function* () {
     const profile = defaultInitProfile();
-    const compat = yield* Effect.sync(() => loadIntegrationCompat(templatesRoot));
+    const compat = yield* loadIntegrationCompat(templatesRoot);
     const detected = yield* Effect.filter(INTEGRATION_IDE_KEYS, (key) => detectIntegrationPresent(repoRoot, key, compat.integrations[key]));
     if (detected.length > 0) profile.ides = [...detected];
     profile.gitHooks = (yield* pathExists(repoRoot, ".githooks/pre-push")) || (yield* pathExists(repoRoot, ".githooks/pre-commit"));

@@ -58,7 +58,7 @@ export function loadInitAssetCatalog(templatesRoot: string): Effect.Effect<reado
     const cached = catalogCache.get(templatesRoot);
     if (cached) return cached;
     const fsys = yield* FsService;
-    const compat = yield* Effect.sync(() => loadIntegrationCompat(templatesRoot));
+    const compat = yield* loadIntegrationCompat(templatesRoot);
     const catalogRel = compat.asset_catalog ?? "integrations/asset-catalog.json";
     const catalogPath = path.join(templatesRoot, catalogRel.split("/").join(path.sep));
     if ((yield* fsys.stat(catalogPath, { follow: true })) === null) return yield* templatesMissing(`missing init asset catalog at ${catalogRel}`);

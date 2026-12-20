@@ -209,6 +209,9 @@ entries:
   - name: GXT_LEDGER_UNSIGNED
     since: MSN-0200
     defined_in: packages/core/src/error-codes.ts
+  - name: GXT_MANIFEST_MISSING
+    since: MSN-0461
+    defined_in: packages/core/src/error-codes.ts
   - name: GXT_MCP_WRITE_DENIED
     since: MSN-0077
     defined_in: packages/core/src/error-codes.ts
@@ -217,6 +220,9 @@ entries:
     defined_in: packages/core/src/error-codes.ts
   - name: GXT_MISSION_UNSTAMPED
     since: commit 26d06cf
+    defined_in: packages/core/src/error-codes.ts
+  - name: GXT_MSN_BAND_FULL
+    since: MSN-0461
     defined_in: packages/core/src/error-codes.ts
   - name: GXT_PARSE_ERROR
     since: MSN-0028

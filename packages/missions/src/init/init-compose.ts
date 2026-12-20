@@ -100,7 +100,7 @@ function readRecipe(templatesRoot: string, recipeFile: string): Recipes<string> 
 
 export function composeIntegrationsDoc(profile: InitProfile, templatesRoot: string, compat?: IntegrationCompatManifest): Recipes<string> {
   return Effect.gen(function* () {
-    const manifest = compat ?? (yield* Effect.sync(() => loadIntegrationCompat(templatesRoot)));
+    const manifest = compat ?? (yield* loadIntegrationCompat(templatesRoot));
     const parts: string[] = [];
     parts.push(yield* readRecipe(templatesRoot, "_preamble.md"));
     for (const key of INTEGRATION_IDE_KEYS) {
@@ -114,7 +114,7 @@ export function composeIntegrationsDoc(profile: InitProfile, templatesRoot: stri
 
 export function recipeFilesExist(templatesRoot: string, compat?: IntegrationCompatManifest): Recipes<void> {
   return Effect.gen(function* () {
-    const manifest = compat ?? (yield* Effect.sync(() => loadIntegrationCompat(templatesRoot)));
+    const manifest = compat ?? (yield* loadIntegrationCompat(templatesRoot));
     for (const key of INTEGRATION_IDE_KEYS) {
       const recipe = manifest.integrations[key].recipe_file;
       if (!(yield* present(path.join(templatesRoot, "integrations/recipes", recipe)))) return yield* templatesMissing(`init compose: missing recipe file for ${key}: ${recipe}`);

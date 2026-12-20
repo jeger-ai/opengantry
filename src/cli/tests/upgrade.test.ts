@@ -37,14 +37,14 @@ async function seedUpgradeRepo(): Promise<string> {
     path.join(ogRoot, ".gitagent/planner"),
     path.join(dest, ".gitagent/planner"),
   );
-  writeSubstrateVersionFile(dest, "0.7.0", "test-fixture");
+  runBridgeSync(writeSubstrateVersionFile(dest, "0.7.0", "test-fixture"), bridgePlatform());
   fs.writeFileSync(path.join(dest, ".cursor/hooks.json"), '{"version":1,"hooks":{"stale":true}}\n', "utf8");
   return dest;
 }
 
 test("upgradeEligibleAssets: excludes scaffold_only paths", () => {
   const profile = defaultInitProfile();
-  const assets = runBridgeSync(resolveAssetsFromProfile(profile, loadIntegrationCompat(templatesRoot), templatesRoot), bridgePlatform());
+  const assets = runBridgeSync(resolveAssetsFromProfile(profile, runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform()), templatesRoot), bridgePlatform());
   const eligible = upgradeEligibleAssets(assets);
   const targets = eligible.map((a) => a.targetPath);
   assert.ok(!targets.includes(".gitagent/foreman/MANIFEST.yaml"));
@@ -55,7 +55,7 @@ test("upgradeEligibleAssets: excludes scaffold_only paths", () => {
 test("resolveAssetsFromProfile: default includes SUBSTRATE.version.json", () => {
   const paths = runBridgeSync(resolveAssetsFromProfile(
     defaultInitProfile(),
-    loadIntegrationCompat(templatesRoot),
+    runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform()),
     templatesRoot,
   ), bridgePlatform()).map((a) => a.targetPath);
   assert.ok(paths.includes(".gitagent/foreman/SUBSTRATE.version.json"));
@@ -63,8 +63,8 @@ test("resolveAssetsFromProfile: default includes SUBSTRATE.version.json", () => 
 
 test("runUpgradePlan: already current includes npm guidance", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-upgrade-current-"));
-  const bundled = loadIntegrationCompat(templatesRoot).opengantry_version;
-  writeSubstrateVersionFile(dest, bundled, "test");
+  const bundled = runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform()).opengantry_version;
+  runBridgeSync(writeSubstrateVersionFile(dest, bundled, "test"), bridgePlatform());
   const result = runBridgeSync(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE }), bridgePlatform());
   assert.equal(result.status, "already_current");
   assert.match(result.message ?? "", /npm install @jeger-ai\/opengantry@latest/);
@@ -72,7 +72,7 @@ test("runUpgradePlan: already current includes npm guidance", () => {
 
 test("runUpgradePlan: downgrade blocked", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-upgrade-down-"));
-  writeSubstrateVersionFile(dest, "99.0.0", "test");
+  runBridgeSync(writeSubstrateVersionFile(dest, "99.0.0", "test"), bridgePlatform());
   const result = runBridgeSync(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE }), bridgePlatform());
   assert.equal(result.status, "downgrade_blocked");
 });
@@ -115,7 +115,7 @@ test("runUpgradeApply: succeeds with Planner proof and updates SUBSTRATE", async
     result = await runBridgePromise(runUpgradeApply({ repoRoot: dest, mission: plan.mission_rel, templatesRoot }), PlatformLive);
   });
   assert.equal(result!.status, "applied");
-  const bundled = loadIntegrationCompat(templatesRoot).opengantry_version;
+  const bundled = runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform()).opengantry_version;
   const substrate = JSON.parse(
     fs.readFileSync(path.join(dest, ".gitagent/foreman/SUBSTRATE.version.json"), "utf8"),
   ) as { opengantry_version: string };

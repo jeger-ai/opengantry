@@ -84,9 +84,9 @@ function firstTouching(root: string, rows: readonly MsnCommitRow[], repoRelMissi
  * on the Planner allowlist and which modifies the mission file; null when there is none or no allowlist is configured.
  * The planner allowlist and the MSN commit listing port in their own slices and run inside this Effect.
  */
-export function findPlannerStamp(root: string, msnId: string, repoRelMission: string, scanDepth?: number): Effect.Effect<MsnCommitRow | null, Refusal, GitService> {
+export function findPlannerStamp(root: string, msnId: string, repoRelMission: string, scanDepth?: number): Effect.Effect<MsnCommitRow | null, Refusal | FsError, GitService | FsService> {
   return Effect.gen(function* () {
-    const plannerEmails = (yield* Effect.sync(() => resolvePlannerEmails(root))).emails;
+    const plannerEmails = (yield* resolvePlannerEmails(root)).emails;
     if (plannerEmails.length === 0) return null;
     const rows = (yield* Effect.sync(() => listMsnSubjectCommits(root, msnId, resolveMsnScanDepth(scanDepth)))).filter((r) => isPlannerEmail(r.authorEmail, plannerEmails));
     return yield* firstTouching(root, rows, repoRelMission);
@@ -102,11 +102,11 @@ export interface PlannerMissionProofOptions {
   warnings?: string[];
 }
 
-function enforcePlannerStampSignature(root: string, stamp: MsnCommitRow, ctx: GitProofHintContext, options?: PlannerMissionProofOptions): Effect.Effect<void, Refusal> {
+function enforcePlannerStampSignature(root: string, stamp: MsnCommitRow, ctx: GitProofHintContext, options?: PlannerMissionProofOptions): Effect.Effect<void, Refusal, GitService> {
   return Effect.gen(function* () {
     const signatureTier = yield* Effect.sync(() => resolvePlannerSignatureTier(loadGxtConfig(root)));
     if (signatureTier === "off") return;
-    const sig = yield* Effect.sync(() => checkPlannerStampSignature(root, stamp.hash));
+    const sig = yield* checkPlannerStampSignature(root, stamp.hash);
     if (sig.ok) return;
     const detail = `Planner stamp ${stamp.hash} is unsigned (git %G?=${sig.status})`;
     if (signatureTier === "require") {
@@ -133,7 +133,7 @@ export function assertPlannerMissionProof(root: string, missionAbsolutePath: str
       );
     }
 
-    const plannerIdentity = yield* Effect.sync(() => resolvePlannerEmails(root));
+    const plannerIdentity = yield* resolvePlannerEmails(root);
     const plannerEmails = plannerIdentity.emails;
     if (plannerEmails.length === 0) {
       return yield* gitProofRefusal("PLANNER_IDENTITY_UNCONFIGURED", "No Planner allowlist configured for this repository.", { root, missionPath, msnId });

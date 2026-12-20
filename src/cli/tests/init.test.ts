@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { parseStrictYaml } from "#core/strict-yaml.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +15,7 @@ import { runInit } from "../commands/init.js";
 test("skill sync: manifest keys match skills/*.md", () => {
   const root = getRepoRoot();
   const m = loadManifest(root);
-  const s = checkSkillManifestSync(root, m);
+  const s = runBridgeSync(checkSkillManifestSync(root, m), bridgePlatform());
   assert.equal(s.ok, true, s.errors.join("\n"));
 });
 

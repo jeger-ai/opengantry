@@ -1,5 +1,7 @@
-import fs from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
+import { type FsError, FsService } from "#git/services.js";
+import { textIfPresent } from "./git-io.js";
 
 /** What a merge did to one file (the CLI reports an appended count). */
 export interface MergedFragment {
@@ -7,9 +9,8 @@ export interface MergedFragment {
   appended: number;
 }
 
-function parseFragmentLines(fragmentPath: string): string[] {
-  return fs
-    .readFileSync(fragmentPath, "utf8")
+function parseFragmentLines(text: string): string[] {
+  return text
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l.length > 0 && !l.startsWith("#"));
@@ -20,26 +21,30 @@ export function mergeGxtFragment(
   targetFilename: string,
   templatePath: string,
   headerComment: string,
-): MergedFragment {
+): Effect.Effect<MergedFragment, FsError, FsService> {
+  return Effect.gen(function* () {
+  const fsys = yield* FsService;
   const none = { file: targetFilename, appended: 0 };
-  if (!fs.existsSync(templatePath)) return none;
+  const template = yield* textIfPresent(templatePath);
+  if (template === null) return none;
 
-  const fragmentLines = parseFragmentLines(templatePath);
+  const fragmentLines = parseFragmentLines(template);
   if (fragmentLines.length === 0) return none;
 
   const targetPath = path.join(repoRoot, targetFilename);
-  const existing = fs.existsSync(targetPath) ? fs.readFileSync(targetPath, "utf8") : "";
+  const existing = (yield* textIfPresent(targetPath)) ?? "";
   const existingLines = existing.split(/\r?\n/).map((l) => l.trim());
   const missingLines = fragmentLines.filter((line) => !existingLines.includes(line));
   if (missingLines.length === 0) return none;
 
   const prefix = existing.length > 0 && !existing.endsWith("\n") ? "\n" : existing.length > 0 ? "" : "";
   const block = `${prefix}\n${headerComment}\n${missingLines.join("\n")}\n`;
-  fs.writeFileSync(targetPath, existing + block, "utf8");
+  yield* fsys.writeAtomic(targetPath, existing + block);
   return { file: targetFilename, appended: missingLines.length };
+  });
 }
 
-export function mergeGitignoreFromTemplate(repoRoot: string, templatesRoot: string): MergedFragment {
+export function mergeGitignoreFromTemplate(repoRoot: string, templatesRoot: string): Effect.Effect<MergedFragment, FsError, FsService> {
   return mergeGxtFragment(
     repoRoot,
     ".gitignore",
@@ -48,7 +53,7 @@ export function mergeGitignoreFromTemplate(repoRoot: string, templatesRoot: stri
   );
 }
 
-export function mergePrettierignoreFromTemplate(repoRoot: string, templatesRoot: string): MergedFragment {
+export function mergePrettierignoreFromTemplate(repoRoot: string, templatesRoot: string): Effect.Effect<MergedFragment, FsError, FsService> {
   return mergeGxtFragment(
     repoRoot,
     ".prettierignore",
