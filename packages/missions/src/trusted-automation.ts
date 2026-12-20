@@ -158,8 +158,7 @@ function judgeRule(root: string, manifest: Manifest, files: readonly string[], c
       return problem ? { ok: false, reason: `rule ${rule.id}: not a dependency update (${problem})` } : { ok: true, reason: "" };
     }
     if (rule.structuralKind === "bounded_content") {
-      // perimeterLawFor ports with perimeter.ts (S3.7c) and runs inside this Effect.
-      const perimeter = yield* Effect.sync(() => perimeterLawFor(root, manifest));
+      const perimeter = yield* perimeterLawFor(root, manifest);
       if (perimeter.error !== null) return { ok: false, reason: `rule ${rule.id}: ${perimeter.error}` };
       const hardDeny = substrateHardDenyLaw(perimeter.law);
       const denied = files.find((f) => isSubstrateHardDeniedPath(f, hardDeny));

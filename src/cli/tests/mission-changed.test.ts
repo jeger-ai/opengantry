@@ -33,7 +33,7 @@ test("discoverChangedMissions: contamination when range has two MSN tags", () =>
   gitCommit(dest, "[MSN-0022] first", PLANNER_EMAIL);
   fs.writeFileSync(path.join(dest, "b.txt"), "2\n", "utf8");
   gitCommit(dest, "[MSN-0023] second", PLANNER_EMAIL);
-  const result = discoverChangedMissions(dest, { baseRef: baseSha });
+  const result = runBridgeSync(discoverChangedMissions(dest, { baseRef: baseSha }), bridgePlatform());
   assert.equal(result.kind, "contamination");
   if (result.kind === "contamination") {
     assert.deepEqual(result.uniqueMsns, ["MSN-0022", "MSN-0023"]);
@@ -49,7 +49,7 @@ test("discoverChangedMissions: repeated same MSN is ok with empty mission list",
   gitCommit(dest, "[MSN-0025] one", PLANNER_EMAIL);
   fs.writeFileSync(path.join(dest, "README.md"), "two\n", "utf8");
   gitCommit(dest, "[MSN-0025] two", PLANNER_EMAIL);
-  const result = discoverChangedMissions(dest, { baseRef: baseSha });
+  const result = runBridgeSync(discoverChangedMissions(dest, { baseRef: baseSha }), bridgePlatform());
   assert.equal(result.kind, "ok");
   if (result.kind === "ok") {
     assert.equal(result.purityMsn, "MSN-0025");
@@ -64,7 +64,7 @@ test("discoverChangedMissions: purity mismatch when basename does not match comm
   const baseSha = execSync("git rev-parse HEAD", { cwd: dest, encoding: "utf8" }).trim();
   writeMissionYaml(dest, "MSN-0022", "wrong-mission");
   gitCommit(dest, "[MSN-0025] legislate mismatched mission file", PLANNER_EMAIL);
-  const result = discoverChangedMissions(dest, { baseRef: baseSha });
+  const result = runBridgeSync(discoverChangedMissions(dest, { baseRef: baseSha }), bridgePlatform());
   assert.equal(result.kind, "purity_mismatch");
   if (result.kind === "purity_mismatch") {
     assert.equal(result.purityMsn, "MSN-0025");
@@ -79,7 +79,7 @@ test("discoverChangedMissions: release-squash keeps only the purity MSN file", (
   const keep = writeMissionYaml(dest, "MSN-0027", "keep");
   writeMissionYaml(dest, "MSN-0001", "companion");
   gitCommit(dest, "[MSN-0027] squash with companion mission file", PLANNER_EMAIL);
-  const result = discoverChangedMissions(dest, { baseRef: baseSha });
+  const result = runBridgeSync(discoverChangedMissions(dest, { baseRef: baseSha }), bridgePlatform());
   assert.equal(result.kind, "ok");
   if (result.kind === "ok") {
     assert.deepEqual(result.missions, [keep]);

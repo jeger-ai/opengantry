@@ -90,7 +90,7 @@ function syncRepo(opts: { remote?: boolean; conflict?: boolean } = {}) {
 test("MSN-0432: a sync range passes ci verify-missions and verifies none of main's missions", () => {
   const { dir, release } = syncRepo();
   const head = git(dir, "rev-parse", "HEAD");
-  const changed = discoverChangedMissions(dir, { baseRef: release, headRef: head });
+  const changed = runBridgeSync(discoverChangedMissions(dir, { baseRef: release, headRef: head }), bridgePlatform());
   assert.equal(changed.kind, "ok");
   if (changed.kind === "ok") assert.deepEqual(changed.missions, []);
   const outcome = runBridgeSync(missionsForRange(dir, loadManifest(dir), release, head), bridgePlatform());

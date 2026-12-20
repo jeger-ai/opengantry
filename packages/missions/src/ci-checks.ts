@@ -95,8 +95,7 @@ export function checkUpgradeTmp(root: string): Ci<CiCheckResult> {
  */
 function syncMerges(root: string, baseSha: string, headSha: string): Ci<{ pure: boolean; report: string[] } | null> {
   return Effect.gen(function* () {
-    // integrationDefault ports with mission-changed.ts (S3.7c) and runs inside this Effect.
-    const defaultSha = yield* Effect.sync(() => integrationDefault(root, baseSha));
+    const defaultSha = yield* integrationDefault(root, baseSha);
     if (!defaultSha) return null;
     const own = ownRange(baseSha, headSha, defaultSha);
     const merges = yield* lines(root, ["rev-list", "--merges", ...own]);
@@ -154,8 +153,7 @@ function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha
     const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
     const diff = yield* lines(root, ["diff", "--name-only", "--diff-filter=ACMRT", `${baseSha}...${headSha}`]);
     const needsMission = diff.some((f) => isMsnEnforcedPath(f, enforced));
-    // discoverChangedMissions ports with mission-changed.ts (S3.7c) and runs inside this Effect.
-    const changed = yield* Effect.sync(() => discoverChangedMissions(root, { baseRef: baseSha, headRef: headSha }));
+    const changed = yield* discoverChangedMissions(root, { baseRef: baseSha, headRef: headSha });
     if (pureSync && changed.kind === "ok" && changed.missions.length === 0) {
       return { kind: "none", message: "sync range: every commit not on the default branch is a merge; the commits it brings were verified there (MSN-0432)" } satisfies RangeVerdict;
     }

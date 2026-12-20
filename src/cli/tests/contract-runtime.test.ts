@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { PlatformLive } from "#git/platform.js";
@@ -55,7 +57,7 @@ test("runtime env: effective scope narrows GANTRY_TMVC_ROOTS_ABSOLUTE and export
     allowed_imports: ["react", "zod"],
     banned_imports: ["prisma"],
   });
-  const r = resolveRuntimeEnv({ root: dest, manifest: loadManifest(dest) }, MISSION_REL);
+  const r = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest: loadManifest(dest) }, MISSION_REL), bridgePlatform());
   assert.deepEqual(r.scope.tmvcRoots, ["src/ui/"]);
   assert.deepEqual(r.scope.forbiddenZones, [".gitagent/foreman/", "src/db/"]);
   const payload = resolvedRuntimeEnvToJsonPayload(r);
@@ -69,7 +71,7 @@ test("runtime env: effective scope narrows GANTRY_TMVC_ROOTS_ABSOLUTE and export
 test("runtime env: GANTRY_TMVC_ROOTS joins repo-relative roots with spaces", () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/", "src/cli/"] });
   const payload = resolvedRuntimeEnvToJsonPayload(
-    resolveRuntimeEnv({ root: dest, manifest: loadManifest(dest) }, MISSION_REL),
+    runBridgeSync(resolveRuntimeEnv({ root: dest, manifest: loadManifest(dest) }, MISSION_REL), bridgePlatform()),
   );
   assert.equal(payload.GANTRY_TMVC_ROOTS, "src/cli/ src/ui/");
   assert.equal(payload.GANTRY_TMVC_ROOTS.includes("\n"), false);
@@ -79,7 +81,7 @@ test("runtime env: GANTRY_TMVC_ROOTS joins repo-relative roots with spaces", () 
 test("runtime env: contract widening beyond skill roots fails GXT_CONTRACT_SCOPE_ESCAPE", () => {
   const dest = scaffold({ tmvc_roots: ["infra/"] });
   assert.throws(
-    () => resolveRuntimeEnv({ root: dest, manifest: loadManifest(dest) }, MISSION_REL),
+    () => runBridgeSync(resolveRuntimeEnv({ root: dest, manifest: loadManifest(dest) }, MISSION_REL), bridgePlatform()),
     new RegExp(GXT_ERROR.CONTRACT_SCOPE_ESCAPE),
   );
 });
@@ -127,7 +129,7 @@ test("staged tmvc guard: uses contract-narrowed scope when provided", () => {
   });
   execSync("git init -q && git add -A", { cwd: dest, stdio: "pipe" });
   const manifest = loadManifest(dest);
-  const resolved = resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL);
+  const resolved = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL), bridgePlatform());
   const withScope = evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope });
   const kinds = new Map(withScope.violations.map((v) => [v.path, v.classification]));
   assert.equal(kinds.get("src/other/out.ts"), "outside_tmvc");
@@ -146,7 +148,7 @@ test("staged tmvc guard: a skill without roots judges the contract roots it prin
   writeManifest(dest, { ui: { trust_threshold: "Tier-3", tmvc_roots: [], forbidden_zones: [".gitagent/foreman/"] } });
   execSync("git init -q && git add -A", { cwd: dest, stdio: "pipe" });
   const manifest = loadManifest(dest);
-  const resolved = resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL);
+  const resolved = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL), bridgePlatform());
   const guard = evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope });
   assert.deepEqual(guard.tmvcRoots, ["docs/CHANGELOG.md", "src/ui/"]);
   const kinds = new Map(guard.violations.map((v) => [v.path, v.classification]));

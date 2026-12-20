@@ -137,11 +137,8 @@ export interface PhaseContext {
   executorLogPath: string;
 }
 
-export function evaluateTracePhase(input: PhaseContext): Effect.Effect<TracePhaseOutcome, MissionVerifyRefusal> {
-  return unported(() => tracePhase(input));
-}
-
-function tracePhase(input: PhaseContext): TracePhaseOutcome {
+export function evaluateTracePhase(input: PhaseContext): Effect.Effect<TracePhaseOutcome, MissionVerifyRefusal, GitService> {
+  return Effect.gen(function* () {
   const { root, manifest, mission, options, executorLogPath } = input;
   const hasPending = mission.traceRows.some((row) => isPendingStatus(row.status));
   if (hasPending) {
@@ -159,10 +156,10 @@ function tracePhase(input: PhaseContext): TracePhaseOutcome {
     };
   }
 
-  const traceResult = verifyTraceRows(executorLogPath, mission.traceRows, {
-    fuzzyNumericAnchor: options.fuzzyTrace === true,
-    strictTrace: options.strictTrace === true,
-  });
+  // verifyTraceRows ports with trace-quote.ts (S3.7d).
+  const traceResult = yield* unported(() =>
+    verifyTraceRows(executorLogPath, mission.traceRows, { fuzzyNumericAnchor: options.fuzzyTrace === true, strictTrace: options.strictTrace === true }),
+  );
 
   if (traceResult.failures.length > 0) {
     const first = traceResult.failures[0]!;
@@ -181,7 +178,7 @@ function tracePhase(input: PhaseContext): TracePhaseOutcome {
     };
   }
 
-  const evidence = verifyTraceEvidenceFreshness(
+  const evidence = yield* verifyTraceEvidenceFreshness(
     root,
     manifest,
     mission.skillKey,
@@ -207,5 +204,6 @@ function tracePhase(input: PhaseContext): TracePhaseOutcome {
     };
   }
 
-  return { kind: "ok", warnings: traceResult.warnings, skippedUncommitted: evidence.skippedUncommitted };
+  return { kind: "ok", warnings: traceResult.warnings, skippedUncommitted: evidence.skippedUncommitted } satisfies TracePhaseOutcome;
+  });
 }

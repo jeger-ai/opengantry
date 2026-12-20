@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { logWarn, setExitCode } from "../output/cli-io.js";
 import { runUserCommand } from "../output/command-boundary.js";
@@ -12,7 +14,7 @@ import { loadWorkspace } from "#missions/workspace.js";
 export function runTmvcGuard(options: { mission: string; strict?: boolean }): void {
   runUserCommand({}, () => {
     const workspace = loadWorkspace();
-    const resolved = resolveRuntimeEnv(workspace, options.mission);
+    const resolved = runBridgeSync(resolveRuntimeEnv(workspace, options.mission), bridgePlatform());
     const result = evaluateStagedTmvcGuard({
       repoRoot: workspace.root,
       manifest: workspace.manifest,

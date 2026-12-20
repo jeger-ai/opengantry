@@ -25,10 +25,10 @@ export interface MissionChangedOptions {
 export function runMissionChanged(options: MissionChangedOptions = {}): void {
   runUserCommand({ json: options.json }, () => {
     const { root } = loadWorkspace();
-    const result = discoverChangedMissions(root, {
+    const result = runBridgeSync(discoverChangedMissions(root, {
       baseRef: options.baseRef,
       headRef: options.headRef,
-    });
+    }), bridgePlatform());
     switch (result.kind) {
       case "ok": {
         if (result.companionCount > 0 && result.purityMsn) {

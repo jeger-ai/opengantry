@@ -9,9 +9,10 @@ interface CaptureOptions {
   env: NodeJS.ProcessEnv;
   streamOutput: boolean;
   timeoutMs?: number;
-  onSpawn: (pid: number | null) => void;
-  onChunk: (stream: "stdout" | "stderr", chunk: Buffer, seq: number) => void;
-  onRuntimeError: (message: string, errno: string | null) => void;
+  /** Telemetry hooks (MSN-0463: Effects, so the writer goes through FsService). */
+  onSpawn: (pid: number | null) => Effect.Effect<void>;
+  onChunk: (stream: "stdout" | "stderr", chunk: Buffer, seq: number) => Effect.Effect<void>;
+  onRuntimeError: (message: string, errno: string | null) => Effect.Effect<void>;
 }
 
 interface CaptureExit {
@@ -38,21 +39,24 @@ export function captureProcess(o: CaptureOptions): Effect.Effect<CaptureExit, ne
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed spawn is the runtime_error event, not a failure
       const spawned = yield* Effect.result(proc.spawnScoped(o.command, o.argv, { cwd: o.cwd, env: o.env, group: false, stdio: ["ignore", "pipe", "pipe"] }));
       if (spawned._tag === "Failure") {
-        o.onSpawn(null);
-        o.onRuntimeError(spawned.failure.message, spawned.failure.code ?? null);
+        yield* o.onSpawn(null);
+        yield* o.onRuntimeError(spawned.failure.message, spawned.failure.code ?? null);
         return { code: null, signal: null, timedOut: false };
       }
       const child = spawned.success;
-      o.onSpawn(child.pid);
+      yield* o.onSpawn(child.pid);
       let seq = 0;
       const tagged = (stream: "stdout" | "stderr", s: Stream.Stream<Uint8Array, unknown>) => Stream.map(s, (bytes) => ({ stream, chunk: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) }));
       const pump = yield* Stream.merge(tagged("stdout", child.stdout), tagged("stderr", child.stderr)).pipe(
         Stream.runForEach(({ stream, chunk }) =>
-          Effect.sync(() => {
-            seq += 1;
-            if (o.streamOutput) (stream === "stdout" ? process.stdout : process.stderr).write(chunk);
-            o.onChunk(stream, chunk, seq);
-          }),
+          Effect.flatMap(
+            Effect.sync(() => {
+              seq += 1;
+              if (o.streamOutput) (stream === "stdout" ? process.stdout : process.stderr).write(chunk);
+              return seq;
+            }),
+            (n) => o.onChunk(stream, chunk, n),
+          ),
         ),
         // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken pipe ends the capture; the exit still decides
         Effect.ignore,
