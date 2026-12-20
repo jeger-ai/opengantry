@@ -3,18 +3,18 @@
   "kind": "verify",
   "msn_id": "MSN-0467",
   "mission_path": ".gitagent/missions/MSN-0467.s4-1-cage-process-on-procservice.yaml",
-  "head": "e60d4881b42aa125a21dee36aa3d14a244163352",
-  "tree": "7727173566ee5ba3c42c222f396930c97d95f2d1",
+  "head": "c493015e01f26d6b6b65528e4cc094d1569e2d63",
+  "tree": "75e6377998173ef2e7859303ecfe33a7045136e4",
   "law_sha256": "3f25de47811bc37652bcf9458fa00a0fec5674553171822b10dd2ba553574608",
   "checks": [
     {
       "name": "gate",
       "command": "npm run lint && npm run build && node --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import ./dist/cli/tests/test-tmpdir-setup.js --test \"dist/cli/tests/**/*.test.js\" && npm run test:packages && npm run test:cage && npm run test:verify && npm run pack:check && npm run test:conformance && node scripts/conformance-ledger-check.mjs origin/release/5.0 && node dist/cli/index.js arch check",
       "exit": 0,
-      "duration_ms": 351573,
-      "output_sha256": "b91075b875b1deb1157743df5d443af321f80d135c4ff3c9ebea8abb9fc937b8"
+      "duration_ms": 342123,
+      "output_sha256": "3e3594d06eee87561e88c0335fe31936b885bc923ec37cfc5849511f030db45a"
     }
   ],
   "status": "PASS",
-  "issued_at": "2026-12-20T15:55:58.793Z"
+  "issued_at": "2026-12-20T16:12:14.905Z"
 }
