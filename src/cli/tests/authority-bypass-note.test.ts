@@ -4,6 +4,8 @@
  * now counts only when it is version 2, names the noted commit, and is SSH-signed by a key the base commit's
  * PLANNER.signing.pub lists for its signer. CI holds no secret; the Planner key is the proof.
  */
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -90,7 +92,7 @@ function msnRange(dest: string, base: string, head: string): { status: number | 
 
 test("bypass note: a well-formed unsigned v1 note no longer passes CI (the old forgery)", { skip: noSshKeygen }, () => {
   const { dest, base, head } = fixture();
-  writeBypassGitNote(dest, head, { v: 1, reason: "emergency hotfix documented in note", ts: new Date().toISOString(), msn_id: "MSN-0999" });
+  runBridgeSync(writeBypassGitNote(dest, head, { v: 1, reason: "emergency hotfix documented in note", ts: new Date().toISOString(), msn_id: "MSN-0999" }), bridgePlatform());
   const r = msnRange(dest, base, head);
   assert.notEqual(r.status, 0);
   assert.match(r.out, /MSN check FAILED/);
@@ -112,7 +114,7 @@ test("bypass note: forged v2 notes are refused (own key, own key added on the br
     ["a note with no signature", (() => { const { signature: _s, ...rest } = note(planner.priv, head); return rest; })(), /no signer and signature/],
   ];
   for (const [what, n, why] of cases) {
-    writeBypassGitNote(dest, head, n);
+    runBridgeSync(writeBypassGitNote(dest, head, n), bridgePlatform());
     const r = msnRange(dest, base, head);
     assert.notEqual(r.status, 0, what);
     assert.match(r.out, why, what);
@@ -123,8 +125,8 @@ test("bypass note: forged v2 notes are refused (own key, own key added on the br
   fs.appendFileSync(path.join(dest, ".gitagent", "foreman", "PLANNER.signing.pub"), `${PLANNER_EMAIL} ${attacker.pub}\n`);
   git(dest, "commit", "-qam", "add my key");
   const head2 = git(dest, "rev-parse", "HEAD");
-  writeBypassGitNote(dest, head, note(planner.priv, head));
-  writeBypassGitNote(dest, head2, note(attacker.priv, head2));
+  runBridgeSync(writeBypassGitNote(dest, head, note(planner.priv, head)), bridgePlatform());
+  runBridgeSync(writeBypassGitNote(dest, head2, note(attacker.priv, head2)), bridgePlatform());
   assert.equal(msnRange(dest, base, head).status, 0, "the Planner-signed commit alone passes");
   const r = msnRange(dest, base, head2);
   assert.notEqual(r.status, 0);

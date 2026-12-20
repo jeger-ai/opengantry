@@ -93,7 +93,7 @@ test("MSN-0432: a sync range passes ci verify-missions and verifies none of main
   const changed = discoverChangedMissions(dir, { baseRef: release, headRef: head });
   assert.equal(changed.kind, "ok");
   if (changed.kind === "ok") assert.deepEqual(changed.missions, []);
-  const outcome = missionsForRange(dir, loadManifest(dir), release, head);
+  const outcome = runBridgeSync(missionsForRange(dir, loadManifest(dir), release, head), bridgePlatform());
   assert.equal(outcome.kind, "none");
   if (outcome.kind === "none") {
     assert.match(outcome.message, /^sync range: /);
@@ -103,7 +103,7 @@ test("MSN-0432: a sync range passes ci verify-missions and verifies none of main
 
 test("MSN-0432: a hand-resolved file in the sync merge is named in the report, with git's own conflicts", () => {
   const { dir, release } = syncRepo({ conflict: true });
-  const outcome = missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD"));
+  const outcome = runBridgeSync(missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD")), bridgePlatform());
   assert.equal(outcome.kind, "none");
   assert.match(outcome.report?.[0] ?? "", /differs from git's automatic merge in: src\/shared\.txt; git's merge conflicted in: src\/shared\.txt$/);
 });
@@ -111,7 +111,7 @@ test("MSN-0432: a hand-resolved file in the sync merge is named in the report, w
 test("MSN-0432: a sync range with a commit of its own verifies that mission only", () => {
   const { dir, release } = syncRepo();
   missionCommit(dir, "MSN-0003", "own.txt");
-  const outcome = missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD"));
+  const outcome = runBridgeSync(missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD")), bridgePlatform());
   assert.equal(outcome.kind, "verify");
   if (outcome.kind === "verify") assert.deepEqual(outcome.missions, [missionRel("MSN-0003")]);
   assert.equal(outcome.report?.length, 1);
@@ -132,7 +132,7 @@ test("MSN-0432: a range into main is judged as before, with no merge report, eve
   git(dir, "checkout", "-q", "-b", "feature", "main~1");
   missionCommit(dir, "MSN-0006", "feature.txt");
   git(dir, "merge", "-q", "--no-edit", "main");
-  const outcome = missionsForRange(dir, loadManifest(dir), git(dir, "rev-parse", "origin/main"), git(dir, "rev-parse", "HEAD"));
+  const outcome = runBridgeSync(missionsForRange(dir, loadManifest(dir), git(dir, "rev-parse", "origin/main"), git(dir, "rev-parse", "HEAD")), bridgePlatform());
   assert.deepEqual(outcome, { kind: "verify", missions: [missionRel("MSN-0006")] });
 });
 
@@ -140,7 +140,7 @@ test("MSN-0432: a sync merge followed by an untagged commit keeps the merge repo
   const { dir, release } = syncRepo();
   write(dir, "docs/note.md", "note\n");
   commit(dir, "docs: a note");
-  const outcome = missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD"));
+  const outcome = runBridgeSync(missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD")), bridgePlatform());
   assert.notEqual(outcome.kind, "verify");
   assert.equal(outcome.report?.length, 1);
   assert.match(outcome.report?.[0] ?? "", /equals git's automatic merge of its parents$/);
@@ -152,14 +152,14 @@ test("MSN-0432: a range into main whose head main has since reached still verifi
   const base = git(dir, "rev-parse", "HEAD");
   const head = missionCommit(dir, "MSN-0006", "later.txt");
   git(dir, "push", "-q", "origin", "main");
-  assert.deepEqual(missionsForRange(dir, loadManifest(dir), base, head), { kind: "verify", missions: [missionRel("MSN-0006")] });
+  assert.deepEqual(runBridgeSync(missionsForRange(dir, loadManifest(dir), base, head), bridgePlatform()), { kind: "verify", missions: [missionRel("MSN-0006")] });
 });
 
 test("MSN-0432: two missions of the branch's own in one range are still contamination", () => {
   const { dir, release } = syncRepo();
   missionCommit(dir, "MSN-0003", "own.txt");
   missionCommit(dir, "MSN-0004", "own2.txt");
-  const outcome = missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD"));
+  const outcome = runBridgeSync(missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD")), bridgePlatform());
   assert.equal(outcome.kind, "fail");
   if (outcome.kind === "fail") assert.match(outcome.message, /contamination: .*\[MSN-0003\], \[MSN-0004\]/);
 });
@@ -168,14 +168,14 @@ test("MSN-0432: a mission file from main edited on the branch is verified, not s
   const { dir, release } = syncRepo();
   write(dir, missionRel("MSN-0001"), `${fs.readFileSync(path.join(dir, missionRel("MSN-0001")), "utf8")}# amended\n`);
   commit(dir, "[MSN-0001] amend on the branch");
-  const outcome = missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD"));
+  const outcome = runBridgeSync(missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD")), bridgePlatform());
   assert.equal(outcome.kind, "verify");
   if (outcome.kind === "verify") assert.deepEqual(outcome.missions, [missionRel("MSN-0001")]);
 });
 
 test("MSN-0432: with no remote-tracking default branch the sync range is judged as before (contamination)", () => {
   const { dir, release } = syncRepo({ remote: false });
-  const outcome = missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD"));
+  const outcome = runBridgeSync(missionsForRange(dir, loadManifest(dir), release, git(dir, "rev-parse", "HEAD")), bridgePlatform());
   assert.equal(outcome.kind, "fail");
   if (outcome.kind === "fail") assert.match(outcome.message, /contamination: .*\[MSN-0001\], \[MSN-0005\]/);
 });

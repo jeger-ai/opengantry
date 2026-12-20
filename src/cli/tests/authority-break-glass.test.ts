@@ -3,6 +3,8 @@
  * `.gitagent/foreman/BYPASS.sha256` next to a secret it chose; neither a working-tree edit nor a commit on the branch
  * under review moves the anchor now, and no base or no anchor at the base refuses.
  */
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
@@ -53,16 +55,16 @@ function withSecret<T>(secret: string | undefined, fn: () => T): T {
 }
 
 const verdictCode = (dest: string, secret: string | undefined): string => {
-  const v = withSecret(secret, () => bypassAuthorization(dest));
+  const v = withSecret(secret, () => runBridgeSync(bypassAuthorization(dest), bridgePlatform()));
   return v.ok ? "ok" : v.code;
 };
 
 test("break-glass: a working-tree anchor edit does not grant bypass (the old attack)", () => {
   const dest = repo("og-auth-bg-wt-");
   writeAnchor(dest, MINE);
-  assert.equal(withSecret(MINE, () => isBypassSecretAuthorized(dest)), false);
+  assert.equal(withSecret(MINE, () => runBridgeSync(isBypassSecretAuthorized(dest), bridgePlatform())), false);
   assert.equal(verdictCode(dest, MINE), "BYPASS_SECRET_INVALID");
-  assert.equal(withSecret(TEAM, () => isBypassSecretAuthorized(dest)), true, "the committed anchor still authorizes the team secret");
+  assert.equal(withSecret(TEAM, () => runBridgeSync(isBypassSecretAuthorized(dest), bridgePlatform())), true, "the committed anchor still authorizes the team secret");
 });
 
 test("break-glass: an anchor committed on the branch under review does not grant bypass", () => {
@@ -167,7 +169,7 @@ test("break-glass: with a remote, deleting the remote-tracking refs never falls 
   git(dest, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
   git(dest, "update-ref", "-d", "refs/remotes/origin/main");
   git(dest, "update-ref", "refs/heads/main", candidate);
-  const v = withSecret(MINE, () => bypassAuthorization(dest));
+  const v = withSecret(MINE, () => runBridgeSync(bypassAuthorization(dest), bridgePlatform()));
   assert.equal(v.ok, false);
   assert.equal(v.ok ? "ok" : v.code, "BYPASS_BASE_UNKNOWN");
   assert.match(v.ok ? "" : v.message, /git fetch && git remote set-head origin --auto/);

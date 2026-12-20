@@ -1,4 +1,6 @@
 // MSN-0451 (#400 S3.3a): buildVerifyResultPayload runs the Effect engine; the builders stay pure.
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { Cause, Effect, Exit } from "effect";
 import { runBreakGlassAuditFlow } from "../break-glass.js";
 import { toPosixRel } from "#core/posix-path.js";
@@ -210,7 +212,7 @@ export function buildBreakGlassPayload(
   mission: ParsedMission,
   options: VerifyEvaluation,
 ): VerifyResultPayload {
-  const outcome = runBreakGlassAuditFlow(root, mission, options);
+  const outcome = runBridgeSync(runBreakGlassAuditFlow(root, mission, options), bridgePlatform());
   if (outcome.kind === "fail") {
     return initFailurePayload(outcome.error);
   }

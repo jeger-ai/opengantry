@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import type { Manifest } from "#core/manifest.js";
 import type { TriageResult } from "#core/mission-types.js";
 import { collectOutOfScopeAdrHints } from "./out-of-scope-hint.js";
@@ -36,7 +38,7 @@ function skillMentionedInIntent(intentNorm: string, skillKey: string): boolean {
 }
 
 function withAdrHints(root: string, intent: string, result: TriageResult): TriageResult {
-  const hints = collectOutOfScopeAdrHints(root, normalizeIntent(intent));
+  const hints = runBridgeSync(collectOutOfScopeAdrHints(root, normalizeIntent(intent)), bridgePlatform());
   if (hints.length === 0) return result;
   return { ...result, adr_hints: hints };
 }

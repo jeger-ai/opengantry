@@ -73,6 +73,9 @@ entries:
   - name: GXT_ARCH_SPEC_INVALID
     since: MSN-0457
     defined_in: packages/core/src/error-codes.ts
+  - name: GXT_BREAK_GLASS_REFUSED
+    since: MSN-0462
+    defined_in: packages/core/src/error-codes.ts
   - name: GXT_CAGE_CHECK_NOT_GIT
     since: MSN-0267
     defined_in: literal

@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -19,11 +21,11 @@ test("isBypassSecretAuthorized: requires env and matching anchor", () => {
   execFileSync("git", ["-C", dest, "branch", "-M", "main"], { env: gitChildEnv(), stdio: "pipe" });
   const prev = process.env[ENV_BYPASS_SECRET];
   delete process.env[ENV_BYPASS_SECRET];
-  assert.equal(isBypassSecretAuthorized(dest), false);
+  assert.equal(runBridgeSync(isBypassSecretAuthorized(dest), bridgePlatform()), false);
   process.env[ENV_BYPASS_SECRET] = "wrong";
-  assert.equal(isBypassSecretAuthorized(dest), false);
+  assert.equal(runBridgeSync(isBypassSecretAuthorized(dest), bridgePlatform()), false);
   process.env[ENV_BYPASS_SECRET] = secret;
-  assert.equal(isBypassSecretAuthorized(dest), true);
+  assert.equal(runBridgeSync(isBypassSecretAuthorized(dest), bridgePlatform()), true);
   if (prev === undefined) delete process.env[ENV_BYPASS_SECRET];
   else process.env[ENV_BYPASS_SECRET] = prev;
 });

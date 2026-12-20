@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -62,7 +64,7 @@ test("ci msn-range: accepts a Planner-signed gxt-bypass git note without an [MSN
   const badSha = head(dest);
   assert.notEqual(cli(dest, ["ci", "msn-range", "--base", baseSha, "--head", badSha]).status, 0);
   // Before MSN-0385 this note passed: it proves nothing about the secret.
-  writeBypassGitNote(dest, badSha, { v: 1, reason: "emergency hotfix documented in note", ts: new Date().toISOString(), msn_id: "MSN-0999" });
+  runBridgeSync(writeBypassGitNote(dest, badSha, { v: 1, reason: "emergency hotfix documented in note", ts: new Date().toISOString(), msn_id: "MSN-0999" }), bridgePlatform());
   const unsigned = cli(dest, ["ci", "msn-range", "--base", baseSha, "--head", badSha]);
   assert.notEqual(unsigned.status, 0, unsigned.out);
   assert.match(unsigned.out, /version 1, unsigned, which no longer counts/);
@@ -70,7 +72,7 @@ test("ci msn-range: accepts a Planner-signed gxt-bypass git note without an [MSN
   const msg = `${key}.msg`;
   fs.writeFileSync(msg, canonicalJson(body));
   assert.equal(spawnSync("ssh-keygen", ["-Y", "sign", "-f", key, "-n", "opengantry-break-glass", msg]).status, 0);
-  writeBypassGitNote(dest, badSha, { ...body, signature: fs.readFileSync(`${msg}.sig`, "utf8") });
+  runBridgeSync(writeBypassGitNote(dest, badSha, { ...body, signature: fs.readFileSync(`${msg}.sig`, "utf8") }), bridgePlatform());
   const good = cli(dest, ["ci", "msn-range", "--base", baseSha, "--head", badSha]);
   assert.equal(good.status, 0, good.out);
 });

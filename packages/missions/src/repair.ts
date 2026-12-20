@@ -1,9 +1,12 @@
-import fs from "node:fs";
+import { Effect } from "effect";
+import { type FsError, FsService } from "#git/services.js";
+import { exists } from "./git-io.js";
 
-export function ensureExecutorLogExists(executorLogPath: string): void {
-  if (!fs.existsSync(executorLogPath)) {
-    fs.writeFileSync(executorLogPath, "", "utf8");
-  }
+/** Create an empty EXECUTOR_LOG.md when there is none (MSN-0462: an Effect over FsService). */
+export function ensureExecutorLogExists(executorLogPath: string): Effect.Effect<void, FsError, FsService> {
+  return Effect.gen(function* () {
+    if (!(yield* exists(executorLogPath))) yield* (yield* FsService).writeAtomic(executorLogPath, "");
+  });
 }
 
 /** Structured import-layer gate report (`gantry arch check --json`). */

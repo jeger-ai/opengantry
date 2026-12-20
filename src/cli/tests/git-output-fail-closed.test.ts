@@ -269,10 +269,10 @@ function appRepo(prefix: string): { dest: string; base: string } {
 test("ci msn-range: a failed commit listing fails the check instead of finding no commits (MSN-0389)", () => {
   const { dest, base } = appRepo("og-trunc-msn-");
   const head = commit(dest, { "src/a.ts": "export const a = 2;\n" }, "feat: no mission");
-  assert.equal(checkMsnRange(dest, loadManifest(dest), base, head).ok, false);
+  assert.equal(runBridgeSync(checkMsnRange(dest, loadManifest(dest), base, head), bridgePlatform()).ok, false);
 
   inject(has("rev-list"), "fail");
-  assert.throws(() => checkMsnRange(dest, loadManifest(dest), base, head), mentionsGit);
+  assert.throws(() => runBridgeSync(checkMsnRange(dest, loadManifest(dest), base, head), bridgePlatform()), mentionsGit);
 });
 
 test("trusted automation: a failed numstat is an error, not zero changed lines (MSN-0389)", () => {
@@ -281,12 +281,12 @@ test("trusted automation: a failed numstat is an error, not zero changed lines (
   const rules = { trusted_automation: { rules: [{ id: "autofix", allowed_actors: [BOT], allowed_paths: ["src/**"], allowed_structural_changes: ["bounded_content"], max_net_loc: 5 }] } };
   commit(dest, { ".gitagent/config.json": JSON.stringify(rules) }, "policy");
   const head = commit(dest, { "src/a.ts": `export const a = 2;\n${"// padding\n".repeat(30)}` }, "fix: oversized autofix", BOT);
-  const honest = evaluateTrustedAutomationCommit(dest, loadManifest(dest), head);
+  const honest = runBridgeSync(evaluateTrustedAutomationCommit(dest, loadManifest(dest), head), bridgePlatform());
   assert.equal(honest.eligible, false);
   assert.match(honest.reason, /net_loc/);
 
   inject(has("--numstat"), "fail");
-  assert.throws(() => evaluateTrustedAutomationCommit(dest, loadManifest(dest), head), mentionsGit);
+  assert.throws(() => runBridgeSync(evaluateTrustedAutomationCommit(dest, loadManifest(dest), head), bridgePlatform()), mentionsGit);
 });
 
 test("mission discovery: a failed diff or log is an error, not 'no missions changed' (MSN-0389)", () => {
