@@ -23,9 +23,7 @@ import { writeManifest } from "./test-fixtures.js";
 const SECRET = "TOKEN=SECRET-MARKER-7f3a";
 
 /** Caged command: a silent `node -e` script run with the fixture as cwd. */
-function nodeScript(body: string): string[] {
-  return [process.execPath, "-e", body];
-}
+const nodeScript = (body: string): string[] => [process.execPath, "-e", body];
 
 function makeRepo(prefix: string, git: boolean): string {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
