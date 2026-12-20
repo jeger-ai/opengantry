@@ -7,7 +7,7 @@ import { execSync } from "node:child_process";
 import {
   createDraftToken,
   verifyDraftToken,
-  DraftTokenError,
+  DraftTokenRefused,
 } from "#missions/draft-token.js";
 import { canonicalJson } from "#core/canonical-json.js";
 import { getRepoRoot } from "#git/git.js";
@@ -72,7 +72,7 @@ test("draft-token: replay rejected on second consume", () => {
     verifyDraftToken(dest, created.draft_token, { consume: true });
     assert.throws(
       () => verifyDraftToken(dest, created.draft_token, { consume: true }),
-      (e: unknown) => e instanceof DraftTokenError && e.code === "TOKEN_REPLAYED",
+      (e: unknown) => e instanceof DraftTokenRefused && e.code === "TOKEN_REPLAYED",
     );
   } finally {
     process.chdir(prevCwd);
@@ -116,7 +116,7 @@ test("draft-token: v1 token rejected", () => {
     const v1Token = `${Buffer.from(JSON.stringify(payload), "utf8").toString("base64url")}.${parts[1]}`;
     assert.throws(
       () => verifyDraftToken(dest, v1Token, { consume: false }),
-      (e: unknown) => e instanceof DraftTokenError && e.code === "TOKEN_MALFORMED",
+      (e: unknown) => e instanceof DraftTokenRefused && e.code === "TOKEN_MALFORMED",
     );
   } finally {
     process.chdir(prevCwd);
@@ -166,7 +166,7 @@ test("draft-token: gate_adapter round-trips through the signed payload; generic 
     const tampered = `${Buffer.from(JSON.stringify(payload), "utf8").toString("base64url")}.${parts[1]}`;
     assert.throws(
       () => verifyDraftToken(dest, tampered, { consume: false }),
-      (e: unknown) => e instanceof DraftTokenError && e.code === "TOKEN_MALFORMED",
+      (e: unknown) => e instanceof DraftTokenRefused && e.code === "TOKEN_MALFORMED",
     );
   } finally {
     process.chdir(prevCwd);

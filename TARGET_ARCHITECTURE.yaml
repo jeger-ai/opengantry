@@ -267,6 +267,40 @@ rules:
     kind: owner
     pattern: '\b(?:globalThis|global|self|window)\s*(?:\?\.|\.)\s*fetch\b|\b(?:globalThis|global|self|window)\s*(?:\?\.)?\s*\[\s*["''`]fetch|(?<![\w$.])fetch\s*(?:\?\.\s*)?\(|\bWebSocket\b'
     owners: [packages/missions/src/admission/github-client.ts, packages/missions/src/arch/external/architecture-fetch.ts]
+  # ADR-0064 (spec v5.3 G7, MSN-0465 S3.8a): Node's network built-ins (http, https, http2, tls, net, dgram, dns and the
+  # _http_*/_tls_* aliases, with or without node:, subpaths included), by import, require or process.getBuiltinModule,
+  # only in the named exception files ADR-0064 lists (scripts/bundle-net-check.mjs checks the bundles the same way).
+  # canaries.ts only writes the TCP canary's script text, which runs inside the sandbox the probe measures.
+  - id: OWNER-NODE-NET
+    kind: owner
+    pattern: '\b(?:from|import|require)\s*\(?\s*["''`](?:node:)?(?:https?|http2|tls|net|dgram|dns|_http_\w+|_tls_\w+)(?:/[^"''`]*)?["''`]|\bgetBuiltinModule\s*\(\s*["''`](?:node:)?(?:https?|http2|tls|net|dgram|dns|_http_\w+|_tls_\w+)\b'
+    owners:
+      - packages/cage/src/sandbox-probe/canaries.ts
+      - packages/cage/src/sandbox-probe/probe.ts
+      - packages/git/src/broker-socket-live.ts
+      - packages/missions/src/npm-ci/fetch.ts
+  # ADR-0064 (spec v5.3 S3.8, MSN-0465 S3.8a): node:child_process belongs to the git platform files. The other owners are
+  # named exceptions until the slice that ports each one removes it (owner decision 2026-12-20): cage (S4.1 to S4.3),
+  # admission dispatch and the CLI (S5); the sandbox probe stays one (it spawns the probe target it measures).
+  - id: OWNER-CHILD-PROCESS
+    kind: owner
+    pattern: '\b(?:from|import|require)\s*\(?\s*["''`](?:node:)?child_process(?:/[^"''`]*)?["''`]|\bgetBuiltinModule\s*\(\s*["''`](?:node:)?child_process\b'
+    owners:
+      - packages/git/src/platform.ts
+      - packages/git/src/proc-service.ts
+      - packages/git/src/git-service.ts
+      - packages/git/src/fs-service.ts
+      - packages/cage/src/cage-host-git.ts
+      - packages/cage/src/cage-journal.ts
+      - packages/cage/src/cage-process.ts
+      - packages/cage/src/cage-scope.ts
+      - packages/cage/src/cage-watch-run.ts
+      - packages/cage/src/sandbox-probe/fixture.ts
+      - packages/cage/src/sandbox-probe/host.ts
+      - packages/cage/src/sandbox-probe/probe.ts
+      - packages/missions/src/admission/dispatch.ts
+      - src/cli/commands/admission.ts
+      - src/cli/flows/approve-prompt.ts
   # B3 registry: a name the code uses must be registered; adding one is a Planner edit under .gitagent/registry/.
   - id: REGISTRY-ERROR-CODES
     kind: registry

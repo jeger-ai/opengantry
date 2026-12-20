@@ -1,8 +1,9 @@
+import { isRefusal } from "../src/refusal.js";
+import { GXT_ERROR } from "../src/error-codes.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_APPROVAL_REFS,
-  DependencyPolicyError,
   canonicalRegistry,
   dependencyPolicyRevision,
   mergeDependencyPolicy,
@@ -22,7 +23,7 @@ const minimal = (extra: Record<string, unknown> = {}) => ({
 });
 
 function refused(raw: unknown, detail: RegExp): void {
-  assert.throws(() => parseDependencyPolicy(raw), (e: unknown) => e instanceof DependencyPolicyError && detail.test(e.message));
+  assert.throws(() => parseDependencyPolicy(raw), (e: unknown) => isRefusal(e) && e.gxtCode === GXT_ERROR.VERIFY_CONTRACT_INVALID && detail.test(e.message));
 }
 
 test("dependency policy: a minimal section parses with fail-closed defaults (MSN-0382)", () => {
@@ -103,7 +104,7 @@ test("dependency policy: registries are canonical bases, never prefixes; credent
     ["file:///tmp/registry/", /https/],
     ["registry.npmjs.org", /not a URL/],
   ] as const) {
-    assert.throws(() => canonicalRegistry(bad), (e: unknown) => e instanceof DependencyPolicyError && why.test(e.message), bad);
+    assert.throws(() => canonicalRegistry(bad), (e: unknown) => isRefusal(e) && e.gxtCode === GXT_ERROR.VERIFY_CONTRACT_INVALID && why.test(e.message), bad);
   }
   refused(minimal({ registries: ["https://user:pw@registry.npmjs.org/"] }), /registries\[0\].*credentials/);
   const p = parseDependencyPolicy(minimal({ registries: ["https://registry.npmjs.org", "https://registry.npmjs.org/"] }));

@@ -1,3 +1,4 @@
+import { Data } from "effect";
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./canonical-json.js";
 import { globToRegExp } from "./path-glob.js";
@@ -87,15 +88,10 @@ export interface NpmGraph {
 
 export type NpmGraphResult = { status: "ok"; graph: NpmGraph } | GraphHold;
 
-class Hold extends Error {
-  constructor(
-    readonly code: GraphHoldCode,
-    readonly location: string | null,
-    detail: string,
-  ) {
-    super(detail);
-  }
-}
+/** The graph's own hold, thrown inside this module and returned as a GraphHold (MSN-0465: a tagged error, not an Error subclass). */
+class Hold extends Data.TaggedError("GraphHold")<{ readonly code: GraphHoldCode; readonly location: string | null; readonly message: string }> {}
+
+const hold = (code: GraphHoldCode, location: string | null, detail: string): Hold => new Hold({ code, location, message: detail });
 
 const TOP_KEYS = new Set(["name", "version", "lockfileVersion", "requires", "packages", "dependencies"]);
 const EDGE_KEYS = ["dependencies", "optionalDependencies", "peerDependencies", "devDependencies"] as const;
@@ -128,25 +124,25 @@ function sha256(value: Json): string {
 
 function parseJson(text: string, what: string, limits: NpmGraphLimits): Json {
   if (Buffer.byteLength(text, "utf8") > limits.maxLockfileBytes) {
-    throw new Hold("lockfile_too_large", null, `${what} is larger than ${limits.maxLockfileBytes} bytes`);
+    throw hold("lockfile_too_large", null, `${what} is larger than ${limits.maxLockfileBytes} bytes`);
   }
   try {
     return JSON.parse(text) as Json;
   } catch (e) {
-    throw new Hold("malformed_json", null, `${what} is not JSON (${e instanceof Error ? e.message : String(e)})`);
+    throw hold("malformed_json", null, `${what} is not JSON (${e instanceof Error ? e.message : String(e)})`);
   }
 }
 
 function str(entry: Obj, key: string, at: string): string | null {
   const v = entry[key];
   if (v === undefined) return null;
-  if (typeof v !== "string") throw new Hold("lossy_entry", at, `${key} is not a string`);
+  if (typeof v !== "string") throw hold("lossy_entry", at, `${key} is not a string`);
   return v;
 }
 
 function strings(v: Json, key: string, at: string): string[] {
   if (v === undefined) return [];
-  if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) throw new Hold("lossy_entry", at, `${key} is not a list of strings`);
+  if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) throw hold("lossy_entry", at, `${key} is not a list of strings`);
   return [...(v as string[])].sort();
 }
 
@@ -155,7 +151,7 @@ function edges(entry: Obj, at: string): EdgeMap {
   for (const kind of EDGE_KEYS) {
     const map = entry[kind];
     if (map === undefined) continue;
-    if (!isObj(map) || Object.values(map).some((r) => typeof r !== "string")) throw new Hold("lossy_entry", at, `${kind} is not a map of strings`);
+    if (!isObj(map) || Object.values(map).some((r) => typeof r !== "string")) throw hold("lossy_entry", at, `${kind} is not a map of strings`);
     out[kind] = Object.fromEntries(Object.entries(map as Record<string, string>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   }
   return out;
@@ -165,7 +161,7 @@ function flags(entry: Obj, at: string): string[] {
   const out: string[] = [];
   for (const key of [...FLAG_KEYS, "link", "hasInstallScript"]) {
     const v = entry[key];
-    if (v !== undefined && typeof v !== "boolean") throw new Hold("lossy_entry", at, `${key} is not a boolean`);
+    if (v !== undefined && typeof v !== "boolean") throw hold("lossy_entry", at, `${key} is not a boolean`);
     if (v === true && (FLAG_KEYS as readonly string[]).includes(key)) out.push(key);
   }
   return out.sort();
@@ -176,17 +172,17 @@ function installedName(location: string): string {
   const name = location.slice(location.lastIndexOf(NM) + NM.length);
   const parts = name.split("/");
   const ok = parts[0]!.startsWith("@") ? parts.length === 2 && parts[0]!.length > 1 && parts[1]!.length > 0 : parts.length === 1 && name.length > 0;
-  if (!ok) throw new Hold("lossy_entry", location, "location does not end in a package name");
+  if (!ok) throw hold("lossy_entry", location, "location does not end in a package name");
   return name;
 }
 
 function checkLocation(location: string, limits: NpmGraphLimits): void {
   const segments = location.split("/");
   if (location.startsWith("/") || location.includes("\\") || segments.some((s) => s === "" || s === ".")) {
-    throw new Hold("lossy_entry", location, "not a relative package location");
+    throw hold("lossy_entry", location, "not a relative package location");
   }
   if (segments.filter((s) => s === "node_modules").length > limits.maxDepth) {
-    throw new Hold("too_deep", location, `more than ${limits.maxDepth} nested node_modules levels`);
+    throw hold("too_deep", location, `more than ${limits.maxDepth} nested node_modules levels`);
   }
 }
 
@@ -225,7 +221,7 @@ function remoteSource(resolved: string, name: string, at: string): DependencySou
   if (resolved.startsWith("file:")) return { kind: "file", ref: resolved, credentials: false };
   const git = resolved.startsWith("git+") || resolved.startsWith("git:") || resolved.startsWith("github:");
   const parsed = canonicalUrl(resolved.startsWith("github:") ? `git+https://github.com/${resolved.slice(7)}` : resolved);
-  if (!parsed) throw new Hold("lossy_entry", at, "resolved is not a URL, file: or git reference");
+  if (!parsed) throw hold("lossy_entry", at, "resolved is not a URL, file: or git reference");
   if (git) return { kind: "git", ref: parsed.url.href, credentials: parsed.credentials };
   const base = registryBase(parsed.url, name);
   if (base) return { kind: "registry", ref: base, credentials: parsed.credentials };
@@ -252,9 +248,9 @@ function platform(entry: Obj, at: string): NpmGraphNode["platform"] {
 
 /** Every field known and of the expected type, else a hold (the root entry too). */
 function checkEntry(entry: Json, at: string): Obj {
-  if (!isObj(entry)) throw new Hold("lossy_entry", at, "entry is not an object");
+  if (!isObj(entry)) throw hold("lossy_entry", at, "entry is not an object");
   const unknown = Object.keys(entry).find((k) => !ENTRY_KEYS.has(k));
-  if (unknown !== undefined) throw new Hold("lossy_entry", at, `unknown field ${unknown}`);
+  if (unknown !== undefined) throw hold("lossy_entry", at, `unknown field ${unknown}`);
   for (const k of STRING_KEYS) str(entry, k, at);
   flags(entry, at);
   edges(entry, at);
@@ -308,14 +304,14 @@ function markDirect(nodes: NpmGraphNode[], root: NpmGraphRoot): void {
 }
 
 function lifecycleScripts(manifest: Json): Record<string, string> {
-  if (!isObj(manifest)) throw new Hold("lossy_entry", "package.json", "manifest is not an object");
+  if (!isObj(manifest)) throw hold("lossy_entry", "package.json", "manifest is not an object");
   const scripts = manifest.scripts ?? {};
-  if (!isObj(scripts)) throw new Hold("lossy_entry", "package.json", "scripts is not an object");
+  if (!isObj(scripts)) throw hold("lossy_entry", "package.json", "scripts is not an object");
   const out: Record<string, string> = {};
   for (const name of LIFECYCLE_SCRIPTS) {
     const s = scripts[name];
     if (s === undefined) continue;
-    if (typeof s !== "string") throw new Hold("lossy_entry", "package.json", `scripts.${name} is not a string`);
+    if (typeof s !== "string") throw hold("lossy_entry", "package.json", `scripts.${name} is not a string`);
     out[name] = s;
   }
   return out;
@@ -324,42 +320,42 @@ function lifecycleScripts(manifest: Json): Record<string, string> {
 /** lockfileVersion 2's legacy tree must agree with `packages`: npm 6 installs from it. */
 function checkLegacy(tree: Json, prefix: string, depth: number, packages: Obj, budget: { left: number }, limits: NpmGraphLimits): void {
   if (tree === undefined) return;
-  if (!isObj(tree)) throw new Hold("lossy_entry", prefix || null, "legacy dependencies is not an object");
-  if (depth > limits.maxDepth) throw new Hold("too_deep", prefix, `legacy tree deeper than ${limits.maxDepth}`);
+  if (!isObj(tree)) throw hold("lossy_entry", prefix || null, "legacy dependencies is not an object");
+  if (depth > limits.maxDepth) throw hold("too_deep", prefix, `legacy tree deeper than ${limits.maxDepth}`);
   for (const [name, entry] of Object.entries(tree)) {
     budget.left -= 1;
-    if (budget.left < 0) throw new Hold("too_many_nodes", null, `legacy tree has more than ${limits.maxNodes} entries`);
+    if (budget.left < 0) throw hold("too_many_nodes", null, `legacy tree has more than ${limits.maxNodes} entries`);
     const location = `${prefix}${NM}${name}`;
     const current = packages[location];
-    if (!isObj(entry) || !isObj(current)) throw new Hold("inconsistent_lockfile", location, "legacy entry has no packages entry");
+    if (!isObj(entry) || !isObj(current)) throw hold("inconsistent_lockfile", location, "legacy entry has no packages entry");
     for (const key of ["integrity", "resolved"]) {
       if (typeof entry[key] === "string" && typeof current[key] === "string" && entry[key] !== current[key]) {
-        throw new Hold("inconsistent_lockfile", location, `legacy ${key} differs from packages`);
+        throw hold("inconsistent_lockfile", location, `legacy ${key} differs from packages`);
       }
     }
     const v = entry.version;
     if (typeof v === "string" && !v.includes(":") && typeof current.version === "string" && v !== current.version) {
-      throw new Hold("inconsistent_lockfile", location, "legacy version differs from packages");
+      throw hold("inconsistent_lockfile", location, "legacy version differs from packages");
     }
     checkLegacy(entry.dependencies, `${location}/`, depth + 1, packages, budget, limits);
   }
 }
 
 function readTop(lock: Json): { version: 2 | 3; packages: Obj; lock: Obj } {
-  if (!isObj(lock)) throw new Hold("unsupported_lockfile", null, "lockfile is not a JSON object");
+  if (!isObj(lock)) throw hold("unsupported_lockfile", null, "lockfile is not a JSON object");
   const version = lock.lockfileVersion;
-  if (version !== 2 && version !== 3) throw new Hold("unsupported_lockfile", null, `lockfileVersion ${String(version)} is not supported (2 or 3)`);
+  if (version !== 2 && version !== 3) throw hold("unsupported_lockfile", null, `lockfileVersion ${String(version)} is not supported (2 or 3)`);
   const unknown = Object.keys(lock).find((k) => !TOP_KEYS.has(k));
-  if (unknown !== undefined) throw new Hold("lossy_entry", null, `unknown top-level field ${unknown}`);
-  if (version === 3 && lock.dependencies !== undefined) throw new Hold("lossy_entry", null, "lockfileVersion 3 with a legacy dependencies tree");
-  if (!isObj(lock.packages) || !isObj(lock.packages[""])) throw new Hold("unsupported_lockfile", null, "no packages map with a root entry");
+  if (unknown !== undefined) throw hold("lossy_entry", null, `unknown top-level field ${unknown}`);
+  if (version === 3 && lock.dependencies !== undefined) throw hold("lossy_entry", null, "lockfileVersion 3 with a legacy dependencies tree");
+  if (!isObj(lock.packages) || !isObj(lock.packages[""])) throw hold("unsupported_lockfile", null, "no packages map with a root entry");
   return { version, packages: lock.packages, lock };
 }
 
 function buildGraph(lockText: string, manifestText: string | undefined, limits: NpmGraphLimits): NpmGraph {
   const { version, packages, lock } = readTop(parseJson(lockText, "lockfile", limits));
   const keys = Object.keys(packages).filter((k) => k !== "");
-  if (keys.length > limits.maxNodes) throw new Hold("too_many_nodes", null, `more than ${limits.maxNodes} packages`);
+  if (keys.length > limits.maxNodes) throw hold("too_many_nodes", null, `more than ${limits.maxNodes} packages`);
   const rootEntry = packages[""] as Obj;
   const ws = rootEntry.workspaces === undefined ? [] : strings(rootEntry.workspaces, "workspaces", "");
   checkEntry(rootEntry, "");

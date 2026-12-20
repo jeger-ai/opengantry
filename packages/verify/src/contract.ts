@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { Effect } from "effect";
 import { parseDocument } from "yaml";
-import { DependencyPolicyError, mergeDependencyPolicy, parseDependencyPolicy, type DependencyPolicy } from "#core/dependency-policy.js";
+import { isDependencyPolicyRefusal, mergeDependencyPolicy, parseDependencyPolicy, type DependencyPolicy } from "#core/dependency-policy.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { type RefusalOf, refusal } from "#core/refusal.js";
@@ -293,7 +293,7 @@ function dependencyPolicy<T>(fn: () => T): Parse<T> {
     try {
       return Effect.succeed(fn());
     } catch (err) {
-      if (err instanceof DependencyPolicyError) return invalid(err.message.startsWith("dependencies") ? err.message : `dependencies.${err.message}`);
+      if (isDependencyPolicyRefusal(err)) return invalid(err.message.startsWith("dependencies") ? err.message : `dependencies.${err.message}`);
       return Effect.die(err);
     }
   });

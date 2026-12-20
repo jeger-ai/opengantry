@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { Cause, Effect } from "effect";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { fromGantryUserError, refusal, type Refusal } from "#core/refusal.js";
+import { refusal, type Refusal } from "#core/refusal.js";
 import { type FsError, FsService, type GitService } from "#git/services.js";
 import path from "node:path";
 import YAML from "yaml";
@@ -18,7 +18,7 @@ import {
 } from "../file-merge-gxt.js";
 import { resolveMissionPathRequired } from "../mission/resolution.js";
 import { assertMissionSchemaValid } from "../mission/validator.js";
-import { assertMcpSubstrateUpgradeWritePaths, McpWriteDeniedError } from "../substrate-write-guard.js";
+import { assertMcpSubstrateUpgradeWritePaths, isMcpWriteDenied } from "../substrate-write-guard.js";
 import { loadManifestEffect } from "../manifest.js";
 import { writeSubstrateVersionFile } from "../substrate-version.js";
 import { parseUpgradePayloadFromMissionBody } from "./upgrade-plan-scaffold.js";
@@ -141,7 +141,7 @@ export function runUpgradeApply(options: RunUpgradeApplyOptions): Apply<UpgradeA
     try {
       assertMcpSubstrateUpgradeWritePaths(manifest, payload.planned_writes);
     } catch (e) {
-      if (e instanceof McpWriteDeniedError) return yield* Effect.fail(fromGantryUserError(e));
+      if (isMcpWriteDenied(e)) return yield* Effect.fail(e);
       throw e;
     }
 

@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execSync, spawn } from "node:child_process";
-import { createDraftToken, verifyDraftToken, DraftTokenError } from "#missions/draft-token.js";
+import { createDraftToken, verifyDraftToken, DraftTokenRefused } from "#missions/draft-token.js";
 import { canonicalJson } from "#core/canonical-json.js";
 import { emptyDraftTokenInterrogationFields } from "./test-fixtures.js";
 
@@ -35,7 +35,7 @@ function forge(token: string, key: Buffer, change: Record<string, unknown>): str
 // preload, so set one here too: these tests must never touch the real ~/.opengantry.
 process.env.GANTRY_STATE_DIR ||= fs.mkdtempSync(path.join(os.tmpdir(), "og-auth-state-"));
 const stateDir = (): string => process.env.GANTRY_STATE_DIR!;
-const code = (c: string) => (e: unknown) => e instanceof DraftTokenError && e.code === c;
+const code = (c: string) => (e: unknown) => e instanceof DraftTokenRefused && e.code === c;
 
 test("draft token: the key is written to the per-user state dir, never into the repository", () => {
   const dest = repo("og-auth-key-");

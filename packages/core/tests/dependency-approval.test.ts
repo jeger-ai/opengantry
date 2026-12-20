@@ -1,3 +1,5 @@
+import { isRefusal } from "../src/refusal.js";
+import { GXT_ERROR } from "../src/error-codes.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
@@ -7,7 +9,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   APPROVAL_SIGNATURE_NAMESPACE,
-  DependencyApprovalError,
   approvalSignedMessage,
   parseAllowedSigners,
   parseDependencyApproval,
@@ -80,7 +81,7 @@ function signed(key: Key, extra: Record<string, unknown> = {}): string {
 }
 
 function refused(text: string, detail: RegExp): void {
-  assert.throws(() => parseDependencyApproval(text), (e: unknown) => e instanceof DependencyApprovalError && detail.test(e.message));
+  assert.throws(() => parseDependencyApproval(text), (e: unknown) => isRefusal(e) && e.gxtCode === GXT_ERROR.PARSE_ERROR && detail.test(e.message));
 }
 
 test("dependency approval: a signed approval parses and its id is the sha256 of the signed body (MSN-0382)", () => {
