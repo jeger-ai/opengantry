@@ -71,7 +71,7 @@ function assertVerifyOptionsCompatible(options: VerifyOptions): void {
 
 async function runVerifyChangedMissions(options: VerifyOptions, reporter: Reporter): Promise<void> {
   const { root } = loadWorkspace();
-  const baseRef = options.baseRef?.trim() || resolveDefaultChangedBaseRef(root);
+  const baseRef = options.baseRef?.trim() || runBridgeSync(resolveDefaultChangedBaseRef(root), bridgePlatform());
   const missions = runBridgeSync(discoverChangedMissionFiles(root, baseRef), bridgePlatform());
   if (missions.length === 0) {
     reporter.info(`gantry verify: no changed mission files vs ${baseRef}`);

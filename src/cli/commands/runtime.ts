@@ -44,7 +44,7 @@ export function runRuntimeEnv(options: RuntimeEnvCliOptions): void {
   runUserCommand({ json: options.json }, () => {
     const workspace = loadWorkspace();
     const resolved = resolveMissionArg(workspace.root, options.mission);
-    const resolvedEnv = resolveRuntimeEnv(workspace, resolved.missionRel);
+    const resolvedEnv = runBridgeSync(resolveRuntimeEnv(workspace, resolved.missionRel), bridgePlatform());
     const payload = resolvedRuntimeEnvToJsonPayload(resolvedEnv);
     const aiderScope = options.aider
       ? runBridgeSync(writeAiderTmvcScope(workspace.root, resolvedEnv.scope.tmvcRoots), bridgePlatform()).scopeFile
@@ -93,7 +93,7 @@ export async function runRuntimeExecCommand(options: RuntimeExecCliOptions): Pro
 
   await runUserCommandAsync({ json: options.json }, async () => {
     const workspace = loadWorkspace();
-    const resolved = resolveRuntimeEnv(workspace, options.mission);
+    const resolved = runBridgeSync(resolveRuntimeEnv(workspace, options.mission), bridgePlatform());
     const result = await runBridgePromise(runRuntimeExec(workspace, {
       mission: options.mission,
       workerCommand,

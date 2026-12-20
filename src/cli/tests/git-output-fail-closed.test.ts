@@ -298,7 +298,7 @@ test("mission discovery: a failed diff or log is an error, not 'no missions chan
   assert.throws(() => runBridgeSync(discoverChangedMissionFiles(dest, base), bridgePlatform()), mentionsGit);
   setBridgePlatformForTests(null);
   inject(has("log", "--no-merges"), "fail");
-  assert.throws(() => discoverChangedMissions(dest, { baseRef: base, headRef: "HEAD" }), mentionsGit);
+  assert.throws(() => runBridgeSync(discoverChangedMissions(dest, { baseRef: base, headRef: "HEAD" }), bridgePlatform()), mentionsGit);
 });
 
 // --- ledger chain -------------------------------------------------------------------------------------------------

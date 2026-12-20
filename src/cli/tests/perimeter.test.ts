@@ -51,7 +51,7 @@ test("checkPerimeter: local mode is advisory-only (no hard fail on unsigned)", (
     "utf8",
   );
   gitCommit(root, "agent tweak manifest", "agent@test.local");
-  const result = checkPerimeter(root, manifest, { baseRef: "HEAD~1", ci: false });
+  const result = runBridgeSync(checkPerimeter(root, manifest, { baseRef: "HEAD~1", ci: false }), bridgePlatform());
   assert.equal(result.ok, true);
   assert.ok(result.advisories.length > 0 || result.violations.every((v) => v.advisoryOnly));
 });
@@ -79,7 +79,7 @@ test("checkPerimeter: CI mode fails on unsigned protected commit", () => {
     cwd: root,
     stdio: "pipe",
   });
-  const result = checkPerimeter(root, manifest, { baseRef: "HEAD~1", ci: true });
+  const result = runBridgeSync(checkPerimeter(root, manifest, { baseRef: "HEAD~1", ci: true }), bridgePlatform());
   assert.equal(result.ok, false);
   assert.ok(result.violations.some((v) => !v.advisoryOnly));
   assert.ok(result.violations.some((v) => /GXT_PERIMETER_VIOLATION/.test(v.reason)));
@@ -107,7 +107,7 @@ test("checkPerimeter: CI mode fails when unsigned commit precedes later touch on
     cwd: root,
     stdio: "pipe",
   });
-  const result = checkPerimeter(root, manifest, { baseRef: "HEAD~2", ci: true });
+  const result = runBridgeSync(checkPerimeter(root, manifest, { baseRef: "HEAD~2", ci: true }), bridgePlatform());
   assert.equal(result.ok, false);
   assert.ok(result.violations.some((v) => /GXT_PERIMETER_VIOLATION/.test(v.reason)));
 });
@@ -125,7 +125,7 @@ test("checkPerimeter: CI mode fails closed on missing base ref", () => {
   execSync('git config user.name "Teacher"', { cwd: root, stdio: "pipe" });
   execSync("git add -A", { cwd: root, stdio: "pipe" });
   execSync('git commit -m "init"', { cwd: root, stdio: "pipe" });
-  const result = checkPerimeter(root, manifest, { baseRef: "deadbeef00000000000000000000000000000000", ci: true });
+  const result = runBridgeSync(checkPerimeter(root, manifest, { baseRef: "deadbeef00000000000000000000000000000000", ci: true }), bridgePlatform());
   assert.equal(result.ok, false);
   assert.ok(result.violations.some((v) => /GXT_PERIMETER_SHALLOW_HISTORY/.test(v.reason)));
 });
@@ -144,7 +144,7 @@ function orgPerimeterRepo(prefix: string): string {
 
 test("checkPerimeter: the org floor's perimeter_protected_add protects its paths (ADR-0042, ADR-0054 decision 10)", () => {
   const root = orgPerimeterRepo("og-perim-org-");
-  const result = checkPerimeter(root, manifest, { baseRef: "HEAD~1", ci: true });
+  const result = runBridgeSync(checkPerimeter(root, manifest, { baseRef: "HEAD~1", ci: true }), bridgePlatform());
   assert.equal(result.ok, false);
   assert.ok(result.violations.some((v) => v.path === "docs/policy/x.md" && /GXT_PERIMETER_VIOLATION/.test(v.reason)));
 });
@@ -154,10 +154,10 @@ test("checkPerimeter: CI mode fails closed when the org floor cannot be read", (
   const pointer = path.join(root, REL_POLICY_POINTER_JSON);
   const doc = JSON.parse(fs.readFileSync(pointer, "utf8")) as { bundle_sha256: string };
   fs.writeFileSync(pointer, JSON.stringify({ ...doc, bundle_sha256: "0".repeat(64) }), "utf8");
-  const ci = checkPerimeter(root, manifest, { baseRef: "HEAD~1", ci: true });
+  const ci = runBridgeSync(checkPerimeter(root, manifest, { baseRef: "HEAD~1", ci: true }), bridgePlatform());
   assert.equal(ci.ok, false);
   assert.ok(ci.violations.some((v) => v.path === "(org policy)" && /org policy floor unreadable/.test(v.reason)));
-  const local = checkPerimeter(root, manifest, { baseRef: "HEAD~1", ci: false });
+  const local = runBridgeSync(checkPerimeter(root, manifest, { baseRef: "HEAD~1", ci: false }), bridgePlatform());
   assert.equal(local.ok, true);
   assert.ok(local.advisories.some((a) => /org policy floor unreadable/.test(a)));
 });
@@ -179,7 +179,7 @@ test("listCommitsTouchingPathInRange: returns all commits not just last", () => 
   execSync("git add -A", { cwd: root, stdio: "pipe" });
   execSync('git commit -m "touch2"', { cwd: root, stdio: "pipe" });
   const rel = ".gitagent/foreman/MANIFEST.json";
-  const range = listCommitsTouchingPathInRange(root, "HEAD~2", rel);
+  const range = runBridgeSync(listCommitsTouchingPathInRange(root, "HEAD~2", rel), bridgePlatform());
   assert.equal(range.ok, true);
   if (range.ok) {
     assert.equal(range.commits.length, 2);

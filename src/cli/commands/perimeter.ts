@@ -31,7 +31,7 @@ export function runPerimeter(options: PerimeterOptions): void {
     if (options.ci === true) {
       runBridgeSync(ensurePlannerAllowedSignersFile(root), bridgePlatform());
     }
-    const result = checkPerimeter(root, manifest, { baseRef, ci: options.ci === true });
+    const result = runBridgeSync(checkPerimeter(root, manifest, { baseRef, ci: options.ci === true }), bridgePlatform());
 
     if (options.json) {
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);

@@ -93,8 +93,8 @@ function fileInfoTest(
         : Effect.fail(new NotFound({ path, message: `ENOENT: ${parent(path)}` })),
     info: (path) => {
       const t = files.get(path);
-      if (t !== undefined) return Effect.succeed({ kind: "file", uid: process.getuid?.() ?? -1, size: new TextEncoder().encode(t).length });
-      return Effect.succeed(hasDir(path) ? { kind: "directory", uid: process.getuid?.() ?? -1, size: 0 } : null);
+      if (t !== undefined) return Effect.succeed({ kind: "file", uid: process.getuid?.() ?? -1, size: new TextEncoder().encode(t).length, mtimeMs: 0 });
+      return Effect.succeed(hasDir(path) ? { kind: "directory", uid: process.getuid?.() ?? -1, size: 0, mtimeMs: 0 } : null);
     },
     readTail: (path, maxBytes) => {
       const t = files.get(path);

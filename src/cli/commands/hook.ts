@@ -138,7 +138,7 @@ function governanceAdvisory(root: string, range: PushRange, changed: readonly st
   logInfo(`pre-push: ${CLI_NAME} perimeter (advisory)`);
   advisory(() => {
     const { manifest } = loadWorkspace();
-    const result = checkPerimeter(root, manifest, { baseRef: range.base, ci: false });
+    const result = runBridgeSync(checkPerimeter(root, manifest, { baseRef: range.base, ci: false }), bridgePlatform());
     for (const a of result.advisories) logWarn(a);
     for (const v of result.violations) logWarn(v.reason);
   });

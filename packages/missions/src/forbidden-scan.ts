@@ -1,4 +1,5 @@
-import fs from "node:fs";
+import { Effect } from "effect";
+import { type FileInfo, type FsError, FsService } from "#git/services.js";
 import path from "node:path";
 import crypto from "node:crypto";
 import { toPosixRel } from "#core/posix-path.js";
@@ -31,78 +32,64 @@ function hashBuffer(data: Buffer): string {
   return crypto.createHash("sha256").update(data).digest("hex");
 }
 
-function hashFile(absPath: string): string {
-  const stat = fs.statSync(absPath);
-  if (stat.size > MAX_HASH_BYTES) {
+type Scan<A> = Effect.Effect<A, FsError, FsService>;
+
+/** A file's state: size and mtime from FsService.info, the hash of its bytes (MSN-0463). */
+function fileState(repoRoot: string, absPath: string, info: FileInfo): Scan<ForbiddenFileState> {
+  return Effect.gen(function* () {
+    const rel = toRepoRelativePosix(repoRoot, absPath);
     // Keep the signal deterministic while avoiding very large file reads in v1.
-    return `SKIPPED_SIZE_GT_${String(MAX_HASH_BYTES)}`;
-  }
-  return hashBuffer(fs.readFileSync(absPath));
+    const sha256 = info.size > MAX_HASH_BYTES ? `SKIPPED_SIZE_GT_${String(MAX_HASH_BYTES)}` : hashBuffer(Buffer.from(yield* (yield* FsService).readBytes(absPath)));
+    return { repoRelPath: rel, exists: true, size: info.size, mtimeMs: info.mtimeMs, sha256 };
+  });
 }
 
-function scanRootRecursive(repoRoot: string, absRoot: string, acc: Record<string, ForbiddenFileState>): void {
-  if (!fs.existsSync(absRoot)) return;
-  const stat = fs.statSync(absRoot);
-  if (stat.isFile()) {
-    const rel = toRepoRelativePosix(repoRoot, absRoot);
-    acc[rel] = {
-      repoRelPath: rel,
-      exists: true,
-      size: stat.size,
-      mtimeMs: stat.mtimeMs,
-      sha256: hashFile(absRoot),
-    };
-    return;
-  }
-  if (!stat.isDirectory()) return;
-
-  const walk = (dir: string): void => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const child = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(child);
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      const childStat = fs.statSync(child);
-      const rel = toRepoRelativePosix(repoRoot, child);
-      acc[rel] = {
-        repoRelPath: rel,
-        exists: true,
-        size: childStat.size,
-        mtimeMs: childStat.mtimeMs,
-        sha256: hashFile(child),
-      };
+function scanRootRecursive(repoRoot: string, absRoot: string, acc: Record<string, ForbiddenFileState>): Scan<void> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const root = yield* fsys.info(absRoot, { follow: true });
+    if (root === null) return;
+    if (root.kind === "file") {
+      const state = yield* fileState(repoRoot, absRoot, root);
+      acc[state.repoRelPath] = state;
+      return;
     }
-  };
-
-  walk(absRoot);
+    if (root.kind !== "directory") return;
+    const walk = (dir: string): Scan<void> =>
+      Effect.gen(function* () {
+        for (const name of yield* fsys.readDirectory(dir)) {
+          const child = path.join(dir, name);
+          const entry = yield* fsys.info(child);
+          if (entry?.kind === "directory") {
+            yield* walk(child);
+            continue;
+          }
+          if (entry?.kind !== "file") continue;
+          const state = yield* fileState(repoRoot, child, entry);
+          acc[state.repoRelPath] = state;
+        }
+      });
+    yield* walk(absRoot);
+  });
 }
 
-function snapshotForbiddenFiles(repoRoot: string, forbiddenZones: readonly string[]): Record<string, ForbiddenFileState> {
-  const files: Record<string, ForbiddenFileState> = {};
-  for (const zone of forbiddenZones) {
-    const abs = path.resolve(zone);
-    scanRootRecursive(repoRoot, abs, files);
-  }
-  return files;
+function snapshotForbiddenFiles(repoRoot: string, forbiddenZones: readonly string[]): Scan<Record<string, ForbiddenFileState>> {
+  return Effect.gen(function* () {
+    const files: Record<string, ForbiddenFileState> = {};
+    for (const zone of forbiddenZones) yield* scanRootRecursive(repoRoot, path.resolve(zone), files);
+    return files;
+  });
 }
 
-export function buildForbiddenBaseline(
-  repoRoot: string,
-  forbiddenZones: readonly string[],
-): ForbiddenScanBaseline {
-  return {
-    repoRoot,
-    files: snapshotForbiddenFiles(repoRoot, forbiddenZones),
-  };
+export function buildForbiddenBaseline(repoRoot: string, forbiddenZones: readonly string[]): Scan<ForbiddenScanBaseline> {
+  return Effect.map(snapshotForbiddenFiles(repoRoot, forbiddenZones), (files) => ({ repoRoot, files }));
 }
 
-export function detectForbiddenViolations(
-  baseline: ForbiddenScanBaseline,
-  forbiddenZones: readonly string[],
-): ForbiddenViolation[] {
-  const current = snapshotForbiddenFiles(baseline.repoRoot, forbiddenZones);
+export function detectForbiddenViolations(baseline: ForbiddenScanBaseline, forbiddenZones: readonly string[]): Scan<ForbiddenViolation[]> {
+  return Effect.map(snapshotForbiddenFiles(baseline.repoRoot, forbiddenZones), (current) => violationsOf(baseline, current));
+}
+
+function violationsOf(baseline: ForbiddenScanBaseline, current: Record<string, ForbiddenFileState>): ForbiddenViolation[] {
   const violations: ForbiddenViolation[] = [];
 
   const baseKeys = new Set(Object.keys(baseline.files));

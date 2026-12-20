@@ -133,6 +133,8 @@ export interface FileInfo {
   /** The owner's uid; -1 where the platform reports none. */
   readonly uid: number;
   readonly size: number;
+  /** Last modification, in milliseconds since the epoch (0 where the platform reports none; MSN-0463). */
+  readonly mtimeMs: number;
 }
 
 /**

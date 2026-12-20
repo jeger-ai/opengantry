@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { PlatformLive } from "#git/platform.js";
@@ -33,7 +35,7 @@ trace_rows: []
 `;
   fs.writeFileSync(path.join(dest, ".gitagent", "missions", "x.yaml"), missionYaml, "utf8");
   const manifest = loadManifest(dest);
-  const r = resolveRuntimeEnv({ root: dest, manifest }, ".gitagent/missions/x.yaml");
+  const r = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest }, ".gitagent/missions/x.yaml"), bridgePlatform());
   assert.equal(r.skill_key, "logic");
   assert.equal(r.msn_id, "MSN-0701");
   assert.match(r.executor_log, /EXECUTOR_LOG\.md$/);
@@ -65,7 +67,7 @@ trace_rows: []
   fs.writeFileSync(path.join(dest, ".gitagent", "missions", "m.yaml"), missionYaml, "utf8");
   const manifest = loadManifest(dest);
   assert.throws(
-    () => resolveRuntimeEnv({ root: dest, manifest }, ".gitagent/missions/m.yaml"),
+    () => runBridgeSync(resolveRuntimeEnv({ root: dest, manifest }, ".gitagent/missions/m.yaml"), bridgePlatform()),
     /manifest has no skill/,
   );
 });

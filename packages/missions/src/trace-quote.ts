@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import path from "node:path";
 import { LEGISLATE_TRACE_PLACEHOLDER, EXECUTOR_LOG_FILENAME } from "#core/constants.js";
 import { quoteLineNumbers, type ExecutorLogLineMap, buildExecutorLogLineMapForQuotes } from "./executor-log-line-map.js";
@@ -180,7 +182,7 @@ export function verifyTraceRows(
   const passRows = rows.filter((r) => isPassTraceRow(r.status));
 
   const quotes = passRows.map((r) => r.traceQuote);
-  const map = buildExecutorLogLineMapForQuotes(executorLogPath, quotes);
+  const map = runBridgeSync(buildExecutorLogLineMapForQuotes(executorLogPath, quotes), bridgePlatform());
 
   if (!map) {
     return {

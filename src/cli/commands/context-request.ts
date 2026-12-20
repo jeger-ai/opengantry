@@ -50,7 +50,7 @@ export function runContextRequest(options: ContextRequestCliOptions): void {
       return;
     }
 
-    const resolved = resolveRuntimeEnv(workspace, missionRel);
+    const resolved = runBridgeSync(resolveRuntimeEnv(workspace, missionRel), bridgePlatform());
     const executorLogPath = options.executorLog
       ? path.resolve(workspace.root, options.executorLog)
       : resolved.executor_log;

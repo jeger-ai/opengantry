@@ -1,9 +1,10 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import path from "node:path";
+import { Effect } from "effect";
+import type { Refusal } from "#core/refusal.js";
+import type { FsError, FsService, GitService } from "#git/services.js";
+import { gitRun, gitRunOk, trimmedOrNull } from "./git-io.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { toPosixRel } from "#core/posix-path.js";
-import { gitRevParse, gitRun, gitRunOk } from "#git/git.js";
 import { commitSubjectHasMsnPrefix, listMsnSubjectCommits, type MsnCommitRow } from "#git/msn-commits.js";
 import { listCommitChangedPaths } from "./git/git-proof.js";
 import { resolvePlannerEmails } from "./planner-identity.js";
@@ -32,11 +33,17 @@ export const SHALLOW_HISTORY_HINT =
   "Configure CI checkout with fetch-depth: 0 or fetch the base ref explicitly before running gantry perimeter --ci.";
 
 /** The perimeter law from the manifest and the org floor; an unreadable floor is an error, so callers fail closed. */
-export function perimeterLawFor(repoRoot: string, manifest: Manifest): { law: PathLaw; error: string | null } {
-  const org = runBridgeSync(resolveOrgPolicy(repoRoot), bridgePlatform());
-  if (!org.ok) return { law: perimeterLaw(manifest, null), error: `org policy floor unreadable: ${org.message}` };
-  return { law: perimeterLaw(manifest, org.bundle), error: null };
+export function perimeterLawFor(repoRoot: string, manifest: Manifest): Effect.Effect<{ law: PathLaw; error: string | null }, never, FsService> {
+  return Effect.map(resolveOrgPolicy(repoRoot), (org) =>
+    org.ok ? { law: perimeterLaw(manifest, org.bundle), error: null } : { law: perimeterLaw(manifest, null), error: `org policy floor unreadable: ${org.message}` },
+  );
 }
+
+/** The perimeter reads (MSN-0463). */
+type Perimeter<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
+
+const resolves = (repoRoot: string, ref: string): Effect.Effect<boolean, never, GitService> =>
+  Effect.map(gitRunOk(repoRoot, ["rev-parse", "--verify", `${ref}^{commit}`]), (r) => trimmedOrNull(r) !== null);
 
 export function isPerimeterProtectedPath(law: PathLaw, repoRelPath: string): boolean {
   return judgePath(law, repoRelPath)?.effect === "planner";
@@ -49,15 +56,16 @@ function shallowHistoryReason(baseRef: string, detail: string): string {
   );
 }
 
-function listChangedPathsSinceBase(repoRoot: string, baseRef: string): ChangedPathsResult {
-  if (!gitRevParse(repoRoot, baseRef)) {
+function listChangedPathsSinceBase(repoRoot: string, baseRef: string): Effect.Effect<ChangedPathsResult, never, GitService> {
+  return Effect.gen(function* () {
+  if (!(yield* resolves(repoRoot, baseRef))) {
     return {
       ok: false,
       code: GXT_ERROR.PERIMETER_SHALLOW_HISTORY,
       reason: shallowHistoryReason(baseRef, `base ref "${baseRef}" is missing or unreachable`),
     };
   }
-  const r = gitRun(repoRoot, ["diff", "--name-only", `${baseRef}...HEAD`]);
+  const r = yield* gitRun(repoRoot, ["diff", "--name-only", `${baseRef}...HEAD`]);
   if (!r.ok) {
     return {
       ok: false,
@@ -70,7 +78,8 @@ function listChangedPathsSinceBase(repoRoot: string, baseRef: string): ChangedPa
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
     .map((rel) => toPosixRel(repoRoot, path.join(repoRoot, rel)));
-  return { ok: true, paths };
+  return { ok: true, paths } satisfies ChangedPathsResult;
+  });
 }
 
 type CommitsInRangeResult =
@@ -82,15 +91,16 @@ export function listCommitsTouchingPathInRange(
   repoRoot: string,
   baseRef: string,
   repoRelPath: string,
-): CommitsInRangeResult {
-  if (!gitRevParse(repoRoot, baseRef)) {
+): Effect.Effect<CommitsInRangeResult, never, GitService> {
+  return Effect.gen(function* () {
+  if (!(yield* resolves(repoRoot, baseRef))) {
     return {
       ok: false,
       code: GXT_ERROR.PERIMETER_SHALLOW_HISTORY,
       reason: shallowHistoryReason(baseRef, `base ref "${baseRef}" is missing or unreachable`),
     };
   }
-  const r = gitRun(repoRoot, ["log", "--format=%H", `${baseRef}..HEAD`, "--", repoRelPath]);
+  const r = yield* gitRun(repoRoot, ["log", "--format=%H", `${baseRef}..HEAD`, "--", repoRelPath]);
   if (!r.ok) {
     return {
       ok: false,
@@ -102,27 +112,25 @@ export function listCommitsTouchingPathInRange(
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
-  return { ok: true, commits };
+  return { ok: true, commits } satisfies CommitsInRangeResult;
+  });
 }
 
-function lastCommitTouchingPath(repoRoot: string, repoRelPath: string): string | null {
-  const r = gitRunOk(repoRoot, ["log", "-1", "--format=%H", "HEAD", "--", repoRelPath]);
-  if (!r.ok || !r.stdout.trim()) return null;
-  return r.stdout.trim();
+function lastCommitTouchingPath(repoRoot: string, repoRelPath: string): Effect.Effect<string | null, never, GitService> {
+  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%H", "HEAD", "--", repoRelPath]), trimmedOrNull);
 }
 
-function commitRow(repoRoot: string, hash: string): MsnCommitRow | null {
-  const r = gitRunOk(repoRoot, ["log", "-1", "--format=%H%x1f%s%x1f%aE", hash]);
-  if (!r.ok) return null;
-  const parts = r.stdout.trim().split("\x1f");
-  if (parts.length < 3) return null;
-  return { hash: parts[0]!, subject: parts[1]!, authorEmail: parts[2]! };
+function commitRow(repoRoot: string, hash: string): Effect.Effect<MsnCommitRow | null, never, GitService> {
+  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%H%x1f%s%x1f%aE", hash]), (r) => {
+    if (!r.ok) return null;
+    const parts = r.stdout.trim().split("\x1f");
+    if (parts.length < 3) return null;
+    return { hash: parts[0]!, subject: parts[1]!, authorEmail: parts[2]! };
+  });
 }
 
-function signatureStatus(repoRoot: string, hash: string): string {
-  const r = gitRunOk(repoRoot, ["log", "-1", "--format=%G?", hash]);
-  if (!r.ok) return "E";
-  return r.stdout.trim() || "N";
+function signatureStatus(repoRoot: string, hash: string): Effect.Effect<string, never, GitService> {
+  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%G?", hash]), (r) => (r.ok ? r.stdout.trim() || "N" : "E"));
 }
 
 function isGoodSignature(status: string): boolean {
@@ -134,24 +142,20 @@ function findTeacherStampForPath(
   msnId: string,
   repoRelPath: string,
   plannerEmails: string[],
-): MsnCommitRow | null {
-  const rows = listMsnSubjectCommits(repoRoot, msnId);
-  for (const row of rows) {
-    if (!plannerEmails.includes(row.authorEmail.trim().toLowerCase())) continue;
-    const changed = runBridgeSync(listCommitChangedPaths(repoRoot, row.hash), bridgePlatform());
-    if (changed.some((p) => p.replace(/\\/g, "/") === repoRelPath.replace(/\\/g, "/"))) {
-      return row;
+): Perimeter<MsnCommitRow | null> {
+  return Effect.gen(function* () {
+    // listMsnSubjectCommits is the git package's MSN listing; it runs inside this Effect.
+    const rows = yield* Effect.sync(() => listMsnSubjectCommits(repoRoot, msnId));
+    for (const row of rows) {
+      if (!plannerEmails.includes(row.authorEmail.trim().toLowerCase())) continue;
+      const changed = yield* listCommitChangedPaths(repoRoot, row.hash);
+      if (changed.some((p) => p.replace(/\\/g, "/") === repoRelPath.replace(/\\/g, "/"))) return row;
     }
-  }
-  return null;
+    return null;
+  });
 }
 
-function extractMsnFromRecentCommits(repoRoot: string, hash: string): string | null {
-  const row = commitRow(repoRoot, hash);
-  if (!row) return null;
-  const m = row.subject.match(/\[(MSN-\d{4})\]/);
-  return m?.[1] ?? null;
-}
+const msnOfSubject = (row: MsnCommitRow | null): string | null => row?.subject.match(/\[(MSN-\d{4})\]/)?.[1] ?? null;
 
 interface PerimeterCheckOptions {
   baseRef: string;
@@ -165,8 +169,9 @@ function checkProtectedPathCi(
   filePath: string,
   violations: PerimeterViolation[],
   advisories: string[],
-): void {
-  const range = listCommitsTouchingPathInRange(repoRoot, baseRef, filePath);
+): Effect.Effect<void, never, GitService> {
+  return Effect.gen(function* () {
+  const range = yield* listCommitsTouchingPathInRange(repoRoot, baseRef, filePath);
   if (!range.ok) {
     violations.push({
       path: filePath,
@@ -186,7 +191,7 @@ function checkProtectedPathCi(
     return;
   }
   for (const commit of range.commits) {
-    const sig = signatureStatus(repoRoot, commit);
+    const sig = yield* signatureStatus(repoRoot, commit);
     if (!isGoodSignature(sig)) {
       violations.push({
         path: filePath,
@@ -204,6 +209,7 @@ function checkProtectedPathCi(
       `perimeter: ${filePath} — all ${String(range.commits.length)} commit(s) in range are signed`,
     );
   }
+  });
 }
 
 function checkProtectedPathLocal(
@@ -212,8 +218,9 @@ function checkProtectedPathLocal(
   plannerEmails: string[],
   violations: PerimeterViolation[],
   advisories: string[],
-): void {
-  const commit = lastCommitTouchingPath(repoRoot, filePath);
+): Perimeter<void> {
+  return Effect.gen(function* () {
+  const commit = yield* lastCommitTouchingPath(repoRoot, filePath);
   if (!commit) {
     violations.push({
       path: filePath,
@@ -224,7 +231,7 @@ function checkProtectedPathLocal(
     return;
   }
 
-  const row = commitRow(repoRoot, commit);
+  const row = yield* commitRow(repoRoot, commit);
   if (!row) {
     violations.push({
       path: filePath,
@@ -235,13 +242,13 @@ function checkProtectedPathLocal(
     return;
   }
 
-  const msnId = extractMsnFromRecentCommits(repoRoot, commit);
+  const msnId = msnOfSubject(yield* commitRow(repoRoot, commit));
   const emailMatch =
     row.authorEmail.trim().toLowerCase() &&
     plannerEmails.includes(row.authorEmail.trim().toLowerCase());
   const subjectMatch = msnId !== null && commitSubjectHasMsnPrefix(row.subject, msnId);
   const stamp =
-    msnId !== null ? findTeacherStampForPath(repoRoot, msnId, filePath, plannerEmails) : null;
+    msnId !== null ? yield* findTeacherStampForPath(repoRoot, msnId, filePath, plannerEmails) : null;
 
   if (stamp) {
     advisories.push(
@@ -254,6 +261,7 @@ function checkProtectedPathLocal(
       `email match=${String(emailMatch)}, subject MSN match=${String(subjectMatch)}. ` +
       `Local checks are forgeable; push triggers CI signature enforcement.`,
   );
+  });
 }
 
 /** A check that cannot run: CI fails closed, a local run reports it as an advisory. */
@@ -266,25 +274,26 @@ export function checkPerimeter(
   repoRoot: string,
   manifest: Manifest,
   options: PerimeterCheckOptions,
-): PerimeterCheckResult {
-  const changedResult = listChangedPathsSinceBase(repoRoot, options.baseRef);
+): Perimeter<PerimeterCheckResult> {
+  return Effect.gen(function* () {
+  const changedResult = yield* listChangedPathsSinceBase(repoRoot, options.baseRef);
   if (!changedResult.ok) return preconditionFailed("(range)", changedResult.reason, options.ci);
-  const perimeter = perimeterLawFor(repoRoot, manifest);
+  const perimeter = yield* perimeterLawFor(repoRoot, manifest);
   if (perimeter.error !== null) return preconditionFailed("(org policy)", perimeter.error, options.ci);
   const protectedChanged = changedResult.paths.filter((p) => isPerimeterProtectedPath(perimeter.law, p));
   if (protectedChanged.length === 0) {
     return { ok: true, violations: [], advisories: [] };
   }
 
-  const plannerEmails = runBridgeSync(resolvePlannerEmails(repoRoot), bridgePlatform()).emails;
+  const plannerEmails = (yield* resolvePlannerEmails(repoRoot)).emails;
   const violations: PerimeterViolation[] = [];
   const advisories: string[] = [];
 
   for (const filePath of protectedChanged) {
     if (options.ci === true) {
-      checkProtectedPathCi(repoRoot, options.baseRef, filePath, violations, advisories);
+      yield* checkProtectedPathCi(repoRoot, options.baseRef, filePath, violations, advisories);
     } else {
-      checkProtectedPathLocal(repoRoot, filePath, plannerEmails, violations, advisories);
+      yield* checkProtectedPathLocal(repoRoot, filePath, plannerEmails, violations, advisories);
     }
   }
 
@@ -293,5 +302,6 @@ export function checkPerimeter(
     ok: hardFailures.length === 0,
     violations,
     advisories,
-  };
+  } satisfies PerimeterCheckResult;
+  });
 }

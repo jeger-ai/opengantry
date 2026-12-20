@@ -100,7 +100,7 @@ export function makeFsSync(): FsService["Service"] {
       orAbsent(
         attempt(path, () => {
           const s = options.follow === true ? fs.statSync(path) : fs.lstatSync(path);
-          return { kind: kindOf(s), uid: s.uid, size: s.size };
+          return { kind: kindOf(s), uid: s.uid, size: s.size, mtimeMs: s.mtimeMs };
         }),
       ),
     readTail: (path, maxBytes) =>
@@ -240,7 +240,7 @@ export const FsAsyncLive = Layer.effect(
       info: (path, options = {}) =>
         orAbsent(
           (options.follow === true ? fsys.stat(path) : fsys.lstat(path)).pipe(
-            Effect.map((i) => ({ kind: PLATFORM_KIND[i.type] ?? "other", uid: i.uid._tag === "Some" ? i.uid.value : -1, size: Number(i.size) })),
+            Effect.map((i) => ({ kind: PLATFORM_KIND[i.type] ?? "other", uid: i.uid._tag === "Some" ? i.uid.value : -1, size: Number(i.size), mtimeMs: i.mtime._tag === "Some" ? i.mtime.value.getTime() : 0 })),
             Effect.mapError((e) => fromPlatform(path, e)),
           ),
         ),

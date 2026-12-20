@@ -46,7 +46,7 @@ export type RuntimeExecMcpResult =
 export function handleRuntimeEnv(missionFilePath: string): RuntimeEnvMcpResult {
   try {
     const workspace = loadWorkspace();
-    const resolved = resolveRuntimeEnv(workspace, missionFilePath);
+    const resolved = runBridgeSync(resolveRuntimeEnv(workspace, missionFilePath), bridgePlatform());
     return {
       status: "ok",
       env: resolvedRuntimeEnvToJsonPayload(resolved),
@@ -82,7 +82,7 @@ export type RuntimeExecMcpInput = {
 export async function handleRuntimeExec(input: RuntimeExecMcpInput): Promise<RuntimeExecMcpResult> {
   try {
     const workspace = loadWorkspace();
-    const resolved = resolveRuntimeEnv(workspace, input.mission_file_path);
+    const resolved = runBridgeSync(resolveRuntimeEnv(workspace, input.mission_file_path), bridgePlatform());
     const result = await runBridgePromise(runRuntimeExec(workspace, {
       mission: input.mission_file_path,
       workerCommand: input.command,
@@ -92,7 +92,7 @@ export async function handleRuntimeExec(input: RuntimeExecMcpInput): Promise<Run
     }), PlatformLive);
 
     if (result.status !== "success") {
-      const payload = writeAgentErrorPayload(workspace.root, resolved, result);
+      const payload = runBridgeSync(writeAgentErrorPayload(workspace.root, resolved, result), bridgePlatform());
       return {
         status: result.status,
         exit_code: result.exitCode,

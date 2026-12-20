@@ -1,4 +1,6 @@
-import fs from "node:fs";
+import { Effect } from "effect";
+import type { FsError, FsService } from "#git/services.js";
+import { textIfPresent } from "./git-io.js";
 
 /** Quote substring → 1-based line numbers where it appears (built in one pass). */
 export interface ExecutorLogLineMap {
@@ -11,9 +13,11 @@ export interface ExecutorLogLineMap {
 export function buildExecutorLogLineMapForQuotes(
   executorLogPath: string,
   quotes: string[],
-): ExecutorLogLineMap | null {
-  if (!fs.existsSync(executorLogPath)) return null;
-  const content = fs.readFileSync(executorLogPath, "utf8");
+): Effect.Effect<ExecutorLogLineMap | null, FsError, FsService> {
+  return Effect.map(textIfPresent(executorLogPath), (content) => (content === null ? null : lineMapOf(content, quotes)));
+}
+
+function lineMapOf(content: string, quotes: string[]): ExecutorLogLineMap {
   const lines = content.split(/\r?\n/);
   const quoteToLines = new Map<string, number[]>();
   const unique = [...new Set(quotes.filter((q) => q.length > 0))];
