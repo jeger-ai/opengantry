@@ -230,7 +230,7 @@ test("node import rules: node:child_process only in the platform files and the n
     }
   }
   assert.deepEqual(ruleIds(MISSIONS_FILE, `export const cp = process.getBuiltinModule("child_process");\n`), [CHILD]);
-  for (const file of ["packages/git/src/proc-service.ts", "packages/git/src/platform.ts", "packages/cage/src/cage-journal.ts", "src/cli/flows/approve-prompt.ts"]) {
+  for (const file of ["packages/git/src/proc-service.ts", "packages/git/src/platform.ts", "packages/cage/src/cage-scope.ts", "src/cli/flows/approve-prompt.ts"]) {
     assert.deepEqual(ruleIds(file, FORMS.named!("node:child_process")), [], file);
   }
 });

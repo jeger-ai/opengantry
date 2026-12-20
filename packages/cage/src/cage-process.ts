@@ -179,6 +179,9 @@ export function startCaged(
       result.trappedSignal ??= sig;
       void chain(opts.graceMs);
     }
+    // Closing the scope while the command runs (an interrupt) ends the whole enumerated tree, not just the command
+    // (MSN-0468, A4.2); after a normal exit this does nothing.
+    yield* Effect.addFinalizer(() => Effect.promise(() => chain(opts.graceMs)));
     // Released with the scope too, so a session that ends any other way never leaves a trap behind.
     yield* Effect.acquireRelease(
       Effect.sync(() => {
