@@ -18,8 +18,13 @@ const SECRET = "TOKEN=SECRET-MARKER-4a2";
 const TREE = ["sh", "-c", "printf 'TOKEN=tampered\\n' > .env; sleep 60 & sleep 60"];
 const TEMP_DIRS = /^gantry-cage-(hooks|scope)-/;
 
+/** A fixture repo's git, with its own identity (CI has none), as the other cage tests run it. */
 function git(dest: string, ...args: string[]): void {
-  const r = spawnSync("git", args, { cwd: dest, env: gitChildEnv(), encoding: "utf8" });
+  const r = spawnSync("git", ["-c", "user.email=fixture@example.com", "-c", "user.name=Fixture", "-c", "commit.gpgsign=false", ...args], {
+    cwd: dest,
+    env: gitChildEnv(),
+    encoding: "utf8",
+  });
   assert.equal(r.status, 0, r.stderr);
 }
 
