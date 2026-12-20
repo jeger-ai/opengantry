@@ -1,4 +1,6 @@
 import { withCageReadFile } from "./cage-write-path.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { trustedCageGit, hostCageConfigCommitted } from "./cage-host-git.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -184,7 +186,7 @@ export function loadCageConfig(root: string): CageConfig {
 export function cageConfigCommitted(root: string): boolean | null {
   const host = trustedCageGit(root);
   if (host) return withCageReadFile(path.join(root, CAGE_CONFIG_FILE), fd =>
-    hostCageConfigCommitted(host, CAGE_CONFIG_FILE, fs.readFileSync(fd)));
+    runBridgeSync(hostCageConfigCommitted(host, CAGE_CONFIG_FILE, fs.readFileSync(fd)), bridgePlatform()));
   const tracked = gitRun(root, ["ls-files", "--", CAGE_CONFIG_FILE]);
   if (!tracked.ok) return null;
   if (!tracked.stdout.trim()) return false;

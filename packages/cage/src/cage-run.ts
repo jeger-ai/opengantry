@@ -1,4 +1,7 @@
-import { trustedCageGit, withHostCageLock } from "./cage-host-git.js";
+import { Effect } from "effect";
+import { runBridgePromise } from "#core/run-bridge.js";
+import { PlatformLive } from "#git/platform.js";
+import { hostCageLock, trustedCageGit } from "./cage-host-git.js";
 import fs from "node:fs";
 import path from "node:path";
 import { getRepoRoot } from "#git/git.js";
@@ -194,35 +197,44 @@ async function runSession(
   });
   // The session marker lets setup-only commands (cage suggest) refuse to run inside the cage.
   const graceMs = opts.haltGraceMs ?? CAGE_DEFAULT_HALT_GRACE_MS;
-  const child = startCaged(opts.command, s.cwd, { ...guard?.env, [CAGE_SESSION_ENV]: "1" }, { graceMs, interactive: opts.interactive });
-  // Journal the command and its descendants so a kill -9 on the wrapper can be cleaned up next time.
-  journal.refreshPids(child.pid);
-  const pidTimer = setInterval(() => journal.refreshPids(child.pid), Math.max(s.intervalMs, CAGE_JOURNAL_PID_REFRESH_MIN_MS));
-  pidTimer.unref();
-  const contestLimit = resolveContestLimit(opts, plan);
-  const watcher =
-    s.watch && log
-      ? startCageWatch({
-          plan,
-          baseline: before,
-          snapshotOptions: s.snap,
-          intervalMs: s.intervalMs,
-          log,
-          bell: opts.bell,
-          contestLimit: contestLimit > 0 ? contestLimit : CAGE_CONTEST_LIMIT,
-          onHalt: contestLimit > 0 ? () => void child.terminate(graceMs) : undefined,
-        })
-      : null;
-  try {
-    const proc = await child.done;
-    // After a halt or a trapped signal, wait for the whole tree to be gone before the exit diff.
-    await child.settled();
-    return { proc, trappedSignal: child.trappedSignal, live: watcher?.stop() ?? null, log, guarded: guard !== null, contestLimit };
-  } finally {
-    clearInterval(pidTimer);
-    watcher?.stop();
-    guard?.dispose();
-  }
+  // MSN-0467 (S4.1): the command runs in one scope with its signal traps; cage-run itself ports in S4.2.
+  return runBridgePromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const child = yield* startCaged(opts.command, s.cwd, { ...guard?.env, [CAGE_SESSION_ENV]: "1" }, { graceMs, interactive: opts.interactive });
+        // Journal the command and its descendants so a kill -9 on the wrapper can be cleaned up next time.
+        journal.refreshPids(child.pid);
+        const pidTimer = setInterval(() => journal.refreshPids(child.pid), Math.max(s.intervalMs, CAGE_JOURNAL_PID_REFRESH_MIN_MS));
+        pidTimer.unref();
+        const contestLimit = resolveContestLimit(opts, plan);
+        const watcher =
+          s.watch && log
+            ? startCageWatch({
+                plan,
+                baseline: before,
+                snapshotOptions: s.snap,
+                intervalMs: s.intervalMs,
+                log,
+                bell: opts.bell,
+                contestLimit: contestLimit > 0 ? contestLimit : CAGE_CONTEST_LIMIT,
+                onHalt: contestLimit > 0 ? () => void runBridgePromise(child.terminate(graceMs), PlatformLive) : undefined,
+              })
+            : null;
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            clearInterval(pidTimer);
+            watcher?.stop();
+            guard?.dispose();
+          }),
+        );
+        const proc = yield* child.done;
+        // After a halt or a trapped signal, wait for the whole tree to be gone before the exit diff.
+        yield* child.settled;
+        return { proc, trappedSignal: child.trappedSignal, live: watcher?.stop() ?? null, log, guarded: guard !== null, contestLimit };
+      }),
+    ),
+    PlatformLive,
+  );
 }
 
 /**
@@ -232,7 +244,10 @@ async function runSession(
  * log and the temporary hooks dir live in the OS temp dir, never in the repository.
  */
 export async function runCage(opts: CageRunOptions): Promise<CageReport> {
-  return withHostCageLock(opts.cwd ?? process.cwd(), () => runCageSession(opts));
+  return runBridgePromise(
+    Effect.scoped(Effect.flatMap(hostCageLock(opts.cwd ?? process.cwd()), () => Effect.promise(() => runCageSession(opts)))),
+    PlatformLive,
+  );
 }
 
 async function runCageSession(opts: CageRunOptions): Promise<CageReport> {
