@@ -3,7 +3,6 @@
 // until S4.3 ports them; the snapshot, revert and plan modules it calls are still synchronous (S4.2b, S4.3, S4.5).
 import { Clock, Effect } from "effect";
 import crypto from "node:crypto";
-import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runBridgeSync } from "#core/run-bridge.js";
@@ -12,14 +11,14 @@ import { bridgePlatform } from "#git/bridge-platform.js";
 import { FsService, GitService, ProcService, type FsError } from "#git/services.js";
 import { trustedCageGit } from "./cage-host-git.js";
 import { errorMessage, GantryUserError } from "#core/user-error.js";
-import { resolveCageChanges, restoreFile, restoreSymlink, type CageResolvedChange } from "./cage-revert.js";
-import { withCageWriteParent } from "./cage-write-path.js";
+import { resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect, type CageResolvedChange } from "./cage-revert.js";
+import { pinnedCageParent } from "./cage-write-path.js";
 import { buildCagePlan } from "./cage-rules.js";
 import { listCageScopeTree } from "./cage-scope.js";
 import {
   addCageScopeEntries,
-  diffCageSnapshots,
-  takeCageSnapshot,
+  diffCageSnapshotsEffect,
+  takeCageSnapshotEffect,
   type CageEntry,
   type CageSnapshot,
   type CageSnapshotOptions,
@@ -396,20 +395,20 @@ function recoveryFailed(dir: string, detail: string): GantryUserError {
 }
 
 /** Reestablish the recorded config before any code opens its working-tree path. */
-function restoreJournalConfig(root: string, dir: string, baseline: CageSnapshot): void {
+function restoreJournalConfig(root: string, dir: string, baseline: CageSnapshot): Effect.Effect<void, Refusal, FsService> {
   const file = path.join(root, ".cage.yaml");
   const config = baseline.entries.get(file);
-  try {
-    withCageWriteParent(file, false, (target) => {
-      if (!config) fs.rmSync(target, { force: true });
-      else if (config.type === "symlink" && config.linkTarget !== null) restoreSymlink(target, config.linkTarget);
-      else if (config.bytes) restoreFile(target, config, config.bytes);
-      else throw corrupt(dir, "missing baseline for .cage.yaml");
-    });
-  } catch (err) {
-    if (err instanceof GantryUserError) throw err;
-    throw recoveryFailed(dir, `.cage.yaml: ${errorMessage(err)}`);
-  }
+  const restore = Effect.scoped(
+    Effect.gen(function* () {
+      const target = yield* pinnedCageParent(file, false);
+      if (!config) return yield* (yield* FsService).remove(target);
+      if (config.type === "symlink" && config.linkTarget !== null) return yield* restoreSymlinkEffect(target, config.linkTarget);
+      if (config.bytes) return yield* restoreFileEffect(target, config, config.bytes);
+      return yield* Effect.fail(corrupt(dir, "missing baseline for .cage.yaml"));
+    }),
+  );
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a corrupt journal stays that refusal; a file-system failure is the recovery refusal, as the catch was
+  return Effect.catch(restore, (err) => Effect.fail(isRefusal(err) ? err : recoveryFailed(dir, `.cage.yaml: ${errorMessage(err)}`)));
 }
 
 /**
@@ -430,14 +429,15 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
     }
     const baseline = yield* loadBaseline(dir, m);
     const orphansKilled = yield* killOrphans(dir);
-    const restored = yield* syncStep(() => {
-      restoreJournalConfig(root, dir, baseline);
-      const plan = buildCagePlan(root, { overrides: m.overrides, lockDeps: m.lock_deps === true, allowOnly: m.allow_only });
-      if (m.scope_tree && plan.scope) addCageScopeEntries(plan, baseline.entries, listCageScopeTree(root, m.scope_tree));
+    yield* restoreJournalConfig(root, dir, baseline);
+    const plan = yield* syncStep(() => {
+      const law = buildCagePlan(root, { overrides: m.overrides, lockDeps: m.lock_deps === true, allowOnly: m.allow_only });
+      if (m.scope_tree && law.scope) addCageScopeEntries(law, baseline.entries, listCageScopeTree(root, m.scope_tree));
       for (const rel of m.scope_deleted ?? []) baseline.entries.delete(path.join(root, rel));
-      const current = takeCageSnapshot(plan, { ...snap, keepBytes: false, scopeBaselineTree: m.scope_tree });
-      return resolveCageChanges(diffCageSnapshots(baseline, current), { reportOnly: false });
+      return law;
     });
+    const current = yield* takeCageSnapshotEffect(plan, { ...snap, keepBytes: false, scopeBaselineTree: m.scope_tree });
+    const restored = yield* resolveCageChangesEffect(yield* diffCageSnapshotsEffect(baseline, current), { reportOnly: false });
     const failed = restored.filter((change) => change.outcome === "revert_failed" || change.outcome === "detect_only");
     if (failed.length) return yield* Effect.fail(recoveryFailed(dir, failed.map((change) => `${change.rel}: ${change.errorCode ?? change.outcome}`).join(", ")));
     yield* (yield* FsService).remove(dir, { recursive: true });

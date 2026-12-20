@@ -1,12 +1,13 @@
 // MSN-0415 (#400 S1.4, G11): test layers for ProcService, FsService and GitService. Only tests import from testing/
 // (OWNER-TESTING-LAYERS), and no tarball ships it (A1.10). They pass the same contract suite as the live layers
 // (packages/git/tests/platform-contract.test.ts).
+import { createHash } from "node:crypto";
 import { Effect, Layer, type Scope, Stream } from "effect";
 import { ClockSyncLive } from "../clock-sync.js";
 import { FsSyncLive } from "../fs-service.js";
 import { GitServiceLive } from "../git-service.js";
 import { makeProcSync, type SpawnSyncFn } from "../proc-service.js";
-import { FsService, Locked, NotFound, ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, type ProcResult, ProcService } from "../services.js";
+import { FsFailed, FsService, Locked, NotFound, ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, type ProcResult, ProcService } from "../services.js";
 
 /** What a scripted child does: exit with output, break, or run until killed. */
 export type ProcScript = (command: string, args: ReadonlyArray<string>, options: ProcOptions) => ProcResult | { readonly broken: string } | { readonly runsUntilKilled: true };
@@ -93,8 +94,8 @@ function fileInfoTest(
         : Effect.fail(new NotFound({ path, message: `ENOENT: ${parent(path)}` })),
     info: (path) => {
       const t = files.get(path);
-      if (t !== undefined) return Effect.succeed({ kind: "file", uid: process.getuid?.() ?? -1, size: new TextEncoder().encode(t).length, mtimeMs: 0 });
-      return Effect.succeed(hasDir(path) ? { kind: "directory", uid: process.getuid?.() ?? -1, size: 0, mtimeMs: 0 } : null);
+      if (t !== undefined) return Effect.succeed({ kind: "file", uid: process.getuid?.() ?? -1, size: new TextEncoder().encode(t).length, mtimeMs: 0, mode: 0o644 });
+      return Effect.succeed(hasDir(path) ? { kind: "directory", uid: process.getuid?.() ?? -1, size: 0, mtimeMs: 0, mode: 0o755 } : null);
     },
     readTail: (path, maxBytes) => {
       const t = files.get(path);
@@ -188,6 +189,20 @@ export function FsTest(files: Map<string, string> = new Map()): Layer.Layer<FsSe
         if (!hasDir(path)) return Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }));
         const names = [...files.keys(), ...dirs].filter((k) => parent(k) === path).map((k) => k.slice(path.length + 1));
         return Effect.succeed([...new Set(names)].sort());
+      },
+      // No links in the map: every entry is a file or a directory (MSN-0469).
+      readDirectoryEntries: (path) => {
+        if (!hasDir(path)) return Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }));
+        const names = [...new Set([...files.keys(), ...dirs].filter((k) => parent(k) === path))];
+        return Effect.succeed(names.map((k) => ({ name: k.slice(path.length + 1), kind: files.has(k) ? ("file" as const) : ("directory" as const) })));
+      },
+      readLink: (path) => Effect.fail(new FsFailed({ path, message: `EINVAL: ${path} is not a symbolic link` })),
+      makeSymlink: (_target, path) => Effect.fail(new FsFailed({ path, message: `ENOTSUP: FsTest holds no symbolic links` })),
+      openRegularScoped: (path) => {
+        const t = files.get(path);
+        if (t === undefined) return Effect.fail(new NotFound({ path, message: `ENOENT: ${path}` }));
+        const bytes = new TextEncoder().encode(t);
+        return Effect.succeed({ size: bytes.length, mode: 0o644, read: Effect.succeed(bytes), sha256: Effect.sync(() => createHash("sha256").update(bytes).digest("hex")) });
       },
       writeAtomic: (path, data) =>
         hasDir(parent(path)) ? Effect.sync(() => void files.set(path, text(data))) : Effect.fail(new NotFound({ path, message: `ENOENT: ${parent(path)}` })),
