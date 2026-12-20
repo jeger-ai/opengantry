@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0465",
+  "mission_path": ".gitagent/missions/MSN-0465.s3-8a-error-classes-and-rules.yaml",
+  "head": "66333190e46549972a4b2e933288d1906474f0f6",
+  "tree": "66a5d80dd8b8f19d27b8c3bb35aa30c7d5ea4c12",
+  "law_sha256": "08739810da6c46295bcb476d52bbccfe847676f641fe67b39b2f2ff102583408",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "npm run lint && npm run build && node --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import ./dist/cli/tests/test-tmpdir-setup.js --test \"dist/cli/tests/**/*.test.js\" && npm run test:packages && npm run test:cage && npm run test:verify && npm run pack:check && npm run test:conformance && node scripts/conformance-ledger-check.mjs origin/release/5.0 && node dist/cli/index.js arch check",
+      "exit": 0,
+      "duration_ms": 339468,
+      "output_sha256": "a8692f4122fe9b0cb29d53e2814bc65cbd9515c285116ad5b8a1f64b63d2d551"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-12-20T12:47:28.814Z"
+}
