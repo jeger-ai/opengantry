@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -22,7 +24,7 @@ test("mergeGxtFragment: creates target and appends descriptive headerComment", (
     const fragment = path.join(dir, "fragment.gxt");
     fs.writeFileSync(fragment, "EXECUTOR_LOG.md\n", "utf8");
 
-    mergeGxtFragment(dir, ".prettierignore", fragment, HEADER);
+    runBridgeSync(mergeGxtFragment(dir, ".prettierignore", fragment, HEADER), bridgePlatform());
 
     const written = fs.readFileSync(path.join(dir, ".prettierignore"), "utf8");
     assert.match(written, new RegExp(HEADER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
@@ -35,10 +37,10 @@ test("mergeGxtFragment: idempotent on second call", () => {
     const fragment = path.join(dir, "fragment.gxt");
     fs.writeFileSync(fragment, "EXECUTOR_LOG.md\n", "utf8");
 
-    mergeGxtFragment(dir, ".prettierignore", fragment, HEADER);
+    runBridgeSync(mergeGxtFragment(dir, ".prettierignore", fragment, HEADER), bridgePlatform());
     const afterFirst = fs.readFileSync(path.join(dir, ".prettierignore"), "utf8");
 
-    mergeGxtFragment(dir, ".prettierignore", fragment, HEADER);
+    runBridgeSync(mergeGxtFragment(dir, ".prettierignore", fragment, HEADER), bridgePlatform());
     const afterSecond = fs.readFileSync(path.join(dir, ".prettierignore"), "utf8");
 
     assert.equal(afterSecond, afterFirst);
@@ -52,7 +54,7 @@ test("mergeGxtFragment: preserves unrelated user lines", () => {
     const fragment = path.join(dir, "fragment.gxt");
     fs.writeFileSync(fragment, "EXECUTOR_LOG.md\n", "utf8");
 
-    mergeGxtFragment(dir, ".prettierignore", fragment, HEADER);
+    runBridgeSync(mergeGxtFragment(dir, ".prettierignore", fragment, HEADER), bridgePlatform());
 
     const written = fs.readFileSync(target, "utf8");
     assert.match(written, /^dist\/$/m);
@@ -62,7 +64,7 @@ test("mergeGxtFragment: preserves unrelated user lines", () => {
 
 test("mergeGxtFragment: no-op when fragment missing", () => {
   withTempDir((dir) => {
-    mergeGxtFragment(dir, ".prettierignore", path.join(dir, "missing.gxt"), HEADER);
+    runBridgeSync(mergeGxtFragment(dir, ".prettierignore", path.join(dir, "missing.gxt"), HEADER), bridgePlatform());
     assert.equal(fs.existsSync(path.join(dir, ".prettierignore")), false);
   });
 });
@@ -74,7 +76,7 @@ test("mergeGxtFragment: comment false-positive does not skip active rule", () =>
     const fragment = path.join(dir, "fragment.gxt");
     fs.writeFileSync(fragment, "EXECUTOR_LOG.md\n", "utf8");
 
-    mergeGxtFragment(dir, ".prettierignore", fragment, HEADER);
+    runBridgeSync(mergeGxtFragment(dir, ".prettierignore", fragment, HEADER), bridgePlatform());
 
     const written = fs.readFileSync(target, "utf8");
     assert.match(written, /^# add EXECUTOR_LOG\.md later$/m);

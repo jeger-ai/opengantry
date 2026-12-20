@@ -100,6 +100,8 @@ export const REFUSAL_FAMILY = {
   [E.ARCH_POINTER_INVALID]: "LawRefusal",
   [E.ARCH_CREDENTIAL_INVALID]: "InputRefusal",
   [E.TEMPLATES_MISSING]: "InputRefusal",
+  [E.MANIFEST_MISSING]: "LawRefusal",
+  [E.MSN_BAND_FULL]: "MissionRefusal",
 } as const satisfies Record<GxtErrorCode, string>;
 
 type Family = typeof REFUSAL_FAMILY;

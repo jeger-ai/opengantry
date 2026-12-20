@@ -61,7 +61,7 @@ function advisory(fn: () => void): void {
 /** The shim sets GANTRY_HOOK_REQUIRE_PIN=1 when it runs an installed gantry: then only the pinned version runs (MSN-0381). */
 export function pinnedHook<A extends unknown[]>(name: string, run: (...args: A) => unknown): (...args: A) => Promise<void> {
   return async (...args: A) => {
-    const verdict = process.env.GANTRY_HOOK_REQUIRE_PIN === "1" ? hookPinVerdict(getRepoRoot(), CLI_VERSION) : { ok: true as const };
+    const verdict = process.env.GANTRY_HOOK_REQUIRE_PIN === "1" ? runBridgeSync(hookPinVerdict(getRepoRoot(), CLI_VERSION), bridgePlatform()) : { ok: true as const };
     if (verdict.ok) await run(...args);
     else {
       logError(`${name}: refused: ${verdict.message}`);

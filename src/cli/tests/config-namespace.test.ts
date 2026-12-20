@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ENV_PLANNER_EMAILS, GIT_CONFIG_PLANNER_EMAILS, readGantryEnv, readGantryGitConfig } from "#missions/config-namespace.js";
@@ -21,7 +23,7 @@ test("readGantryGitConfig: gantry.* only; no legacy key is read", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ns-"));
   execSync("git init", { cwd: dest, stdio: "pipe" });
   execSync('git config other.plannerEmails "legacy@example.com"', { cwd: dest, stdio: "pipe" });
-  assert.equal(readGantryGitConfig(dest, "plannerEmails"), null);
+  assert.equal(runBridgeSync(readGantryGitConfig(dest, "plannerEmails"), bridgePlatform()), null);
   execSync('git config gantry.plannerEmails "new@example.com"', { cwd: dest, stdio: "pipe" });
-  assert.equal(readGantryGitConfig(dest, "plannerEmails"), "new@example.com");
+  assert.equal(runBridgeSync(readGantryGitConfig(dest, "plannerEmails"), bridgePlatform()), "new@example.com");
 });

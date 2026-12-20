@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -114,11 +116,11 @@ test("ensurePlannerAllowedSignersFile: sets gpg.ssh.allowedSignersFile when pub 
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-allowed-signers-"));
   fs.writeFileSync(path.join(dest, "README.md"), "init\n", "utf8");
   gitInitCommit(dest, "init", PLANNER_EMAIL);
-  const missing = ensurePlannerAllowedSignersFile(dest);
+  const missing = runBridgeSync(ensurePlannerAllowedSignersFile(dest), bridgePlatform());
   assert.equal(missing.present, false);
   fs.mkdirSync(path.join(dest, ".gitagent/foreman"), { recursive: true });
   fs.writeFileSync(path.join(dest, REL_PLANNER_SIGNING_PUB), "planner@test.local ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFake\n", "utf8");
-  const set = ensurePlannerAllowedSignersFile(dest);
+  const set = runBridgeSync(ensurePlannerAllowedSignersFile(dest), bridgePlatform());
   assert.equal(set.present, true);
   assert.equal(set.configured, true);
   assert.equal(set.path, REL_PLANNER_SIGNING_PUB);

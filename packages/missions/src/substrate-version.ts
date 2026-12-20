@@ -1,5 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
+import { Clock, Effect } from "effect";
+import type { Refusal } from "#core/refusal.js";
+import { type FsError, FsService } from "#git/services.js";
+import { exists, textIfPresent } from "./git-io.js";
 import { fromPosix } from "#core/posix-path.js";
 import { loadIntegrationCompat } from "./integration-compat.js";
 
@@ -61,48 +64,39 @@ export function compareSemver(a: string, b: string): number {
   return Math.sign(ra.length - rb.length);
 }
 
-function readRepoCompatVersion(repoRoot: string): string | null {
-  const compatPath = path.join(repoRoot, "integrations/compatibility.json");
-  if (!fs.existsSync(compatPath)) return null;
-  try {
-    const raw = JSON.parse(fs.readFileSync(compatPath, "utf8")) as { opengantry_version?: string };
-    return typeof raw.opengantry_version === "string" && raw.opengantry_version.length > 0
-      ? raw.opengantry_version
-      : null;
-  } catch {
-    return null;
-  }
+/** `opengantry_version` of a JSON file, or null when it is absent, unreadable, not JSON or has none. */
+function versionIn(abs: string): Effect.Effect<string | null, never, FsService> {
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable version file reads as no version, as the catch did
+  return Effect.map(Effect.orElseSucceed(textIfPresent(abs), () => null), (text) => {
+    if (text === null) return null;
+    try {
+      const v = (JSON.parse(text) as { opengantry_version?: unknown } | null)?.opengantry_version;
+      return typeof v === "string" && v.length > 0 ? v : null;
+    } catch {
+      return null;
+    }
+  });
 }
 
-export function readInstalledSubstrateVersion(repoRoot: string): InstalledSubstrateVersion {
-  const substratePath = path.join(repoRoot, fromPosix(REL_SUBSTRATE_VERSION));
-  if (fs.existsSync(substratePath)) {
-    try {
-      const raw = JSON.parse(fs.readFileSync(substratePath, "utf8")) as SubstrateVersionFile;
-      if (typeof raw.opengantry_version === "string" && raw.opengantry_version.length > 0) {
-        return { version: raw.opengantry_version, source: "substrate_file" };
-      }
-    } catch {
-      // fall through to legacy
-    }
-  }
+export function readInstalledSubstrateVersion(repoRoot: string): Effect.Effect<InstalledSubstrateVersion, never, FsService> {
+  return Effect.gen(function* () {
+  const fromFile = yield* versionIn(path.join(repoRoot, fromPosix(REL_SUBSTRATE_VERSION)));
+  if (fromFile) return { version: fromFile, source: "substrate_file" } satisfies InstalledSubstrateVersion;
 
-  const compatVersion = readRepoCompatVersion(repoRoot);
+  const compatVersion = yield* versionIn(path.join(repoRoot, "integrations/compatibility.json"));
   if (compatVersion) {
     return { version: compatVersion, source: "legacy_compat" };
   }
 
-  return { version: "0.0.0", source: "legacy_default" };
+  return { version: "0.0.0", source: "legacy_default" } satisfies InstalledSubstrateVersion;
+  });
 }
 
-function serializeSubstrateVersionFile(
-  version: string,
-  installedBy: string,
-): string {
+function serializeSubstrateVersionFile(version: string, installedBy: string, installedAt: string): string {
   const doc: SubstrateVersionFile = {
     schema_version: "0.1.0",
     opengantry_version: version,
-    installed_at: new Date().toISOString(),
+    installed_at: installedAt,
     installed_by: installedBy,
   };
   return `${JSON.stringify(doc, null, 2)}\n`;
@@ -112,10 +106,13 @@ export function writeSubstrateVersionFile(
   repoRoot: string,
   version: string,
   installedBy: string,
-): void {
-  const abs = path.join(repoRoot, fromPosix(REL_SUBSTRATE_VERSION));
-  fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, serializeSubstrateVersionFile(version, installedBy), "utf8");
+): Effect.Effect<void, FsError, FsService> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const abs = path.join(repoRoot, fromPosix(REL_SUBSTRATE_VERSION));
+    yield* fsys.makeDirectory(path.dirname(abs));
+    yield* fsys.writeAtomic(abs, serializeSubstrateVersionFile(version, installedBy, new Date(yield* Clock.currentTimeMillis).toISOString()));
+  });
 }
 
 export function alreadyCurrentMessage(installed: string, bundled: string, packageName: string): string {
@@ -126,11 +123,12 @@ export function alreadyCurrentMessage(installed: string, bundled: string, packag
   ].join("\n");
 }
 
-export function ensureSubstrateVersionOnInit(repoRoot: string, templatesRoot: string): void {
-  const substrateAbs = path.join(repoRoot, fromPosix(REL_SUBSTRATE_VERSION));
-  if (fs.existsSync(substrateAbs)) return;
-  const version = loadIntegrationCompat(templatesRoot).opengantry_version;
-  writeSubstrateVersionFile(repoRoot, version, "gantry init");
+export function ensureSubstrateVersionOnInit(repoRoot: string, templatesRoot: string): Effect.Effect<void, FsError | Refusal, FsService> {
+  return Effect.gen(function* () {
+    if (yield* exists(path.join(repoRoot, fromPosix(REL_SUBSTRATE_VERSION)))) return;
+    const version = (yield* loadIntegrationCompat(templatesRoot)).opengantry_version;
+    yield* writeSubstrateVersionFile(repoRoot, version, "gantry init");
+  });
 }
 
 export function legacyVersionWarning(source: SubstrateVersionSource): string | null {
@@ -166,8 +164,11 @@ function satisfiesPin(installed: string, pin: string): boolean {
  * The tracked hooks run an installed gantry, never the working tree's `dist/` (MSN-0381); this pins which one: the
  * repository's SUBSTRATE.version.json under {@link satisfiesPin}. A missing or unreadable pin refuses.
  */
-export function hookPinVerdict(repoRoot: string, cliVersion: string): HookPinVerdict {
-  const pinned = readInstalledSubstrateVersion(repoRoot);
+export function hookPinVerdict(repoRoot: string, cliVersion: string): Effect.Effect<HookPinVerdict, never, FsService> {
+  return Effect.map(readInstalledSubstrateVersion(repoRoot), (pinned) => pinVerdictOf(pinned, cliVersion));
+}
+
+function pinVerdictOf(pinned: InstalledSubstrateVersion, cliVersion: string): HookPinVerdict {
   if (pinned.source !== "substrate_file") {
     return { ok: false, message: `${REL_SUBSTRATE_VERSION} is missing or unreadable, so no gantry version is pinned for the hooks` };
   }

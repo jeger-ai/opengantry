@@ -1,8 +1,11 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import * as p from "@clack/prompts";
 import {
   INTEGRATION_IDE_KEYS,
   integrationWizardLabel,
   loadIntegrationCompat,
+  type IntegrationCompatManifest,
   type IntegrationIdeKey,
 } from "#missions/integration-compat.js";
 import {
@@ -22,7 +25,7 @@ async function promptInitIntegrations(
   repoRoot: string,
   partial: Partial<InitProfile>,
   base: InitProfile,
-  compat: ReturnType<typeof loadIntegrationCompat>,
+  compat: IntegrationCompatManifest,
 ): Promise<{ ides: IntegrationIdeKey[]; integrationsDocPath: string } | null> {
   const confirmRoot = await p.confirm({
     message: `Initialize OpenGantry in ${repoRoot}?`,
@@ -178,7 +181,7 @@ export async function runInitInteractiveWizard(
   templatesRoot: string,
   partial: Partial<InitProfile>,
 ): Promise<InitProfile | null> {
-  const compat = loadIntegrationCompat(templatesRoot);
+  const compat = runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform());
   p.intro("gantry init — OpenGantry substrate bootstrap");
 
   const base = defaultInitProfile();

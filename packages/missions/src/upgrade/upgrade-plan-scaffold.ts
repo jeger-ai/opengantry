@@ -3,8 +3,8 @@ import path from "node:path";
 import { Clock, Effect } from "effect";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
-import { refusal, type RefusalOf } from "#core/refusal.js";
-import { type FsError, FsService } from "#git/services.js";
+import { refusal, type Refusal, type RefusalOf } from "#core/refusal.js";
+import { type FsError, FsService, type GitService } from "#git/services.js";
 import YAML from "yaml";
 import { CLI_NAME } from "#core/constants.js";
 import { fromPosix, toPosixRel } from "#core/posix-path.js";
@@ -22,13 +22,13 @@ function semverSlug(version: string): string {
 }
 
 /** The upgrade mission's MSN: `explicit` when valid (else GXT_INVALID_ARGUMENT, exit 2; MSN-0459), or the next free one. */
-export function resolveUpgradeMsn(repoRoot: string, explicit?: string): Effect.Effect<string, RefusalOf<typeof GXT_ERROR.INVALID_ARGUMENT>> {
+export function resolveUpgradeMsn(repoRoot: string, explicit?: string): Effect.Effect<string, Refusal | FsError, FsService | GitService> {
   const msn = explicit?.trim();
   if (msn) {
     if (!isValidMsnId(msn)) return Effect.fail(refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} upgrade: invalid --msn (expected MSN-NNNN)`, { exitCode: EXIT_CODE.USAGE }));
     return Effect.succeed(msn);
   }
-  return Effect.sync(() => allocateMsn(repoRoot, { band: "upgrade" }));
+  return allocateMsn(repoRoot, { band: "upgrade" });
 }
 
 function upgradeTmpAbs(repoRoot: string): string {

@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -198,7 +200,7 @@ test("ensurePlannerAllowedSignersFile: sets gpg.ssh.allowedSignersFile when pub 
     "utf8",
   );
   gitInitCommit(root, "init", "teacher@test.local");
-  const result = ensurePlannerAllowedSignersFile(root);
+  const result = runBridgeSync(ensurePlannerAllowedSignersFile(root), bridgePlatform());
   assert.equal(result.present, true);
   assert.equal(result.configured, true);
   assert.equal(result.path, REL_PLANNER_SIGNING_PUB);

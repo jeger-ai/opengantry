@@ -276,7 +276,7 @@ export function checkPerimeter(
     return { ok: true, violations: [], advisories: [] };
   }
 
-  const plannerEmails = resolvePlannerEmails(repoRoot).emails;
+  const plannerEmails = runBridgeSync(resolvePlannerEmails(repoRoot), bridgePlatform()).emails;
   const violations: PerimeterViolation[] = [];
   const advisories: string[] = [];
 

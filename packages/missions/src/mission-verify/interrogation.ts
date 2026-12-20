@@ -111,12 +111,12 @@ export function resolvePlannerStampHash(
   proofMsnId: string,
   scanDepth?: number,
   missionRel?: string,
-): Effect.Effect<string | null, MissionVerifyRefusal, GitService> {
+): Effect.Effect<string | null, MissionVerifyRefusal, GitService | FsService> {
   if (missionRel) return Effect.map(findPlannerStamp(root, proofMsnId, missionRel, scanDepth), (stamp) => stamp?.hash ?? null);
-  return unported(() => {
-    const plannerEmails = resolvePlannerEmails(root).emails;
+  return Effect.gen(function* () {
+    const plannerEmails = (yield* resolvePlannerEmails(root)).emails;
     if (plannerEmails.length === 0) return null;
-    const stampRows = listMsnSubjectCommits(root, proofMsnId, resolveMsnScanDepth(scanDepth));
+    const stampRows = yield* unported(() => listMsnSubjectCommits(root, proofMsnId, resolveMsnScanDepth(scanDepth)));
     const stamp = stampRows.find((r) => plannerEmails.includes(r.authorEmail.trim().toLowerCase()));
     return stamp?.hash ?? null;
   });
@@ -131,7 +131,7 @@ interface PathDriftInput {
   scanDepth?: number;
 }
 
-function evaluatePathDrift(input: PathDriftInput): Effect.Effect<{ failures: string[]; warnings: string[] }, MissionVerifyRefusal, GitService> {
+function evaluatePathDrift(input: PathDriftInput): Effect.Effect<{ failures: string[]; warnings: string[] }, MissionVerifyRefusal, GitService | FsService> {
   const { root, manifest, mission, missionRel, msnId, scanDepth } = input;
   return Effect.gen(function* () {
     const stampHash = yield* resolvePlannerStampHash(root, msnId, scanDepth, missionRel);

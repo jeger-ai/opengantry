@@ -98,8 +98,7 @@ function stageAndPromote(repoRoot: string, payload: UpgradePayload, applyTmpRoot
     }
     for (const { staged, target } of promotions) {
       yield* fsys.makeDirectory(path.dirname(target));
-      // promoteFileAtomic ports with atomic-fs.ts (S3.7); a rejection stays its own error, as it was.
-      yield* Effect.promise(() => promoteFileAtomic(staged, target));
+      yield* promoteFileAtomic(staged, target);
     }
   });
 }
@@ -150,12 +149,12 @@ export function runUpgradeApply(options: RunUpgradeApplyOptions): Apply<UpgradeA
     const tmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_TMP));
     const applyTmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_APPLY_TMP));
     yield* Effect.ensuring(
-      Effect.flatMap(stageAndPromote(repoRoot, payload, applyTmpRoot), () => Effect.sync(() => writeSubstrateVersionFile(repoRoot, payload.to_version, "gantry upgrade --apply"))),
+      Effect.flatMap(stageAndPromote(repoRoot, payload, applyTmpRoot), () => writeSubstrateVersionFile(repoRoot, payload.to_version, "gantry upgrade --apply")),
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: cleanup is best effort and never replaces the outcome
       Effect.ignore(Effect.andThen(fsys.remove(applyTmpRoot, { recursive: true }), fsys.remove(tmpRoot, { recursive: true }))),
     );
 
-    const merged: MergedFragment[] = yield* Effect.sync(() => [mergeGitignoreFromTemplate(repoRoot, templatesRoot), mergePrettierignoreFromTemplate(repoRoot, templatesRoot)]);
+    const merged: MergedFragment[] = yield* Effect.all([mergeGitignoreFromTemplate(repoRoot, templatesRoot), mergePrettierignoreFromTemplate(repoRoot, templatesRoot)]);
     const appliedPaths = payload.planned_writes;
     const message = [
       `${CLI_NAME} upgrade: applied substrate ${payload.from_version} → ${payload.to_version}`,

@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { CLI_NAME, REL_MANIFEST_YAML } from "#core/constants.js";
 import { manifestExists } from "#missions/manifest.js";
 import { runLawFileFormDoctorChecks } from "./law-file-doctor.js";
@@ -13,7 +15,7 @@ import { runSandboxDoctorCheck } from "./sandbox-doctor.js";
 import { loadGxtConfig } from "#missions/gxt-config.js";
 
 function appendPlannerAllowlistChecks(root: string, lines: DoctorLine[], nextStep: string | null): string | null {
-  const plannerIdentity = resolvePlannerEmails(root);
+  const plannerIdentity = runBridgeSync(resolvePlannerEmails(root), bridgePlatform());
   if (plannerIdentity.emails.length > 0) {
     lines.push({
       level: "ok",
@@ -54,7 +56,7 @@ export function collectDoctorReport(root: string, manifest: Manifest, templatesR
   const lines: DoctorLine[] = [{ level: "ok", message: `repo: ${root}` }];
   let nextStep: string | null = null;
 
-  const skillSync = checkSkillManifestSync(root, manifest);
+  const skillSync = runBridgeSync(checkSkillManifestSync(root, manifest), bridgePlatform());
   if (skillSync.ok) {
     lines.push({ level: "ok", message: "manifest + skills/ Rule 4.4 sync" });
   } else {

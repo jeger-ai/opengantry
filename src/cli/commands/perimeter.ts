@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { checkPerimeter } from "#missions/perimeter.js";
 import { logError, logInfo, logWarn, setExitCode } from "../output/cli-io.js";
@@ -27,7 +29,7 @@ export function runPerimeter(options: PerimeterOptions): void {
     const { root, manifest } = loadWorkspace();
     const baseRef = resolveBaseRef(root, options.baseRef);
     if (options.ci === true) {
-      ensurePlannerAllowedSignersFile(root);
+      runBridgeSync(ensurePlannerAllowedSignersFile(root), bridgePlatform());
     }
     const result = checkPerimeter(root, manifest, { baseRef, ci: options.ci === true });
 

@@ -35,15 +35,15 @@ async function seedUpgradeRepoForPayloadTest(): Promise<string> {
     path.join(ogRoot, ".gitagent", "planner"),
     path.join(dest, ".gitagent", "planner"),
   );
-  writeSubstrateVersionFile(dest, "0.7.0", "test-fixture");
+  runBridgeSync(writeSubstrateVersionFile(dest, "0.7.0", "test-fixture"), bridgePlatform());
   fs.writeFileSync(path.join(dest, ".cursor/hooks.json"), '{"version":1,"hooks":{"stale":true}}\n', "utf8");
   return dest;
 }
 
 test("toStableUpgradePlanPayloadV1: pins schema_version", () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-stable-payload-"));
-  const bundled = loadIntegrationCompat(templatesRoot).opengantry_version;
-  writeSubstrateVersionFile(dest, bundled, "test");
+  const bundled = runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform()).opengantry_version;
+  runBridgeSync(writeSubstrateVersionFile(dest, bundled, "test"), bridgePlatform());
   const result = runBridgeSync(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: "@jeger-ai/opengantry", dryRun: true }), bridgePlatform());
   const payload = runBridgeSync(toStableUpgradePlanPayloadV1(result), bridgePlatform());
   assert.equal(payload.schema_version, STABLE_UPGRADE_PLAN_PAYLOAD_VERSION);

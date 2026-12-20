@@ -20,8 +20,8 @@ import type { IntegrationIdeKey } from "#missions/integration-compat.js";
 test("integration compat: all IDE keys have manifest entries and recipes", () => {
   const root = getRepoRoot();
   const templatesRoot = path.join(root, "templates");
-  const compat = loadIntegrationCompat(templatesRoot);
-  validateIntegrationCompat(compat);
+  const compat = runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform());
+  runBridgeSync(validateIntegrationCompat(compat), bridgePlatform());
   runBridgeSync(recipeFilesExist(templatesRoot, compat), bridgePlatform());
   for (const key of INTEGRATION_IDE_KEYS) {
     assert.ok(compat.integrations[key], key);
@@ -33,7 +33,7 @@ test("resolveAssetsFromProfile: default catalog covers all core managed paths", 
   const templatesRoot = path.join(getRepoRoot(), "templates");
   const fromCatalog = runBridgeSync(resolveAssetsFromProfile(
     defaultInitProfile(),
-    loadIntegrationCompat(templatesRoot),
+    runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform()),
     templatesRoot,
   ), bridgePlatform())
     .map((a) => a.targetPath)
@@ -52,7 +52,7 @@ test("resolveAssetsFromProfile: claude-code only skips cursor assets", () => {
     ides: ["claude-code"],
   };
   const templatesRoot = path.join(getRepoRoot(), "templates");
-  const assets = runBridgeSync(resolveAssetsFromProfile(profile, loadIntegrationCompat(templatesRoot), templatesRoot), bridgePlatform());
+  const assets = runBridgeSync(resolveAssetsFromProfile(profile, runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform()), templatesRoot), bridgePlatform());
   const targets = assets.map((a) => a.targetPath);
   assert.ok(targets.includes("CLAUDE.md"));
   assert.ok(!targets.some((t) => t.startsWith(".cursor/")));

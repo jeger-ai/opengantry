@@ -1,7 +1,7 @@
 import path from "node:path";
 import { Clock, Effect } from "effect";
 import type { Refusal } from "#core/refusal.js";
-import { type FsError, FsService } from "#git/services.js";
+import { type FsError, FsService, type GitService } from "#git/services.js";
 import { templatesMissing } from "../init/init-asset-catalog.js";
 import { CLI_NAME } from "#core/constants.js";
 import { fromPosix, toPosixRel } from "#core/posix-path.js";
@@ -38,7 +38,7 @@ import {
 } from "./upgrade-plan-types.js";
 
 function resolveUpgradeVersionGate(
-  installed: ReturnType<typeof readInstalledSubstrateVersion>,
+  installed: Effect.Success<ReturnType<typeof readInstalledSubstrateVersion>>,
   bundled: string,
   legacyWarning: string | null,
   packageName: string,
@@ -66,11 +66,12 @@ function resolveUpgradeVersionGate(
   return null;
 }
 
-export function runUpgradePlan(options: RunUpgradePlanOptions): Effect.Effect<UpgradePlanResult, Refusal | FsError, FsService> {
+export function runUpgradePlan(options: RunUpgradePlanOptions): Effect.Effect<UpgradePlanResult, Refusal | FsError, FsService | GitService> {
   return Effect.gen(function* () {
     const repoRoot = path.resolve(options.repoRoot);
     const templatesRoot = options.templatesRoot;
-    const { compat, installed } = yield* Effect.sync(() => ({ compat: loadIntegrationCompat(templatesRoot), installed: readInstalledSubstrateVersion(repoRoot) }));
+    const compat = yield* loadIntegrationCompat(templatesRoot);
+    const installed = yield* readInstalledSubstrateVersion(repoRoot);
     const bundled = compat.opengantry_version;
     const legacyWarning = legacyVersionWarning(installed.source);
 
@@ -122,7 +123,7 @@ export function runUpgradePlan(options: RunUpgradePlanOptions): Effect.Effect<Up
 
     const fsys = yield* FsService;
     const stagedHashes = yield* writeStagedFiles(repoRoot, plan.writes);
-    const merged = yield* Effect.sync(() => [mergeGitignoreFromTemplate(repoRoot, templatesRoot), mergePrettierignoreFromTemplate(repoRoot, templatesRoot)]);
+    const merged = yield* Effect.all([mergeGitignoreFromTemplate(repoRoot, templatesRoot), mergePrettierignoreFromTemplate(repoRoot, templatesRoot)]);
     const payload: UpgradePayload = {
       from_version: installed.version,
       to_version: bundled,

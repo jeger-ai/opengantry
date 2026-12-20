@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { NPM_PACKAGE_NAME } from "../version.gen.js";
 import { loadIntegrationCompat } from "#missions/integration-compat.js";
 import {
@@ -11,8 +13,8 @@ export function runSubstrateDriftDoctorChecks(
   repoRoot: string,
   templatesRoot: string,
 ): { lines: DoctorLine[]; nextStep: string | null } {
-  const installed = readInstalledSubstrateVersion(repoRoot);
-  const bundled = loadIntegrationCompat(templatesRoot).opengantry_version;
+  const installed = runBridgeSync(readInstalledSubstrateVersion(repoRoot), bridgePlatform());
+  const bundled = runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform()).opengantry_version;
   const lines: DoctorLine[] = [];
   let nextStep: string | null = null;
 
