@@ -155,7 +155,7 @@ function rootCommitRepo(prefix: string): { dest: string; sha: string } {
 
 test("trusted automation: a root commit is not eligible because every file is added, not because it touches nothing (MSN-0393)", () => {
   const { dest, sha } = rootCommitRepo("og-fc-root-");
-  const v = evaluateTrustedAutomationCommit(dest, loadManifest(dest), sha);
+  const v = runBridgeSync(evaluateTrustedAutomationCommit(dest, loadManifest(dest), sha), bridgePlatform());
   assert.equal(v.eligible, false);
   assert.match(v.reason, /root commit/);
   assert.match(v.reason, /added/);
@@ -164,7 +164,7 @@ test("trusted automation: a root commit is not eligible because every file is ad
 test("trusted automation: a failed parent read is an error, not a root commit (MSN-0393)", () => {
   const { dest, sha } = rootCommitRepo("og-fc-root-fail-");
   failGit((args) => has("rev-list", "--parents")(gitArgs(args)));
-  assert.throws(() => evaluateTrustedAutomationCommit(dest, loadManifest(dest), sha), isGitError);
+  assert.throws(() => runBridgeSync(evaluateTrustedAutomationCommit(dest, loadManifest(dest), sha), bridgePlatform()), isGitError);
 });
 
 test("trusted automation: a shallow clone's boundary commit says so, not 'root commit' (MSN-0393 review)", () => {
@@ -172,7 +172,7 @@ test("trusted automation: a shallow clone's boundary commit says so, not 'root c
   commit(origin, { ".github/workflows/ci.yml": "on: [push]\n" }, "ci: bump", BOT);
   const dest = tmp("og-fc-ta-shallow-");
   git(dest, "clone", "-q", "--depth", "1", `file://${origin}`, ".");
-  const v = evaluateTrustedAutomationCommit(dest, loadManifest(dest), git(dest, "rev-parse", "HEAD"));
+  const v = runBridgeSync(evaluateTrustedAutomationCommit(dest, loadManifest(dest), git(dest, "rev-parse", "HEAD")), bridgePlatform());
   assert.equal(v.eligible, false);
   assert.match(v.reason, /shallow boundary: fetch more history/);
   assert.doesNotMatch(v.reason, /root commit/);
@@ -196,7 +196,7 @@ function unrelatedMerge(prefix: string, files: Record<string, string>, subject: 
 
 test("ci msn-range: a root commit merged from an unrelated history is checked, not skipped as touching nothing (MSN-0393 review)", () => {
   const { dest, base, head } = unrelatedMerge("og-fc-msn-root-", { "src/evil.ts": "export const evil = 1;\n" }, "sneak in", "fixture@example.com");
-  const r = checkMsnRange(dest, loadManifest(dest), base, head);
+  const r = runBridgeSync(checkMsnRange(dest, loadManifest(dest), base, head), bridgePlatform());
   assert.equal(r.ok, false, r.lines.join("\n"));
   assert.match(r.failures.join("\n"), /subject does not start with \[MSN-NNNN\]/);
   assert.match(r.failures.join("\n"), /src\/evil\.ts/);
@@ -205,7 +205,7 @@ test("ci msn-range: a root commit merged from an unrelated history is checked, n
 test("trusted automation range: a merged root commit's actor is checked (MSN-0393 review)", () => {
   const { dest, base, head } = unrelatedMerge("og-fc-ta-range-root-", { "src/evil.ts": "export const evil = 1;\n" }, "ci: add", "intruder@example.com", WORKFLOW_RULES);
   const root = git(dest, "rev-parse", "side");
-  const v = evaluateTrustedAutomationRange(dest, loadManifest(dest), base, head);
+  const v = runBridgeSync(evaluateTrustedAutomationRange(dest, loadManifest(dest), base, head), bridgePlatform());
   assert.equal(v.eligible, false);
   // The per-commit actor check names the commit; skipped, the root commit would only reach the range-wide verdict.
   assert.equal(v.reason, `commit ${root.slice(0, 7)}: actor intruder@example.com not covered by trusted_automation policy`);

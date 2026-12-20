@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { isPathUnderRoot } from "#core/law.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -92,10 +94,10 @@ test("context-request: format and append scaffold", () => {
   });
   assert.match(line, /Context Request PENDING/);
   assert.match(line, /`docs\/FOO\.md`/);
-  appendContextRequest({
+  runBridgeSync(appendContextRequest({
     executorLogPath: logPath,
     entry: { status: "PENDING", paths: ["docs/FOO.md"], reason: "doc sync" },
-  });
+  }), bridgePlatform());
   const body = fs.readFileSync(logPath, "utf8");
   assert.match(body, /Context Request PENDING/);
 });
@@ -248,6 +250,6 @@ test("stageExecutorLogIfRequested: no stage by default", () => {
   initGitRepo(dest);
   const logPath = path.join(dest, "EXECUTOR_LOG.md");
   fs.writeFileSync(logPath, "# log\n", "utf8");
-  const r = stageExecutorLogIfRequested(dest, logPath, false);
+  const r = runBridgeSync(stageExecutorLogIfRequested(dest, logPath, false), bridgePlatform());
   assert.equal(r.staged, false);
 });

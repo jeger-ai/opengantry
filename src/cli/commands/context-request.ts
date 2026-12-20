@@ -55,7 +55,7 @@ export function runContextRequest(options: ContextRequestCliOptions): void {
       ? path.resolve(workspace.root, options.executorLog)
       : resolved.executor_log;
 
-    const line = appendContextRequest({
+    const line = runBridgeSync(appendContextRequest({
       executorLogPath,
       entry: {
         status: "PENDING",
@@ -64,13 +64,13 @@ export function runContextRequest(options: ContextRequestCliOptions): void {
         proposed: options.proposed,
         msnId: resolved.msn_id || undefined,
       },
-    });
+    }), bridgePlatform());
 
-    const stageResult = stageExecutorLogIfRequested(
+    const stageResult = runBridgeSync(stageExecutorLogIfRequested(
       workspace.root,
       executorLogPath,
       options.stageExecutorLog === true,
-    );
+    ), bridgePlatform());
 
     const executorLogRel = executorLogRepoRelative(workspace.root, executorLogPath);
 

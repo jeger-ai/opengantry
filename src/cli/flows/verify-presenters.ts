@@ -92,7 +92,7 @@ export function presentBreakGlassJson(ctx: VerifyPresentContext): VerifyPresentR
 
 export function presentBreakGlassHuman(ctx: VerifyPresentContext): VerifyPresentResult {
   const reporter = ctx.reporter;
-  const outcome = runBreakGlassAuditFlow(ctx.root, ctx.mission, ctx.options);
+  const outcome = runBridgeSync(runBreakGlassAuditFlow(ctx.root, ctx.mission, ctx.options), bridgePlatform());
   if (outcome.kind === "fail") {
     reporter.error(errorMessage(outcome.error));
     return { ok: false, exitCode: 2 };

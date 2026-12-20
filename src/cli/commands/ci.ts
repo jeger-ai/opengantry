@@ -1,4 +1,6 @@
 /** `gantry ci <check>`: the checks CI and the dev gate run (ADR-0052 step 5b; scripts/validate-gxt.sh and verify-pr-missions.sh folded in). */
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { CLI_NAME } from "#core/constants.js";
 import { logError, logInfo, setExitCode } from "../output/cli-io.js";
@@ -20,8 +22,8 @@ function resolveRange(root: string, options: CiRangeOptions): { baseSha: string;
   if (!baseRef) {
     throw new GantryUserError("INVALID_ARGUMENT", `${CLI_NAME} ci: --base <ref> is required (or BASE_SHA in the environment)`, "gantry ci <check> --base origin/main --head HEAD", 2);
   }
-  const baseSha = resolveSha(root, baseRef);
-  const headSha = resolveSha(root, headRef);
+  const baseSha = runBridgeSync(resolveSha(root, baseRef), bridgePlatform());
+  const headSha = runBridgeSync(resolveSha(root, headRef), bridgePlatform());
   if (!baseSha) throw new GantryUserError("INVALID_ARGUMENT", `${CLI_NAME} ci: invalid base ref: ${baseRef}`, undefined, 2);
   if (!headSha) throw new GantryUserError("INVALID_ARGUMENT", `${CLI_NAME} ci: invalid head ref: ${headRef}`, undefined, 2);
   return { baseSha, headSha };
@@ -39,14 +41,14 @@ export function runCiMsnRange(options: CiRangeOptions): void {
   runUserCommand({}, () => {
     const { root, manifest } = loadWorkspace();
     const { baseSha, headSha } = resolveRange(root, options);
-    present(checkMsnRange(root, manifest, baseSha, headSha));
+    present(runBridgeSync(checkMsnRange(root, manifest, baseSha, headSha), bridgePlatform()));
   });
 }
 
 export function runCiUpgradeTmp(): void {
   runUserCommand({}, () => {
     const { root } = loadWorkspace();
-    present(checkUpgradeTmp(root));
+    present(runBridgeSync(checkUpgradeTmp(root), bridgePlatform()));
   });
 }
 
@@ -59,10 +61,10 @@ export function runCiTrustedAutomation(options: CiTrustedAutomationOptions): voi
   runUserCommand({}, () => {
     const { root, manifest } = loadWorkspace();
     const verdict = options.commit?.trim()
-      ? evaluateTrustedAutomationCommit(root, manifest, resolveSha(root, options.commit.trim()) ?? options.commit.trim())
+      ? runBridgeSync(evaluateTrustedAutomationCommit(root, manifest, runBridgeSync(resolveSha(root, options.commit.trim()), bridgePlatform()) ?? options.commit.trim()), bridgePlatform())
       : (() => {
           const { baseSha, headSha } = resolveRange(root, options);
-          return evaluateTrustedAutomationRange(root, manifest, baseSha, headSha);
+          return runBridgeSync(evaluateTrustedAutomationRange(root, manifest, baseSha, headSha), bridgePlatform());
         })();
     if (verdict.eligible) {
       logInfo(verdict.reason);
@@ -78,7 +80,7 @@ export async function runCiVerifyMissions(options: CiRangeOptions): Promise<void
   await runUserCommandAsync({}, async () => {
     const { root, manifest } = loadWorkspace();
     const { baseSha, headSha } = resolveRange(root, options);
-    const outcome = missionsForRange(root, manifest, baseSha, headSha);
+    const outcome = runBridgeSync(missionsForRange(root, manifest, baseSha, headSha), bridgePlatform());
     // A range into an integration branch: its own merges are reported whatever the verdict (MSN-0432).
     if (outcome.report) logInfo([`${CLI_NAME} ci verify-missions: the range's own merges (MSN-0432)`, ...outcome.report].join("\n"));
     switch (outcome.kind) {

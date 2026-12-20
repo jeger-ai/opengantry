@@ -151,7 +151,7 @@ test("aider scope file lists roots and patches read: once", () => {
   const conf = path.join(dest, ".aider.conf.yml");
   fs.writeFileSync(conf, "read:\n  - AGENTS.md\n", "utf8");
 
-  const first = writeAiderTmvcScope(dest, ["src/cli/", "package.json"]);
+  const first = runBridgeSync(writeAiderTmvcScope(dest, ["src/cli/", "package.json"]), bridgePlatform());
   assert.equal(first.scopeFile, AIDER_TMVC_SCOPE_REL);
   assert.equal(first.confPatched, true);
   const scope = fs.readFileSync(path.join(dest, AIDER_TMVC_SCOPE_REL), "utf8");
@@ -159,7 +159,7 @@ test("aider scope file lists roots and patches read: once", () => {
   assert.match(scope, /package\.json/);
   assert.match(scope, /Do not edit paths outside these roots/);
 
-  const second = writeAiderTmvcScope(dest, ["src/cli/", "package.json"]);
+  const second = runBridgeSync(writeAiderTmvcScope(dest, ["src/cli/", "package.json"]), bridgePlatform());
   assert.equal(second.confPatched, false);
   const body = fs.readFileSync(conf, "utf8");
   assert.equal(body.split(AIDER_TMVC_SCOPE_REL).length - 1, 1);

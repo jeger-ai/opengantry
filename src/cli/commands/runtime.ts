@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { PlatformLive } from "#git/platform.js";
@@ -45,7 +47,7 @@ export function runRuntimeEnv(options: RuntimeEnvCliOptions): void {
     const resolvedEnv = resolveRuntimeEnv(workspace, resolved.missionRel);
     const payload = resolvedRuntimeEnvToJsonPayload(resolvedEnv);
     const aiderScope = options.aider
-      ? writeAiderTmvcScope(workspace.root, resolvedEnv.scope.tmvcRoots).scopeFile
+      ? runBridgeSync(writeAiderTmvcScope(workspace.root, resolvedEnv.scope.tmvcRoots), bridgePlatform()).scopeFile
       : "";
     if (aiderScope) console.error(`runtime env: wrote ${aiderScope}`);
 

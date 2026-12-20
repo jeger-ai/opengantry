@@ -1,5 +1,9 @@
 // MSN-0461 (#400 S3.7a): the git and file reads the missions top-level modules share.
 import { Effect } from "effect";
+import { CLI_NAME } from "#core/constants.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { refusal, type RefusalOf } from "#core/refusal.js";
 import { type FsError, FsService, GitService } from "#git/services.js";
 
 /** git's run as gitRunOk read it: `ok` false for a failed run and for one that did not reach an exit. */
@@ -20,3 +24,21 @@ export const exists = (abs: string): Effect.Effect<boolean, FsError, FsService> 
 /** The file's text, or null when nothing is there. */
 export const textIfPresent = (abs: string): Effect.Effect<string | null, FsError, FsService> =>
   Effect.flatMap(Effect.service(FsService), (fsys) => Effect.flatMap(fsys.stat(abs, { follow: true }), (k) => (k === null ? Effect.succeed(null) : fsys.readText(abs))));
+
+export type GitReadRefusal = RefusalOf<typeof GXT_ERROR.VERIFY_GIT_FAILED>;
+
+/**
+ * stdout of a git read that must succeed, as gitOutput: a failed or cut-short read refuses GXT_VERIFY_GIT_FAILED with
+ * gitOutput's message, at `exitCode` (the CI checks keep their exit 1; MSN-0462), never an empty listing (MSN-0389).
+ */
+export function gitOutput(root: string, args: string[], exitCode: number = EXIT_CODE.FAILURE): Effect.Effect<string, GitReadRefusal, GitService> {
+  return Effect.flatMap(Effect.service(GitService), (git) =>
+    git.output(root, args).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed git read is the one git refusal, with gitOutput's message
+      Effect.catchTags({
+        GitFailed: (e) => Effect.fail(refusal(GXT_ERROR.VERIFY_GIT_FAILED, e.message, { exitCode })),
+        GitBroken: (e) => Effect.fail(refusal(GXT_ERROR.VERIFY_GIT_FAILED, `${CLI_NAME}: git ${args.join(" ")} failed: ${e.message.trim().split("\n")[0] || "exit null"}`, { exitCode })),
+      }),
+    ),
+  );
+}
