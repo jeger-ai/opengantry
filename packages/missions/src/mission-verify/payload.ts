@@ -1,7 +1,6 @@
 // MSN-0451 (#400 S3.3a): buildVerifyResultPayload runs the Effect engine; the builders stay pure.
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { Cause, Effect, Exit } from "effect";
+import type { FsService, GitService } from "#git/services.js";
 import { runBreakGlassAuditFlow } from "../break-glass.js";
 import { toPosixRel } from "#core/posix-path.js";
 import type { Manifest } from "#core/manifest.js";
@@ -211,20 +210,20 @@ export function buildBreakGlassPayload(
   root: string,
   mission: ParsedMission,
   options: VerifyEvaluation,
-): VerifyResultPayload {
-  const outcome = runBridgeSync(runBreakGlassAuditFlow(root, mission, options), bridgePlatform());
-  if (outcome.kind === "fail") {
-    return initFailurePayload(outcome.error);
-  }
-  return {
-    status: "passed",
-    phase: "break_glass",
-    exit_code: 0,
-    msn_id: outcome.msnId,
-    mission_file_path: outcome.missionRel,
-    message: outcome.reason,
-    audit_commit: outcome.commitSha,
-  };
+): Effect.Effect<VerifyResultPayload, never, GitService | FsService> {
+  return Effect.map(runBreakGlassAuditFlow(root, mission, options), (outcome) =>
+    outcome.kind === "fail"
+      ? initFailurePayload(outcome.error)
+      : {
+          status: "passed",
+          phase: "break_glass",
+          exit_code: 0,
+          msn_id: outcome.msnId,
+          mission_file_path: outcome.missionRel,
+          message: outcome.reason,
+          audit_commit: outcome.commitSha,
+        },
+  );
 }
 
 export function buildVerifyResultPayloadFromPhaseResult(

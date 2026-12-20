@@ -7,11 +7,11 @@ import { type FsError, type FsService, GitService } from "#git/services.js";
 import { GIT_CONFIG_PLANNER_EMAILS } from "../config-namespace.js";
 import { CLI_NAME, MSN_ID_PATTERN } from "#core/constants.js";
 import { toPosixRel } from "#core/posix-path.js";
-import { listMsnSubjectCommits, resolveMsnScanDepth, type MsnCommitRow } from "#git/msn-commits.js";
+import { listMsnSubjectCommitsEffect, resolveMsnScanDepth, type MsnCommitRow } from "#git/msn-commits.js";
 import { hintGitProof, type GitProofHintContext } from "../fix-hints.js";
 import { extractMsnIdFromMissionPath } from "../mission/parser.js";
 import { resolvePlannerEmails } from "../planner-identity.js";
-import { loadGxtConfig } from "../gxt-config.js";
+import { loadGxtConfigEffect } from "../gxt-config.js";
 import { resolvePlannerSignatureTier } from "#core/config.js";
 import { checkPlannerStampSignature } from "../planner-signature.js";
 import { archOverrideAdvisoryMessage, commitSubjectHasArchOverride } from "../arch-override.js";
@@ -88,7 +88,7 @@ export function findPlannerStamp(root: string, msnId: string, repoRelMission: st
   return Effect.gen(function* () {
     const plannerEmails = (yield* resolvePlannerEmails(root)).emails;
     if (plannerEmails.length === 0) return null;
-    const rows = (yield* Effect.sync(() => listMsnSubjectCommits(root, msnId, resolveMsnScanDepth(scanDepth)))).filter((r) => isPlannerEmail(r.authorEmail, plannerEmails));
+    const rows = (yield* listMsnSubjectCommitsEffect(root, msnId, resolveMsnScanDepth(scanDepth))).filter((r) => isPlannerEmail(r.authorEmail, plannerEmails));
     return yield* firstTouching(root, rows, repoRelMission);
   });
 }
@@ -102,9 +102,9 @@ export interface PlannerMissionProofOptions {
   warnings?: string[];
 }
 
-function enforcePlannerStampSignature(root: string, stamp: MsnCommitRow, ctx: GitProofHintContext, options?: PlannerMissionProofOptions): Effect.Effect<void, Refusal, GitService> {
+function enforcePlannerStampSignature(root: string, stamp: MsnCommitRow, ctx: GitProofHintContext, options?: PlannerMissionProofOptions): Proof<void> {
   return Effect.gen(function* () {
-    const signatureTier = yield* Effect.sync(() => resolvePlannerSignatureTier(loadGxtConfig(root)));
+    const signatureTier = resolvePlannerSignatureTier(yield* loadGxtConfigEffect(root));
     if (signatureTier === "off") return;
     const sig = yield* checkPlannerStampSignature(root, stamp.hash);
     if (sig.ok) return;
@@ -142,7 +142,7 @@ export function assertPlannerMissionProof(root: string, missionAbsolutePath: str
     const repoRelMission = yield* missionPathRepoRelative(root, missionAbsolutePath);
     yield* assertMissionUnderMissionsDir(repoRelMission);
 
-    const rows = yield* Effect.sync(() => listMsnSubjectCommits(root, msnId, resolveMsnScanDepth(options?.scanDepth)));
+    const rows = yield* listMsnSubjectCommitsEffect(root, msnId, resolveMsnScanDepth(options?.scanDepth));
     if (rows.length === 0) {
       return yield* gitProofRefusal("NO_MSN_COMMITS", `No commits found starting with [${msnId}]. Did you commit the mission?`, { root, missionPath, msnId, repoRelMission });
     }

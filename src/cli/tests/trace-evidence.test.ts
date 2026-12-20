@@ -86,7 +86,7 @@ test("verifyTraceEvidenceFreshness: committed quote with no TMVC drift passes", 
     fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
   );
   const row = { dodId: "1", traceQuote: "evidence fresh", anchor: "1", status: "PASS" as const };
-  const { resolvedLines: resolved } = verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]);
+  const { resolvedLines: resolved } = runBridgeSync(verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]), bridgePlatform());
   const result = runBridgeSync(verifyTraceEvidenceFreshness(
     dest,
     manifest,
@@ -122,7 +122,7 @@ test("verifyTraceEvidenceFreshness: TMVC edit after attestation is STALE", () =>
     fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
   );
   const row = { dodId: "1", traceQuote: "stale test quote", anchor: "1", status: "PASS" as const };
-  const { resolvedLines: resolved } = verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]);
+  const { resolvedLines: resolved } = runBridgeSync(verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]), bridgePlatform());
   const result = runBridgeSync(verifyTraceEvidenceFreshness(
     dest,
     manifest,
@@ -146,7 +146,7 @@ test("verifyTraceEvidenceFreshness: uncommitted quote line skips stale check", (
     fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
   );
   const row = { dodId: "1", traceQuote: "uncommitted quote", anchor: "1", status: "PASS" as const };
-  const { resolvedLines: resolved } = verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]);
+  const { resolvedLines: resolved } = runBridgeSync(verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]), bridgePlatform());
   const result = runBridgeSync(verifyTraceEvidenceFreshness(
     dest,
     manifest,
@@ -170,7 +170,7 @@ test("verifyTraceEvidenceFreshness: skipStaleEvidence bypasses drift", () => {
     fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
   );
   const row = { dodId: "1", traceQuote: "skip flag quote", anchor: "1", status: "PASS" as const };
-  const { resolvedLines: resolved } = verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]);
+  const { resolvedLines: resolved } = runBridgeSync(verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]), bridgePlatform());
   const result = runBridgeSync(verifyTraceEvidenceFreshness(
     dest,
     manifest,
@@ -196,7 +196,7 @@ test("verifyTraceEvidenceFreshness: empty tmvc_roots passes", () => {
     fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
   );
   const row = { dodId: "1", traceQuote: "quote", anchor: "1", status: "PASS" as const };
-  const { resolvedLines: resolved } = verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]);
+  const { resolvedLines: resolved } = runBridgeSync(verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]), bridgePlatform());
   const result = runBridgeSync(verifyTraceEvidenceFreshness(
     dest,
     manifest,

@@ -85,7 +85,7 @@ export type VerifyRun =
   | { ok: false; result: VerifyPhaseFailure; failure: VerifyFailure; persisted: VerifyFailedPayload };
 
 export function presentBreakGlassJson(ctx: VerifyPresentContext): VerifyPresentResult {
-  const payload = buildBreakGlassPayload(ctx.root, ctx.mission, ctx.options);
+  const payload = runBridgeSync(buildBreakGlassPayload(ctx.root, ctx.mission, ctx.options), bridgePlatform());
   emitVerifyDocument(payload, ctx.options, ctx.reporter, { root: ctx.root });
   return { ok: payload.exit_code === 0, exitCode: payload.exit_code };
 }

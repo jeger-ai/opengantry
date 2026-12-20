@@ -8,10 +8,10 @@ import {
   type OrgPolicyResolveResult,
 } from "#plane/policy-resolve.js";
 import { checkMissionDependencies, type DependencyCheckResult } from "#plane/deps-resolve.js";
-import { localConfigFloor } from "../gxt-config.js";
+import { localConfigFloorEffect } from "../gxt-config.js";
 import type { FsService, GitService } from "#git/services.js";
 import type { CodedFailure } from "./failure.js";
-import { type MissionVerifyRefusal, unported } from "./io.js";
+import { type MissionVerifyRefusal } from "./io.js";
 import { verifyFinding } from "./finding.js";
 import type { PhaseContext } from "./phase-steps.js";
 
@@ -49,7 +49,7 @@ export function evaluatePolicyPhase(
     }
     if (!resolved.present || !resolved.bundle) return { kind: "ok" } as const;
     const bundle = resolved.bundle;
-    const violations = configFloorViolations(bundle.config_floor ?? {}, yield* unported(() => localConfigFloor(input.root)));
+    const violations = configFloorViolations(bundle.config_floor ?? {}, yield* localConfigFloorEffect(input.root));
     if (violations.length > 0) {
       return {
         kind: "fail",
