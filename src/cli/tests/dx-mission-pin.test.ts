@@ -1,3 +1,4 @@
+import { GXT_ERROR } from "#core/error-codes.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
@@ -48,7 +49,7 @@ test("resolveMissionArg: MISSION_REQUIRED when unset", () => {
   const { root } = setupRepo();
   assert.throws(
     () => resolveMissionArg(root),
-    (e: unknown) => e instanceof GantryUserError && e.code === "MISSION_REQUIRED",
+    (e: unknown) => e instanceof GantryUserError && e.gxtCode === GXT_ERROR.INVALID_ARGUMENT,
   );
 });
 

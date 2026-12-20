@@ -1,6 +1,5 @@
 // The append lives in packages/plane; this adds the configured signing and the ledger mode.
 import { Cause, Effect } from "effect";
-import { asGantryUserError } from "#core/refusal.js";
 import { errorMessage, isGantryUserError } from "#core/user-error.js";
 import type { FsError, FsService, GitService } from "#git/services.js";
 import type { Refusal } from "#core/refusal.js";
@@ -47,7 +46,7 @@ export function appendLedgerIfEnabled<K extends LedgerEntryKind>(
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: any failure is the failed outcome the caller reports, as the catch was
       Effect.catchCause((cause) =>
         Effect.sync((): LedgerAppendOutcome<K> => {
-          const e = asGantryUserError(Cause.squash(cause));
+          const e = Cause.squash(cause);
           const code = isGantryUserError(e) ? e.gxtCode : GXT_ERROR.LEDGER_CHAIN_BROKEN;
           return { kind: "failed", code, message: errorMessage(e) };
         }),

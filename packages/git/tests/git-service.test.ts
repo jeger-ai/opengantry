@@ -54,7 +54,7 @@ test("the bridges: gitRun, gitOutput and gitBlobAt answer the cut read as 4.x di
   const r = gitRun(repo, ["ls-files", "--cached"]);
   assert.deepEqual([r.ok, r.stdout, r.status], [false, "", null]);
   assert.match(r.stderr, /ENOBUFS/);
-  assert.throws(() => gitOutput(repo, ["ls-files"], { code: "PROBE" }), (e: unknown) => (e as { code?: string; exitCode?: number }).code === "PROBE" && (e as { exitCode?: number }).exitCode === 2 && /git ls-files failed: spawnSync git ENOBUFS/.test((e as Error).message));
+  assert.throws(() => gitOutput(repo, ["ls-files"], { code: "PROBE" }), (e: unknown) => (e as { gxtCode?: string }).gxtCode === "GXT_VERIFY_FAILED" && (e as { exitCode?: number }).exitCode === 2 && /git ls-files failed: spawnSync git ENOBUFS/.test((e as Error).message));
   assert.throws(() => gitOutput(repo, ["ls-files"]), (e: unknown) => e instanceof Error && !("code" in e) && /failed: spawnSync git ENOBUFS/.test(e.message));
   const blob = gitBlobAt(repo, "HEAD", "f1.txt");
   assert.equal(blob.ok, false, "a cut ls-tree listing is never 'absent'");

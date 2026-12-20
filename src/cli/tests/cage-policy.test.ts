@@ -233,7 +233,7 @@ test("cage policy: --out writes the printed fragment and refuses to replace a fi
 test("cage policy: refused inside a cage session", () => {
   assert.throws(
     () => assertOutsideCageSession({ [CAGE_SESSION_ENV]: "1" }, "policy"),
-    (err: Error & { code?: string }) => err.code === "GXT_CAGE_POLICY_IN_SESSION" && /cage policy: refused inside a cage session/.test(err.message),
+    (err: Error & { gxtCode?: string }) => err.gxtCode === "GXT_CAGE_POLICY_IN_SESSION" && /cage policy: refused inside a cage session/.test(err.message),
   );
   const dest = makeRepo("og-cage-policy-session-");
   const inside = cli(dest, ["--agent", "claude-code", "--out", "policy.json"], { [CAGE_SESSION_ENV]: "1" });

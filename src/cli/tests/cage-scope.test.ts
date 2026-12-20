@@ -170,13 +170,13 @@ test("cage scope: invalid allow_only and --allow-only fail closed; outside git a
     const dest = makeRepo("og-cage-scope-bad-", body);
     await assert.rejects(
       runCage({ cwd: dest, command: ["sh", "-c", "echo ran > ran.txt"] }),
-      (err: Error & { code?: string; exitCode?: number }) => err.code === "GXT_CAGE_CONFIG_INVALID" && err.exitCode === 2 && pattern.test(err.message),
+      (err: Error & { gxtCode?: string; exitCode?: number }) => err.gxtCode === "GXT_CAGE_CONFIG_INVALID" && err.exitCode === 2 && pattern.test(err.message),
       body,
     );
     assert.equal(read(dest, "ran.txt"), null, `${body}: command must not run`);
   }
   const dest = makeRepo("og-cage-scope-badflag-");
-  await assert.rejects(runCage({ cwd: dest, allowOnly: ["../up"], command: ["true"] }), (err: Error & { code?: string }) => err.code === "GXT_CAGE_SCOPE_INVALID");
+  await assert.rejects(runCage({ cwd: dest, allowOnly: ["../up"], command: ["true"] }), (err: Error & { gxtCode?: string }) => err.gxtCode === "GXT_CAGE_SCOPE_INVALID");
 
   const plain = fs.mkdtempSync(path.join(os.tmpdir(), "og-cage-scope-nogit-"));
   const r = spawnSync(process.execPath, [CLI, "cage", "--allow-only", "src", "--", "sh", "-c", "echo ran > ran.txt"], {
@@ -270,7 +270,7 @@ test("cage scope: kill -9 recovery restores out-of-scope changes from the journa
   const blocked = path.join(dest, "src/billing/.env");
   fs.unlinkSync(blocked);
   fs.mkdirSync(blocked);
-  assert.throws(() => recoverCageJournal(dest, journalDir, snap), { code: "GXT_CAGE_RECOVERY_FAILED" });
+  assert.throws(() => recoverCageJournal(dest, journalDir, snap), { gxtCode: "GXT_CAGE_RECOVERY_FAILED" });
   assert.ok(fs.existsSync(path.join(journalDir, "journal.json")));
   assert.equal(read(dest, ".cage.yaml"), config);
   fs.rmdirSync(blocked);

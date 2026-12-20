@@ -133,7 +133,7 @@ export function buildCagePlanAtCommit(root: string, rev: string, opts: CagePlanO
   try {
     return assembleCagePlan(root, { zones, config, configCommitted: true }, opts);
   } catch (err) {
-    if (isGantryUserError(err)) throw new GantryUserError(err.code, `${err.message} (at ${rev.slice(0, 12)})`, err.hint, 2);
+    if (isGantryUserError(err)) throw new GantryUserError(err.gxtCode, `${err.message} (at ${rev.slice(0, 12)})`, err.hint, 2);
     throw err;
   }
 }

@@ -59,10 +59,13 @@ test("the distance is the symmetric difference, and --expect fails above 0", () 
   assert.match(bad.stderr, /- @jeger-ai\/opengantry\/kernel c /);
 });
 
-test("A1.11, A2.13: today's surface is api-surface.4x.txt but for verifyInput (an Effect Schema since S2.8), VerifyInput (test evidence since S2.8c) and the verify engine on Effect (S3.2a), as api-surface.5.0.txt lists them, contentDigestAt on Effect (S3.2b), the contract, keyless, adapt and factory functions on Effect (S3.2c), the kernel's buildVerifyResultPayload on Effect (S3.3a), and the kernel's gate adapter on Effect (S3.3b)", () => {
+test("A1.11, A2.13: today's surface is api-surface.4x.txt but for verifyInput (an Effect Schema since S2.8), VerifyInput (test evidence since S2.8c) and the verify engine on Effect (S3.2a), as api-surface.5.0.txt lists them, contentDigestAt on Effect (S3.2b), the contract, keyless, adapt and factory functions on Effect (S3.2c), the kernel's buildVerifyResultPayload on Effect (S3.3a), and the kernel's gate adapter on Effect (S3.3b), and GantryUserError as an alias over Refusal (S3.8b)", () => {
   const r = run("--expect", "api-surface.4x.txt");
   assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 54 \(41 only now, 13 only in the file\)/);
+  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 57 \(43 only now, 14 only in the file\)/);
+  assert.match(r.stderr, /- @jeger-ai\/opengantry-verify GantryUserError class typeof GantryUserError/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify GantryUserError const GantryUserErrorConstructor/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify GantryUserError type [^\n]*InputRefusal/);
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry\/kernel GateExecAdapter type \(command: string, ctx: GateExecContext\) => Effect\.Effect<GateExecutionResult, GateExecError, ProcService \| FsService>/);
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry\/kernel buildVerifyResultPayload function \([^\n]*\) => Effect\.Effect<VerifyResultPayload, never, MissionVerifyEnv>/);
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry\/kernel KernelLive const Layer\.Layer<MissionVerifyEnv, never, never>/);
