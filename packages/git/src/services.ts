@@ -135,6 +135,26 @@ export interface FileInfo {
   readonly size: number;
   /** Last modification, in milliseconds since the epoch (0 where the platform reports none; MSN-0463). */
   readonly mtimeMs: number;
+  /** The permission bits (`st_mode & 0o7777`; MSN-0469). */
+  readonly mode: number;
+}
+
+/** A directory entry and what it is, without following it (MSN-0469). */
+export interface DirectoryEntry {
+  readonly name: string;
+  readonly kind: FileKind;
+}
+
+/**
+ * A regular file held open by one descriptor (MSN-0469, the cage snapshot): its size and permission bits come from that
+ * descriptor's fstat, and its bytes or digest are read through it, so a swap after the open is never read.
+ */
+export interface RegularFile {
+  readonly size: number;
+  readonly mode: number;
+  readonly read: Effect.Effect<Uint8Array, FsError>;
+  /** The sha256 of the content, streamed in 1 MiB chunks (files over the in-memory cap are hashed, never held). */
+  readonly sha256: Effect.Effect<string, FsError>;
 }
 
 /**
@@ -171,8 +191,26 @@ export class FsService extends Context.Service<
     readonly openWriteScoped: (path: string) => Effect.Effect<(data: Uint8Array) => Effect.Effect<void, FsError>, FsError, Scope.Scope>;
     /** The names in a directory, sorted. */
     readonly readDirectory: (path: string) => Effect.Effect<ReadonlyArray<string>, FsError>;
-    /** Temp file in the same directory, then rename; `durable` fsyncs before the rename. */
-    readonly writeAtomic: (path: string, data: string | Uint8Array, options?: { readonly mode?: number; readonly durable?: boolean }) => Effect.Effect<void, FsError>;
+    /** The entries of a directory with their kinds, in the order the file system lists them (MSN-0469). */
+    readonly readDirectoryEntries: (path: string) => Effect.Effect<ReadonlyArray<DirectoryEntry>, FsError>;
+    /** The target a symbolic link holds, verbatim (MSN-0469). */
+    readonly readLink: (path: string) => Effect.Effect<string, FsError>;
+    /** A new symbolic link at `path` holding `target` (MSN-0469). */
+    readonly makeSymlink: (target: string, path: string) => Effect.Effect<void, FsError>;
+    /**
+     * The regular file at `path` held open for the scope (`noFollow`: O_NOFOLLOW | O_NONBLOCK, as the cage's pinned reads
+     * open a leaf); anything but a regular file fails with FsFailed (MSN-0469).
+     */
+    readonly openRegularScoped: (path: string, options?: { readonly noFollow?: boolean }) => Effect.Effect<RegularFile, FsError, Scope.Scope>;
+    /**
+     * Temp file in the same directory, then rename; `durable` fsyncs before the rename; `exactMode` sets `mode` on the temp
+     * file past the umask before the rename (the cage's restore, MSN-0469).
+     */
+    readonly writeAtomic: (
+      path: string,
+      data: string | Uint8Array,
+      options?: { readonly mode?: number; readonly durable?: boolean; readonly exactMode?: boolean },
+    ) => Effect.Effect<void, FsError>;
     /** A new directory under `directory` (default: the OS temp dir), removed with its contents when the scope closes. */
     readonly mkdtempScoped: (prefix: string, directory?: string) => Effect.Effect<string, FsError, Scope.Scope>;
     /**

@@ -241,7 +241,50 @@ for (const { name, layer, async, live } of LAYERS) {
       assert.equal(await failureTag(layer, Effect.flatMap(Effect.service(FsService), (fsys) => fsys.readText(file))), "NotFound");
     });
 
-    if (live) liveGitCases(layer);
+    if (live) {
+      liveGitCases(layer);
+      liveCageFsCases(layer);
+    }
+  });
+}
+
+/** The cage snapshot's file operations (MSN-0469), on the live layers: both run the same node:fs helpers. */
+function liveCageFsCases(layer: Layer.Layer<Platform>): void {
+  const fsys = <A, E>(f: (s: FsService["Service"]) => Effect.Effect<A, E, Env>) => Effect.flatMap(Effect.service(FsService), f);
+  test("FsService: readLink, makeSymlink, readDirectoryEntries kinds and info.mode", async () => {
+    const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "og-contract-cagefs-")));
+    writeFileSync(path.join(dir, "f.txt"), "x", { mode: 0o640 });
+    mkdirSync(path.join(dir, "sub"));
+    await value(layer, fsys((s) => s.makeSymlink("f.txt", path.join(dir, "ln"))));
+    assert.equal(await value(layer, fsys((s) => s.readLink(path.join(dir, "ln")))), "f.txt");
+    const kinds = await value(layer, fsys((s) => s.readDirectoryEntries(dir)));
+    assert.deepEqual([...kinds].sort((a, b) => a.name.localeCompare(b.name)), [
+      { name: "f.txt", kind: "file" },
+      { name: "ln", kind: "symlink" },
+      { name: "sub", kind: "directory" },
+    ]);
+    assert.equal((await value(layer, fsys((s) => s.info(path.join(dir, "f.txt")))))?.mode, 0o640);
+    assert.equal(await failureTag(layer, fsys((s) => s.readLink(path.join(dir, "f.txt")))), "FsFailed");
+  });
+  test("FsService: openRegularScoped reads bytes and a streamed sha256 through one fd; noFollow refuses a link", async () => {
+    const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "og-contract-cagefs-")));
+    writeFileSync(path.join(dir, "f.txt"), "hello", { mode: 0o600 });
+    symlinkSync("f.txt", path.join(dir, "ln"));
+    const got = await value(layer, fsys((s) => Effect.flatMap(s.openRegularScoped(path.join(dir, "f.txt"), { noFollow: true }), (f) => Effect.all({ size: Effect.succeed(f.size), mode: Effect.succeed(f.mode), sha: f.sha256 }))));
+    assert.deepEqual(got, { size: 5, mode: 0o600, sha: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824" });
+    assert.equal(dec(await value(layer, fsys((s) => Effect.flatMap(s.openRegularScoped(path.join(dir, "ln")), (f) => f.read)))), "hello");
+    assert.equal(await failureTag(layer, fsys((s) => s.openRegularScoped(path.join(dir, "ln"), { noFollow: true }))), "FsFailed");
+    assert.equal(await failureTag(layer, fsys((s) => s.openRegularScoped(dir))), "FsFailed");
+  });
+  test("FsService: writeAtomic exactMode sets the mode past the umask", async () => {
+    const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "og-contract-cagefs-")));
+    const previous = process.umask(0o077);
+    try {
+      await value(layer, fsys((s) => s.writeAtomic(path.join(dir, "x"), "x", { mode: 0o755, exactMode: true })));
+    } finally {
+      process.umask(previous);
+    }
+    assert.equal(statSync(path.join(dir, "x")).mode & 0o777, 0o755);
   });
 }
 

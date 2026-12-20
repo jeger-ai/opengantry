@@ -16,14 +16,14 @@ import {
   type CageRecovery,
 } from "./cage-journal.js";
 import { buildCageReport, type CageReport } from "./cage-report.js";
-import { resolveCageChanges, restoredGitignore, type CageResolvedChange } from "./cage-revert.js";
+import { resolveCageChangesEffect, restoredGitignore, type CageResolvedChange } from "./cage-revert.js";
 import { buildCagePlan, canonicalCageRoot, type CagePlan, type CageScope } from "./cage-rules.js";
 import { assertCageScopeGitRoot, createCageScopeIndex, disposeCageScopeIndex } from "./cage-scope.js";
 import {
   CAGE_MAX_SCAN_BYTES,
   CAGE_MAX_TARGETS,
-  diffCageSnapshots,
-  takeCageSnapshot,
+  diffCageSnapshotsEffect,
+  takeCageSnapshotEffect,
   type CageSnapshot,
   type CageSnapshotOptions,
 } from "./cage-snapshot.js";
@@ -158,13 +158,16 @@ interface CageSessionResult {
  * The exit diff, restored. A restored `.gitignore` can un-hide files the scope never saw, so with a scope that pass
  * is followed by one more.
  */
-function finalChanges(plan: CagePlan, before: CageSnapshot, snap: CageSnapshotOptions, reportOnly: boolean): CageResolvedChange[] {
-  const pass = (): CageResolvedChange[] =>
-    resolveCageChanges(diffCageSnapshots(before, takeCageSnapshot(plan, { ...snap, keepBytes: false })), { reportOnly });
-  const first = pass();
-  if (!plan.scope || reportOnly || !first.some((c) => restoredGitignore(c))) return first;
-  const seen = new Set(first.map((c) => c.abs));
-  return [...first, ...pass().filter((c) => !seen.has(c.abs))];
+function finalChanges(plan: CagePlan, before: CageSnapshot, snap: CageSnapshotOptions, reportOnly: boolean): Effect.Effect<CageResolvedChange[], Refusal, FsService> {
+  const pass = Effect.flatMap(takeCageSnapshotEffect(plan, { ...snap, keepBytes: false }), (now) =>
+    Effect.flatMap(diffCageSnapshotsEffect(before, now), (changes) => resolveCageChangesEffect(changes, { reportOnly })),
+  );
+  return Effect.gen(function* () {
+    const first = yield* pass;
+    if (!plan.scope || reportOnly || !first.some((c) => restoredGitignore(c))) return first;
+    const seen = new Set(first.map((c) => c.abs));
+    return [...first, ...(yield* pass).filter((c) => !seen.has(c.abs))];
+  });
 }
 
 /** CLI flag, then `.cage.yaml`, then the built-in default. */
@@ -283,13 +286,13 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
       ? yield* Effect.acquireRelease(syncStep(() => createCageScopeIndex(s.root)), (index) => Effect.sync(() => disposeCageScopeIndex(index)))
       : undefined;
     const snap = { ...s.snap, scopeIndex };
-    const before = yield* syncStep(() => takeCageSnapshot(plan, { ...snap, limits }));
+    const before = yield* takeCageSnapshotEffect(plan, { ...snap, limits });
     const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan.overrides, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
     // Everything the session had to restore is restored: the journal has served its purpose. A trusted host keeps it
     // when a required restore failed, for recovery.
     const settle = (live: CageWatchSummary | null) =>
       Effect.gen(function* () {
-        const changes = yield* syncStep(() => mergeChanges(live, finalChanges(plan, before, snap, s.reportOnly)));
+        const changes = mergeChanges(live, yield* finalChanges(plan, before, snap, s.reportOnly));
         if (trustedCageGit(s.root) && changes.some((c) => c.outcome === "revert_failed" || c.outcome === "detect_only")) {
           return yield* Effect.die(new Error("cage: required restore failed; host journal retained for recovery"));
         }
