@@ -1,30 +1,20 @@
-// MSN-0475 (#400 S5.1): the root `gantry` command on `effect/cli`, with the groups ported so far (doctor and planner, the
-// pattern for the rest). The router (../router.ts) sends only these here; commander runs the others until S5.7.
+// MSN-0475 (#400 S5.1): the root `gantry` command on `effect/cli`, with the groups ported so far (S5.1: doctor and
+// planner, the pattern; S5.2: hook, ci, perimeter, mission). The router (../router.ts) sends only these here; commander
+// runs the others until S5.7.
 // Kept global flags (ADR-0064): --help and --version, plus our --audience. --wizard, --completions and --log-level are
 // not built in. --version prints the bare semver (I1). A usage error is presented on stderr only, so stdout stays
 // clean for --json readers, and exits 2 (exit.ts).
 import { Console, Effect, Layer } from "effect";
-import { Argument, CliConfig, CliOutput, Command, Flag, GlobalFlag } from "effect/cli";
+import { Argument, CliConfig, CliOutput, Command, GlobalFlag } from "effect/cli";
 import { CliPlatformLive, runMain } from "#git/cli-platform.js";
 import { CLI_NAME } from "#core/constants.js";
 import { CLI_VERSION } from "../version.gen.js";
 import { cliTeardown } from "../exit.js";
-import { runCommandEffect, withCommandReporter } from "../output/command-boundary.js";
 import { currentReporter } from "../output/reporter.js";
-
-/** `--audience <role>` anywhere on the line, for the whole run (GANTRY_AUDIENCE when absent). */
-const Audience = GlobalFlag.Setting("audience")({
-  flag: Flag.String("audience").pipe(Flag.optional, Flag.withDescription("Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)")),
-});
-
-/** A command body in the run's reporter and the command boundary. The module is loaded only when the command runs. */
-function handle(json: boolean, body: () => Promise<void>): Effect.Effect<void, never, GlobalFlag.Setting.Identifier<"audience">> {
-  return Effect.flatMap(Audience, (audience) =>
-    withCommandReporter({ audience: audience._tag === "Some" ? audience.value : undefined, json }, runCommandEffect({ json }, Effect.promise(body))),
-  );
-}
-
-const json = (description: string) => Flag.Boolean("json").pipe(Flag.withDescription(description), Flag.withDefault(false));
+import { Audience, handle, json } from "./command.js";
+import { ciCommand, perimeterCommand } from "./ci.js";
+import { hookCommand } from "./hook.js";
+import { missionCommand } from "./mission.js";
 
 const doctor = Command.make("doctor", { json: json("Emit structured report") }, (o) =>
   handle(o.json, async () => {
@@ -45,7 +35,7 @@ const planner = Command.make("planner").pipe(Command.withDescription("Repo-local
 
 export const gantryCommand = Command.make(CLI_NAME).pipe(
   Command.withDescription("OpenGantry GXT CLI"),
-  Command.withSubcommands([doctor, planner]),
+  Command.withSubcommands([doctor, planner, hookCommand, ciCommand, perimeterCommand, missionCommand]),
   Command.withGlobalFlags([Audience]),
 );
 

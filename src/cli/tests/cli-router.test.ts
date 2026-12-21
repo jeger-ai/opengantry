@@ -20,11 +20,16 @@ function gantry(args: string[], env: NodeJS.ProcessEnv = {}, cwd = ROOT): { stat
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-test("router: doctor, planner and a bare --version go to effect/cli; everything else stays on commander", () => {
-  for (const args of [["doctor"], ["doctor", "--json"], ["planner", "show"], ["--audience", "planner", "doctor"], ["--audience=verifier", "planner", "set", "a@b.c"], ["--version"]]) {
-    assert.equal(cliRoute(args), "effect", args.join(" "));
-  }
-  for (const args of [[], ["hook", "pre-commit"], ["verify"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "doctor"]]) {
+test("router: the ported commands and a bare --version go to effect/cli; everything else stays on commander", () => {
+  const effect = [
+    ["doctor"], ["doctor", "--json"], ["planner", "show"], ["--audience", "planner", "doctor"], ["--audience=verifier", "planner", "set", "a@b.c"], ["--version"],
+    // MSN-0476 (S5.2): hook, ci, perimeter and mission, by known subcommand.
+    ["hook", "pre-commit"], ["hook", "pre-push", "origin", "git@x:y"], ["hook", "post-checkout", "a", "b", "1"], ["hook", "status"],
+    ["ci", "msn-range", "--base", "x"], ["ci", "upgrade-tmp"], ["perimeter", "--ci"], ["mission", "changed", "--json"], ["mission", "pin"],
+  ];
+  for (const args of effect) assert.equal(cliRoute(args), "effect", args.join(" "));
+  // An unknown or missing subcommand keeps commander's argv error until S5.7 (argv.unknown-subcommand golden).
+  for (const args of [[], ["verify"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "frobnicate"], ["mission"], ["hook", "--help"], ["planner", "nope"], ["runtime", "env"]]) {
     assert.equal(cliRoute(args), "commander", args.join(" ") || "(no arguments)");
   }
 });
@@ -61,9 +66,10 @@ test("effect/cli root: a usage error exits 2 on stderr only (I8); --help lists t
   const missing = gantry(["planner", "set"]);
   assert.equal(missing.status, 2);
   assert.match(missing.stderr, /Missing required argument: emails/);
-  const help = gantry(["planner", "--help"]);
+  // A group's own --help is commander's until S5.7 (no known subcommand follows); a subcommand's is effect/cli's.
+  const help = gantry(["mission", "changed", "--help"]);
   assert.equal(help.status, 0);
-  assert.match(help.stdout, /SUBCOMMANDS[\s\S]*show[\s\S]*set/);
+  assert.match(help.stdout, /USAGE[\s\S]*gantry mission changed[\s\S]*--base-ref/);
 });
 
 test("effect/cli root: --audience anywhere, then GANTRY_AUDIENCE; an invalid --audience exits 2 as before", () => {

@@ -7,7 +7,6 @@ import { runVerify } from "./commands/verify.js";
 import { registerVerifyContractOptions, runVerifyContractCommand, type VerifyContractCliOptions } from "./commands/verify-contract.js";
 import { registerAdaptCommand } from "./commands/adapt.js";
 import type { VerifyOptions } from "./flows/verify-options.js";
-import { runPerimeter } from "./commands/perimeter.js";
 import { runInterrogateCommand, type InterrogateCliOptions } from "./commands/interrogate.js";
 import type { InterrogationRow } from "#core/interrogation.js";
 import fs from "node:fs";
@@ -152,11 +151,6 @@ export function registerWorkflowCommands(program: Command): void {
 
   registerAdaptCommand(program);
 
-  program
-    .command("perimeter")
-    .description("Governance perimeter: protected-file guard")
-    .option("--base-ref <ref>", "Base ref for change detection (default: origin/main or main)")
-    .option("--ci", "Authoritative CI mode: fail on unsigned protected-file commits")
-    .option("--json", "Emit structured JSON")
-    .action(runPerimeter);
+  // perimeter runs on effect/cli (MSN-0476, router.ts); a description-only stub for the root --help until S5.7.
+  program.command("perimeter").description("Governance perimeter: protected-file guard");
 }
