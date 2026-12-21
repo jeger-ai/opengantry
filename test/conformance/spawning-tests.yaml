@@ -3,7 +3,7 @@
 # class script: drives a file under scripts/; those scripts go away with ADR-0052 A8, so this is not CLI contract.
 # class none: spawns git only (in-process CLI calls); listed for completeness.
 schema: opengantry.spawning-tests.v1
-count: 54
+count: 55
 entries:
   - file: admission/broker-process.test.ts
     class: cli
@@ -63,6 +63,10 @@ entries:
   - file: cage-policy.test.ts
     class: cli
     spawns: [cli, git]
+  # cage-runner-config.test.ts also runs node as the caged command through runCage (in process, not the CLI).
+  - file: cage-runner-config.test.ts
+    class: none
+    spawns: [git]
   - file: cage-suggest.test.ts
     class: cli
     spawns: [cli, git]

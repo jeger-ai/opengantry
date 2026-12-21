@@ -14,6 +14,7 @@ import { GantryUserError } from "#core/user-error.js";
 import type { Manifest } from "#core/manifest.js";
 import { judgePath, pathLaw, type PathEffect, type PathLaw, type PathLawRule } from "#core/path-law.js";
 import { SECRET_ENV_EXCEPT, SECRET_ENV_PATTERNS } from "#core/secret-paths.js";
+import { RUNNER_CONFIG } from "#core/runner-config.js";
 import { parseCageScopeFlag, type CageScope } from "./cage-scope.js";
 import {
   CAGE_CONFIG_FILE,
@@ -30,6 +31,7 @@ import {
  */
 export type CageRuleId =
   | "ci_config"
+  | "runner_config"
   | "secrets"
   | "git_control"
   | "lockfile"
@@ -47,6 +49,8 @@ export type CageRuleMode = "revert" | "report";
 
 export const CAGE_RULE_MODES: Readonly<Record<CageRuleId, CageRuleMode>> = {
   ci_config: "revert",
+  // Test-runner config anywhere in the tree (spec v5.4 C1, MSN-0474): a plugin loaded through it can turn the tests off.
+  runner_config: "revert",
   secrets: "revert",
   git_control: "revert",
   // Package managers legitimately rewrite lockfiles; surface the change, never undo it, unless the plan
@@ -98,7 +102,8 @@ const DEPENDENCY_MANIFEST_NAMES = ["package.json", "pyproject.toml", "Pipfile", 
 const anywhere = (names: readonly string[]): string[] => names.map((n) => `**/${n}`);
 
 /**
- * The built-in rules that are not path targets: secrets and lockfiles anywhere in the tree; under a dependency
+ * The built-in rules that are not path targets: secrets, test-runner config and lockfiles anywhere in the tree (a
+ * runner config file that is also a dependency manifest, `pyproject.toml`, keeps runner_config); under a dependency
  * freeze the lockfiles revert instead of report and the manifests join them (ADR-0048 decision 9). Manifests under a `vendor/` folder
  * are install output (`composer install`, `cargo vendor` write one per package), so the freeze leaves them alone.
  */
@@ -111,7 +116,11 @@ export function cageFloorRules(dependencies: CageRuleMode): PathLawRule[] {
     effect: effectOf(mode),
     overridable: !NON_OVERRIDABLE_RULES.has(id),
   });
-  const floor = [rule("secrets", [...SECRET_ENV_PATTERNS], "revert", [...SECRET_ENV_EXCEPT]), rule("lockfile", anywhere(LOCKFILE_NAMES), dependencies)];
+  const floor = [
+    rule("secrets", [...SECRET_ENV_PATTERNS], "revert", [...SECRET_ENV_EXCEPT]),
+    rule("runner_config", [...RUNNER_CONFIG], CAGE_RULE_MODES.runner_config),
+    rule("lockfile", anywhere(LOCKFILE_NAMES), dependencies),
+  ];
   if (dependencies !== "revert") return floor;
   return [...floor, rule("dependency_manifest", anywhere(DEPENDENCY_MANIFEST_NAMES), "revert", ["**/vendor/**"])];
 }
