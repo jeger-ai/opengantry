@@ -19,10 +19,10 @@ export const CliPlatformLive = Layer.mergeAll(NodeBase, NodeStdio.layer, NodeTer
 let dropSignalListeners = (): void => {};
 
 /**
- * Takes SIGINT and SIGTERM back from {@link runMain} for the rest of the run (MSN-0479): for a command that ends on its
- * own handlers. Until it installs them a signal kills the process, as it did in 4.1.
+ * Takes SIGINT and SIGTERM back from {@link runMain} (MSN-0479) for a command that ends on its own handlers; until it
+ * installs them a signal kills the process, as in 4.1. One event-loop turn first delivers a signal still pending.
  */
-export const ownSignals: Effect.Effect<void> = Effect.sync(() => dropSignalListeners());
+export const ownSignals: Effect.Effect<void> = Effect.callback((resume) => void setImmediate(() => resume(Effect.sync(() => dropSignalListeners()))));
 
 /**
  * NodeRuntime.runMain, except for a signal (MSN-0476, #400 S5.2): SIGINT and SIGTERM interrupt the program, its
@@ -36,13 +36,12 @@ export const runMain = Runtime.makeRunMain(({ fiber, teardown }) => {
     received = signal;
     fiber.interruptUnsafe(fiber.id);
   };
-  process.on("SIGINT", onSignal);
-  process.on("SIGTERM", onSignal);
+  for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, onSignal);
   dropSignalListeners = () => {
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
+    for (const signal of ["SIGINT", "SIGTERM"] as const) process.off(signal, onSignal);
   };
-  fiber.addObserver((exit) => {
+  // setImmediate as in ownSignals: a program that ends can leave a server running (mcp serve).
+  fiber.addObserver((exit) => void setImmediate(() => {
     dropSignalListeners();
     if (received !== null) {
       process.kill(process.pid, received);
@@ -51,5 +50,5 @@ export const runMain = Runtime.makeRunMain(({ fiber, teardown }) => {
     teardown(exit, (code) => {
       if (code !== 0) process.exit(code);
     });
-  });
+  }));
 });
