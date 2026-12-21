@@ -292,7 +292,6 @@ rules:
       - packages/git/src/git-service.ts
       - packages/git/src/fs-service.ts
       - packages/cage/src/cage-scope.ts
-      - packages/cage/src/cage-watch-run.ts
       - packages/cage/src/sandbox-probe/fixture.ts
       - packages/cage/src/sandbox-probe/host.ts
       - packages/cage/src/sandbox-probe/probe.ts

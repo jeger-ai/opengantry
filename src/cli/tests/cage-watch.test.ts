@@ -382,6 +382,7 @@ test("gantry cage watch --lock-deps: a frozen lockfile change is prompted; rejec
   const tty = new FakeTty();
   const said: string[] = [];
   const done = runCageWatch({ cwd: dest, input: tty, lockDeps: true, decisionTimeoutS: 1, watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined });
+  await waitFor(() => said.length > 0);
   assert.ok(said[0]?.includes("(dependencies frozen)"), said[0]);
   fs.writeFileSync(path.join(dest, "package-lock.json"), "{\"typosquat\":1}\n");
   await waitFor(() => said.some((l) => l.includes("package-lock.json changed (lockfile")));
