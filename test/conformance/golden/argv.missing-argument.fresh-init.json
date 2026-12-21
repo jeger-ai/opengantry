@@ -4,11 +4,8 @@
   "args": [
     "legislate"
   ],
-  "exit": 1,
+  "exit": 2,
   "stdout": "",
   "stderr_codes": [],
-  "stderr_lines": [
-    "error: required option '--msn <id>' not specified",
-    "gantry: error: required option '--msn <id>' not specified"
-  ]
+  "stderr_lines": []
 }

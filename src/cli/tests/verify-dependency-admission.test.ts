@@ -741,7 +741,7 @@ test("verify --contract: a symlink added only at head inside an approved file: f
 test("gantry verify --help: --out names both result schemas and when each is written (MSN-0388)", () => {
   const r = spawnSync(process.execPath, [CLI, "verify", "--help"], { encoding: "utf8", env: gitChildEnv() });
   const help = r.stdout.replace(/\s+/g, " ");
-  const out = help.slice(help.indexOf("--out <file>"), help.indexOf("--criticality-record"));
+  const out = help.slice(help.indexOf("--out "), help.indexOf("--criticality-record")); // effect/cli prints the value type, not <file> (MSN-0477)
   assert.match(out, /opengantry\.verify-result\.v1/, out);
   assert.match(out, /opengantry\.verify-result\.v2/, out);
   assert.match(out, /dependencies/, "says when v2 is written");

@@ -5,11 +5,8 @@
     "verify",
     "--mission"
   ],
-  "exit": 1,
+  "exit": 2,
   "stdout": "",
   "stderr_codes": [],
-  "stderr_lines": [
-    "error: option '--mission <path>' argument missing",
-    "gantry: error: option '--mission <path>' argument missing"
-  ]
+  "stderr_lines": []
 }

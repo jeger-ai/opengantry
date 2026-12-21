@@ -15,6 +15,11 @@ export const EFFECT_CLI_ROUTES: ReadonlyMap<string, ReadonlySet<string> | null> 
   ["ci", new Set(["msn-range", "verify-missions", "trusted-automation", "upgrade-tmp"])],
   ["perimeter", null],
   ["mission", new Set(["validate", "pin", "unpin", "changed"])],
+  ["verify", null],
+  ["adapt", null],
+  ["contract", new Set(["check", "propose", "show"])],
+  ["legislate", null],
+  ["interrogate", null],
 ]);
 
 /** The command groups `effect/cli` runs. */

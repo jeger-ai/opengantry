@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
-import { mapLegislateCommanderOptions, verifyOptionsFromCli } from "../program-workflow.js";
+import { mapLegislateCommanderOptions, verifyOptionsFromCli } from "../flows/cli-options.js";
 
 test("commander maps interrogate --path and --answers to path/answers keys", () => {
   const cmd = new Command("interrogate");

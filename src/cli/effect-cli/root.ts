@@ -1,5 +1,5 @@
 // MSN-0475 (#400 S5.1): the root `gantry` command on `effect/cli`, with the groups ported so far (S5.1: doctor and
-// planner, the pattern; S5.2: hook, ci, perimeter, mission). The router (../router.ts) sends only these here; commander
+// planner, the pattern; S5.2: hook, ci, perimeter, mission; S5.3: verify, adapt, contract, legislate, interrogate). The router (../router.ts) sends only these here; commander
 // runs the others until S5.7.
 // Kept global flags (ADR-0064): --help and --version, plus our --audience. --wizard, --completions and --log-level are
 // not built in. --version prints the bare semver (I1). A usage error is presented on stderr only, so stdout stays
@@ -15,6 +15,9 @@ import { Audience, handle, json } from "./command.js";
 import { ciCommand, perimeterCommand } from "./ci.js";
 import { hookCommand } from "./hook.js";
 import { missionCommand } from "./mission.js";
+import { adaptCommand, contractCommand, interrogateCommand, legislateCommand } from "./legislate.js";
+import { verifyCommand } from "./verify.js";
+import { normalizeArgv } from "./argv.js";
 
 const doctor = Command.make("doctor", { json: json("Emit structured report") }, (o) =>
   handle(o.json, async () => {
@@ -35,7 +38,7 @@ const planner = Command.make("planner").pipe(Command.withDescription("Repo-local
 
 export const gantryCommand = Command.make(CLI_NAME).pipe(
   Command.withDescription("OpenGantry GXT CLI"),
-  Command.withSubcommands([doctor, planner, hookCommand, ciCommand, perimeterCommand, missionCommand]),
+  Command.withSubcommands([doctor, planner, hookCommand, ciCommand, perimeterCommand, missionCommand, verifyCommand, adaptCommand, contractCommand, legislateCommand, interrogateCommand]),
   Command.withGlobalFlags([Audience]),
 );
 
@@ -55,5 +58,7 @@ export const CliLive = Layer.mergeAll(CliPlatformLive, CliConfig.layer({ builtIn
 
 /** The `effect/cli` side of the router: process.argv through Stdio, under runMain with the exit mapper. */
 export function runEffectCli(): void {
-  runMain(Command.run(gantryCommand, { version: CLI_VERSION }).pipe(Effect.provide(CliLive)), { disableErrorReporting: true, teardown: cliTeardown });
+  // commander's value forms rewritten first (argv.ts), then parsed as effect/cli's.
+  const args = normalizeArgv(process.argv.slice(2));
+  runMain(Command.runWith(gantryCommand, { version: CLI_VERSION })(args).pipe(Effect.provide(CliLive)), { disableErrorReporting: true, teardown: cliTeardown });
 }

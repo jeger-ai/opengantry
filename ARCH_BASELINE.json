@@ -1,6 +1,6 @@
 {
   "schema": "opengantry.arch-baseline.v1",
-  "commit": "6fb6334566b78368d519a01e1dddfa996826e6f2",
+  "commit": "78682bda6cb0d8cc222691419e26691bc4fd2adf",
   "file_ceiling_lines": 800,
   "layers": {
     "core": {
@@ -35,18 +35,18 @@
     },
     "command": {
       "files": 27,
-      "lines": 3059,
-      "exports": 101
+      "lines": 3041,
+      "exports": 100
     },
     "lib": {
-      "files": 31,
-      "lines": 3179,
-      "exports": 121
+      "files": 32,
+      "lines": 3255,
+      "exports": 127
     },
     "delivery": {
       "files": 15,
-      "lines": 909,
-      "exports": 30
+      "lines": 748,
+      "exports": 28
     }
   }
 }

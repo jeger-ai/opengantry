@@ -2,9 +2,8 @@ import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import fs from "node:fs";
 import path from "node:path";
-import type { Command } from "commander";
 import { GantryUserError } from "#core/user-error.js";
-import { adaptPlan, PLAN_ADAPTERS } from "#verify/plan-adapters.js";
+import { adaptPlan } from "#verify/plan-adapters.js";
 import { emitCliJson, runUserCommand } from "../output/command-boundary.js";
 
 export interface AdaptCliOptions {
@@ -16,25 +15,8 @@ export interface AdaptCliOptions {
   json?: boolean;
 }
 
-function collect(value: string, previous: string[]): string[] {
-  return [...previous, value];
-}
 
 /** `gantry adapt --from <format> <plan>`: a plan from another framework to a verify.yaml and a cage scope (ADR-0059). */
-export function registerAdaptCommand(program: Command): void {
-  program
-    .command("adapt")
-    .description("Turn another framework's plan into a verify.yaml and the cage scope for its step (deterministic, no model)")
-    .argument("<plan>", "The plan file")
-    .requiredOption("--from <format>", `Plan format: ${PLAN_ADAPTERS.map((a) => a.id).join(", ")}`)
-    .option("--step <id>", "Only this step's files (default: every step)")
-    .option("--allow-new <dir>", "Folder the step may add files under, e.g. when it splits a file (repeatable)", collect, [])
-    .option("--check <command>", "Command the change must pass, added to checks (repeatable)", collect, [])
-    .option("--out <file>", "Write verify.yaml here instead of stdout")
-    .option("--json", "Print the scope, the verify.yaml text and the cage flags as JSON")
-    .action((plan: string, opts: AdaptCliOptions) => runAdaptCommand(plan, opts));
-}
-
 export function runAdaptCommand(plan: string, opts: AdaptCliOptions): void {
   runUserCommand({ json: opts.json }, () => {
     let text: string;
