@@ -18,7 +18,7 @@ import {
 import { buildCageReport, type CageReport } from "./cage-report.js";
 import { resolveCageChangesEffect, restoredGitignore, type CageResolvedChange } from "./cage-revert.js";
 import { buildCagePlan, canonicalCageRoot, type CagePlan, type CageScope } from "./cage-rules.js";
-import { assertCageScopeGitRoot, createCageScopeIndex, disposeCageScopeIndex } from "./cage-scope.js";
+import { assertCageScopeGitRoot, cageScopeIndex, type CageScopeIo } from "./cage-scope.js";
 import {
   CAGE_MAX_SCAN_BYTES,
   CAGE_MAX_TARGETS,
@@ -158,7 +158,7 @@ interface CageSessionResult {
  * The exit diff, restored. A restored `.gitignore` can un-hide files the scope never saw, so with a scope that pass
  * is followed by one more.
  */
-function finalChanges(plan: CagePlan, before: CageSnapshot, snap: CageSnapshotOptions, reportOnly: boolean): Effect.Effect<CageResolvedChange[], Refusal, FsService> {
+function finalChanges(plan: CagePlan, before: CageSnapshot, snap: CageSnapshotOptions, reportOnly: boolean): Effect.Effect<CageResolvedChange[], Refusal | FsError, CageScopeIo> {
   const pass = Effect.flatMap(takeCageSnapshotEffect(plan, { ...snap, keepBytes: false }), (now) =>
     Effect.flatMap(diffCageSnapshotsEffect(before, now), (changes) => resolveCageChangesEffect(changes, { reportOnly })),
   );
@@ -203,11 +203,11 @@ function runSession(
   plan: ReturnType<typeof buildCagePlan>,
   before: CageSnapshot,
   journal: CageJournal,
-): Effect.Effect<CageSessionResult, FsError, ProcService | FsService | Scope.Scope> {
+): Effect.Effect<CageSessionResult, FsError, CageScopeIo | Scope.Scope> {
   return Effect.gen(function* () {
     const log = s.watch || s.pushGuard ? yield* openCageSessionLogEffect() : null;
     const guard = s.pushGuard
-      ? yield* Effect.acquireRelease(Effect.sync(() => createCagePushGuard(plan, log?.path ?? null)), (g) => Effect.sync(() => g?.dispose()))
+      ? yield* createCagePushGuard(plan, log?.path ?? null)
       : null;
     opts.onStart?.({
       sessionLog: log?.path ?? null,
@@ -277,10 +277,8 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
     const plan = yield* syncStep(() => buildCagePlan(s.root, { overrides: opts.allowOverride, lockDeps: opts.lockDeps, allowOnly: opts.allowOnly }));
     const limits = { maxTargets: opts.maxTargets ?? CAGE_MAX_TARGETS, maxScanBytes: opts.maxScanBytes ?? CAGE_MAX_SCAN_BYTES };
     // A scope keeps one temporary index for the session, so each check only hashes what changed.
-    if (plan.scope) yield* syncStep(() => assertCageScopeGitRoot(s.root));
-    const scopeIndex = plan.scope
-      ? yield* Effect.acquireRelease(syncStep(() => createCageScopeIndex(s.root)), (index) => Effect.sync(() => disposeCageScopeIndex(index)))
-      : undefined;
+    if (plan.scope) yield* assertCageScopeGitRoot(s.root);
+    const scopeIndex = plan.scope ? yield* cageScopeIndex(s.root) : undefined;
     const snap = { ...s.snap, scopeIndex };
     const before = yield* takeCageSnapshotEffect(plan, { ...snap, limits });
     const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan.overrides, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });

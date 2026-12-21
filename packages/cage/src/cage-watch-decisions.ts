@@ -6,8 +6,9 @@ import path from "node:path";
 import type { Refusal } from "#core/refusal.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
-import { FsFailed, type FsError, type FsService } from "#git/services.js";
+import { FsFailed, type FsError } from "#git/services.js";
 import type { CageJournal } from "./cage-journal.js";
+import type { CageScopeIo } from "./cage-scope.js";
 import { resolveCageChangesEffect, type CageResolvedChange } from "./cage-revert.js";
 import type { CagePlan, CageRuleId } from "./cage-rules.js";
 import {
@@ -85,7 +86,7 @@ function shortSha(sha: string | null | undefined): string {
 }
 
 /** One engine step: the snapshot may refuse (a scope step), the log and the journal may fail to write. */
-export type CageDecisionStep<A> = Effect.Effect<A, Refusal | FsError, FsService>;
+export type CageDecisionStep<A> = Effect.Effect<A, Refusal | FsError, CageScopeIo>;
 
 function sha256Hex(b: Uint8Array): string {
   return crypto.createHash("sha256").update(b).digest("hex");

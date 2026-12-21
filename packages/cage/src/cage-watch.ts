@@ -9,6 +9,7 @@ import { bridgePlatform } from "#git/bridge-platform.js";
 import { FsService, type FsError } from "#git/services.js";
 import { resolveCageChangesEffect, type CageResolvedChange } from "./cage-revert.js";
 import type { CagePlan, CageRuleId } from "./cage-rules.js";
+import type { CageScopeIo } from "./cage-scope.js";
 import type { CageDecisionStep } from "./cage-watch-decisions.js";
 import {
   diffCageSnapshotsEffect,
@@ -56,7 +57,7 @@ export function openCageSessionLog(dir?: string): CageSessionLog {
 }
 
 /** A step that failed or died is logged as `watch_error` and the watch goes on, as the try/catch around each tick did. */
-export function logWatchError(log: CageSessionLog, step: CageDecisionStep<void>): Effect.Effect<void, never, FsService> {
+export function logWatchError(log: CageSessionLog, step: CageDecisionStep<void>): Effect.Effect<void, never, CageScopeIo> {
   // eslint-disable-next-line no-restricted-syntax -- refusal-ok: one failed tick or answer is logged and the watch goes on, as the catch was
   return Effect.catchCause(step, (cause) => {
     const err = Cause.squash(cause);
@@ -161,7 +162,7 @@ function tick(input: CageWatchInput, state: WatchState, bell: () => void): CageD
  * `contestLimit` times and rewritten again trips `onHalt` (the command is terminated) or, without a
  * halt, is marked contested and restored only at exit.
  */
-export function startCageWatch(input: CageWatchInput): Effect.Effect<CageWatcher, never, FsService | Scope.Scope> {
+export function startCageWatch(input: CageWatchInput): Effect.Effect<CageWatcher, never, CageScopeIo | Scope.Scope> {
   return Effect.gen(function* () {
     const bell = input.bell ?? (() => process.stderr.write(BELL));
     const state: WatchState = {

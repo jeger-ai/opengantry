@@ -1,6 +1,6 @@
 // MSN-0468 (#400 S4.2a): the journal on Effect: its files through FsService, the ps listings through ProcService, the
-// git dir through GitService, started_at from Clock. The sync names stay as bridges for cage-watch-run and the tests
-// until S4.3 ports them; the snapshot, revert and plan modules it calls are still synchronous (S4.2b, S4.3, S4.5).
+// git dir through GitService, started_at from Clock. The sync names stay as bridges for the tests;
+// the plan module it calls is still synchronous (S4.5).
 import { Clock, Effect } from "effect";
 import crypto from "node:crypto";
 import os from "node:os";
@@ -114,7 +114,7 @@ export interface CageRecovery {
   orphansKilled: number[];
 }
 
-type Journaled<A> = Effect.Effect<A, Refusal | FsError, FsService | ProcService>;
+type Journaled<A> = Effect.Effect<A, Refusal | FsError, FsService | ProcService | GitService>;
 
 function sha256Hex(data: Uint8Array | string): string {
   return crypto.createHash("sha256").update(data).digest("hex");
@@ -430,12 +430,9 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
     const baseline = yield* loadBaseline(dir, m);
     const orphansKilled = yield* killOrphans(dir);
     yield* restoreJournalConfig(root, dir, baseline);
-    const plan = yield* syncStep(() => {
-      const law = buildCagePlan(root, { overrides: m.overrides, lockDeps: m.lock_deps === true, allowOnly: m.allow_only });
-      if (m.scope_tree && law.scope) addCageScopeEntries(law, baseline.entries, listCageScopeTree(root, m.scope_tree));
-      for (const rel of m.scope_deleted ?? []) baseline.entries.delete(path.join(root, rel));
-      return law;
-    });
+    const plan = yield* syncStep(() => buildCagePlan(root, { overrides: m.overrides, lockDeps: m.lock_deps === true, allowOnly: m.allow_only }));
+    if (m.scope_tree && plan.scope) addCageScopeEntries(plan, baseline.entries, yield* listCageScopeTree(root, m.scope_tree));
+    for (const rel of m.scope_deleted ?? []) baseline.entries.delete(path.join(root, rel));
     const current = yield* takeCageSnapshotEffect(plan, { ...snap, keepBytes: false, scopeBaselineTree: m.scope_tree });
     const restored = yield* resolveCageChangesEffect(yield* diffCageSnapshotsEffect(baseline, current), { reportOnly: false });
     const failed = restored.filter((change) => change.outcome === "revert_failed" || change.outcome === "detect_only");
@@ -445,7 +442,7 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
   });
 }
 
-// The sync forms stay for cage-watch-run and the tests until S4.3 ports them (as S3.7a kept the loaders' sync names).
+// The sync forms stay for the tests (as S3.7a kept the loaders' sync names).
 
 export function resolveCageJournalDir(root: string): string {
   return runBridgeSync(resolveCageJournalDirEffect(root), bridgePlatform());

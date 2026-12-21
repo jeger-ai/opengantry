@@ -1,10 +1,10 @@
 // MSN-0469 (#400 S4.2b): the snapshot as Effects over FsService under the pinned paths of cage-write-path; the scope
-// tree (cage-scope, git) stays synchronous until S4.3, and the sync names stay as bridges for the watcher files and tests.
+// tree is an Effect too since MSN-0471 (S4.3b). The sync names stay as bridges for the tests.
 import { Effect } from "effect";
 import crypto from "node:crypto";
 import path from "node:path";
 import { toPosixRel } from "#core/posix-path.js";
-import { isRefusal, type Refusal } from "#core/refusal.js";
+import type { Refusal } from "#core/refusal.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { GantryUserError } from "#core/user-error.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
@@ -12,14 +12,7 @@ import { type FileInfo, type FsError, FsService } from "#git/services.js";
 import { cageReadsNoFollow, pinnedCageDirectory, pinnedCageParent } from "./cage-write-path.js";
 import { judgePath } from "#core/path-law.js";
 import { CAGE_SCAN_SKIP_DIRS, cageRuleSource, classifyCagePath, type CagePathRule, type CagePlan, type CageRuleId, type CageRuleMode } from "./cage-rules.js";
-import {
-  assertCageScopeGitRoot,
-  captureCageScopeTree,
-  createCageScopeIndex,
-  disposeCageScopeIndex,
-  readCageScopeBlob,
-  type CageScopeFile,
-} from "./cage-scope.js";
+import { assertCageScopeGitRoot, cageScopeIndex, captureCageScopeTree, readCageScopeBlob, type CageScopeFile, type CageScopeIo } from "./cage-scope.js";
 
 /** Baseline caps so an oversized or hostile protected set cannot stall the session. */
 export const CAGE_MAX_TARGETS = 5000;
@@ -280,33 +273,22 @@ export function addCageScopeEntries(plan: CagePlan, entries: Map<string, CageEnt
   }
 }
 
-function captureScope(plan: CagePlan, opts: CageSnapshotOptions, entries: Map<string, CageEntry>): string {
-  if (opts.keepBytes) assertCageScopeGitRoot(plan.root);
-  const index = opts.scopeIndex ?? createCageScopeIndex(plan.root);
-  try {
-    const { tree, files } = captureCageScopeTree(plan.root, index, {
-      persist: opts.keepBytes,
-      ...(opts.scopeBaselineTree ? { baselineTree: opts.scopeBaselineTree } : {}),
-    });
-    addCageScopeEntries(plan, entries, files);
-    return tree;
-  } finally {
-    if (!opts.scopeIndex) disposeCageScopeIndex(index);
-  }
+function captureScope(plan: CagePlan, opts: CageSnapshotOptions, entries: Map<string, CageEntry>): Effect.Effect<string, Refusal | FsError, CageScopeIo> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      if (opts.keepBytes) yield* assertCageScopeGitRoot(plan.root);
+      const index = opts.scopeIndex ?? (yield* cageScopeIndex(plan.root));
+      const { tree, files } = yield* captureCageScopeTree(plan.root, index, {
+        persist: opts.keepBytes,
+        ...(opts.scopeBaselineTree ? { baselineTree: opts.scopeBaselineTree } : {}),
+      });
+      addCageScopeEntries(plan, entries, files);
+      return tree;
+    }),
+  );
 }
 
-/** A refusal a synchronous scope step throws fails; anything else stays the defect it was. */
-function syncStep<A>(f: () => A): Effect.Effect<A, Refusal> {
-  return Effect.suspend(() => {
-    try {
-      return Effect.succeed(f());
-    } catch (e) {
-      return isRefusal(e) ? Effect.fail(e) : Effect.die(e);
-    }
-  });
-}
-
-export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions): Effect.Effect<CageSnapshot, Refusal, FsService> {
+export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions): Effect.Effect<CageSnapshot, Refusal | FsError, CageScopeIo> {
   return Effect.gen(function* () {
     const ctx: CaptureContext = {
       plan,
@@ -326,7 +308,7 @@ export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions
       if (ctx.caps.wantedBytes > ctx.opts.maxTotalBytes) return yield* Effect.fail(budgetError(ctx));
     }
     // Last, so rule-held paths keep their in-memory entry; the scope covers everything else git would track.
-    const scopeTree = plan.scope ? yield* syncStep(() => captureScope(plan, opts, ctx.entries)) : null;
+    const scopeTree = plan.scope ? yield* captureScope(plan, opts, ctx.entries) : null;
     return { entries: ctx.entries, scopeTree };
   });
 }
@@ -338,10 +320,10 @@ function entryChanged(a: CageEntry, b: CageEntry): boolean {
 }
 
 /** Fill in sha256 (and a symlink's target) for an out-of-scope entry, from its blob or, after, from disk. */
-function hydrate(e: CageEntry | null, side: "before" | "after"): Effect.Effect<CageEntry | null, never, FsService> {
+function hydrate(e: CageEntry | null, side: "before" | "after"): Effect.Effect<CageEntry | null, never, CageScopeIo> {
   if (!e?.git || e.sha256) return Effect.succeed(e);
   const git = e.git;
-  const read: Snap<CageEntry> =
+  const read: Effect.Effect<CageEntry, Refusal | FsError, CageScopeIo> =
     side === "after"
       ? e.type === "symlink"
         ? Effect.map(
@@ -349,8 +331,7 @@ function hydrate(e: CageEntry | null, side: "before" | "after"): Effect.Effect<C
             (target) => ({ ...e, sha256: sha256Hex(`symlink\0${target}`), linkTarget: target }),
           )
         : readCagePinnedFile(e.abs, (file) => Effect.map(file.read, (bytes) => ({ ...e, sha256: sha256Hex(bytes), size: bytes.length })))
-      : Effect.sync(() => {
-          const blob = readCageScopeBlob(git.root, e.rel, git.oid);
+      : Effect.map(readCageScopeBlob(git.root, e.rel, git.oid), (blob) => {
           if (e.type === "symlink") {
             const target = blob.toString("utf8");
             return { ...e, sha256: sha256Hex(`symlink\0${target}`), linkTarget: target };
@@ -362,7 +343,7 @@ function hydrate(e: CageEntry | null, side: "before" | "after"): Effect.Effect<C
   return Effect.catchCause(read, () => Effect.succeed(e));
 }
 
-export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapshot): Effect.Effect<CageChange[], never, FsService> {
+export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapshot): Effect.Effect<CageChange[], never, CageScopeIo> {
   return Effect.gen(function* () {
     const keys = new Set([...before.entries.keys(), ...after.entries.keys()]);
     const changes: CageChange[] = [];
@@ -390,7 +371,7 @@ export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapsho
   });
 }
 
-// The sync forms stay for the watcher files and the tests until S4.3 ports them.
+// The sync forms stay for the tests.
 
 export function takeCageSnapshot(plan: CagePlan, opts: CageSnapshotOptions): CageSnapshot {
   return runBridgeSync(takeCageSnapshotEffect(plan, opts), bridgePlatform());
