@@ -1,0 +1,250 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0474]. Executor must not run until the [MSN-0474] legislation commit + pin.
+#
+# Legislated intent: S4.6 of issue 400 (spec v5.4 C1): the cage's built-in runner_config rule. pyproject.toml and
+# setup.cfg revert as signed (owner decision); --allow-override is the per-run relief.
+#
+# Owner request (2026-12-21). No trace rows: the evidence is .gitagent/runs/MSN-0474.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0474
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 02e7d6b1f235
+    kind: adr_conflict
+    question: Intent may relate to ADR-0043. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0043 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0043 is the compliance ledger on
+      refs/gxt/ledger; the overlap is the word ledger in the conformance
+      changed-goldens ledger (test/conformance/CHANGES-5.0.md), which gains one
+      row. No compliance ledger change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0043
+  - finding_id: 127dea5ffe41
+    kind: adr_conflict
+    question: Intent may relate to ADR-0065. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0065 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. C1 in the cage is the static side the counts
+      back up; ADR-0065 names RUNNER_CONFIG and the package.json gap with R2 as
+      the backstop. No test-evidence rule changes; the cage reuses core's list.
+    adr_refs:
+      - ADR-0052
+      - ADR-0065
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0037 is the plane deployment and CI
+      ingestion contract; the overlap is the word CI (the rule sits beside
+      ci_config). No plane, ingestion, pepper or signer change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: "Accept, amend (built-in floor). The floor gains runner_config:
+      test-runner config by basename at any depth, revert, overridable at run
+      time like ci_config. Project rules stay additive and nothing in the
+      repository can remove it; a frozen pyproject.toml now reports
+      runner_config (both revert)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: 4ebd9f67f396
+    kind: adr_conflict
+    question: Intent may relate to ADR-0050. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0050 before
+      legislation proceeds.
+    operator_answer: "Accept, unchanged. cage check, cage watch and the session
+      share the rule set: check fails a range changing runner config (exit 3),
+      watch asks, the session restores. The report shape and exit codes are
+      unchanged."
+    adr_refs:
+      - ADR-0052
+      - ADR-0050
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The rule is one more floor rule in the
+      plan's path law; no path rule, precedence or judgement change beyond its
+      place after secrets and before the lockfile rules.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: c18ea793373a
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/cage/policy.md,
+      docs/cage/protected-paths.md, docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0474.cage-runner-config-rule.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0474.json, packages/cage/src/cage-rules.ts,
+      src/cli/tests/cage-policy.test.ts,
+      src/cli/tests/cage-runner-config.test.ts, src/cli/tests/cage.test.ts,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/cage-policy.contract-standalone.json,
+      test/conformance/spawning-tests.yaml. Changed:
+      packages/cage/src/cage-rules.ts (CageRuleId runner_config, revert in
+      CAGE_RULE_MODES, a floor rule over RUNNER_CONFIG after secrets and before
+      the lockfile and dependency rules, overridable);
+      src/cli/tests/cage-runner-config.test.ts (new: every listed file at any
+      depth, cage check exit 3, session restore, --allow-override, the freeze
+      order, package.json off the list); src/cli/tests/cage-policy.test.ts (the
+      pinned built-in fragment gains the runner config denies);
+      src/cli/tests/cage.test.ts (under a freeze pyproject.toml is
+      runner_config, not dependency_manifest);
+      test/conformance/golden/cage-policy.contract-standalone.json re-recorded
+      with its row in test/conformance/CHANGES-5.0.md;
+      test/conformance/spawning-tests.yaml lists the new test;
+      docs/cage/protected-paths.md and docs/cage/policy.md name the rule;
+      docs/CHANGELOG.md gains a \"From v5.0.0-next.1 (unreleased)\" section with
+      the one line; ADR-0064 gains the S4.6 bullet; ARCH_BASELINE.json raised.
+      Not changed: core's RUNNER_CONFIG, factory verify, cage check's report
+      shape, exit codes and messages, the other goldens, the I3 and I4 cases."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: >-
+      substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/cage/policy.md, docs/cage/protected-paths.md, docs/CHANGELOG.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0474.cage-runner-config-rule.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0474.json, packages/cage/src/cage-rules.ts,
+      src/cli/tests/cage-policy.test.ts,
+      src/cli/tests/cage-runner-config.test.ts, src/cli/tests/cage.test.ts,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/cage-policy.contract-standalone.json,
+      test/conformance/spawning-tests.yaml. Changed:
+      packages/cage/src/cage-rules.ts (CageRuleId runner_config, revert in
+      CAGE_RULE_MODES, a floor rule over RUNNER_CONFIG after secrets and before
+      the lockfile and dependency rules, overridable);
+      src/cli/tests/cage-runner-config.test.ts (new: every listed file at any
+      depth, cage check exit 3, session restore, --allow-override, the freeze
+      order, package.json off the list); src/cli/tests/cage-policy.test.ts (the
+      pinned built-in fragment gains the runner config denies);
+      src/cli/tests/cage.test.ts (under a freeze pyproject.toml is
+      runner_config, not dependency_manifest);
+      test/conformance/golden/cage-policy.contract-standalone.json re-recorded
+      with its row in test/conformance/CHANGES-5.0.md;
+      test/conformance/spawning-tests.yaml lists the new test;
+      docs/cage/protected-paths.md and docs/cage/policy.md name the rule;
+      docs/CHANGELOG.md gains a "From v5.0.0-next.1 (unreleased)" section with
+      the one line; ADR-0064 gains the S4.6 bullet; ARCH_BASELINE.json raised.
+      Not changed: core's RUNNER_CONFIG, factory verify, cage check's report
+      shape, exit codes and messages, the other goldens, the I3 and I4 cases.
+      Owner decisions (2026-12-21, approved in chat): (1) as signed in spec
+      v5.4: every listed runner config file reverts like ci_config,
+      pyproject.toml and setup.cfg included, though Python projects keep
+      dependencies and tool settings there; --allow-override <path> relaxes one
+      path for one session run; (2) the CHANGELOG line goes in a new "From
+      v5.0.0-next.1 (unreleased)" section above the next.1 one; (3) the S4.6
+      draft as shown: the floor rule from core's RUNNER_CONFIG, placed before
+      the lockfile and dependency rules, the new tests, the cage-policy golden
+      with its ledger row, the docs updates. Implementation findings: the only
+      golden that changes is cage-policy.contract-standalone (its deny lists
+      grow; no cage check or session golden touches a runner config file); the
+      session's whole-tree scan classifies through the plan's law, so no
+      snapshot code changes; under a freeze pyproject.toml reports
+      runner_config, not dependency_manifest (both revert). No trace rows: the
+      evidence is .gitagent/runs/MSN-0474.json written by gantry verify --record
+      (RULES §3).
+       ADR stamp (2026-12-21, approved in chat): the seven ADR answers (ADR-0037 and ADR-0043 reject; ADR-0048 accept and amend, the floor gains runner_config; ADR-0050, ADR-0053, ADR-0065 accept unchanged; ADR-0064 accept and amend with the S4.6 bullet) and the cage arch baseline raise (+9 lines). Also found while testing: cage.test.ts asserted a frozen pyproject.toml is dependency_manifest; under the approved order it is runner_config, and the assertion is updated.
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: fef8c2300db5e3b46531eafda2ef6ab98f0bfbe67d5d26dfa55a2c2201edeb73
+declared_paths:
+  - .gitagent/missions/MSN-0474.cage-runner-config-rule.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0474.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/cage/policy.md
+  - docs/cage/protected-paths.md
+  - packages/cage/src/cage-rules.ts
+  - src/cli/tests/cage-policy.test.ts
+  - src/cli/tests/cage-runner-config.test.ts
+  - src/cli/tests/cage.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/cage-policy.contract-standalone.json
+  - test/conformance/spawning-tests.yaml
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0474.cage-runner-config-rule.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0474.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/cage/policy.md
+    - docs/cage/protected-paths.md
+    - packages/cage/src/cage-rules.ts
+    - src/cli/tests/cage-policy.test.ts
+    - src/cli/tests/cage-runner-config.test.ts
+    - src/cli/tests/cage.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/cage-policy.contract-standalone.json
+    - test/conformance/spawning-tests.yaml
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: a029ce3468efc072de08a4ef05a8fe2d3d224b7e1cf2560e8d4cba3dc67a3221
