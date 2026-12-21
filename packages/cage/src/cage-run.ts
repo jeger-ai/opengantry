@@ -1,7 +1,7 @@
 import { Effect, type Scope } from "effect";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { isRefusal, type Refusal } from "#core/refusal.js";
-import { PlatformLive } from "#git/platform.js";
+import { CagePlatformLive } from "#git/platform.js";
 import type { FsError, FsService, GitService, ProcService } from "#git/services.js";
 import { hostCageLock, trustedCageGit } from "./cage-host-git.js";
 import fs from "node:fs";
@@ -33,7 +33,7 @@ import { CAGE_SESSION_ENV } from "./cage-suggest.js";
 import {
   CAGE_CONTEST_LIMIT,
   CAGE_DEFAULT_WATCH_INTERVAL_MS,
-  openCageSessionLog,
+  openCageSessionLogEffect,
   startCageWatch,
   type CageSessionLog,
   type CageWatchSummary,
@@ -203,9 +203,9 @@ function runSession(
   plan: ReturnType<typeof buildCagePlan>,
   before: CageSnapshot,
   journal: CageJournal,
-): Effect.Effect<CageSessionResult, never, ProcService | FsService | Scope.Scope> {
+): Effect.Effect<CageSessionResult, FsError, ProcService | FsService | Scope.Scope> {
   return Effect.gen(function* () {
-    const log = s.watch || s.pushGuard ? openCageSessionLog() : null;
+    const log = s.watch || s.pushGuard ? yield* openCageSessionLogEffect() : null;
     const guard = s.pushGuard
       ? yield* Effect.acquireRelease(Effect.sync(() => createCagePushGuard(plan, log?.path ?? null)), (g) => Effect.sync(() => g?.dispose()))
       : null;
@@ -228,26 +228,22 @@ function runSession(
     const contestLimit = resolveContestLimit(opts, plan);
     const watcher =
       s.watch && log
-        ? yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              startCageWatch({
-                plan,
-                baseline: before,
-                snapshotOptions: s.snap,
-                intervalMs: s.intervalMs,
-                log,
-                bell: opts.bell,
-                contestLimit: contestLimit > 0 ? contestLimit : CAGE_CONTEST_LIMIT,
-                onHalt: contestLimit > 0 ? () => void Effect.runFork(child.terminate(graceMs)) : undefined,
-              }),
-            ),
-            (w) => Effect.sync(() => w.stop()),
-          )
+        ? yield* startCageWatch({
+            plan,
+            baseline: before,
+            snapshotOptions: s.snap,
+            intervalMs: s.intervalMs,
+            log,
+            bell: opts.bell,
+            contestLimit: contestLimit > 0 ? contestLimit : CAGE_CONTEST_LIMIT,
+            onHalt: contestLimit > 0 ? () => void Effect.runFork(child.terminate(graceMs)) : undefined,
+          })
         : null;
     const proc = yield* child.done;
     // After a halt or a trapped signal, wait for the whole tree to be gone before the exit diff.
     yield* child.settled;
-    return { proc, trappedSignal: child.trappedSignal, live: watcher?.stop() ?? null, log, guarded: guard !== null, contestLimit };
+    const live = watcher ? yield* watcher.stop : null;
+    return { proc, trappedSignal: child.trappedSignal, live, log, guarded: guard !== null, contestLimit };
   });
 }
 
@@ -264,7 +260,7 @@ export function runCageEffect(opts: CageRunOptions): Effect.Effect<CageReport, R
 
 /** {@link runCageEffect} for the CLI and the tests. */
 export async function runCage(opts: CageRunOptions): Promise<CageReport> {
-  return runBridgePromise(runCageEffect(opts), PlatformLive);
+  return runBridgePromise(runCageEffect(opts), CagePlatformLive);
 }
 
 function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | FsError, ProcService | FsService | GitService | Scope.Scope> {

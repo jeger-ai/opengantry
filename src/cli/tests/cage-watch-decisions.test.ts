@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
+import { Effect } from "effect";
 import { spawn, spawnSync } from "node:child_process";
 import { getRepoRoot, gitChildEnv } from "#git/git.js";
 import { recoverCageJournal, resolveCageJournalDir, writeCageJournal } from "#cage/cage-journal.js";
@@ -47,7 +48,7 @@ function harness(prefix: string) {
     snapshotOptions: SNAP,
     decisionTimeoutMs: 20_000,
     log: openCageSessionLog(fs.mkdtempSync(path.join(os.tmpdir(), "og-cage-wlog-"))),
-    journal: { replaceBaseline: (b) => journaled.push(b.entries.size) },
+    journal: { replaceBaseline: (b) => Effect.sync(() => void journaled.push(b.entries.size)) },
     now: () => clock.t,
     say: (l) => said.push(l),
     notify: (a) => alerts.push(a),
@@ -195,6 +196,7 @@ test("cage watch runner: answers come from the terminal, Ctrl-C stops, the repor
   const said: string[] = [];
   const alerts: CageDecisionAlert[] = [];
   const done = runCageWatch({ cwd: root, input: tty, watchIntervalMs: 30, notify: (a) => alerts.push(a), say: (l) => said.push(l), bell: () => undefined });
+  await waitFor(() => said.some((l) => l.includes("watching")));
   assert.ok(fs.existsSync(resolveCageJournalDir(root)), "journal written while watching");
   fs.writeFileSync(path.join(root, ".env"), "TOKEN=kept\n");
   await waitFor(() => said.some((l) => l.includes(".env changed")));

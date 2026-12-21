@@ -122,7 +122,7 @@ function lstatPinned(abs: string): Snap<{ info: FileInfo; target: string | null 
 }
 
 /** A regular file's size, permission bits and either its bytes or its streamed digest, through one pinned descriptor. */
-function readPinnedFile<A>(abs: string, use: (file: import("#git/services.js").RegularFile) => Snap<A>): Snap<A> {
+export function readCagePinnedFile<A>(abs: string, use: (file: import("#git/services.js").RegularFile) => Snap<A>): Snap<A> {
   return Effect.scoped(
     Effect.gen(function* () {
       const pinned = yield* pinnedCageParent(abs, false);
@@ -141,7 +141,7 @@ function readEntry(abs: string, rel: string, resolved: CagePathRule, ctx: Captur
       return { ...base, fileMode: initial.info.mode, type: "symlink", sha256: sha256Hex(`symlink\0${initial.target}`), size: 0, bytes: null, linkTarget: initial.target };
     }
     if (initial.info.kind !== "file") return null;
-    return yield* readPinnedFile(abs, (file) =>
+    return yield* readCagePinnedFile(abs, (file) =>
       Effect.gen(function* () {
         const { size } = file;
         const fileMode = file.mode;
@@ -348,7 +348,7 @@ function hydrate(e: CageEntry | null, side: "before" | "after"): Effect.Effect<C
             Effect.scoped(Effect.flatMap(pinnedCageParent(e.abs, false), (pinned) => Effect.flatMap(Effect.service(FsService), (fsys) => fsys.readLink(pinned)))),
             (target) => ({ ...e, sha256: sha256Hex(`symlink\0${target}`), linkTarget: target }),
           )
-        : readPinnedFile(e.abs, (file) => Effect.map(file.read, (bytes) => ({ ...e, sha256: sha256Hex(bytes), size: bytes.length })))
+        : readCagePinnedFile(e.abs, (file) => Effect.map(file.read, (bytes) => ({ ...e, sha256: sha256Hex(bytes), size: bytes.length })))
       : Effect.sync(() => {
           const blob = readCageScopeBlob(git.root, e.rel, git.oid);
           if (e.type === "symlink") {

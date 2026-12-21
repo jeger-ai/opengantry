@@ -25,6 +25,12 @@ export const PlatformLive = Layer.mergeAll(GitServiceLive.pipe(Layer.provideMerg
 );
 
 /**
+ * PlatformLive with files on node:fs calls (MSN-0470, #400 S4.3a): the cage's snapshot is many tiny lstat, open and read
+ * calls that the thread pool only delays (3-4 ms a snapshot on 1500 files); processes stay asynchronous.
+ */
+export const CagePlatformLive = Layer.merge(PlatformLive, FsSyncLive);
+
+/**
  * The asynchronous ProcService alone (MSN-0452, #400 S3.3b): a bridge whose git and files stay on the swappable bridge
  * platform merges it in for ProcService.spawnScoped, which the sync layer cannot run (the gate spawn).
  */

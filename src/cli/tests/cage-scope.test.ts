@@ -349,6 +349,7 @@ test("gantry cage watch --allow-only: an out-of-scope change is prompted; reject
   const tty = new FakeTty();
   const said: string[] = [];
   const done = runCageWatch({ cwd: dest, input: tty, allowOnly: ["src/billing"], watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined });
+  await waitFor(() => said.length > 0);
   assert.ok(said[0]?.includes("(scope: src/billing)"), said[0]);
   write(dest, "src/billing/invoice.ts", "in scope\n");
   write(dest, "src/shared/util.ts", "wander\n");
