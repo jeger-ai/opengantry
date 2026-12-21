@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-import { buildProgram } from "./program.js";
-import { resetReporter } from "./output/reporter.js";
-import { reportUserFacingError } from "./output/errors.js";
+import { runCli } from "./router.js";
 
-function handleFatal(error: unknown): void {
-  if (error instanceof Error && error.message.includes("invalid audience")) {
-    return;
-  }
-  reportUserFacingError(error);
-}
-
-resetReporter();
-buildProgram().parseAsync(process.argv).catch(handleFatal);
+void runCli();

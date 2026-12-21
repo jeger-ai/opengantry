@@ -89,7 +89,9 @@ test("ProcService.run on both layers: cwd is the child's working directory", asy
   assert.equal(new TextDecoder().decode((await runBridgePromise(cwdOf, PlatformLive)).stdout), tmp);
 });
 
-test("A1.9: only packages/git/src/platform.ts imports @effect/platform-node-shared", () => {
+// MSN-0475 (#400 S5.1): cli-platform.ts is the second owner, with the effect/cli environment and runMain, so the cage
+// bundle (which imports platform.ts) stays without the terminal and stdio layers.
+test("A1.9: only packages/git/src/platform.ts and cli-platform.ts import @effect/platform-node-shared", () => {
   const offenders: string[] = [];
   const walk = (rel: string): void => {
     for (const d of readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {
@@ -100,7 +102,7 @@ test("A1.9: only packages/git/src/platform.ts imports @effect/platform-node-shar
     }
   };
   for (const rel of ["src/cli", ...readdirSync(path.join(ROOT, "packages")).map((p) => `packages/${p}/src`)]) if (existsSync(path.join(ROOT, rel))) walk(rel);
-  assert.deepEqual(offenders, ["packages/git/src/platform.ts"]);
+  assert.deepEqual(offenders.sort(), ["packages/git/src/cli-platform.ts", "packages/git/src/platform.ts"]);
 });
 
 const pgidOf = (pid: number) => execFileSync("ps", ["-o", "pgid=", "-p", String(pid)], { encoding: "utf8" }).trim();

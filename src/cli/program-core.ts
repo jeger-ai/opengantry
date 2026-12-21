@@ -1,18 +1,10 @@
 import type { Command } from "commander";
 import { runInit } from "./commands/init.js";
 import { runUpgrade, type UpgradeOptions } from "./commands/upgrade.js";
-import { runDoctor } from "./commands/doctor.js";
-import { runPlannerSet, runPlannerShow } from "./commands/planner.js";
-import { currentReporter } from "./output/reporter.js";
 
 export function registerCoreCommands(program: Command): void {
-  program
-    .command("doctor")
-    .description("Active GXT readiness check (warnings do not fail exit)")
-    .option("--json", "Emit structured report")
-    .option("--audience <role>", "Tailor next steps: executor|planner|verifier|platform")
-    .action((opts: { json?: boolean }) => runDoctor({ json: opts.json, audience: currentReporter().audience }));
-
+  // doctor and planner run on effect/cli (MSN-0475, router.ts); these stubs keep them in the root --help until S5.7.
+  program.command("doctor").description("Active GXT readiness check (warnings do not fail exit)");
   program
     .command("init")
     .description("Bootstrap OpenGantry substrate assets into current git repository")
@@ -47,10 +39,6 @@ export function registerCoreCommands(program: Command): void {
     .action((options: UpgradeOptions) => runUpgrade({ ...options, apply: true }));
 
   const planner = program.command("planner").description("Repo-local Planner identity (git-proof allowlist)");
-  planner.command("show").description("Show resolved Planner emails and source for this repository").option("--json", "Emit structured JSON").action(runPlannerShow);
-  planner
-    .command("set")
-    .description(`Write ${".gitagent/foreman/PLANNER.allowlist.local"} (gitignored, per-repo)`)
-    .argument("<emails...>", "One or more Planner emails (comma-separated ok)")
-    .action((emails: string[]) => runPlannerSet({ emails }));
+  planner.command("show").description("Show resolved Planner emails and source for this repository");
+  planner.command("set").description(`Write ${".gitagent/foreman/PLANNER.allowlist.local"} (gitignored, per-repo)`);
 }

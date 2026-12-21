@@ -248,7 +248,8 @@ rules:
   - id: OWNER-EFFECT-PLATFORM
     kind: owner
     pattern: '\b(?:from|import|require)\s*\(?\s*["''`]@effect/platform-node-shared[/"''`]'
-    owners: [packages/git/src/platform.ts]
+    # cli-platform.ts (MSN-0475): the effect/cli environment and runMain, kept out of the cage bundle.
+    owners: [packages/git/src/platform.ts, packages/git/src/cli-platform.ts]
   # ADR-0064 (spec v5.3 G7): Effect's test kit belongs to tests and to the *Test layers in packages/*/src/testing/.
   - id: OWNER-EFFECT-TESTING
     kind: owner
@@ -301,13 +302,14 @@ rules:
     registries: [.gitagent/registry/error-codes.yaml]
   - id: REGISTRY-ENV
     kind: registry
-    patterns: ['"(GANTRY_[A-Z0-9_]*[A-Z0-9])"', 'process\\.env\\.(GANTRY_[A-Z0-9_]+)']
+    patterns: ['"(GANTRY_[A-Z0-9_]*[A-Z0-9])"', 'process\.env\.(GANTRY_[A-Z0-9_]+)']
     registries: [.gitagent/registry/env.yaml]
   - id: REGISTRY-COMMANDS
     kind: registry
-    patterns: ['\\.command\\("([a-z][a-z-]*)"']
+    # MSN-0475 (#400 S5.1): effect/cli commands are Command.make("<name>", ...) under src/cli/effect-cli/.
+    patterns: ['\.command\("([a-z][a-z-]*)"', 'Command\.make\("([a-z][a-z-]*)"']
     registries: [.gitagent/registry/commands.yaml]
-    applies_to: ["src/cli/program*.ts", "src/cli/commands/**", "src/cli/cage-bin.ts"]
+    applies_to: ["src/cli/program*.ts", "src/cli/commands/**", "src/cli/cage-bin.ts", "src/cli/effect-cli/**"]
   - id: REGISTRY-MCP-TOOLS
     kind: registry
     patterns: ['"(gxt_[a-z_]+)"']

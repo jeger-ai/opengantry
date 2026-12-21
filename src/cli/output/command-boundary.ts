@@ -1,3 +1,4 @@
+import { Cause, Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { CLI_NAME } from "#core/constants.js";
 import { errorMessage, isGantryUserError } from "#core/user-error.js";
@@ -5,6 +6,7 @@ import { logError, logInfo, setExitCode, writeStdout } from "./cli-io.js";
 import { getRepoRoot } from "#git/git.js";
 import { reportUserFacingError } from "./errors.js";
 import { userFacingErrorToJson } from "#missions/error-payloads.js";
+import { reporterFromArgv, resetReporter, setReporter, type ReporterArgv } from "./reporter.js";
 
 /**
  * Command-boundary error helpers: commands resolve their repo root and report
@@ -95,6 +97,40 @@ export async function runUserCommandAsync(
   } catch (e) {
     reportCommandFailure(opts, e);
   }
+}
+
+/**
+ * {@link runUserCommandAsync} for `effect/cli` handlers (MSN-0475): the body's result is presented, and a failure, a
+ * refusal or a thrown error alike, is reported once as the `--json` failure envelope or the stderr lines (I5) and sets
+ * the exit code. The handler then succeeds, so the exit mapper sees only what no command boundary caught.
+ */
+export function runCommandEffect<R>(opts: CommandRunOptions, body: Effect.Effect<CommandPresentation | void, unknown, R>): Effect.Effect<void, never, R> {
+  return body.pipe(
+    Effect.flatMap((view) => Effect.sync(() => (view === undefined ? undefined : presentCommand(opts, view)))),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the refusal is reported here, as the envelope or stderr, with its exit code
+    Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.sync(() => reportCommandFailure(opts, Cause.squash(cause))))),
+  );
+}
+
+/**
+ * The reporter of one `effect/cli` command run, as commander's preAction hook builds it: --audience, then
+ * GANTRY_AUDIENCE; --json for a structured mode. An invalid audience is reported and exits 2 without running the body.
+ * The plain human reporter is back afterwards, also when the body fails or is interrupted.
+ */
+export function withCommandReporter<R>(argv: ReporterArgv, body: Effect.Effect<void, never, R>): Effect.Effect<void, never, R> {
+  return Effect.suspend(() => {
+    const built = reporterFromArgv(argv);
+    if ("invalidAudience" in built) {
+      logError(`invalid --audience "${built.invalidAudience}" (expected executor|planner|verifier|platform)`);
+      setExitCode(EXIT_CODE.USAGE);
+      return Effect.void;
+    }
+    return Effect.acquireUseRelease(
+      Effect.sync(() => setReporter(built.reporter)),
+      () => body,
+      () => Effect.sync(resetReporter),
+    );
+  });
 }
 
 /** Report a command-boundary failure: log the message and set the exit code once. */

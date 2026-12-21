@@ -13,6 +13,8 @@ import { registerCageCommands } from "./program-cage.js";
 import { registerHookCommands } from "./program-hook.js";
 import { registerCiCommands } from "./program-ci.js";
 import { registerMigrateCommands } from "./program-migrate.js";
+import { resetReporter } from "./output/reporter.js";
+import { reportUserFacingError } from "./output/errors.js";
 
 export function buildProgram(): Command {
   const program = new Command();
@@ -45,4 +47,17 @@ export function buildProgram(): Command {
   registerMigrateCommands(program);
 
   return program;
+}
+
+function handleFatal(error: unknown): void {
+  if (error instanceof Error && error.message.includes("invalid audience")) {
+    return;
+  }
+  reportUserFacingError(error);
+}
+
+/** The commander side of the router (router.ts): every group not yet on effect/cli. */
+export async function runCommander(argv: readonly string[]): Promise<void> {
+  resetReporter();
+  await buildProgram().parseAsync([...argv]).catch(handleFatal);
 }
