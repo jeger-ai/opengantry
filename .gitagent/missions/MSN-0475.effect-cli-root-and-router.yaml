@@ -1,0 +1,243 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0475]. Executor must not run until the [MSN-0475] legislation commit + pin.
+#
+# Legislated intent: S5.1 of issue 400 (spec v5.3 phase 5): the effect/cli root, the router, the exit mapper; doctor and
+# planner ported; commander keeps help-only stubs for them until S5.7 (owner decision).
+#
+# Owner request (2026-12-21). No trace rows: the evidence is .gitagent/runs/MSN-0475.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0475
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S5.1 bullet: the router
+      as the only module loading both parsers, the effect/cli root with doctor
+      and planner, --help and --version kept (bare semver) with --wizard,
+      --completions and --log-level disabled, NodeRuntime.runMain from
+      packages/git/src/cli-platform.ts with the exit mapper in src/cli/exit.ts
+      (usage errors exit 2 on stderr only, refusals with their code),
+      runCommandEffect and withCommandReporter in the output boundary, commander
+      help stubs until S5.7 (owner decision), the REGISTRY-COMMANDS and
+      REGISTRY-ENV patterns fixed (they never matched) with the cage-guard group
+      registered; git, lib and delivery baselines raised."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: Reject applicability. The overlap is the planner command group,
+      which moves to effect/cli with the same output and files; Planner stamp
+      signing is untouched.
+    adr_refs:
+      - ADR-0052
+      - ADR-0023
+  - finding_id: 71de24947123
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0475.effect-cli-root-and-router.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/commands.yaml, .gitagent/runs/MSN-0475.json,
+      packages/git/src/cli-platform.ts, src/cli/effect-cli/root.ts,
+      src/cli/exit.ts, src/cli/index.ts, src/cli/output/command-boundary.ts,
+      src/cli/program-core.ts, src/cli/program.ts, src/cli/router.ts,
+      src/cli/tests/cli-router.test.ts, src/cli/tests/registry-surface.test.ts,
+      TARGET_ARCHITECTURE.yaml. Changed: src/cli/router.ts (new: cliRoute,
+      runCli, EFFECT_CLI_GROUPS), src/cli/effect-cli/root.ts (new: the gantry
+      root with --audience, doctor, planner show and set, CliConfig builtIns,
+      the presenter, runEffectCli), src/cli/exit.ts (new: the exit mapper and
+      runMain teardown), packages/git/src/cli-platform.ts (new: the effect/cli
+      environment and runMain), src/cli/index.ts (calls the router),
+      src/cli/program.ts (runCommander), src/cli/program-core.ts (doctor and
+      planner as help-only stubs), src/cli/output/command-boundary.ts
+      (runCommandEffect, withCommandReporter); TARGET_ARCHITECTURE.yaml
+      (OWNER-EFFECT-PLATFORM adds cli-platform.ts; REGISTRY-COMMANDS matches
+      Command.make under src/cli/effect-cli; the double-escaped registry
+      patterns fixed); .gitagent/registry/commands.yaml (the cage-guard group);
+      tests: src/cli/tests/cli-router.test.ts (new), registry-surface.test.ts
+      (the effect/cli tree); ADR-0064 gains the S5.1 bullet; ARCH_BASELINE.json
+      raised. Not changed: the doctor and planner command modules, the other
+      commander commands, the doctor, planner and version conformance goldens,
+      the GXT codes and the --json envelope."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No test-integrity rule changes; the slice
+      adds tests (router, flags, exits, the effect/cli registry tree) and
+      weakens none.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: c381e0aea4c3
+    kind: risk_escalation
+    question: "Triage escalated: Intent references path under path_risks: src/cli/.
+      Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: >-
+      substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0475.effect-cli-root-and-router.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/commands.yaml, .gitagent/runs/MSN-0475.json,
+      packages/git/src/cli-platform.ts, src/cli/effect-cli/root.ts,
+      src/cli/exit.ts, src/cli/index.ts, src/cli/output/command-boundary.ts,
+      src/cli/program-core.ts, src/cli/program.ts, src/cli/router.ts,
+      src/cli/tests/cli-router.test.ts, src/cli/tests/registry-surface.test.ts,
+      TARGET_ARCHITECTURE.yaml. Changed: src/cli/router.ts (new: cliRoute,
+      runCli, EFFECT_CLI_GROUPS), src/cli/effect-cli/root.ts (new: the gantry
+      root with --audience, doctor, planner show and set, CliConfig builtIns,
+      the presenter, runEffectCli), src/cli/exit.ts (new: the exit mapper and
+      runMain teardown), packages/git/src/cli-platform.ts (new: the effect/cli
+      environment and runMain), src/cli/index.ts (calls the router),
+      src/cli/program.ts (runCommander), src/cli/program-core.ts (doctor and
+      planner as help-only stubs), src/cli/output/command-boundary.ts
+      (runCommandEffect, withCommandReporter); TARGET_ARCHITECTURE.yaml
+      (OWNER-EFFECT-PLATFORM adds cli-platform.ts; REGISTRY-COMMANDS matches
+      Command.make under src/cli/effect-cli; the double-escaped registry
+      patterns fixed); .gitagent/registry/commands.yaml (the cage-guard group);
+      tests: src/cli/tests/cli-router.test.ts (new), registry-surface.test.ts
+      (the effect/cli tree); ADR-0064 gains the S5.1 bullet; ARCH_BASELINE.json
+      raised. Not changed: the doctor and planner command modules, the other
+      commander commands, the doctor, planner and version conformance goldens,
+      the GXT codes and the --json envelope. Owner decisions (2026-12-21,
+      approved in chat): (1) commander keeps description-only stubs for doctor
+      and planner so the root --help lists them until S5.7; (2) --version goes
+      to effect/cli now, measured against the signed cold-start budget
+      (cold.version 1.36x against 2.31x); (3) the S5.1 draft (approved on the
+      short form): the router as the only module loading both parsers, the
+      effect/cli root with doctor and planner, --help and --version kept with
+      --wizard, --completions and --log-level disabled, exit.ts, Effect entry
+      points in output (sync helpers kept for commander), exit 2 for usage
+      errors in the ported groups (the I8 allowance), effect/cli help text for
+      them. Implementation findings: effect/cli's default presenter prints the
+      help to stdout on a usage error, so the custom presenter writes usage
+      errors to stderr only; platform-node-shared is owned by platform.ts alone,
+      so packages/git/src/cli-platform.ts becomes its second owner to keep the
+      terminal and stdio layers out of the cage bundle; the REGISTRY-COMMANDS
+      patterns and the second REGISTRY-ENV pattern were double-escaped in
+      TARGET_ARCHITECTURE.yaml and never matched, and fixing them surfaced the
+      unregistered cage-guard group, now registered. No trace rows: the evidence
+      is .gitagent/runs/MSN-0475.json written by gantry verify --record (RULES
+      §3).
+       ADR stamp (2026-12-21, approved in chat): the five ADR answers (ADR-0023, ADR-0058, ADR-0059 reject; ADR-0061 accept; ADR-0064 accept and amend with the S5.1 bullet), the arch baseline raise (git +1 file, +18 lines, +2 exports; lib +36 lines, +2 exports; delivery -7 lines, +1 export), and the registry law fix in this slice (the double-escaped REGISTRY-COMMANDS and REGISTRY-ENV patterns, and the cage-guard group registered). The A4.2 SIGTERM cage interrupt test timed out once in the full gate at load 16-18 and passed 3/3 alone; left unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: "Accept. No new command, flag, config key or record: doctor and
+      planner keep their commands and options on effect/cli; --wizard,
+      --completions and --log-level are kept out, so the surface does not grow.
+      The router and commander stubs are temporary and go in S5.7."
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plan adapter change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 6bd8d0c97a2698e7dc68cc971f31951bf2fab94730cd2e5aa6d139a220f2a017
+declared_paths:
+  - .gitagent/missions/MSN-0475.effect-cli-root-and-router.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/commands.yaml
+  - .gitagent/runs/MSN-0475.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - TARGET_ARCHITECTURE.yaml
+  - packages/git/src/cli-platform.ts
+  - src/cli/effect-cli/root.ts
+  - src/cli/exit.ts
+  - src/cli/index.ts
+  - src/cli/output/command-boundary.ts
+  - src/cli/program-core.ts
+  - src/cli/program.ts
+  - src/cli/router.ts
+  - src/cli/tests/cli-router.test.ts
+  - src/cli/tests/registry-surface.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0475.effect-cli-root-and-router.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/commands.yaml
+    - .gitagent/runs/MSN-0475.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - TARGET_ARCHITECTURE.yaml
+    - packages/git/src/cli-platform.ts
+    - src/cli/effect-cli/root.ts
+    - src/cli/exit.ts
+    - src/cli/index.ts
+    - src/cli/output/command-boundary.ts
+    - src/cli/program-core.ts
+    - src/cli/program.ts
+    - src/cli/router.ts
+    - src/cli/tests/cli-router.test.ts
+    - src/cli/tests/registry-surface.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+  allow_dynamic_specifiers: true
+contract_sha256: 4467f6b55d413cbd7493ff8e3fa75567f09be2763d312dab8e5dd66cd583c071
