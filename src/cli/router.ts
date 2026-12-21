@@ -5,7 +5,8 @@
 import { LAW_FILES } from "#core/law-file.js";
 
 /**
- * The commands `effect/cli` runs (effect-cli/root.ts): a group with its subcommands, or null for a leaf command. An
+ * The commands `effect/cli` runs (effect-cli/root.ts): a group with its subcommands, or null for a leaf command; a
+ * nested group has its own row (`arch cred`). An
  * unknown or missing subcommand stays on commander (MSN-0476, owner decision), so the argv-error goldens keep
  * commander's text until S5.7 re-goldens them.
  */
@@ -26,10 +27,20 @@ export const EFFECT_CLI_ROUTES: ReadonlyMap<string, ReadonlySet<string> | null> 
   ["init", null],
   ["upgrade", new Set(["plan", "apply"])],
   ["migrate", new Set(Object.keys(LAW_FILES))],
+  ["arch", new Set(["pointer", "fetch", "check"])],
+  ["arch cred", new Set(["status", "set", "unset"])],
+  ["policy", new Set(["pull", "status", "diff"])],
+  ["ledger", new Set(["append", "verify", "list", "export", "push", "fetch"])],
+  ["deps", new Set(["fetch", "check"])],
+  ["npm", new Set(["ci"])],
+  ["mcp", new Set(["serve"])],
+  ["admission", new Set(["capabilities", "probe", "serve", "launch", "stop", "reconcile"])],
+  ["cage-guard", new Set(["pre-push"])],
+  ["read-guard", null],
 ]);
 
 /** The command groups `effect/cli` runs. */
-export const EFFECT_CLI_GROUPS: ReadonlySet<string> = new Set(EFFECT_CLI_ROUTES.keys());
+export const EFFECT_CLI_GROUPS: ReadonlySet<string> = new Set([...EFFECT_CLI_ROUTES.keys()].map((k) => k.split(" ")[0]!));
 
 /** Which parser runs `args` (process.argv after the script): the first word after the global --audience decides, and for a group the word after it. */
 export function cliRoute(args: readonly string[]): "effect" | "commander" {
@@ -43,7 +54,8 @@ export function cliRoute(args: readonly string[]): "effect" | "commander" {
     else {
       const subs = EFFECT_CLI_ROUTES.get(a);
       if (subs === undefined) return "commander";
-      return subs === null || subs.has(args[i + 1] ?? "") ? "effect" : "commander";
+      const sub = args[i + 1] ?? "";
+      return subs === null || subs.has(sub) || EFFECT_CLI_ROUTES.get(`${a} ${sub}`)?.has(args[i + 2] ?? "") ? "effect" : "commander";
     }
   }
   return version ? "effect" : "commander";

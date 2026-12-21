@@ -6,7 +6,7 @@ import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem";
 import * as NodePath from "@effect/platform-node-shared/NodePath";
 import * as NodeStdio from "@effect/platform-node-shared/NodeStdio";
 import * as NodeTerminal from "@effect/platform-node-shared/NodeTerminal";
-import { Layer, Runtime } from "effect";
+import { Effect, Layer, Runtime } from "effect";
 
 const NodeBase = Layer.merge(NodeFileSystem.layer, NodePath.layer);
 
@@ -15,6 +15,14 @@ export const CliPromptLive = Layer.merge(NodeBase, NodeTerminal.layer);
 
 /** The environment `effect/cli` asks for: files, paths, the terminal, stdio (the argv) and a process spawner. */
 export const CliPlatformLive = Layer.mergeAll(NodeBase, NodeStdio.layer, NodeTerminal.layer, NodeChildProcessSpawner.layer.pipe(Layer.provide(NodeBase)));
+
+let dropSignalListeners = (): void => {};
+
+/**
+ * Takes SIGINT and SIGTERM back from {@link runMain} for the rest of the run (MSN-0479): for a command that ends on its
+ * own handlers. Until it installs them a signal kills the process, as it did in 4.1.
+ */
+export const ownSignals: Effect.Effect<void> = Effect.sync(() => dropSignalListeners());
 
 /**
  * NodeRuntime.runMain, except for a signal (MSN-0476, #400 S5.2): SIGINT and SIGTERM interrupt the program, its
@@ -30,9 +38,12 @@ export const runMain = Runtime.makeRunMain(({ fiber, teardown }) => {
   };
   process.on("SIGINT", onSignal);
   process.on("SIGTERM", onSignal);
-  fiber.addObserver((exit) => {
+  dropSignalListeners = () => {
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);
+  };
+  fiber.addObserver((exit) => {
+    dropSignalListeners();
     if (received !== null) {
       process.kill(process.pid, received);
       return;

@@ -31,10 +31,12 @@ test("router: the ported commands and a bare --version go to effect/cli; everyth
     ["verify", "--mission", "m.yaml"], ["verify", "--contract"], ["adapt", "plan.md", "--from", "lights-on"], ["contract", "check"], ["legislate", "x", "--msn", "MSN-0001"], ["interrogate", "x"],
     // MSN-0478 (S5.4): runtime, context-request, init, upgrade and migrate.
     ["runtime", "exec", "--mission", "m", "--", "node"], ["runtime", "env"], ["context-request", "--reason", "r"], ["init", "--yes"], ["upgrade", "plan"], ["migrate", "manifest"],
+    // MSN-0479 (S5.5): arch (with the nested cred group), policy, ledger, deps, npm, mcp, admission and the guards.
+    ["arch", "check", "a.ts"], ["arch", "cred", "set", "--slot", "s"], ["policy", "status"], ["ledger", "export"], ["deps", "check"], ["npm", "ci", "--base", "x"], ["mcp", "serve"], ["admission", "serve"], ["cage-guard", "pre-push"], ["read-guard"],
   ];
   for (const args of effect) assert.equal(cliRoute(args), "effect", args.join(" "));
   // An unknown or missing subcommand keeps commander's argv error until S5.7 (argv.unknown-subcommand golden).
-  for (const args of [[], ["arch", "check"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "frobnicate"], ["mission"], ["hook", "--help"], ["planner", "nope"], ["ledger", "show"]]) {
+  for (const args of [[], ["cage", "check"], ["arch", "cred"], ["arch", "cred", "nope"], ["arch", "nope"], ["admission", "--help"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "frobnicate"], ["mission"], ["hook", "--help"], ["planner", "nope"], ["ledger", "show"]]) {
     assert.equal(cliRoute(args), "commander", args.join(" ") || "(no arguments)");
   }
 });
