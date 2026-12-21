@@ -48,6 +48,43 @@ interrogation:
     adr_refs:
       - ADR-0052
       - ADR-0023
+  - finding_id: 609ee8189b00
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0475.effect-cli-root-and-router.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/commands.yaml, .gitagent/runs/MSN-0475.json,
+      packages/git/src/cli-platform.ts, packages/git/tests/platform.test.ts,
+      src/cli/effect-cli/root.ts, src/cli/exit.ts, src/cli/index.ts,
+      src/cli/output/command-boundary.ts, src/cli/program-core.ts,
+      src/cli/program.ts, src/cli/router.ts, src/cli/tests/cli-router.test.ts,
+      src/cli/tests/registry-surface.test.ts, TARGET_ARCHITECTURE.yaml. Changed:
+      src/cli/router.ts (new: cliRoute, runCli, EFFECT_CLI_GROUPS),
+      src/cli/effect-cli/root.ts (new: the gantry root with --audience, doctor,
+      planner show and set, CliConfig builtIns, the presenter, runEffectCli),
+      src/cli/exit.ts (new: the exit mapper and runMain teardown),
+      packages/git/src/cli-platform.ts (new: the effect/cli environment and
+      runMain), src/cli/index.ts (calls the router), src/cli/program.ts
+      (runCommander), src/cli/program-core.ts (doctor and planner as help-only
+      stubs), src/cli/output/command-boundary.ts (runCommandEffect,
+      withCommandReporter); TARGET_ARCHITECTURE.yaml (OWNER-EFFECT-PLATFORM adds
+      cli-platform.ts; REGISTRY-COMMANDS matches Command.make under
+      src/cli/effect-cli; the double-escaped registry patterns fixed);
+      .gitagent/registry/commands.yaml (the cage-guard group); tests:
+      src/cli/tests/cli-router.test.ts (new), registry-surface.test.ts (the
+      effect/cli tree), packages/git/tests/platform.test.ts (A1.9: platform.ts
+      and cli-platform.ts are the two owners); ADR-0064 gains the S5.1 bullet;
+      ARCH_BASELINE.json raised. Not changed: the doctor and planner command
+      modules, the other commander commands, the doctor, planner and version
+      conformance goldens, the GXT codes and the --json envelope."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
   - finding_id: 71de24947123
     kind: undefined_boundary
     question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
@@ -59,27 +96,29 @@ interrogation:
       .gitagent/missions/MSN-0475.effect-cli-root-and-router.yaml,
       .gitagent/out-of-scope/ADR-0064-effect-migration.md,
       .gitagent/registry/commands.yaml, .gitagent/runs/MSN-0475.json,
-      packages/git/src/cli-platform.ts, src/cli/effect-cli/root.ts,
-      src/cli/exit.ts, src/cli/index.ts, src/cli/output/command-boundary.ts,
-      src/cli/program-core.ts, src/cli/program.ts, src/cli/router.ts,
-      src/cli/tests/cli-router.test.ts, src/cli/tests/registry-surface.test.ts,
-      TARGET_ARCHITECTURE.yaml. Changed: src/cli/router.ts (new: cliRoute,
-      runCli, EFFECT_CLI_GROUPS), src/cli/effect-cli/root.ts (new: the gantry
-      root with --audience, doctor, planner show and set, CliConfig builtIns,
-      the presenter, runEffectCli), src/cli/exit.ts (new: the exit mapper and
-      runMain teardown), packages/git/src/cli-platform.ts (new: the effect/cli
-      environment and runMain), src/cli/index.ts (calls the router),
-      src/cli/program.ts (runCommander), src/cli/program-core.ts (doctor and
-      planner as help-only stubs), src/cli/output/command-boundary.ts
-      (runCommandEffect, withCommandReporter); TARGET_ARCHITECTURE.yaml
-      (OWNER-EFFECT-PLATFORM adds cli-platform.ts; REGISTRY-COMMANDS matches
-      Command.make under src/cli/effect-cli; the double-escaped registry
-      patterns fixed); .gitagent/registry/commands.yaml (the cage-guard group);
-      tests: src/cli/tests/cli-router.test.ts (new), registry-surface.test.ts
-      (the effect/cli tree); ADR-0064 gains the S5.1 bullet; ARCH_BASELINE.json
-      raised. Not changed: the doctor and planner command modules, the other
-      commander commands, the doctor, planner and version conformance goldens,
-      the GXT codes and the --json envelope."
+      packages/git/src/cli-platform.ts, packages/git/tests/platform.test.ts,
+      src/cli/effect-cli/root.ts, src/cli/exit.ts, src/cli/index.ts,
+      src/cli/output/command-boundary.ts, src/cli/program-core.ts,
+      src/cli/program.ts, src/cli/router.ts, src/cli/tests/cli-router.test.ts,
+      src/cli/tests/registry-surface.test.ts, TARGET_ARCHITECTURE.yaml. Changed:
+      src/cli/router.ts (new: cliRoute, runCli, EFFECT_CLI_GROUPS),
+      src/cli/effect-cli/root.ts (new: the gantry root with --audience, doctor,
+      planner show and set, CliConfig builtIns, the presenter, runEffectCli),
+      src/cli/exit.ts (new: the exit mapper and runMain teardown),
+      packages/git/src/cli-platform.ts (new: the effect/cli environment and
+      runMain), src/cli/index.ts (calls the router), src/cli/program.ts
+      (runCommander), src/cli/program-core.ts (doctor and planner as help-only
+      stubs), src/cli/output/command-boundary.ts (runCommandEffect,
+      withCommandReporter); TARGET_ARCHITECTURE.yaml (OWNER-EFFECT-PLATFORM adds
+      cli-platform.ts; REGISTRY-COMMANDS matches Command.make under
+      src/cli/effect-cli; the double-escaped registry patterns fixed);
+      .gitagent/registry/commands.yaml (the cage-guard group); tests:
+      src/cli/tests/cli-router.test.ts (new), registry-surface.test.ts (the
+      effect/cli tree), packages/git/tests/platform.test.ts (A1.9: platform.ts
+      and cli-platform.ts are the two owners); ADR-0064 gains the S5.1 bullet;
+      ARCH_BASELINE.json raised. Not changed: the doctor and planner command
+      modules, the other commander commands, the doctor, planner and version
+      conformance goldens, the GXT codes and the --json envelope."
     adr_refs:
       - ADR-0052
       - ADR-0024
@@ -107,47 +146,50 @@ interrogation:
       .gitagent/missions/MSN-0475.effect-cli-root-and-router.yaml,
       .gitagent/out-of-scope/ADR-0064-effect-migration.md,
       .gitagent/registry/commands.yaml, .gitagent/runs/MSN-0475.json,
-      packages/git/src/cli-platform.ts, src/cli/effect-cli/root.ts,
-      src/cli/exit.ts, src/cli/index.ts, src/cli/output/command-boundary.ts,
-      src/cli/program-core.ts, src/cli/program.ts, src/cli/router.ts,
-      src/cli/tests/cli-router.test.ts, src/cli/tests/registry-surface.test.ts,
-      TARGET_ARCHITECTURE.yaml. Changed: src/cli/router.ts (new: cliRoute,
-      runCli, EFFECT_CLI_GROUPS), src/cli/effect-cli/root.ts (new: the gantry
-      root with --audience, doctor, planner show and set, CliConfig builtIns,
-      the presenter, runEffectCli), src/cli/exit.ts (new: the exit mapper and
-      runMain teardown), packages/git/src/cli-platform.ts (new: the effect/cli
-      environment and runMain), src/cli/index.ts (calls the router),
-      src/cli/program.ts (runCommander), src/cli/program-core.ts (doctor and
-      planner as help-only stubs), src/cli/output/command-boundary.ts
-      (runCommandEffect, withCommandReporter); TARGET_ARCHITECTURE.yaml
-      (OWNER-EFFECT-PLATFORM adds cli-platform.ts; REGISTRY-COMMANDS matches
-      Command.make under src/cli/effect-cli; the double-escaped registry
-      patterns fixed); .gitagent/registry/commands.yaml (the cage-guard group);
-      tests: src/cli/tests/cli-router.test.ts (new), registry-surface.test.ts
-      (the effect/cli tree); ADR-0064 gains the S5.1 bullet; ARCH_BASELINE.json
-      raised. Not changed: the doctor and planner command modules, the other
-      commander commands, the doctor, planner and version conformance goldens,
-      the GXT codes and the --json envelope. Owner decisions (2026-12-21,
-      approved in chat): (1) commander keeps description-only stubs for doctor
-      and planner so the root --help lists them until S5.7; (2) --version goes
-      to effect/cli now, measured against the signed cold-start budget
-      (cold.version 1.36x against 2.31x); (3) the S5.1 draft (approved on the
-      short form): the router as the only module loading both parsers, the
-      effect/cli root with doctor and planner, --help and --version kept with
-      --wizard, --completions and --log-level disabled, exit.ts, Effect entry
-      points in output (sync helpers kept for commander), exit 2 for usage
-      errors in the ported groups (the I8 allowance), effect/cli help text for
-      them. Implementation findings: effect/cli's default presenter prints the
-      help to stdout on a usage error, so the custom presenter writes usage
-      errors to stderr only; platform-node-shared is owned by platform.ts alone,
-      so packages/git/src/cli-platform.ts becomes its second owner to keep the
-      terminal and stdio layers out of the cage bundle; the REGISTRY-COMMANDS
-      patterns and the second REGISTRY-ENV pattern were double-escaped in
-      TARGET_ARCHITECTURE.yaml and never matched, and fixing them surfaced the
-      unregistered cage-guard group, now registered. No trace rows: the evidence
-      is .gitagent/runs/MSN-0475.json written by gantry verify --record (RULES
-      §3).
+      packages/git/src/cli-platform.ts, packages/git/tests/platform.test.ts,
+      src/cli/effect-cli/root.ts, src/cli/exit.ts, src/cli/index.ts,
+      src/cli/output/command-boundary.ts, src/cli/program-core.ts,
+      src/cli/program.ts, src/cli/router.ts, src/cli/tests/cli-router.test.ts,
+      src/cli/tests/registry-surface.test.ts, TARGET_ARCHITECTURE.yaml. Changed:
+      src/cli/router.ts (new: cliRoute, runCli, EFFECT_CLI_GROUPS),
+      src/cli/effect-cli/root.ts (new: the gantry root with --audience, doctor,
+      planner show and set, CliConfig builtIns, the presenter, runEffectCli),
+      src/cli/exit.ts (new: the exit mapper and runMain teardown),
+      packages/git/src/cli-platform.ts (new: the effect/cli environment and
+      runMain), src/cli/index.ts (calls the router), src/cli/program.ts
+      (runCommander), src/cli/program-core.ts (doctor and planner as help-only
+      stubs), src/cli/output/command-boundary.ts (runCommandEffect,
+      withCommandReporter); TARGET_ARCHITECTURE.yaml (OWNER-EFFECT-PLATFORM adds
+      cli-platform.ts; REGISTRY-COMMANDS matches Command.make under
+      src/cli/effect-cli; the double-escaped registry patterns fixed);
+      .gitagent/registry/commands.yaml (the cage-guard group); tests:
+      src/cli/tests/cli-router.test.ts (new), registry-surface.test.ts (the
+      effect/cli tree), packages/git/tests/platform.test.ts (A1.9: platform.ts
+      and cli-platform.ts are the two owners); ADR-0064 gains the S5.1 bullet;
+      ARCH_BASELINE.json raised. Not changed: the doctor and planner command
+      modules, the other commander commands, the doctor, planner and version
+      conformance goldens, the GXT codes and the --json envelope. Owner
+      decisions (2026-12-21, approved in chat): (1) commander keeps
+      description-only stubs for doctor and planner so the root --help lists
+      them until S5.7; (2) --version goes to effect/cli now, measured against
+      the signed cold-start budget (cold.version 1.36x against 2.31x); (3) the
+      S5.1 draft (approved on the short form): the router as the only module
+      loading both parsers, the effect/cli root with doctor and planner, --help
+      and --version kept with --wizard, --completions and --log-level disabled,
+      exit.ts, Effect entry points in output (sync helpers kept for commander),
+      exit 2 for usage errors in the ported groups (the I8 allowance),
+      effect/cli help text for them. Implementation findings: effect/cli's
+      default presenter prints the help to stdout on a usage error, so the
+      custom presenter writes usage errors to stderr only; platform-node-shared
+      is owned by platform.ts alone, so packages/git/src/cli-platform.ts becomes
+      its second owner to keep the terminal and stdio layers out of the cage
+      bundle; the REGISTRY-COMMANDS patterns and the second REGISTRY-ENV pattern
+      were double-escaped in TARGET_ARCHITECTURE.yaml and never matched, and
+      fixing them surfaced the unregistered cage-guard group, now registered. No
+      trace rows: the evidence is .gitagent/runs/MSN-0475.json written by gantry
+      verify --record (RULES §3).
        ADR stamp (2026-12-21, approved in chat): the five ADR answers (ADR-0023, ADR-0058, ADR-0059 reject; ADR-0061 accept; ADR-0064 accept and amend with the S5.1 bullet), the arch baseline raise (git +1 file, +18 lines, +2 exports; lib +36 lines, +2 exports; delivery -7 lines, +1 export), and the registry law fix in this slice (the double-escaped REGISTRY-COMMANDS and REGISTRY-ENV patterns, and the cage-guard group registered). The A4.2 SIGTERM cage interrupt test timed out once in the full gate at load 16-18 and passed 3/3 alone; left unchanged.
+       Re-stamp (2026-12-21, approved in chat): verify --record failed 3/3 on packages/git/tests/platform.test.ts A1.9 (only platform.ts imports platform-node-shared), which the approved second owner cli-platform.ts breaks; the first gate run had stopped earlier at the flaky cage interrupt test, so the package suites never ran. A1.9 now expects platform.ts and cli-platform.ts; every gate step passes separately (CLI 1363/1363, packages 345/345, cage 33/33, verify 16/16, conformance 112/112, pack, ledger, arch). Same ADR answers and baseline.
     adr_refs:
       - ADR-0052
       - ADR-0049
@@ -198,7 +240,7 @@ interrogation:
     adr_refs:
       - ADR-0052
       - ADR-0039
-interrogation_sha256: 6bd8d0c97a2698e7dc68cc971f31951bf2fab94730cd2e5aa6d139a220f2a017
+interrogation_sha256: a1387af10ea3533d176524e1cedb67c3fd59e76fc32cf4c288ce4d20cd052fe1
 declared_paths:
   - .gitagent/missions/MSN-0475.effect-cli-root-and-router.yaml
   - .gitagent/out-of-scope/ADR-0064-effect-migration.md
@@ -208,6 +250,7 @@ declared_paths:
   - EXECUTOR_LOG.md
   - TARGET_ARCHITECTURE.yaml
   - packages/git/src/cli-platform.ts
+  - packages/git/tests/platform.test.ts
   - src/cli/effect-cli/root.ts
   - src/cli/exit.ts
   - src/cli/index.ts
@@ -227,6 +270,7 @@ contract:
     - EXECUTOR_LOG.md
     - TARGET_ARCHITECTURE.yaml
     - packages/git/src/cli-platform.ts
+    - packages/git/tests/platform.test.ts
     - src/cli/effect-cli/root.ts
     - src/cli/exit.ts
     - src/cli/index.ts
@@ -240,4 +284,4 @@ contract:
     - .gitagent/foreman/
     - .github/workflows/
   allow_dynamic_specifiers: true
-contract_sha256: 4467f6b55d413cbd7493ff8e3fa75567f09be2763d312dab8e5dd66cd583c071
+contract_sha256: 00316f4393e783970af6233223a820262e1206d7eacbf985c3b893ade88097ca
