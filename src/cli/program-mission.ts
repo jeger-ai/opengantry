@@ -1,6 +1,5 @@
 import type { Command } from "commander";
 import { runContextRequest } from "./commands/context-request.js";
-import { runContractCheck, runContractPropose, runContractShow } from "./commands/contract.js";
 import { runRuntimeEnv, runRuntimeExecCommand, type RuntimeExecCliOptions } from "./commands/runtime.js";
 
 export function registerMissionCommands(program: Command): void {
@@ -49,26 +48,9 @@ export function registerMissionCommands(program: Command): void {
       runContextRequest({ ...opts, paths: opts.path ?? [], stageExecutorLog: opts.stageWorkerLog }),
     );
 
+  // contract runs on effect/cli (MSN-0477, router.ts); description-only stubs for the root --help until S5.7.
   const contract = program.command("contract").description("Mission contract (Planner-sealed cage) tools");
-  contract
-    .command("check")
-    .description("Resolve the effective cage for a mission and scan import sites against it (read-only)")
-    .option("--mission <path>", "Mission path; defaults to pinned mission")
-    .option("--file <path...>", "Restrict the import scan to these repo-relative files")
-    .option("--json", "Emit result as JSON on stdout")
-    .action((opts: { file?: string[] }) => runContractCheck({ ...opts, files: opts.file }));
-  contract
-    .command("propose")
-    .description("Deterministically propose a mission contract from intent + repo (mission YAML is not written)")
-    .argument("[intent...]", "Planner intent summary")
-    .option("--skill-key <key>", "Manifest skill_key")
-    .option("--path <paths...>", "Declared paths for TMVC hints")
-    .option("--json", "Emit result as JSON on stdout")
-    .action((intentParts: string[], opts: { path?: string[] }) => runContractPropose({ ...opts, intent: intentParts.join(" ").trim(), paths: opts.path }));
-  contract
-    .command("show")
-    .description("Print the sealed contract block for a mission")
-    .option("--mission <path>", "Mission path; defaults to pinned mission")
-    .option("--json", "Emit result as JSON on stdout")
-    .action(runContractShow);
+  contract.command("check").description("Resolve the effective cage for a mission and scan import sites against it (read-only)");
+  contract.command("propose").description("Deterministically propose a mission contract from intent + repo (mission YAML is not written)");
+  contract.command("show").description("Print the sealed contract block for a mission");
 }

@@ -11,10 +11,14 @@ export const Audience = GlobalFlag.Setting("audience")({
 
 export type Handler = Effect.Effect<void, never, GlobalFlag.Setting.Identifier<"audience">>;
 
-/** A command body in the run's reporter and the command boundary. The module is loaded only when the command runs. */
-export function handle(json: boolean, body: () => Promise<unknown>): Handler {
+/**
+ * A command body in the run's reporter and the command boundary. The module is loaded only when the command runs.
+ * `output` is --json, or --json and --format where the command has one (the reporter's structured mode, MSN-0477).
+ */
+export function handle(output: boolean | { readonly json: boolean; readonly format?: string | undefined }, body: () => Promise<unknown>): Handler {
+  const { json, format } = typeof output === "boolean" ? { json: output, format: undefined } : output;
   return Effect.flatMap(Audience, (audience) =>
-    withCommandReporter({ audience: audience._tag === "Some" ? audience.value : undefined, json }, runCommandEffect({ json }, Effect.asVoid(Effect.promise(body)))),
+    withCommandReporter({ audience: audience._tag === "Some" ? audience.value : undefined, json, format }, runCommandEffect({ json }, Effect.asVoid(Effect.promise(body)))),
   );
 }
 

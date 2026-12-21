@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { getRepoRoot } from "#git/git.js";
 import { CLI_VERSION } from "../version.gen.js";
 import { cliRoute } from "../router.js";
+import { normalizeArgv } from "../effect-cli/argv.js";
 
 const ROOT = getRepoRoot();
 const CLI = path.join(ROOT, "dist", "cli", "index.js");
@@ -26,10 +27,12 @@ test("router: the ported commands and a bare --version go to effect/cli; everyth
     // MSN-0476 (S5.2): hook, ci, perimeter and mission, by known subcommand.
     ["hook", "pre-commit"], ["hook", "pre-push", "origin", "git@x:y"], ["hook", "post-checkout", "a", "b", "1"], ["hook", "status"],
     ["ci", "msn-range", "--base", "x"], ["ci", "upgrade-tmp"], ["perimeter", "--ci"], ["mission", "changed", "--json"], ["mission", "pin"],
+    // MSN-0477 (S5.3): verify, adapt, contract, legislate and interrogate.
+    ["verify", "--mission", "m.yaml"], ["verify", "--contract"], ["adapt", "plan.md", "--from", "lights-on"], ["contract", "check"], ["legislate", "x", "--msn", "MSN-0001"], ["interrogate", "x"],
   ];
   for (const args of effect) assert.equal(cliRoute(args), "effect", args.join(" "));
   // An unknown or missing subcommand keeps commander's argv error until S5.7 (argv.unknown-subcommand golden).
-  for (const args of [[], ["verify"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "frobnicate"], ["mission"], ["hook", "--help"], ["planner", "nope"], ["runtime", "env"]]) {
+  for (const args of [[], ["upgrade", "plan"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "frobnicate"], ["mission"], ["hook", "--help"], ["planner", "nope"], ["runtime", "env"]]) {
     assert.equal(cliRoute(args), "commander", args.join(" ") || "(no arguments)");
   }
 });
@@ -86,4 +89,26 @@ test("effect/cli root: --audience anywhere, then GANTRY_AUDIENCE; an invalid --a
   assert.equal(flag.status, 1);
   assert.deepEqual([flag.stdout, flag.stderr], [env.stdout, env.stderr], "--audience wins over GANTRY_AUDIENCE");
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("argv: commander's value forms become effect/cli's, per command (MSN-0477, owner decision)", () => {
+  assert.deepEqual(normalizeArgv(["verify", "--contract", "gate.json", "--out", "r.json", "--sign", "keyless"]), ["verify", "--contract=gate.json", "--out", "r.json", "--sign=keyless"]);
+  assert.deepEqual(normalizeArgv(["verify", "--contract", "--sign", "--json"]), ["verify", "--contract", "--sign", "--json"], "a bare optional value stays bare");
+  assert.deepEqual(normalizeArgv(["--audience", "planner", "legislate", "intent", "--msn", "MSN-0001", "--path", "a", "b", "--yes"]), ["--audience", "planner", "legislate", "intent", "--msn", "MSN-0001", "--path", "a", "--path", "b", "--yes"]);
+  assert.deepEqual(normalizeArgv(["contract", "check", "--file", "a.ts", "b.ts"]), ["contract", "check", "--file", "a.ts", "--file", "b.ts"]);
+  assert.deepEqual(normalizeArgv(["mission", "validate", "--file", "a", "b"]), ["mission", "validate", "--file", "a", "b"], "other commands are untouched");
+  assert.deepEqual(normalizeArgv(["legislate", "--path", "a", "--", "b"]), ["legislate", "--path", "a", "--", "b"], "nothing after -- is rewritten");
+});
+
+test("verify: the F20 flags with no caller are gone (exit 2); the kept ones parse (MSN-0477, owner decision)", () => {
+  for (const flag of [["--require-interrogation"], ["--commit", "HEAD"], ["--cwd", "."]]) {
+    const r = gantry(["verify", ...flag]);
+    assert.equal(r.status, 2, flag[0]);
+    assert.match(r.stderr, new RegExp(`Unrecognized flag: ${flag[0]}`));
+  }
+  const help = gantry(["verify", "--help"]);
+  assert.equal(help.status, 0);
+  for (const kept of ["--fuzzy-trace", "--strict-trace", "--scan-depth", "--audit-commit", "--non-interactive", "--worktree", "--quick", "--baseline", "--baseline-file", "--certificate-oidc-issuer", "--json-out", "--contract", "--sign"]) {
+    assert.match(help.stdout, new RegExp(`${kept}\\b`), kept);
+  }
 });
