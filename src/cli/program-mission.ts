@@ -1,30 +1,15 @@
 import type { Command } from "commander";
 import { runContextRequest } from "./commands/context-request.js";
 import { runContractCheck, runContractPropose, runContractShow } from "./commands/contract.js";
-import { runMissionChanged, runMissionValidate } from "./commands/mission.js";
-import { runPin, runUnpin } from "./commands/pin.js";
 import { runRuntimeEnv, runRuntimeExecCommand, type RuntimeExecCliOptions } from "./commands/runtime.js";
 
 export function registerMissionCommands(program: Command): void {
+  // mission runs on effect/cli (MSN-0476, router.ts); description-only stubs for the root --help until S5.7.
   const mission = program.command("mission").description("Mission validation, pin and change discovery");
-  mission
-    .command("validate")
-    .description("Validate mission file (markdown or YAML) + schema")
-    .requiredOption("--file <path>", "Path to mission .md or .yaml")
-    .action((opts: { file: string }) => runMissionValidate(opts.file));
-  mission
-    .command("pin")
-    .description("Pin the active mission for verify, runtime env and the IDE hooks (no argument = show the pin)")
-    .argument("[file]", "Mission file (.md or .yaml)")
-    .action((file?: string) => runPin({ mission: file }));
-  mission.command("unpin").description("Clear the active mission pin").action(runUnpin);
-  mission
-    .command("changed")
-    .description("List MSN-purity-filtered mission files changed vs a base ref")
-    .option("--base-ref <ref>", "Base ref (default: origin/main, main, or HEAD~1)")
-    .option("--head-ref <ref>", "Head ref (default: HEAD)")
-    .option("--json", "Emit JSON payload")
-    .action(runMissionChanged);
+  mission.command("validate").description("Validate mission file (markdown or YAML) + schema");
+  mission.command("pin").description("Pin the active mission for verify, runtime env and the IDE hooks (no argument = show the pin)");
+  mission.command("unpin").description("Clear the active mission pin");
+  mission.command("changed").description("List MSN-purity-filtered mission files changed vs a base ref");
 
   const runtime = program.command("runtime").description("Executor Runtime Contract bootstrap (`.gitagent/planner/RUNTIME.md`)");
   runtime

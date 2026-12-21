@@ -1,12 +1,26 @@
 // MSN-0475 (#400 S5.1, A5.2): the temporary router between the two parsers, and the only module that loads both. The
-// groups ported to `effect/cli` and a bare --version go there; everything else, including no arguments, an unknown
+// commands ported to `effect/cli` and a bare --version go there; everything else, including no arguments, an unknown
 // command and the root --help, stays on commander until S5.7 deletes it and this file. Each side is loaded only when
 // it runs, so a hook run never loads effect/cli and --version loads neither the commander program nor the commands.
 
-/** The command groups `effect/cli` runs (effect-cli/root.ts). */
-export const EFFECT_CLI_GROUPS: ReadonlySet<string> = new Set(["doctor", "planner"]);
+/**
+ * The commands `effect/cli` runs (effect-cli/root.ts): a group with its subcommands, or null for a leaf command. An
+ * unknown or missing subcommand stays on commander (MSN-0476, owner decision), so the argv-error goldens keep
+ * commander's text until S5.7 re-goldens them.
+ */
+export const EFFECT_CLI_ROUTES: ReadonlyMap<string, ReadonlySet<string> | null> = new Map<string, ReadonlySet<string> | null>([
+  ["doctor", null],
+  ["planner", new Set(["show", "set"])],
+  ["hook", new Set(["pre-commit", "pre-push", "post-checkout", "install", "uninstall", "status"])],
+  ["ci", new Set(["msn-range", "verify-missions", "trusted-automation", "upgrade-tmp"])],
+  ["perimeter", null],
+  ["mission", new Set(["validate", "pin", "unpin", "changed"])],
+]);
 
-/** Which parser runs `args` (process.argv after the script): the first word after the global --audience decides. */
+/** The command groups `effect/cli` runs. */
+export const EFFECT_CLI_GROUPS: ReadonlySet<string> = new Set(EFFECT_CLI_ROUTES.keys());
+
+/** Which parser runs `args` (process.argv after the script): the first word after the global --audience decides, and for a group the word after it. */
 export function cliRoute(args: readonly string[]): "effect" | "commander" {
   let version = false;
   for (let i = 0; i < args.length; i += 1) {
@@ -15,7 +29,11 @@ export function cliRoute(args: readonly string[]): "effect" | "commander" {
     else if (a.startsWith("--audience=")) continue;
     else if (a === "--version") version = true;
     else if (a.startsWith("-")) return "commander";
-    else return EFFECT_CLI_GROUPS.has(a) ? "effect" : "commander";
+    else {
+      const subs = EFFECT_CLI_ROUTES.get(a);
+      if (subs === undefined) return "commander";
+      return subs === null || subs.has(args[i + 1] ?? "") ? "effect" : "commander";
+    }
   }
   return version ? "effect" : "commander";
 }
