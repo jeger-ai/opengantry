@@ -2,6 +2,7 @@
 // commands ported to `effect/cli` and a bare --version go there; everything else, including no arguments, an unknown
 // command and the root --help, stays on commander until S5.7 deletes it and this file. Each side is loaded only when
 // it runs, so a hook run never loads effect/cli and --version loads neither the commander program nor the commands.
+import { LAW_FILES } from "#core/law-file.js";
 
 /**
  * The commands `effect/cli` runs (effect-cli/root.ts): a group with its subcommands, or null for a leaf command. An
@@ -20,6 +21,11 @@ export const EFFECT_CLI_ROUTES: ReadonlyMap<string, ReadonlySet<string> | null> 
   ["contract", new Set(["check", "propose", "show"])],
   ["legislate", null],
   ["interrogate", null],
+  ["runtime", new Set(["env", "exec"])],
+  ["context-request", null],
+  ["init", null],
+  ["upgrade", new Set(["plan", "apply"])],
+  ["migrate", new Set(Object.keys(LAW_FILES))],
 ]);
 
 /** The command groups `effect/cli` runs. */

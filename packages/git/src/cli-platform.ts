@@ -10,6 +10,9 @@ import { Layer, Runtime } from "effect";
 
 const NodeBase = Layer.merge(NodeFileSystem.layer, NodePath.layer);
 
+/** What an effect/cli Prompt runs on (MSN-0478): the node terminal, files and paths. */
+export const CliPromptLive = Layer.merge(NodeBase, NodeTerminal.layer);
+
 /** The environment `effect/cli` asks for: files, paths, the terminal, stdio (the argv) and a process spawner. */
 export const CliPlatformLive = Layer.mergeAll(NodeBase, NodeStdio.layer, NodeTerminal.layer, NodeChildProcessSpawner.layer.pipe(Layer.provide(NodeBase)));
 

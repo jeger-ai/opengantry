@@ -13,6 +13,7 @@ const FORMS: ReadonlyMap<string, ArgvForms> = new Map([
   ["legislate", { optionalValue: new Set<string>(), variadic: new Set(["--path"]) }],
   ["interrogate", { optionalValue: new Set<string>(), variadic: new Set(["--path"]) }],
   ["contract", { optionalValue: new Set<string>(), variadic: new Set(["--path", "--file"]) }],
+  ["context-request", { optionalValue: new Set<string>(), variadic: new Set(["--path", "--proposed"]) }],
 ]);
 
 const isFlag = (word: string | undefined): boolean => word === undefined || word.startsWith("-");

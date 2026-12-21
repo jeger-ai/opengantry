@@ -29,10 +29,12 @@ test("router: the ported commands and a bare --version go to effect/cli; everyth
     ["ci", "msn-range", "--base", "x"], ["ci", "upgrade-tmp"], ["perimeter", "--ci"], ["mission", "changed", "--json"], ["mission", "pin"],
     // MSN-0477 (S5.3): verify, adapt, contract, legislate and interrogate.
     ["verify", "--mission", "m.yaml"], ["verify", "--contract"], ["adapt", "plan.md", "--from", "lights-on"], ["contract", "check"], ["legislate", "x", "--msn", "MSN-0001"], ["interrogate", "x"],
+    // MSN-0478 (S5.4): runtime, context-request, init, upgrade and migrate.
+    ["runtime", "exec", "--mission", "m", "--", "node"], ["runtime", "env"], ["context-request", "--reason", "r"], ["init", "--yes"], ["upgrade", "plan"], ["migrate", "manifest"],
   ];
   for (const args of effect) assert.equal(cliRoute(args), "effect", args.join(" "));
   // An unknown or missing subcommand keeps commander's argv error until S5.7 (argv.unknown-subcommand golden).
-  for (const args of [[], ["upgrade", "plan"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "frobnicate"], ["mission"], ["hook", "--help"], ["planner", "nope"], ["runtime", "env"]]) {
+  for (const args of [[], ["arch", "check"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "frobnicate"], ["mission"], ["hook", "--help"], ["planner", "nope"], ["ledger", "show"]]) {
     assert.equal(cliRoute(args), "commander", args.join(" ") || "(no arguments)");
   }
 });
@@ -96,6 +98,7 @@ test("argv: commander's value forms become effect/cli's, per command (MSN-0477, 
   assert.deepEqual(normalizeArgv(["verify", "--contract", "--sign", "--json"]), ["verify", "--contract", "--sign", "--json"], "a bare optional value stays bare");
   assert.deepEqual(normalizeArgv(["--audience", "planner", "legislate", "intent", "--msn", "MSN-0001", "--path", "a", "b", "--yes"]), ["--audience", "planner", "legislate", "intent", "--msn", "MSN-0001", "--path", "a", "--path", "b", "--yes"]);
   assert.deepEqual(normalizeArgv(["contract", "check", "--file", "a.ts", "b.ts"]), ["contract", "check", "--file", "a.ts", "--file", "b.ts"]);
+  assert.deepEqual(normalizeArgv(["context-request", "--reason", "r", "--path", "a", "b", "--proposed", "c"]), ["context-request", "--reason", "r", "--path", "a", "--path", "b", "--proposed", "c"]);
   assert.deepEqual(normalizeArgv(["mission", "validate", "--file", "a", "b"]), ["mission", "validate", "--file", "a", "b"], "other commands are untouched");
   assert.deepEqual(normalizeArgv(["legislate", "--path", "a", "--", "b"]), ["legislate", "--path", "a", "--", "b"], "nothing after -- is rewritten");
 });
@@ -110,5 +113,13 @@ test("verify: the F20 flags with no caller are gone (exit 2); the kept ones pars
   assert.equal(help.status, 0);
   for (const kept of ["--fuzzy-trace", "--strict-trace", "--scan-depth", "--audit-commit", "--non-interactive", "--worktree", "--quick", "--baseline", "--baseline-file", "--certificate-oidc-issuer", "--json-out", "--contract", "--sign"]) {
     assert.match(help.stdout, new RegExp(`${kept}\\b`), kept);
+  }
+});
+
+test("runtime exec and init: the F20 flags with no caller are gone (exit 2) (MSN-0478, owner decision)", () => {
+  for (const args of [["runtime", "exec", "--mission", "m", "--cwd", ".", "--", "true"], ["runtime", "exec", "--mission", "m", "--executor-log", "x", "--", "true"], ["runtime", "exec", "--mission", "m", "--append", "--", "true"], ["init", "--docs-path", "x"], ["init", "--arch-source", "file"], ["init", "--arch-location", "x"]]) {
+    const r = gantry(args);
+    assert.equal(r.status, 2, args.join(" "));
+    assert.match(r.stderr, /Unrecognized flag/, args.join(" "));
   }
 });

@@ -10,7 +10,7 @@ import { CLI_NAME } from "#core/constants.js";
 import { runBreakGlassAuditFlow } from "#missions/break-glass.js";
 import { errorMessage, isGantryUserError } from "#core/user-error.js";
 import { Reporter } from "../output/reporter.js";
-import { loadPrompts } from "./prompts-loader.js";
+import * as prompts from "./prompts.js";
 import type { VerifyPhaseFailure } from "#missions/mission-verify/failure.js";
 import { junitXml, sarifLog } from "#verify/export.js";
 import { uriIsDirectory } from "../report/sarif-uri.js";
@@ -211,7 +211,7 @@ export async function presentFixInteractive(ctx: VerifyPresentContext, run: Veri
   const reporter = ctx.reporter;
   reporter.error(`[${persisted.error_code}] verify failed at phase: ${persisted.phase}`);
 
-  const p = await loadPrompts();
+  const p = prompts;
   const choices = failure.payload.fix_hints.map((hint, i) => ({
     value: String(i),
     label: hint.length > 100 ? `${hint.slice(0, 97)}…` : hint,

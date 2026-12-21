@@ -3,7 +3,7 @@ import { bridgePlatform } from "#git/bridge-platform.js";
 import { manifestExists } from "#missions/manifest.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import path from "node:path";
-import * as p from "@clack/prompts";
+import * as p from "../flows/prompts.js";
 import { CLI_NAME } from "#core/constants.js";
 import { fromPosix } from "#core/posix-path.js";
 import { logError, logInfo, setExitCode, logWarn } from "../output/cli-io.js";

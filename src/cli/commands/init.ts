@@ -90,7 +90,7 @@ async function resolveProfile(
 ): Promise<InitProfile | null> {
   const partial = runBridgeSync(profileFromCliFlags(options), bridgePlatform());
   if (shouldRunInteractiveWizard({ yes: options.yes, partial })) {
-    // Lazy-load: interactive wizard + @clack/prompts not needed on non-interactive init paths.
+    // Lazy-load: the interactive wizard and its prompts (flows/prompts.ts) are not needed on non-interactive init paths.
     const { runInitInteractiveWizard } = await import("../init/init-interactive.js");
     return runInitInteractiveWizard(repoRoot, templatesRoot, partial);
   }
@@ -216,7 +216,7 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
     if (!options.tutorial) logInitNextSteps(profile);
   }
   if (options.tutorial) {
-    // Lazy-load: init-tutorial pulls @clack/prompts; only used with --tutorial.
+    // Lazy-load: init-tutorial and its prompts are only used with --tutorial.
     const { runInitTutorial } = await import("../init/init-tutorial.js");
     await runInitTutorial();
   }
