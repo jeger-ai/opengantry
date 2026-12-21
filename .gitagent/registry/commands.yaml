@@ -71,6 +71,10 @@ entries:
   - name: cage watch
     since: MSN-0237
     dispatch: cage
+  - name: cage-guard
+    hidden: true
+    since: MSN-0237
+    note: "The group of cage-guard pre-push, listed so REGISTRY-COMMANDS (escaping fixed in MSN-0475) sees its .command(\"cage-guard\")."
   - name: cage-guard pre-push
     hidden: true
     since: MSN-0237

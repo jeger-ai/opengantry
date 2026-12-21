@@ -10,6 +10,8 @@ import YAML from "yaml";
 import type { Command } from "commander";
 import { getRepoRoot } from "#git/git.js";
 import { buildProgram } from "../program.js";
+import { gantryCommand } from "../effect-cli/root.js";
+import { EFFECT_CLI_GROUPS } from "../router.js";
 import { listGxtTools } from "../mcp/mcp-tools-register.js";
 
 interface CommandEntry {
@@ -55,6 +57,16 @@ function expectedTree(entries: CommandEntry[]): Map<string, boolean> {
 
 const sorted = (m: Map<string, boolean>): [string, boolean][] => [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
 
+interface EffectCommandNode {
+  readonly name: string;
+  readonly subcommands: ReadonlyArray<{ readonly commands: ReadonlyArray<EffectCommandNode> }>;
+}
+
+/** Every effect/cli path under the root (MSN-0475). */
+function walkEffect(cmd: EffectCommandNode, prefix: string[] = []): string[] {
+  return cmd.subcommands.flatMap((g) => g.commands).flatMap((sub) => [[...prefix, sub.name].join(" "), ...walkEffect(sub, [...prefix, sub.name])]);
+}
+
 test("the Commander tree is exactly the commands registry, hidden flags included", () => {
   const entries = registry<CommandEntry>("commands.yaml");
   const names = entries.map((e) => e.name);
@@ -63,6 +75,14 @@ test("the Commander tree is exactly the commands registry, hidden flags included
   for (const e of entries.filter((x) => x.dispatch !== undefined)) {
     assert.ok(names.includes(e.dispatch as string), `${e.name} is dispatched by unregistered ${e.dispatch}`);
   }
+});
+
+test("the effect/cli tree is the registry's entries for the routed groups, and commander keeps help stubs for them (MSN-0475)", () => {
+  const entries = registry<CommandEntry>("commands.yaml");
+  const routed = [...expectedTree(entries).keys()].filter((p) => EFFECT_CLI_GROUPS.has(p.split(" ")[0]!));
+  assert.deepEqual(walkEffect(gantryCommand as unknown as EffectCommandNode).sort(), routed.sort());
+  const commander = walk(buildProgram());
+  for (const p of routed) assert.ok(commander.has(p), `commander lists ${p} in the root help until S5.7`);
 });
 
 test("the MCP registration is exactly the tools registry, and every fronted subcommand is registered", () => {
