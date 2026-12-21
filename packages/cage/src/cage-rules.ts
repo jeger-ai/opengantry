@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { trustedCageGit } from "./cage-host-git.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -5,7 +6,10 @@ import { toPosixRel } from "#core/posix-path.js";
 import { LAW_FILES, readLawFile } from "#core/law-file.js";
 import { parseManifestSource } from "#core/manifest.js";
 import { workingTreeReader } from "#git/repo-text.js";
-import { gitRun } from "#git/git.js";
+import { GitService, type FsService, type ProcService } from "#git/services.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import { isRefusal, type Refusal } from "#core/refusal.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { GantryUserError } from "#core/user-error.js";
 import type { Manifest } from "#core/manifest.js";
 import { judgePath, pathLaw, type PathEffect, type PathLaw, type PathLawRule } from "#core/path-law.js";
@@ -13,8 +17,8 @@ import { SECRET_ENV_EXCEPT, SECRET_ENV_PATTERNS } from "#core/secret-paths.js";
 import { parseCageScopeFlag, type CageScope } from "./cage-scope.js";
 import {
   CAGE_CONFIG_FILE,
-  cageConfigCommitted,
-  loadCageConfig,
+  cageConfigCommittedEffect,
+  loadCageConfigEffect,
   normalizeCageRelPath,
   type CageConfig,
 } from "./cage-config.js";
@@ -205,22 +209,45 @@ export function canonicalCageRoot(root: string): string {
   }
 }
 
-function gitPathAbs(root: string, args: string[]): string | null {
-  const r = gitRun(root, ["rev-parse", "--path-format=absolute", ...args]);
-  const out = r.stdout.trim();
-  return r.ok && out ? out : null;
+/**
+ * git in `root` through GitService (MSN-0473), read as the sync `gitRun` was: a run that git could not start or that broke
+ * is a failed run, its reason in `stderr`.
+ */
+export function cageGit(root: string, args: readonly string[]): Effect.Effect<{ ok: boolean; stdout: string; stderr: string }, never, GitService> {
+  return Effect.service(GitService).pipe(
+    Effect.flatMap((g) => g.run(root, args)),
+    Effect.map((r) => ({ ok: r.ok, stdout: r.stdout, stderr: r.stderr })),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken git run is a failed run, as gitRun reported it
+    Effect.catchTag("GitBroken", (e) => Effect.succeed({ ok: false, stdout: "", stderr: e.message })),
+  );
 }
 
+/** A step of the still synchronous rule code: a refusal it throws fails, anything else stays the defect it was. */
+export function cageSyncStep<A>(f: () => A): Effect.Effect<A, Refusal> {
+  return Effect.suspend(() => {
+    try {
+      return Effect.succeed(f());
+    } catch (e) {
+      return isRefusal(e) ? Effect.fail(e) : Effect.die(e);
+    }
+  });
+}
+
+const gitPathAbs = (root: string, args: string[]): Effect.Effect<string | null, never, GitService> =>
+  Effect.map(cageGit(root, ["rev-parse", "--path-format=absolute", ...args]), (r) => (r.ok && r.stdout.trim() ? r.stdout.trim() : null));
+
 /** `.git/config`, `.git/hooks/`, and the active `core.hooksPath` when it differs. */
-function gitControlTargets(root: string): string[] {
-  const host = trustedCageGit(root);
-  if (host) return [...new Set([path.join(host.commonDir, "config"), path.join(host.commonDir, "hooks"), host.hooksDir])];
-  const common = gitPathAbs(root, ["--git-common-dir"]);
-  if (!common) return [];
-  const out = [path.join(common, "config"), path.join(common, "hooks")];
-  const activeHooks = gitPathAbs(root, ["--git-path", "hooks"]);
-  if (activeHooks) out.push(activeHooks);
-  return [...new Set(out.map((p) => path.resolve(p)))];
+function gitControlTargets(root: string): Effect.Effect<string[], never, GitService> {
+  return Effect.gen(function* () {
+    const host = trustedCageGit(root);
+    if (host) return [...new Set([path.join(host.commonDir, "config"), path.join(host.commonDir, "hooks"), host.hooksDir])];
+    const common = yield* gitPathAbs(root, ["--git-common-dir"]);
+    if (!common) return [];
+    const out = [path.join(common, "config"), path.join(common, "hooks")];
+    const activeHooks = yield* gitPathAbs(root, ["--git-path", "hooks"]);
+    if (activeHooks) out.push(activeHooks);
+    return [...new Set(out.map((p) => path.resolve(p)))];
+  });
 }
 
 /** Union of every skill's `forbidden_zones` as sorted root-relative POSIX paths. */
@@ -349,14 +376,18 @@ export interface CagePlanOptions {
   allowOnly?: readonly string[];
 }
 
-/** Built-in floor plus the repo's rule inputs, for a canonical root. An invalid `.cage.yaml` entry throws. */
-export function assembleCagePlan(root: string, inputs: CageRuleInputs, opts: CagePlanOptions = {}): CagePlan {
+/** Built-in floor plus the repo's rule inputs, for a canonical root. An invalid `.cage.yaml` entry fails as a refusal. */
+export function assembleCagePlan(root: string, inputs: CageRuleInputs, opts: CagePlanOptions = {}): Effect.Effect<CagePlan, Refusal, GitService> {
+  return Effect.flatMap(gitControlTargets(root), (gitControl) => cageSyncStep(() => assemble(root, inputs, opts, gitControl)));
+}
+
+function assemble(root: string, inputs: CageRuleInputs, opts: CagePlanOptions, gitControl: readonly string[]): CagePlan {
   const zones = inputs.zones.map((z) => rootJoin(root, z));
   const plan: CagePlan = {
     root,
     targets: [
       ...CI_CONFIG_PATHS.map((rel) => builtinTarget(rootJoin(root, rel), "ci_config")),
-      ...gitControlTargets(root).map((abs) => builtinTarget(abs, "git_control")),
+      ...gitControl.map((abs) => builtinTarget(abs, "git_control")),
       // Always protected, present or not: an in-session edit is restored and a new file is removed.
       builtinTarget(rootJoin(root, CAGE_CONFIG_FILE), "cage_config"),
       ...zones.map((abs) => builtinTarget(abs, "manifest_forbidden_zone")),
@@ -380,21 +411,28 @@ export function assembleCagePlan(root: string, inputs: CageRuleInputs, opts: Cag
   return plan;
 }
 
+/** What resolving a plan from the working tree runs on: git, and the trusted host's git and config read. */
+export type CagePlanIo = GitService | ProcService | FsService;
+
 /**
  * Resolve the session's protected set from the working tree. An invalid manifest, `.cage.yaml` or
- * override throws, so cage fails closed before the wrapped command runs.
+ * override fails as a refusal, so cage fails closed before the wrapped command runs.
  */
-export function buildCagePlan(
-  givenRoot: string,
-  opts: CagePlanOptions & { overrides?: readonly string[] } = {},
-): CagePlan {
-  const root = canonicalCageRoot(givenRoot);
-  const zones = manifestZones(root);
-  const config = loadCageConfig(root);
-  const inputs = { zones, config, configCommitted: config.present ? cageConfigCommitted(root) : null };
-  const plan = assembleCagePlan(root, inputs, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
-  plan.overrides = validateOverrides(plan, opts.overrides ?? []);
-  return plan;
+export function buildCagePlanEffect(givenRoot: string, opts: CagePlanOptions & { overrides?: readonly string[] } = {}): Effect.Effect<CagePlan, Refusal, CagePlanIo> {
+  return Effect.gen(function* () {
+    const root = canonicalCageRoot(givenRoot);
+    const zones = yield* cageSyncStep(() => manifestZones(root));
+    const config = yield* loadCageConfigEffect(root);
+    const inputs = { zones, config, configCommitted: config.present ? yield* cageConfigCommittedEffect(root) : null };
+    const plan = yield* assembleCagePlan(root, inputs, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+    plan.overrides = yield* cageSyncStep(() => validateOverrides(plan, opts.overrides ?? []));
+    return plan;
+  });
+}
+
+/** {@link buildCagePlanEffect} for the CLI and setup steps; a refusal throws as before. */
+export function buildCagePlan(givenRoot: string, opts: CagePlanOptions & { overrides?: readonly string[] } = {}): CagePlan {
+  return runBridgeSync(buildCagePlanEffect(givenRoot, opts), bridgePlatform());
 }
 
 interface SerializedCagePlan {

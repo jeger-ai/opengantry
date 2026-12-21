@@ -1,6 +1,6 @@
 // MSN-0468 (#400 S4.2a): the journal on Effect: its files through FsService, the ps listings through ProcService, the
-// git dir through GitService, started_at from Clock. The sync names stay as bridges for the tests;
-// the plan module it calls is still synchronous (S4.5).
+// git dir through GitService, started_at from Clock. The sync names stay as bridges for the tests; recovery yields
+// the plan as an Effect (MSN-0473).
 import { Clock, Effect } from "effect";
 import crypto from "node:crypto";
 import os from "node:os";
@@ -13,7 +13,7 @@ import { trustedCageGit } from "./cage-host-git.js";
 import { errorMessage, GantryUserError } from "#core/user-error.js";
 import { resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect, type CageResolvedChange } from "./cage-revert.js";
 import { pinnedCageParent } from "./cage-write-path.js";
-import { buildCagePlan } from "./cage-rules.js";
+import { buildCagePlanEffect } from "./cage-rules.js";
 import { listCageScopeTree } from "./cage-scope.js";
 import {
   addCageScopeEntries,
@@ -118,17 +118,6 @@ type Journaled<A> = Effect.Effect<A, Refusal | FsError, FsService | ProcService 
 
 function sha256Hex(data: Uint8Array | string): string {
   return crypto.createHash("sha256").update(data).digest("hex");
-}
-
-/** A step of a module that is still synchronous: a refusal it throws fails, anything else stays the defect it was. */
-function syncStep<A>(f: () => A): Effect.Effect<A, Refusal> {
-  return Effect.suspend(() => {
-    try {
-      return Effect.succeed(f());
-    } catch (e) {
-      return isRefusal(e) ? Effect.fail(e) : Effect.die(e);
-    }
-  });
 }
 
 /** Write `<name>` and its `<name minus .json>.sha256` sidecar (each a temp file, then a rename; mode 0600). */
@@ -430,7 +419,7 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
     const baseline = yield* loadBaseline(dir, m);
     const orphansKilled = yield* killOrphans(dir);
     yield* restoreJournalConfig(root, dir, baseline);
-    const plan = yield* syncStep(() => buildCagePlan(root, { overrides: m.overrides, lockDeps: m.lock_deps === true, allowOnly: m.allow_only }));
+    const plan = yield* buildCagePlanEffect(root, { overrides: m.overrides, lockDeps: m.lock_deps === true, allowOnly: m.allow_only });
     if (m.scope_tree && plan.scope) addCageScopeEntries(plan, baseline.entries, yield* listCageScopeTree(root, m.scope_tree));
     for (const rel of m.scope_deleted ?? []) baseline.entries.delete(path.join(root, rel));
     const current = yield* takeCageSnapshotEffect(plan, { ...snap, keepBytes: false, scopeBaselineTree: m.scope_tree });

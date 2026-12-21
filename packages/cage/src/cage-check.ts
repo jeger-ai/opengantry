@@ -1,14 +1,20 @@
+import { Effect } from "effect";
 import { REL_MANIFEST_JSON, REL_MANIFEST_YAML } from "#core/constants.js";
 import { LAW_FILES, selectLawFileSource } from "#core/law-file.js";
 import { parseManifestSource } from "#core/manifest.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import type { Refusal } from "#core/refusal.js";
 import { GantryUserError, isGantryUserError } from "#core/user-error.js";
-import { gitBlobAt, gitRevParse, gitRun } from "#git/git.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import { GitService } from "#git/services.js";
 import { CAGE_CONFIG_FILE, EMPTY_CAGE_CONFIG, parseCageConfigText, type CageConfig } from "./cage-config.js";
-import { changedPathsInRange } from "./cage-push-guard.js";
+import { changedPathsInRangeEffect } from "./cage-push-guard.js";
 import { cageScopeReport } from "./cage-report.js";
 import {
   assembleCagePlan,
   cageManifestZones,
+  cageGit,
+  cageSyncStep,
   canonicalCageRoot,
   classifyCagePath,
   type CagePlan,
@@ -73,40 +79,51 @@ function checkError(code: string, message: string, hint?: string): GantryUserErr
   return new GantryUserError(code, `cage check: ${message}`, hint, 2);
 }
 
-function repoRoot(cwd: string): string {
-  const r = gitRun(cwd, ["rev-parse", "--show-toplevel"]);
-  const top = r.stdout.trim();
-  if (!r.ok || !top) {
-    throw checkError("GXT_CAGE_CHECK_NOT_GIT", "not inside a git work tree", "Run it from the repository you want to check.");
-  }
-  return canonicalCageRoot(top);
+function repoRoot(cwd: string): Effect.Effect<string, Refusal, GitService> {
+  return Effect.flatMap(cageGit(cwd, ["rev-parse", "--show-toplevel"]), (r) => {
+    const top = r.stdout.trim();
+    if (!r.ok || !top) return Effect.fail(checkError("GXT_CAGE_CHECK_NOT_GIT", "not inside a git work tree", "Run it from the repository you want to check."));
+    return Effect.succeed(canonicalCageRoot(top));
+  });
 }
 
-function resolveRef(root: string, flag: string, ref: string): string {
-  const sha = gitRevParse(root, ref);
-  if (!sha) {
-    throw checkError(
-      "GXT_CAGE_CHECK_REF_INVALID",
-      `${flag} ${ref} does not resolve to a commit`,
-      "In CI, fetch full history (actions/checkout fetch-depth: 0) so the base commit is present.",
+function resolveRef(root: string, flag: string, ref: string): Effect.Effect<string, Refusal, GitService> {
+  return Effect.flatMap(cageGit(root, ["rev-parse", "--verify", `${ref}^{commit}`]), (r) => {
+    const sha = r.ok ? r.stdout.trim() : "";
+    if (sha) return Effect.succeed(sha);
+    return Effect.fail(
+      checkError(
+        "GXT_CAGE_CHECK_REF_INVALID",
+        `${flag} ${ref} does not resolve to a commit`,
+        "In CI, fetch full history (actions/checkout fetch-depth: 0) so the base commit is present.",
+      ),
     );
-  }
-  return sha;
+  });
 }
 
 /**
- * A file's text as committed at `rev`, or null when the commit does not have it. Anything else throws: a failed
+ * A file's text as committed at `rev`, or null when the commit does not have it. Anything else fails: a failed
  * read is not a missing file, which would drop that commit's rules (MSN-0389).
  */
-function committedText(root: string, rev: string, rel: string): string | null {
-  const at = gitBlobAt(root, rev, rel);
-  if (!at.ok) throw checkError("GXT_CAGE_CHECK_RULES_INVALID", `${rel} at ${rev.slice(0, 12)} is not a readable file: ${at.stderr.split("\n")[0] ?? ""}`);
-  return at.text;
+function committedText(root: string, rev: string, rel: string): Effect.Effect<string | null, Refusal, GitService> {
+  return Effect.service(GitService).pipe(
+    Effect.flatMap((g) => g.blobAt(root, rev, rel)),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed read becomes the rules refusal, with git's first line
+    Effect.mapError((e) =>
+      checkError("GXT_CAGE_CHECK_RULES_INVALID", `${rel} at ${rev.slice(0, 12)} is not a readable file: ${(e.message.trim() || "git ls-tree failed").split("\n")[0] ?? ""}`),
+    ),
+  );
 }
 
-function zonesAt(root: string, rev: string): string[] {
-  const yaml = committedText(root, rev, REL_MANIFEST_YAML);
-  const json = committedText(root, rev, REL_MANIFEST_JSON);
+function zonesAt(root: string, rev: string): Effect.Effect<string[], Refusal, GitService> {
+  return Effect.gen(function* () {
+    const yaml = yield* committedText(root, rev, REL_MANIFEST_YAML);
+    const json = yield* committedText(root, rev, REL_MANIFEST_JSON);
+    return yield* cageSyncStep(() => zonesFrom(rev, yaml, json));
+  });
+}
+
+function zonesFrom(rev: string, yaml: string | null, json: string | null): string[] {
   if (yaml === null && json === null) return [];
   try {
     const source = selectLawFileSource(LAW_FILES.manifest, yaml, json);
@@ -118,60 +135,68 @@ function zonesAt(root: string, rev: string): string[] {
   }
 }
 
-function configAt(root: string, rev: string): CageConfig {
-  const text = committedText(root, rev, CAGE_CONFIG_FILE);
-  return text === null ? { present: false, ...EMPTY_CAGE_CONFIG } : parseCageConfigText(text);
+function configAt(root: string, rev: string): Effect.Effect<CageConfig, Refusal, GitService> {
+  return Effect.flatMap(committedText(root, rev, CAGE_CONFIG_FILE), (text) =>
+    cageSyncStep(() => (text === null ? { present: false, ...EMPTY_CAGE_CONFIG } : parseCageConfigText(text))),
+  );
 }
 
 /**
  * The cage rules as committed at `rev`: the built-in floor plus that commit's manifest `forbidden_zones`
  * and `.cage.yaml`. The head under review never supplies rules, so it cannot loosen its own check.
  */
-export function buildCagePlanAtCommit(root: string, rev: string, opts: CagePlanOptions = {}): CagePlan {
-  const zones = zonesAt(root, rev);
-  const config = configAt(root, rev);
-  try {
-    return assembleCagePlan(root, { zones, config, configCommitted: true }, opts);
-  } catch (err) {
-    if (isGantryUserError(err)) throw new GantryUserError(err.gxtCode, `${err.message} (at ${rev.slice(0, 12)})`, err.hint, 2);
-    throw err;
-  }
+export function buildCagePlanAtCommit(root: string, rev: string, opts: CagePlanOptions = {}): Effect.Effect<CagePlan, Refusal, GitService> {
+  return Effect.gen(function* () {
+    const zones = yield* zonesAt(root, rev);
+    const config = yield* configAt(root, rev);
+    return yield* assembleCagePlan(root, { zones, config, configCommitted: true }, opts).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the same refusal, naming the commit the rules came from
+      Effect.mapError((err) => (isGantryUserError(err) ? new GantryUserError(err.gxtCode, `${err.message} (at ${rev.slice(0, 12)})`, err.hint, 2) : err)),
+    );
+  });
 }
 
 /** Classify every path changed by commits in base..head with the rules committed at base. */
-export function runCageCheck(opts: CageCheckOptions): CageCheckReport {
-  const root = repoRoot(opts.cwd ?? process.cwd());
-  const base = resolveRef(root, "--base", opts.base);
-  const head = resolveRef(root, "--head", opts.head ?? "HEAD");
-  const plan = buildCagePlanAtCommit(root, base, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
-  const range = [`${base}..${head}`];
-  const paths = changedPathsInRange(root, range);
-  if (paths === null) throw checkError("GXT_CAGE_CHECK_REF_INVALID", `git log ${base.slice(0, 12)}..${head.slice(0, 12)} failed`);
-  const count = gitRun(root, ["rev-list", "--count", ...range]);
+export function runCageCheckEffect(opts: CageCheckOptions): Effect.Effect<CageCheckReport, Refusal, GitService> {
+  return Effect.gen(function* () {
+    const root = yield* repoRoot(opts.cwd ?? process.cwd());
+    const base = yield* resolveRef(root, "--base", opts.base);
+    const head = yield* resolveRef(root, "--head", opts.head ?? "HEAD");
+    const plan = yield* buildCagePlanAtCommit(root, base, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+    const range = [`${base}..${head}`];
+    const paths = yield* changedPathsInRangeEffect(root, range);
+    if (paths === null) return yield* Effect.fail(checkError("GXT_CAGE_CHECK_REF_INVALID", `git log ${base.slice(0, 12)}..${head.slice(0, 12)} failed`));
+    const count = yield* cageGit(root, ["rev-list", "--count", ...range]);
 
-  const changes: CageCheckChange[] = [];
-  for (const rel of paths) {
-    const hit = classifyCagePath(plan, rel, { overrides: false });
-    if (hit) changes.push({ path: rel, rule: hit.rule, source: hit.source, mode: hit.mode });
-  }
-  changes.sort((a, b) => a.path.localeCompare(b.path));
-  const failed = changes.some((c) => c.mode === "revert");
-  return {
-    report_schema: CAGE_CHECK_SCHEMA,
-    status: failed ? "violations" : "clean",
-    exit_code: failed ? 3 : 0,
-    root,
-    base,
-    head,
-    rules_ref: base,
-    commits: count.ok ? Number.parseInt(count.stdout.trim(), 10) || 0 : 0,
-    manifest_zones: plan.manifestZoneCount,
-    cage_config: { present: plan.config.present, entries: plan.config.entries },
-    dependencies: plan.dependencies,
-    ...cageScopeReport(plan.scope),
-    changes,
-    limits: CAGE_CHECK_LIMITS,
-  };
+    const changes: CageCheckChange[] = [];
+    for (const rel of paths) {
+      const hit = classifyCagePath(plan, rel, { overrides: false });
+      if (hit) changes.push({ path: rel, rule: hit.rule, source: hit.source, mode: hit.mode });
+    }
+    changes.sort((a, b) => a.path.localeCompare(b.path));
+    const failed = changes.some((c) => c.mode === "revert");
+    return {
+      report_schema: CAGE_CHECK_SCHEMA,
+      status: failed ? "violations" : "clean",
+      exit_code: failed ? 3 : 0,
+      root,
+      base,
+      head,
+      rules_ref: base,
+      commits: count.ok ? Number.parseInt(count.stdout.trim(), 10) || 0 : 0,
+      manifest_zones: plan.manifestZoneCount,
+      cage_config: { present: plan.config.present, entries: plan.config.entries },
+      dependencies: plan.dependencies,
+      ...cageScopeReport(plan.scope),
+      changes,
+      limits: CAGE_CHECK_LIMITS,
+    } satisfies CageCheckReport;
+  });
+}
+
+/** {@link runCageCheckEffect} for the CLI; a refusal throws as before. */
+export function runCageCheck(opts: CageCheckOptions): CageCheckReport {
+  return runBridgeSync(runCageCheckEffect(opts), bridgePlatform());
 }
 
 /** Human summary for stderr. */
