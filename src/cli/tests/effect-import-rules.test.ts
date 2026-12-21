@@ -230,11 +230,12 @@ test("node import rules: node:child_process only in the platform files and the n
     }
   }
   assert.deepEqual(ruleIds(MISSIONS_FILE, `export const cp = process.getBuiltinModule("child_process");\n`), [CHILD]);
-  for (const file of ["packages/git/src/proc-service.ts", "packages/git/src/platform.ts", "packages/cage/src/sandbox-probe/host.ts", "src/cli/flows/approve-prompt.ts"]) {
+  for (const file of ["packages/git/src/proc-service.ts", "packages/git/src/platform.ts", "packages/missions/src/admission/dispatch.ts", "src/cli/flows/approve-prompt.ts"]) {
     assert.deepEqual(ruleIds(file, FORMS.named!("node:child_process")), [], file);
   }
-  // Ported off the list: cage-watch-run (MSN-0470) and cage-scope (MSN-0471).
-  for (const file of ["packages/cage/src/cage-watch-run.ts", "packages/cage/src/cage-scope.ts"]) {
+  // Ported off the list: cage-watch-run (MSN-0470), cage-scope (MSN-0471) and the sandbox probe (MSN-0472).
+  const ported = ["cage-watch-run.ts", "cage-scope.ts", "sandbox-probe/fixture.ts", "sandbox-probe/host.ts", "sandbox-probe/probe.ts"];
+  for (const file of ported.map((f) => `packages/cage/src/${f}`)) {
     assert.deepEqual(ruleIds(file, FORMS.named!("node:child_process")), [CHILD], file);
   }
 });

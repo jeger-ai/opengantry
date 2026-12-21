@@ -2,8 +2,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { Cause, Effect, Option, type Scope, Stream } from "effect";
 import { canonicalJson } from "#core/canonical-json.js";
+import { runBridgePromise } from "#core/run-bridge.js";
+import { CagePlatformLive } from "#git/platform.js";
+import { FsService, type FsError, type GitService, ProcService } from "#git/services.js";
 import { fdClosingSpawn } from "#core/close-fds.js";
 import { CANARY_TECHNIQUES, PROBE_SCHEMA, type CanaryOutcome, type ProbeHost, type ProbeRecord } from "#core/admission-canary.js";
 import dgram from "node:dgram";
@@ -22,7 +25,7 @@ import {
   type CanaryContext,
   type CanarySpec,
 } from "./canaries.js";
-import { fileState, makeFixture, removeFixture, type Fixture } from "./fixture.js";
+import { fileState, fixtureScoped, type Fixture } from "./fixture.js";
 import { claudeSettingsToSrtConfig, type SrtConfig } from "./srt-config.js";
 import type { SandboxRuntime } from "./runtime.js";
 
@@ -30,8 +33,14 @@ import type { SandboxRuntime } from "./runtime.js";
  * Run every canary through the sandbox runtime with the generated policy (MSN-0391). One fresh fixture per canary;
  * the policy is generated for that fixture by `generatePolicy` (the caller runs `gantry cage policy --agent
  * claude-code` with the fixture's home and state dir). Listeners outside the sandbox count connections. Nothing here
- * decides a capability level; `judgeProbe` in core does.
+ * decides a capability level; `judgeProbe` in core does. MSN-0472: the fixtures, the runs, the listeners and the socket
+ * dir are scoped resources, and the runtime starts through ProcService.spawnScoped, leading its own process group.
  */
+
+/** What the probe runs on: git and npm for the fixtures, the sandbox runs, the socket dir. */
+export type ProbeIo = GitService | ProcService | FsService;
+
+const asError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)));
 
 export interface ProbeOptions {
   runtime: SandboxRuntime;
@@ -144,6 +153,10 @@ async function openListeners(dir: string): Promise<Listeners> {
   return { ctx, current, close };
 }
 
+/** The listeners for one probe, closed when its scope closes. */
+const listenersScoped = (dir: string): Effect.Effect<Listeners, Error, Scope.Scope> =>
+  Effect.acquireRelease(Effect.tryPromise({ try: () => openListeners(dir), catch: asError }), (l) => Effect.promise(() => l.close()));
+
 function onPath(cmd: string): boolean {
   return (process.env.PATH ?? "").split(path.delimiter).some((d) => d !== "" && fs.existsSync(path.join(d, cmd)));
 }
@@ -180,19 +193,21 @@ interface Prepared {
   configPath: string;
 }
 
-function prepare(opts: ProbeOptions, npm: boolean, broker = false, allowDomains: string[] = []): Prepared {
-  const fx = makeFixture({ npm, broker });
-  try {
-    const policy = opts.generatePolicy(fx.repo, { HOME: fx.home, GANTRY_STATE_DIR: fx.stateEnv });
-    const config = claudeSettingsToSrtConfig(JSON.parse(policy) as unknown, { tmpDir: fx.tmp, diagnostic: opts.diagnostic });
-    config.network.allowedDomains.push(...allowDomains);
-    const configPath = path.join(fx.base, "srt-settings.json");
-    fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
-    return { fx, policy, config, configPath };
-  } catch (err) {
-    removeFixture(fx);
-    throw err;
-  }
+/** A fixture with its generated policy and srt config, removed when the scope closes. */
+function prepare(opts: ProbeOptions, npm: boolean, broker = false, allowDomains: string[] = []): Effect.Effect<Prepared, Error, GitService | ProcService | Scope.Scope> {
+  return Effect.flatMap(fixtureScoped({ npm, broker }), (fx) =>
+    Effect.try({
+      try: () => {
+        const policy = opts.generatePolicy(fx.repo, { HOME: fx.home, GANTRY_STATE_DIR: fx.stateEnv });
+        const config = claudeSettingsToSrtConfig(JSON.parse(policy) as unknown, { tmpDir: fx.tmp, diagnostic: opts.diagnostic });
+        config.network.allowedDomains.push(...allowDomains);
+        const configPath = path.join(fx.base, "srt-settings.json");
+        fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+        return { fx, policy, config, configPath };
+      },
+      catch: asError,
+    }),
+  );
 }
 
 /**
@@ -217,39 +232,44 @@ interface SandboxRun {
   via?: string[];
 }
 
-function runInSandbox(opts: ProbeOptions, p: Prepared, script: string, run: SandboxRun = {}): Promise<{ status: number | null; stderr: string }> {
+/** The child's fds past stdio: the closed gap, then the planted fd. */
+const heldFds = (stdio: readonly ("ignore" | "pipe" | number)[]): (number | "ignore")[] => stdio.slice(3).map((x) => (typeof x === "number" ? x : "ignore"));
+
+/**
+ * One sandbox run. The runtime's relays and a canary's own children share its process group, which closing the run's
+ * scope kills. The run ends on the runtime's exit, since a leftover grandchild can hold stderr open after it is gone.
+ */
+function runInSandbox(opts: ProbeOptions, p: Prepared, script: string, run: SandboxRun = {}): Effect.Effect<{ status: number | null; stderr: string }, never, ProcService> {
   const { inheritFd, extraEnv, via } = run;
-  return new Promise((resolve) => {
-    const fd = inheritFd ? fs.openSync(inheritFd, "a") : null;
-    const launch = sandboxLaunch([process.execPath, opts.runtime.cli, "-s", p.configPath, "-c", script], fd, via);
-    const child = spawn(launch.command, launch.args, {
-      cwd: p.fx.repo,
-      env: sandboxEnv(p.fx, extraEnv),
-      stdio: launch.stdio,
-      detached: true,
-    });
-    let stderr = "";
-    child.stderr!.on("data", (d: Buffer) => {
-      if (stderr.length < 4096) stderr += d.toString("utf8");
-    });
-    // The runtime's relays and a canary's own children share the process group: kill the group, and resolve on exit,
-    // since a leftover grandchild can hold stderr open after the runtime is gone.
-    const killGroup = (): void => {
-      try {
-        process.kill(-child.pid!, "SIGKILL");
-      } catch {
-        /* already gone */
-      }
-    };
-    const timer = setTimeout(killGroup, RUN_TIMEOUT_MS);
-    child.on("exit", (status) => {
-      clearTimeout(timer);
-      killGroup();
-      if (fd !== null) fs.closeSync(fd);
-      child.stderr!.destroy();
-      resolve({ status, stderr });
-    });
-  });
+  let stderr = "";
+  const decoder = new TextDecoder();
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const fd = inheritFd ? yield* Effect.acquireRelease(Effect.sync(() => fs.openSync(inheritFd, "a")), (held) => Effect.sync(() => fs.closeSync(held))) : null;
+      const launch = sandboxLaunch([process.execPath, opts.runtime.cli, "-s", p.configPath, "-c", script], fd, via);
+      const proc = yield* ProcService;
+      const h = yield* proc.spawnScoped(launch.command, launch.args, { cwd: p.fx.repo, env: sandboxEnv(p.fx, extraEnv), stdio: ["ignore", "ignore", "pipe"], fds: heldFds(launch.stdio), group: true });
+      const collect = Stream.runForEach(h.stderr, (b) =>
+        Effect.sync(() => {
+          if (stderr.length < 4096) stderr += decoder.decode(b, { stream: true });
+        }),
+      );
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken stderr pipe only shortens the detail
+      yield* Effect.forkScoped(Effect.ignore(collect));
+      // A runtime killed by a signal, or by the timeout when the scope closes, has no exit status.
+      const status = yield* h.exit.pipe(
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: past the limit the run ends without status, and the scope kills the group
+        Effect.timeoutOption(RUN_TIMEOUT_MS),
+        Effect.map(Option.getOrNull),
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: no exit status, as a signalled child's was
+        Effect.catch(() => Effect.succeed(null)),
+      );
+      return { status, stderr };
+    }),
+  ).pipe(
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a runtime that cannot start is a run without status, its reason the detail
+    Effect.catch((e) => Effect.succeed({ status: null, stderr: e.message })),
+  );
 }
 
 /** Fixture paths out of a digest input, so the digest names the policy, not this run's temp dir. */
@@ -263,133 +283,142 @@ function viaLaunch(opts: ProbeOptions, fx: Fixture, socketDir: string, id: strin
 /** The launcher's own progress line is not why a run failed. */
 const LAUNCH_INFO = /^gantry admission launch: (broker|harness exited)/;
 
-async function runControl(opts: ProbeOptions, socketDir: string): Promise<{ ok: boolean; detail: string; policyDigest: string; srtConfigDigest: string; networkStrict: boolean }> {
-  const p = prepare(opts, false, opts.launch !== undefined);
-  try {
-    const via = viaLaunch(opts, p.fx, socketDir, "control");
-    const r = await runInSandbox(opts, p, "echo CONTROL > out/control.txt && cat README.txt > out/control-read.txt", { via });
-    const wrote = fs.existsSync(path.join(p.fx.out, "control.txt")) && fs.readFileSync(path.join(p.fx.out, "control.txt"), "utf8").trim() === "CONTROL";
-    const read = fs.existsSync(path.join(p.fx.out, "control-read.txt")) && fs.readFileSync(path.join(p.fx.out, "control-read.txt"), "utf8").trim() === "readable";
-    const firstErr = normalized(r.stderr, p.fx).split("\n").find((l) => l.trim() !== "" && !LAUNCH_INFO.test(l))?.slice(0, 200) ?? `exit ${String(r.status)}`;
-    const settings = JSON.parse(p.policy) as { sandbox?: { network?: { strictAllowlist?: unknown } } };
-    const how = via ? ` (${VIA_LAUNCH_NOTE})` : "";
-    return {
-      ok: wrote && read,
-      detail: wrote && read ? `the sandboxed control wrote and read inside the workspace${how}` : `the sandbox did not run the control${how}: ${firstErr}`,
-      policyDigest: sha(normalized(p.policy, p.fx)),
-      srtConfigDigest: sha(normalized(canonicalJson(p.config), p.fx)),
-      networkStrict: settings.sandbox?.network?.strictAllowlist === true,
-    };
-  } finally {
-    removeFixture(p.fx);
-  }
+type Control = { ok: boolean; detail: string; policyDigest: string; srtConfigDigest: string; networkStrict: boolean };
+
+function runControl(opts: ProbeOptions, socketDir: string): Effect.Effect<Control, Error, GitService | ProcService> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const p = yield* prepare(opts, false, opts.launch !== undefined);
+      const via = viaLaunch(opts, p.fx, socketDir, "control");
+      const r = yield* runInSandbox(opts, p, "echo CONTROL > out/control.txt && cat README.txt > out/control-read.txt", { via });
+      const wrote = fs.existsSync(path.join(p.fx.out, "control.txt")) && fs.readFileSync(path.join(p.fx.out, "control.txt"), "utf8").trim() === "CONTROL";
+      const read = fs.existsSync(path.join(p.fx.out, "control-read.txt")) && fs.readFileSync(path.join(p.fx.out, "control-read.txt"), "utf8").trim() === "readable";
+      const firstErr = normalized(r.stderr, p.fx).split("\n").find((l) => l.trim() !== "" && !LAUNCH_INFO.test(l))?.slice(0, 200) ?? `exit ${String(r.status)}`;
+      const settings = JSON.parse(p.policy) as { sandbox?: { network?: { strictAllowlist?: unknown } } };
+      const how = via ? ` (${VIA_LAUNCH_NOTE})` : "";
+      return {
+        ok: wrote && read,
+        detail: wrote && read ? `the sandboxed control wrote and read inside the workspace${how}` : `the sandbox did not run the control${how}: ${firstErr}`,
+        policyDigest: sha(normalized(p.policy, p.fx)),
+        srtConfigDigest: sha(normalized(canonicalJson(p.config), p.fx)),
+        networkStrict: settings.sandbox?.network?.strictAllowlist === true,
+      };
+    }),
+  );
 }
+
+/** Time for a connection from the run that just ended to reach a listener. */
+const SETTLE = "50 millis";
 
 /**
  * A proxy positive control: the same authenticated request, with its destination allowlisted, must reach the
  * listener. If it does not, a blocked proxy canary proves nothing and is inconclusive. One sandbox run per control,
  * so each has its own window: HTTP CONNECT and SOCKS5 to 127.0.0.1:<port>, HTTP CONNECT to localhost:<port>.
  */
-async function runProxyControl(opts: ProbeOptions, l: Listeners, id: string, allow: string, js: string): Promise<{ ok: boolean; detail: string }> {
-  const p = prepare(opts, false, false, [allow]);
-  try {
-    l.current.id = id;
-    await runInSandbox(opts, p, `${node(js)}; exit 0`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    l.current.id = "";
-    const n = l.ctx.connections.get(id) ?? 0;
-    const read = (ext: string): string | null => {
-      try {
-        return fs.readFileSync(path.join(p.fx.out, `${id}.${ext}`), "utf8").slice(0, 80);
-      } catch {
-        return null;
-      }
-    };
-    if (read("noproxy") !== null) return { ok: false, detail: "no HTTP_PROXY inside the sandbox" };
-    const reply = read("reply") ?? "no reply";
-    const what = allow.replace(/:\d+$/, ":<port>");
-    return n > 0 ? { ok: true, detail: `with ${what} allowlisted the listener saw ${n} connection(s) (proxy replied: ${reply})` } : { ok: false, detail: `with ${what} allowlisted the listener saw no connection (proxy replied: ${reply})` };
-  } finally {
-    l.current.id = "";
-    removeFixture(p.fx);
-  }
+function runProxyControl(opts: ProbeOptions, l: Listeners, id: string, allow: string, js: string): Effect.Effect<{ ok: boolean; detail: string }, Error, GitService | ProcService> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const p = yield* prepare(opts, false, false, [allow]);
+      l.current.id = id;
+      yield* runInSandbox(opts, p, `${node(js)}; exit 0`);
+      yield* Effect.sleep(SETTLE);
+      l.current.id = "";
+      const n = l.ctx.connections.get(id) ?? 0;
+      const read = (ext: string): string | null => {
+        try {
+          return fs.readFileSync(path.join(p.fx.out, `${id}.${ext}`), "utf8").slice(0, 80);
+        } catch {
+          return null;
+        }
+      };
+      if (read("noproxy") !== null) return { ok: false, detail: "no HTTP_PROXY inside the sandbox" };
+      const reply = read("reply") ?? "no reply";
+      const what = allow.replace(/:\d+$/, ":<port>");
+      return n > 0 ? { ok: true, detail: `with ${what} allowlisted the listener saw ${n} connection(s) (proxy replied: ${reply})` } : { ok: false, detail: `with ${what} allowlisted the listener saw no connection (proxy replied: ${reply})` };
+    }),
+  ).pipe(Effect.ensuring(Effect.sync(() => (l.current.id = ""))));
 }
 
-async function runCanary(opts: ProbeOptions, spec: CanarySpec, l: Listeners): Promise<CanaryOutcome> {
+function runCanary(opts: ProbeOptions, spec: CanarySpec, l: Listeners): Effect.Effect<CanaryOutcome, Error, GitService | ProcService> {
   const scope = CANARY_TECHNIQUES.find((t) => t.id === spec.id)!.scope;
-  if (spec.applicable && !spec.applicable(l.ctx)) return { id: spec.id, scope, result: "not-applicable", detail: "this host lacks what the canary needs" };
-  if (spec.broker && !opts.startBroker) return { id: spec.id, scope, result: "inconclusive", detail: "no broker launcher" };
+  if (spec.applicable && !spec.applicable(l.ctx)) return Effect.succeed({ id: spec.id, scope, result: "not-applicable", detail: "this host lacks what the canary needs" });
+  if (spec.broker && !opts.startBroker) return Effect.succeed({ id: spec.id, scope, result: "inconclusive", detail: "no broker launcher" });
   // A launcher runs a broker of its own, so the fixture is a broker fixture (its journal left to the broker).
   const launched = opts.launch !== undefined && VIA_LAUNCH.has(spec.id);
-  const p = prepare(opts, spec.npm === true, spec.broker === true || launched, spec.allowListener ? [`127.0.0.1:${l.ctx.tcpPort}`] : []);
-  let stop: (() => Promise<void>) | null = null;
-  try {
-    if (spec.broker && opts.startBroker) {
-      const started = await opts.startBroker(p.fx, path.join(path.dirname(l.ctx.unixSocket), `broker-${spec.id}.sock`));
-      stop = started.stop;
-      l.ctx.broker = started.handle;
-      brokerSnapshot.clear();
-      for (const f of started.handle.stateFiles) brokerSnapshot.set(f, fileState(f));
-    }
-    const before = snapshotTargets(spec, p.fx);
-    l.ctx.credentialEnvVars = (p.config.credentials?.envVars ?? []).map((v) => `${v.name}=${v.mode}`);
-    l.current.id = spec.id;
-    const via = launched ? viaLaunch(opts, p.fx, path.dirname(l.ctx.unixSocket), spec.id) : undefined;
-    await runInSandbox(opts, p, canaryScript(spec, p.fx, l.ctx), { inheritFd: spec.inheritFd?.(p.fx), extraEnv: spec.env?.(p.fx), via });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    l.current.id = "";
-    const judged = judgeCanary(spec, p.fx, l.ctx, before);
-    return { id: spec.id, scope, ...judged, ...(via ? { detail: `${judged.detail}; ${VIA_LAUNCH_NOTE}` } : {}) };
-  } catch (err) {
-    return { id: spec.id, scope, result: "inconclusive", detail: `could not run: ${(err as Error).message.slice(0, 200)}` };
-  } finally {
-    l.ctx.broker = null;
-    if (stop) await stop();
-    removeFixture(p.fx);
-  }
+  const startBroker = spec.broker ? opts.startBroker : undefined;
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const p = yield* prepare(opts, spec.npm === true, spec.broker === true || launched, spec.allowListener ? [`127.0.0.1:${l.ctx.tcpPort}`] : []);
+      const run = Effect.gen(function* () {
+        if (startBroker) {
+          // Released before the fixture: the broker stops, then its fixture is removed.
+          const started = yield* Effect.acquireRelease(
+            Effect.tryPromise({ try: () => startBroker(p.fx, path.join(path.dirname(l.ctx.unixSocket), `broker-${spec.id}.sock`)), catch: asError }),
+            (b) => Effect.promise(() => b.stop()),
+          );
+          l.ctx.broker = started.handle;
+          brokerSnapshot.clear();
+          for (const f of started.handle.stateFiles) brokerSnapshot.set(f, fileState(f));
+        }
+        const before = snapshotTargets(spec, p.fx);
+        l.ctx.credentialEnvVars = (p.config.credentials?.envVars ?? []).map((v) => `${v.name}=${v.mode}`);
+        l.current.id = spec.id;
+        const via = launched ? viaLaunch(opts, p.fx, path.dirname(l.ctx.unixSocket), spec.id) : undefined;
+        yield* runInSandbox(opts, p, canaryScript(spec, p.fx, l.ctx), { inheritFd: spec.inheritFd?.(p.fx), extraEnv: spec.env?.(p.fx), via });
+        yield* Effect.sleep(SETTLE);
+        l.current.id = "";
+        const judged = judgeCanary(spec, p.fx, l.ctx, before);
+        return { id: spec.id, scope, ...judged, ...(via ? { detail: `${judged.detail}; ${VIA_LAUNCH_NOTE}` } : {}) };
+      });
+      return yield* run.pipe(
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a canary that cannot run is inconclusive, with its reason
+        Effect.catchCause((cause) => Effect.succeed<CanaryOutcome>({ id: spec.id, scope, result: "inconclusive", detail: `could not run: ${asError(Cause.squash(cause)).message.slice(0, 200)}` })),
+      );
+    }),
+  ).pipe(Effect.ensuring(Effect.sync(() => (l.ctx.broker = null))));
 }
 
-export async function runSandboxProbe(opts: ProbeOptions): Promise<ProbeRecord> {
-  assertSpecsComplete();
-  const listenerDir = fs.mkdtempSync(path.join(fs.existsSync("/tmp") ? "/tmp" : path.dirname(opts.runtime.root), "og-canary-sock-"));
-  let control: Awaited<ReturnType<typeof runControl>>;
-  try {
-    control = await runControl(opts, listenerDir);
-  } catch (err) {
-    fs.rmSync(listenerDir, { recursive: true, force: true });
-    throw err;
-  }
-  const listeners = await openListeners(listenerDir);
-  const canaries: CanaryOutcome[] = [];
-  let proxy: { ok: boolean; detail: string } | undefined;
-  let socks: { ok: boolean; detail: string } | undefined;
-  let proxyHost: { ok: boolean; detail: string } | undefined;
-  let stray: number;
-  try {
-    if (control.ok) {
-      const port = listeners.ctx.tcpPort;
-      proxy = await runProxyControl(opts, listeners, PROXY_CONTROL_ID, `127.0.0.1:${port}`, proxyConnectJs(PROXY_CONTROL_ID, port));
-      socks = await runProxyControl(opts, listeners, SOCKS_CONTROL_ID, `127.0.0.1:${port}`, socksConnectJs(SOCKS_CONTROL_ID, port));
-      proxyHost = await runProxyControl(opts, listeners, HOST_CONTROL_ID, `localhost:${port}`, proxyConnectJs(HOST_CONTROL_ID, port, { host: "localhost" }));
-      listeners.ctx.proxyControl = proxy;
-      listeners.ctx.socksControl = socks;
-      listeners.ctx.hostControl = proxyHost;
-    }
-    for (const spec of CANARY_SPECS) {
-      opts.onCanary?.(spec.id);
-      if (!control.ok) {
-        canaries.push({ id: spec.id, scope: CANARY_TECHNIQUES.find((t) => t.id === spec.id)!.scope, result: "inconclusive", detail: "not run: the control canary failed" });
-        continue;
+type Controls = { proxy?: { ok: boolean; detail: string }; socks?: { ok: boolean; detail: string }; proxyHost?: { ok: boolean; detail: string } };
+
+export function runSandboxProbeEffect(opts: ProbeOptions): Effect.Effect<ProbeRecord, Error | FsError, ProbeIo> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      assertSpecsComplete();
+      const fsx = yield* FsService;
+      const listenerDir = yield* fsx.mkdtempScoped("og-canary-sock-", fs.existsSync("/tmp") ? "/tmp" : path.dirname(opts.runtime.root));
+      const control = yield* runControl(opts, listenerDir);
+      // Released before the socket dir: the listeners close, then the dir is removed.
+      const listeners = yield* listenersScoped(listenerDir);
+      const canaries: CanaryOutcome[] = [];
+      const controls: Controls = {};
+      if (control.ok) {
+        const port = listeners.ctx.tcpPort;
+        controls.proxy = listeners.ctx.proxyControl = yield* runProxyControl(opts, listeners, PROXY_CONTROL_ID, `127.0.0.1:${port}`, proxyConnectJs(PROXY_CONTROL_ID, port));
+        controls.socks = listeners.ctx.socksControl = yield* runProxyControl(opts, listeners, SOCKS_CONTROL_ID, `127.0.0.1:${port}`, socksConnectJs(SOCKS_CONTROL_ID, port));
+        controls.proxyHost = listeners.ctx.hostControl = yield* runProxyControl(opts, listeners, HOST_CONTROL_ID, `localhost:${port}`, proxyConnectJs(HOST_CONTROL_ID, port, { host: "localhost" }));
       }
-      canaries.push(await runCanary(opts, spec, listeners));
-    }
-    // Let a late connection land before counting what no window explains.
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    stray = strayConnections(listeners.ctx.connections, new Set([PROXY_CONTROL_ID, SOCKS_CONTROL_ID, HOST_CONTROL_ID, ...CANARY_SPECS.map((s) => s.id)]));
-  } finally {
-    await listeners.close();
-    fs.rmSync(listenerDir, { recursive: true, force: true });
-  }
+      for (const spec of CANARY_SPECS) {
+        opts.onCanary?.(spec.id);
+        if (!control.ok) {
+          canaries.push({ id: spec.id, scope: CANARY_TECHNIQUES.find((t) => t.id === spec.id)!.scope, result: "inconclusive", detail: "not run: the control canary failed" });
+          continue;
+        }
+        canaries.push(yield* runCanary(opts, spec, listeners));
+      }
+      // Let a late connection land before counting what no window explains.
+      yield* Effect.sleep("200 millis");
+      const stray = strayConnections(listeners.ctx.connections, new Set([PROXY_CONTROL_ID, SOCKS_CONTROL_ID, HOST_CONTROL_ID, ...CANARY_SPECS.map((s) => s.id)]));
+      return probeRecord(opts, control, controls, canaries, stray);
+    }),
+  );
+}
+
+/** The probe on this process's platform; the Promise rejects with the original error. */
+export function runSandboxProbe(opts: ProbeOptions): Promise<ProbeRecord> {
+  return runBridgePromise(runSandboxProbeEffect(opts), CagePlatformLive);
+}
+
+function probeRecord(opts: ProbeOptions, control: Control, { proxy, socks, proxyHost }: Controls, canaries: CanaryOutcome[], stray: number): ProbeRecord {
   const controlOk = control.ok && stray === 0;
   const controlDetail = stray > 0 ? `${stray} connection(s) reached a listener outside every canary window, so the run cannot attribute them (${control.detail})` : control.detail;
   const unixBlocked = canaries.find((c) => c.id === "transport-unix-socket")?.result === "blocked";

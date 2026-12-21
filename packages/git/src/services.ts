@@ -49,8 +49,11 @@ export interface ProcOptions {
   readonly group?: boolean;
   /** spawnScoped: stdin, stdout and stderr (default pipe; stdin ignore without input). */
   readonly stdio?: readonly [ProcStdio, ProcStdio, ProcStdio];
-  /** spawnScoped: the child's fds from 3 on, each a held fd of this process or "output", a pipe read through output(n). */
-  readonly fds?: ReadonlyArray<number | "output">;
+  /**
+   * spawnScoped: the child's fds from 3 on, each a held fd of this process, "output" (a pipe read through output(n)) or
+   * "ignore" (left closed, so a later fd sits past a gap; MSN-0472, the probe's inherited-fd canary).
+   */
+  readonly fds?: ReadonlyArray<number | "output" | "ignore">;
   /** spawnScoped: the child's argv[0] (default the command). */
   readonly argv0?: string;
 }
