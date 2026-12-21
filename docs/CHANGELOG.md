@@ -53,6 +53,10 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Upgrade notes
 
+### From v5.0.0-next.1 (unreleased)
+
+- **The cage protects test-runner config (ADR-0064, MSN-0474):** a new built-in `runner_config` rule covers `pytest.ini`, `tox.ini`, `setup.cfg`, `pyproject.toml` (the whole file), `conftest.py`, `vitest.config.*`, `vitest.workspace.*`, `jest.config.*` and `.mocharc.*` at any depth, in revert mode like `ci_config`: `cage check` fails a range that changes one, `cage watch` asks, the session cage restores it, and `cage policy --agent claude-code` denies edits to them. A plugin or option set in these files can turn a test suite off without touching a test. `--allow-override <path>` keeps one for one session run, announced; a Python project that changes dependencies or tool settings in `pyproject.toml` or `setup.cfg` under the cage needs it. `package.json` is not on the list.
+
 ### From v4.1.1 (the Effect migration through phase 2, prerelease — v5.0.0-next.1)
 
 ```bash

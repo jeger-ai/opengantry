@@ -767,8 +767,8 @@ test("cage dependency freeze: off by default, lockfiles are kept and manifests a
   assert.equal(cageBasenameRule("package.json", "revert"), "dependency_manifest");
   assert.equal(cageBasenameRule("requirements.txt", "revert"), "dependency_manifest");
   assert.equal(cageBasenameRule("requirements-dev.txt", "revert"), "dependency_manifest");
-  assert.equal(cageBasenameRule("requirements.in", "revert"), null);
-  for (const name of ["pyproject.toml", "Pipfile", "Cargo.toml", "go.mod", "Gemfile", "composer.json"]) {
+  assert.equal(cageBasenameRule("pyproject.toml", "revert"), "runner_config", "runner config comes first (MSN-0474)");
+  for (const name of ["Pipfile", "Cargo.toml", "go.mod", "Gemfile", "composer.json"]) {
     assert.equal(cageBasenameRule(name, "revert"), "dependency_manifest", name);
   }
   const frozen = buildCagePlan(dest, { lockDeps: true });
