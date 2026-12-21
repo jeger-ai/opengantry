@@ -291,9 +291,6 @@ rules:
       - packages/git/src/proc-service.ts
       - packages/git/src/git-service.ts
       - packages/git/src/fs-service.ts
-      - packages/cage/src/sandbox-probe/fixture.ts
-      - packages/cage/src/sandbox-probe/host.ts
-      - packages/cage/src/sandbox-probe/probe.ts
       - packages/missions/src/admission/dispatch.ts
       - src/cli/commands/admission.ts
       - src/cli/flows/approve-prompt.ts
