@@ -3,18 +3,18 @@
   "kind": "verify",
   "msn_id": "MSN-0479",
   "mission_path": ".gitagent/missions/MSN-0479.org-arch-admission-on-effect-cli.yaml",
-  "head": "11505fe3bda808167746350ab2ac084647cbb3bf",
-  "tree": "3b91296f779282f71265dd6e41bbf252cf1e5cd5",
+  "head": "89c60aed9b90e156e018051486d2863402fb90ba",
+  "tree": "62c100f41db30f26b928b496d3e3e5161deb7ab5",
   "law_sha256": "7acf76e8cf4727e007a1bf0bc1fdbe0d1ac4930ce61a36ff88bede1f854d7239",
   "checks": [
     {
       "name": "gate",
       "command": "npm run lint && npm run build && node --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import ./dist/cli/tests/test-tmpdir-setup.js --test \"dist/cli/tests/**/*.test.js\" && npm run test:packages && npm run test:cage && npm run test:verify && npm run pack:check && npm run test:conformance && node scripts/conformance-ledger-check.mjs origin/release/5.0 && node dist/cli/index.js arch check",
       "exit": 0,
-      "duration_ms": 537026,
-      "output_sha256": "646245d428af9984c8814816d494da738c8242070629173c214d6e92b614df2f"
+      "duration_ms": 397868,
+      "output_sha256": "caf58d550662ca83e4966d3b2a0b3e99be30d6bbfe113624f77d9b23962a9426"
     }
   ],
   "status": "PASS",
-  "issued_at": "2026-12-21T21:38:49.012Z"
+  "issued_at": "2026-12-21T22:18:55.524Z"
 }
