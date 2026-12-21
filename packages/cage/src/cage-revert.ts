@@ -1,13 +1,11 @@
-// MSN-0469 (#400 S4.2b): restores as Effects over FsService under the pinned parent (cage-write-path); the sync names
-// stay as bridges for the watcher files and the tests until S4.3.
+// MSN-0469 (#400 S4.2b): restores as Effects over FsService under the pinned parent (cage-write-path). The sync bridge
+// went with its last caller (MSN-0471, S4.3b).
 import { Effect } from "effect";
 import path from "node:path";
-import { runBridgeSync } from "#core/run-bridge.js";
 import { errorMessage } from "#core/user-error.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { FsFailed, type FsError, FsService } from "#git/services.js";
 import { pinnedCageParent } from "./cage-write-path.js";
-import { readCageScopeBlob } from "./cage-scope.js";
+import { readCageScopeBlob, type CageScopeIo } from "./cage-scope.js";
 import type { CageChange, CageEntry } from "./cage-snapshot.js";
 
 /**
@@ -47,11 +45,7 @@ export function restoreSymlinkEffect(abs: string, target: string): Effect.Effect
   );
 }
 
-/** The scope tree's blob (git through cage-scope, synchronous until S4.3); a failed read is FsFailed with its message. */
-const scopeBlob = (root: string, rel: string, oid: string): Effect.Effect<Buffer, FsFailed> =>
-  Effect.try({ try: () => readCageScopeBlob(root, rel, oid), catch: (e) => new FsFailed({ path: rel, message: errorMessage(e) }) });
-
-function revertChange(change: CageChange, pinned: string): Effect.Effect<CageOutcome, FsError, FsService> {
+function revertChange(change: CageChange, pinned: string): Effect.Effect<CageOutcome, FsError, CageScopeIo> {
   return Effect.gen(function* () {
     if (change.kind === "added") {
       yield* (yield* FsService).remove(pinned);
@@ -59,7 +53,8 @@ function revertChange(change: CageChange, pinned: string): Effect.Effect<CageOut
     }
     const before = change.before!;
     // Out-of-scope entries keep no bytes: the baseline is a blob in the scope tree.
-    const fromGit = !before.bytes && before.linkTarget === null && before.git ? yield* scopeBlob(before.git.root, before.rel, before.git.oid) : null;
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a scope blob that cannot be read is a failed restore (revert_failed), as before
+    const fromGit = !before.bytes && before.linkTarget === null && before.git ? yield* readCageScopeBlob(before.git.root, before.rel, before.git.oid).pipe(Effect.mapError((e) => new FsFailed({ path: before.rel, message: e.message }))) : null;
     if (before.type === "symlink") {
       yield* restoreSymlinkEffect(pinned, before.linkTarget ?? fromGit!.toString("utf8"));
       return "reverted";
@@ -79,8 +74,8 @@ export function restoredGitignore(c: CageResolvedChange): boolean {
 export function resolveCageChangesEffect(
   changes: readonly CageChange[],
   opts: { reportOnly: boolean },
-): Effect.Effect<CageResolvedChange[], never, FsService> {
-  return Effect.forEach(changes, (change): Effect.Effect<CageResolvedChange, never, FsService> => {
+): Effect.Effect<CageResolvedChange[], never, CageScopeIo> {
+  return Effect.forEach(changes, (change): Effect.Effect<CageResolvedChange, never, CageScopeIo> => {
     if (change.mode === "report") return Effect.succeed({ ...change, outcome: "kept", errorCode: null });
     if (opts.reportOnly) return Effect.succeed({ ...change, outcome: "reported", errorCode: null });
     return Effect.scoped(Effect.flatMap(pinnedCageParent(change.abs, change.kind !== "added"), (pinned) => revertChange(change, pinned))).pipe(
@@ -89,10 +84,4 @@ export function resolveCageChangesEffect(
       Effect.catch((err) => Effect.succeed<CageResolvedChange>({ ...change, outcome: "revert_failed", errorCode: errnoCode(err) })),
     );
   });
-}
-
-// The sync forms stay for the watcher files and the tests until S4.3 ports them.
-
-export function resolveCageChanges(changes: readonly CageChange[], opts: { reportOnly: boolean }): CageResolvedChange[] {
-  return runBridgeSync(resolveCageChangesEffect(changes, opts), bridgePlatform());
 }

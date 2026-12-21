@@ -11,7 +11,7 @@ import { GantryUserError } from "#core/user-error.js";
 import { recoverCageJournalEffect, resolveCageJournalDirEffect, writeCageJournalEffect, type CageJournal, type CageRecovery } from "./cage-journal.js";
 import { cageScopeReport, cageStartSuffix } from "./cage-report.js";
 import { buildCagePlan, type CagePlan } from "./cage-rules.js";
-import { assertCageScopeGitRoot, createCageScopeIndex, disposeCageScopeIndex } from "./cage-scope.js";
+import { assertCageScopeGitRoot, cageScopeIndex, type CageScopeIo } from "./cage-scope.js";
 import { CAGE_DEFAULT_MAX_FILE_BYTES, CAGE_DEFAULT_MAX_TOTAL_BYTES, resolveCageRoot } from "./cage-run.js";
 import { takeCageSnapshotEffect, type CageSnapshot, type CageSnapshotOptions } from "./cage-snapshot.js";
 import { CAGE_DEFAULT_WATCH_INTERVAL_MS, logWatchError, openCageSessionLogEffect, type CageSessionLog } from "./cage-watch.js";
@@ -164,8 +164,8 @@ function watchSession(opts: CageWatchRunOptions): Effect.Effect<CageWatchReport,
     if (recovery) opts.onRecovery?.(recovery);
     const plan = yield* syncStep(() => buildCagePlan(root, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly }));
     if (plan.scope) {
-      yield* syncStep(() => assertCageScopeGitRoot(root));
-      snap.scopeIndex = yield* Effect.acquireRelease(syncStep(() => createCageScopeIndex(root)), (index) => Effect.sync(() => disposeCageScopeIndex(index)));
+      yield* assertCageScopeGitRoot(root);
+      snap.scopeIndex = yield* cageScopeIndex(root);
     }
     const baseline = yield* takeCageSnapshotEffect(plan, snap);
     const journal = yield* writeCageJournalEffect(journalDir, root, baseline, [], { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
@@ -221,9 +221,9 @@ function watchWithPlan(opts: CageWatchRunOptions, input: CageWatchInput, w: Watc
     const say = opts.say ?? ((line: string) => process.stderr.write(`${line}\r\n`));
     // Answers, notifiers and ticks run in this set and one at a time, as the single-threaded loop ran them.
     const fibers = yield* FiberSet.make();
-    const run = yield* FiberSet.runtime(fibers)<ProcService | FsService>();
+    const run = yield* FiberSet.runtime(fibers)<CageScopeIo>();
     const lock = yield* Semaphore.make(1);
-    const step = (effect: Effect.Effect<void, Refusal | FsError, FsService>) => Effect.uninterruptible(lock.withPermits(1)(logWatchError(log, effect)));
+    const step = (effect: Effect.Effect<void, Refusal | FsError, CageScopeIo>) => Effect.uninterruptible(lock.withPermits(1)(logWatchError(log, effect)));
     const engine = new CageDecisionEngine({
       plan,
       baseline,
