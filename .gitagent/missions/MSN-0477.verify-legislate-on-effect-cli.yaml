@@ -1,0 +1,301 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0477]. Executor must not run until the [MSN-0477] legislation commit + pin.
+#
+# Legislated intent: S5.3 of issue 400 (spec v5.3 phase 5): verify, adapt, contract, legislate and interrogate on
+# effect/cli; argv normalizer, three argv goldens re-recorded, three F20 verify flags dropped (owner decisions).
+#
+# Owner request (2026-12-21). No trace rows: the evidence is .gitagent/runs/MSN-0477.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0477
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 02e7d6b1f235
+    kind: adr_conflict
+    question: Intent may relate to ADR-0043. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0043 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0043 is the compliance ledger on
+      refs/gxt/ledger; the overlap is the word ledger in the conformance
+      changed-goldens ledger (test/conformance/CHANGES-5.0.md), which gains
+      three rows.
+    adr_refs:
+      - ADR-0052
+      - ADR-0043
+  - finding_id: 18377d44c5d2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0055. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0055 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. --sign keyless and the certificate flags
+      keep their meaning; the argv normalizer keeps the `--sign keyless` form
+      callers write.
+    adr_refs:
+      - ADR-0052
+      - ADR-0055
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S5.3 bullet: verify,
+      adapt, contract, legislate and interrogate on effect/cli; the argv
+      normalizer for commander's value forms; the three verify and legislate
+      argv goldens re-recorded with exit 2 and ledger rows; the F20 drops; the
+      flag mapping in src/cli/flows/cli-options.ts; lib baseline raised."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 54fca90c7b07
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0477.verify-legislate-on-effect-cli.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0477.json, src/cli/commands/adapt.ts,
+      src/cli/effect-cli/argv.ts, src/cli/effect-cli/command.ts,
+      src/cli/effect-cli/legislate.ts, src/cli/effect-cli/root.ts,
+      src/cli/effect-cli/verify.ts, src/cli/flows/cli-options.ts,
+      src/cli/program-mission.ts, src/cli/program-workflow.ts,
+      src/cli/router.ts, src/cli/tests/cli-router.test.ts,
+      src/cli/tests/verify-dependency-admission.test.ts,
+      src/cli/tests/workflow-cli-flags.test.ts, test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/argv.missing-argument.fresh-init.json,
+      test/conformance/golden/argv.missing-value.fresh-init.json,
+      test/conformance/golden/argv.unknown-option.fresh-init.json. Changed:
+      src/cli/effect-cli/verify.ts and legislate.ts (new: verify, adapt,
+      contract check|propose|show, legislate, interrogate), argv.ts (new: the
+      per-command normalizer), command.ts (handle takes --format for the
+      reporter), root.ts (the commands joined; runWith over the normalized
+      argv), src/cli/router.ts (the routes), src/cli/flows/cli-options.ts (new:
+      verifyOptionsFromCli, mapLegislateCommanderOptions, intentText,
+      runLegislateCli moved from the commander program),
+      src/cli/program-workflow.ts and program-mission.ts (description-only
+      stubs), src/cli/commands/adapt.ts (its commander registration removed);
+      test/conformance/golden argv.unknown-option, argv.missing-value and
+      argv.missing-argument re-recorded with rows in
+      test/conformance/CHANGES-5.0.md; tests: src/cli/tests/cli-router.test.ts
+      (routes, the normalizer, the dropped flags), workflow-cli-flags.test.ts
+      (the moved import), verify-dependency-admission.test.ts (the --out help
+      check no longer expects commander's <file>); docs/CHANGELOG.md (the
+      dropped flags); ADR-0064 gains the S5.3 bullet; ARCH_BASELINE.json raised.
+      Not changed: the verify, contract, adapt, legislate and interrogate
+      command modules and flows, the gantry-verify bin, the other goldens, the
+      GXT codes and the --json envelope."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 67ac2be17ab4
+    kind: adr_conflict
+    question: Intent may relate to ADR-0039. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0039 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. interrogate keeps its flags, answers file
+      and JSON output; the gap analysis is the same code.
+      --require-interrogation on verify is dropped as an F20 flag without a
+      caller; --ci and GANTRY_REQUIRE_INTERROGATION=1 still require the
+      interrogation block.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. --format sarif and junit still select the
+      structured reporter (handle passes --format as commander's preAction did)
+      and the export formats are unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Three F20 verify flags with no caller are
+      dropped (--require-interrogation, --commit, --cwd); every flag with a
+      caller stays. No new command, flag or record.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: >-
+      substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0477.verify-legislate-on-effect-cli.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0477.json, src/cli/commands/adapt.ts,
+      src/cli/effect-cli/argv.ts, src/cli/effect-cli/command.ts,
+      src/cli/effect-cli/legislate.ts, src/cli/effect-cli/root.ts,
+      src/cli/effect-cli/verify.ts, src/cli/flows/cli-options.ts,
+      src/cli/program-mission.ts, src/cli/program-workflow.ts,
+      src/cli/router.ts, src/cli/tests/cli-router.test.ts,
+      src/cli/tests/verify-dependency-admission.test.ts,
+      src/cli/tests/workflow-cli-flags.test.ts, test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/argv.missing-argument.fresh-init.json,
+      test/conformance/golden/argv.missing-value.fresh-init.json,
+      test/conformance/golden/argv.unknown-option.fresh-init.json. Changed:
+      src/cli/effect-cli/verify.ts and legislate.ts (new: verify, adapt,
+      contract check|propose|show, legislate, interrogate), argv.ts (new: the
+      per-command normalizer), command.ts (handle takes --format for the
+      reporter), root.ts (the commands joined; runWith over the normalized
+      argv), src/cli/router.ts (the routes), src/cli/flows/cli-options.ts (new:
+      verifyOptionsFromCli, mapLegislateCommanderOptions, intentText,
+      runLegislateCli moved from the commander program),
+      src/cli/program-workflow.ts and program-mission.ts (description-only
+      stubs), src/cli/commands/adapt.ts (its commander registration removed);
+      test/conformance/golden argv.unknown-option, argv.missing-value and
+      argv.missing-argument re-recorded with rows in
+      test/conformance/CHANGES-5.0.md; tests: src/cli/tests/cli-router.test.ts
+      (routes, the normalizer, the dropped flags), workflow-cli-flags.test.ts
+      (the moved import), verify-dependency-admission.test.ts (the --out help
+      check no longer expects commander's <file>); docs/CHANGELOG.md (the
+      dropped flags); ADR-0064 gains the S5.3 bullet; ARCH_BASELINE.json raised.
+      Not changed: the verify, contract, adapt, legislate and interrogate
+      command modules and flows, the gantry-verify bin, the other goldens, the
+      GXT codes and the --json envelope. Owner decisions (2026-12-21, approved
+      in chat): (1) an argv normalizer keeps callers' commander value forms
+      (--sign keyless, --contract gate.json, --path a b c, contract check --file
+      a b); (2) the three argv goldens verify and legislate parse are
+      re-recorded now with exit 2 (I8) and ledger rows; (3) the F20 verify flags
+      with no caller in docs, templates, .gitagent, scripts, workflows or
+      OpenHangar are dropped: --require-interrogation, --commit and --cwd; (4)
+      the S5.3 draft as shown. Implementation findings: commander's preAction
+      built the reporter from --format too, so handle passes --format for verify
+      (sarif and junit stay structured); the verify and legislate flag mapping
+      moved to src/cli/flows/cli-options.ts so the effect/cli commands do not
+      load the commander program; the re-recorded argv goldens keep no stderr
+      line because the cases' line pattern matches commander's text only (S5.7
+      re-goldens the cases). No trace rows: the evidence is
+      .gitagent/runs/MSN-0477.json written by gantry verify --record (RULES §3).
+       ADR stamp (2026-12-21, approved in chat): the eight ADR answers (ADR-0043 reject; ADR-0027, ADR-0039, ADR-0045, ADR-0055, ADR-0059 accept unchanged; ADR-0061 and ADR-0064 accept and amend) and the arch baseline raise (lib +1 file, +76 lines, +6 exports; command -18 lines, -1 export; delivery -161 lines, -2 exports). The first separate gate run found the MSN-0388 verify --help test expecting commander's '--out <file>'; it now matches '--out ' (effect/cli prints the value type), and every gate step passes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. adapt keeps its plan formats, flags and output.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. contract check, propose and show and
+      legislate --contract-file keep their behaviour and output; no contract or
+      seal change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+interrogation_sha256: abe0567fb8c3ad034c4623b82f518f8d31e7bab3cae9cce82870bf1b2e757e0b
+declared_paths:
+  - .gitagent/missions/MSN-0477.verify-legislate-on-effect-cli.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0477.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - src/cli/commands/adapt.ts
+  - src/cli/effect-cli/argv.ts
+  - src/cli/effect-cli/command.ts
+  - src/cli/effect-cli/legislate.ts
+  - src/cli/effect-cli/root.ts
+  - src/cli/effect-cli/verify.ts
+  - src/cli/flows/cli-options.ts
+  - src/cli/program-mission.ts
+  - src/cli/program-workflow.ts
+  - src/cli/router.ts
+  - src/cli/tests/cli-router.test.ts
+  - src/cli/tests/verify-dependency-admission.test.ts
+  - src/cli/tests/workflow-cli-flags.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/argv.missing-argument.fresh-init.json
+  - test/conformance/golden/argv.missing-value.fresh-init.json
+  - test/conformance/golden/argv.unknown-option.fresh-init.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0477.verify-legislate-on-effect-cli.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0477.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - src/cli/commands/adapt.ts
+    - src/cli/effect-cli/argv.ts
+    - src/cli/effect-cli/command.ts
+    - src/cli/effect-cli/legislate.ts
+    - src/cli/effect-cli/root.ts
+    - src/cli/effect-cli/verify.ts
+    - src/cli/flows/cli-options.ts
+    - src/cli/program-mission.ts
+    - src/cli/program-workflow.ts
+    - src/cli/router.ts
+    - src/cli/tests/cli-router.test.ts
+    - src/cli/tests/verify-dependency-admission.test.ts
+    - src/cli/tests/workflow-cli-flags.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/argv.missing-argument.fresh-init.json
+    - test/conformance/golden/argv.missing-value.fresh-init.json
+    - test/conformance/golden/argv.unknown-option.fresh-init.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 026306b5f5a7c5d5ad99b9fff22a9b436bbceeba3ace4ce6598cb7fa68925835
