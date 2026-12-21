@@ -129,10 +129,10 @@ test("runtime exec and init: the F20 flags with no caller are gone (exit 2) (MSN
 test("runMain and ownSignals: a signal that comes while the program blocks the event loop still ends the process (MSN-0479)", async () => {
   // As `mcp serve` does while it loads: block, then end (or take the signals back) with the process still alive.
   const script = (program: string): string => `
-    import { Effect } from "effect";
+    import { Effect, Runtime } from "effect";
     import { ownSignals, runMain } from ${JSON.stringify(path.join(ROOT, "dist", "packages", "git", "src", "cli-platform.js"))};
     const block = Effect.sync(() => { setInterval(() => {}, 1000); process.stdout.write("blocking\\n"); const end = Date.now() + 1500; while (Date.now() < end); });
-    runMain(${program});`;
+    runMain(${program}, { disableErrorReporting: true, teardown: Runtime.defaultTeardown });`;
   const ending = (program: string, signal: NodeJS.Signals): Promise<NodeJS.Signals | "alive" | null> =>
     new Promise((resolve) => {
       const child = spawn(process.execPath, ["--input-type=module", "-e", script(program)], { cwd: ROOT, stdio: ["ignore", "pipe", "inherit"] });

@@ -22,7 +22,7 @@ let dropSignalListeners = (): void => {};
  * Takes SIGINT and SIGTERM back from {@link runMain} (MSN-0479) for a command that ends on its own handlers; until it
  * installs them a signal kills the process, as in 4.1. One event-loop turn first delivers a signal still pending.
  */
-export const ownSignals: Effect.Effect<void> = Effect.callback((resume) => void setImmediate(() => resume(Effect.sync(() => dropSignalListeners()))));
+export const ownSignals: Effect.Effect<void> = Effect.andThen(Effect.yieldNow, Effect.sync(() => dropSignalListeners()));
 
 /**
  * NodeRuntime.runMain, except for a signal (MSN-0476, #400 S5.2): SIGINT and SIGTERM interrupt the program, its
@@ -30,7 +30,7 @@ export const ownSignals: Effect.Effect<void> = Effect.callback((resume) => void 
  * (signal-exit.test.ts; git and callers see the signal, not exit 130). Otherwise the teardown's code, and
  * `process.exit` only when it is not 0, so a command's own `process.exitCode` stands.
  */
-export const runMain = Runtime.makeRunMain(({ fiber, teardown }) => {
+const runUntilSignal = Runtime.makeRunMain(({ fiber, teardown }) => {
   let received: NodeJS.Signals | null = null;
   const onSignal = (signal: NodeJS.Signals): void => {
     received = signal;
@@ -40,15 +40,15 @@ export const runMain = Runtime.makeRunMain(({ fiber, teardown }) => {
   dropSignalListeners = () => {
     for (const signal of ["SIGINT", "SIGTERM"] as const) process.off(signal, onSignal);
   };
-  // setImmediate as in ownSignals: a program that ends can leave a server running (mcp serve).
-  fiber.addObserver((exit) => void setImmediate(() => {
+  fiber.addObserver((exit) => {
     dropSignalListeners();
-    if (received !== null) {
-      process.kill(process.pid, received);
-      return;
-    }
+    if (received !== null) return void process.kill(process.pid, received);
     teardown(exit, (code) => {
       if (code !== 0) process.exit(code);
     });
-  }));
+  });
 });
+
+/** The bins' runner; it yields before the end, as ownSignals does: a program that ends can leave a server running (mcp serve). */
+export const runMain = <E, A>(program: Effect.Effect<A, E>, options: { readonly disableErrorReporting: boolean; readonly teardown: Runtime.Teardown }): void =>
+  runUntilSignal(Effect.ensuring(program, Effect.yieldNow), options);
