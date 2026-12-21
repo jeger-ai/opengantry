@@ -2,7 +2,7 @@
 // mode, the signal traps, the tick fiber and the desktop notifiers are released on stop, failure and interrupt; an
 // interrupt stops the watch as Ctrl-C does (pending changes restored, journal removed), without a report.
 import { Cause, Deferred, Effect, Exit, FiberSet, Semaphore, type Scope } from "effect";
-import { isRefusal, type Refusal } from "#core/refusal.js";
+import type { Refusal } from "#core/refusal.js";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { CagePlatformLive } from "#git/platform.js";
 import { ProcService, type FsError, type FsService, type GitService } from "#git/services.js";
@@ -10,7 +10,7 @@ import { hostCageLock } from "./cage-host-git.js";
 import { GantryUserError } from "#core/user-error.js";
 import { recoverCageJournalEffect, resolveCageJournalDirEffect, writeCageJournalEffect, type CageJournal, type CageRecovery } from "./cage-journal.js";
 import { cageScopeReport, cageStartSuffix } from "./cage-report.js";
-import { buildCagePlan, type CagePlan } from "./cage-rules.js";
+import { buildCagePlanEffect, cageSyncStep, type CagePlan } from "./cage-rules.js";
 import { assertCageScopeGitRoot, cageScopeIndex, type CageScopeIo } from "./cage-scope.js";
 import { CAGE_DEFAULT_MAX_FILE_BYTES, CAGE_DEFAULT_MAX_TOTAL_BYTES, resolveCageRoot } from "./cage-run.js";
 import { takeCageSnapshotEffect, type CageSnapshot, type CageSnapshotOptions } from "./cage-snapshot.js";
@@ -121,17 +121,6 @@ function requireTty(input: CageWatchInput): Effect.Effect<void, Refusal> {
   );
 }
 
-/** A step of a module that is still synchronous: a refusal it throws fails, anything else stays the defect it was. */
-function syncStep<A>(f: () => A): Effect.Effect<A, Refusal> {
-  return Effect.suspend(() => {
-    try {
-      return Effect.succeed(f());
-    } catch (e) {
-      return isRefusal(e) ? Effect.fail(e) : Effect.die(e);
-    }
-  });
-}
-
 /**
  * `gantry cage watch` (MSN-0268): watch the protected set on disk, gitignored files included, without wrapping
  * any process. Every revert-rule change is a decision for the operator in this terminal; unanswered changes are
@@ -153,7 +142,7 @@ function watchSession(opts: CageWatchRunOptions): Effect.Effect<CageWatchReport,
   return Effect.gen(function* () {
     const input: CageWatchInput = opts.input ?? process.stdin;
     yield* requireTty(input);
-    const root = yield* syncStep(() => resolveCageRoot(opts.cwd ?? process.cwd()));
+    const root = yield* cageSyncStep(() => resolveCageRoot(opts.cwd ?? process.cwd()));
     const snap: CageSnapshotOptions = {
       keepBytes: true,
       maxFileBytes: opts.maxFileBytes ?? CAGE_DEFAULT_MAX_FILE_BYTES,
@@ -162,7 +151,7 @@ function watchSession(opts: CageWatchRunOptions): Effect.Effect<CageWatchReport,
     const journalDir = yield* resolveCageJournalDirEffect(root);
     const recovery = yield* recoverCageJournalEffect(root, journalDir, snap);
     if (recovery) opts.onRecovery?.(recovery);
-    const plan = yield* syncStep(() => buildCagePlan(root, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly }));
+    const plan = yield* buildCagePlanEffect(root, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
     if (plan.scope) {
       yield* assertCageScopeGitRoot(root);
       snap.scopeIndex = yield* cageScopeIndex(root);

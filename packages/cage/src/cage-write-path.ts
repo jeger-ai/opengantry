@@ -33,20 +33,13 @@ function openPinnedDirectory(dir: string, create: boolean): number {
   }
 }
 
-/** Anchor each directory before moving to the next so a live rename cannot redirect an operation. */
-export function withCageDirectory<T>(dir: string, create: boolean, action: (pinned: string) => T): T {
-  if (process.env[CAGE_HOST_STATE_ENV] === undefined) return action(dir);
-  const fd = openPinnedDirectory(dir, create);
-  try {
-    return action(`/proc/self/fd/${String(fd)}`);
-  } finally {
-    fs.closeSync(fd);
-  }
-}
+const isLeafPath = (abs: string): boolean => path.isAbsolute(abs) && path.normalize(abs) === abs && ![".", ".."].includes(path.basename(abs));
 
 /**
- * {@link withCageDirectory} for ported code (MSN-0469): the pinned path, its descriptor held until the scope closes. A
- * failure to pin is FsFailed with the error's message (its errno first). The descriptor walk stays on node:fs until S4.5.
+ * On a trusted host, `dir` anchored one directory at a time, so a live rename cannot redirect an operation: the pinned
+ * path, its descriptor held until the scope closes (MSN-0469). A failure to pin is FsFailed with the error's message (its
+ * errno first). Owner decision (MSN-0473, S4.5): the descriptor walk stays on node:fs, as cage-scope-raw does; FsService
+ * has no descriptor-relative open.
  */
 export function pinnedCageDirectory(dir: string, create: boolean): Effect.Effect<string, FsFailed, Scope.Scope> {
   if (process.env[CAGE_HOST_STATE_ENV] === undefined) return Effect.succeed(dir);
@@ -54,10 +47,10 @@ export function pinnedCageDirectory(dir: string, create: boolean): Effect.Effect
   return Effect.map(Effect.acquireRelease(pin, (fd) => Effect.sync(() => fs.closeSync(fd))), (fd) => `/proc/self/fd/${String(fd)}`);
 }
 
-/** {@link withCageWriteParent} for ported code (MSN-0469): the leaf's path under its pinned parent, for the scope. */
+/** The leaf's path under its pinned parent, for the scope (MSN-0469). */
 export function pinnedCageParent(abs: string, create: boolean): Effect.Effect<string, FsFailed, Scope.Scope> {
   if (process.env[CAGE_HOST_STATE_ENV] === undefined) return Effect.succeed(abs);
-  if (!path.isAbsolute(abs) || path.normalize(abs) !== abs || [".", ".."].includes(path.basename(abs))) {
+  if (!isLeafPath(abs)) {
     return Effect.fail(new FsFailed({ path: abs, message: "cage: expected a normalized absolute path" }));
   }
   return Effect.map(pinnedCageDirectory(path.dirname(abs), create), (dir) => path.join(dir, path.basename(abs)));
@@ -66,20 +59,17 @@ export function pinnedCageParent(abs: string, create: boolean): Effect.Effect<st
 /** Whether pinned reads open a leaf without following it (a trusted host), as {@link withCageReadFile} does. */
 export const cageReadsNoFollow = (): boolean => process.env[CAGE_HOST_STATE_ENV] !== undefined;
 
-export function withCageWriteParent<T>(abs: string, create: boolean, action: (pinned: string) => T): T {
-  if (process.env[CAGE_HOST_STATE_ENV] === undefined) return action(abs);
-  if (!path.isAbsolute(abs) || path.normalize(abs) !== abs || [".", ".."].includes(path.basename(abs))) {
-    throw new Error("cage: expected a normalized absolute path");
-  }
-  return withCageDirectory(path.dirname(abs), create, (dir) => action(path.join(dir, path.basename(abs))));
-}
-
-/** Open a leaf under a pinned parent, and check its type before reading through the descriptor. */
+/**
+ * Open a leaf (under its pinned parent on a trusted host, without following it), and check its type before reading
+ * through the descriptor. The synchronous form, for the config read (MSN-0473).
+ */
 export function withCageReadFile<T>(abs: string, read: (fd: number, stat: fs.Stats) => T): T {
-  return withCageWriteParent(abs, false, (pinned) => {
-    const flags = process.env[CAGE_HOST_STATE_ENV] === undefined ? fs.constants.O_RDONLY :
-      fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
-    const fd = fs.openSync(pinned, flags);
+  const host = process.env[CAGE_HOST_STATE_ENV] !== undefined;
+  if (host && !isLeafPath(abs)) throw new Error("cage: expected a normalized absolute path");
+  const dir = host ? openPinnedDirectory(path.dirname(abs), false) : null;
+  try {
+    const pinned = dir === null ? abs : `/proc/self/fd/${String(dir)}/${path.basename(abs)}`;
+    const fd = fs.openSync(pinned, host ? fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK : fs.constants.O_RDONLY);
     try {
       const stat = fs.fstatSync(fd);
       if (!stat.isFile()) throw new Error("cage: expected a regular file");
@@ -87,5 +77,7 @@ export function withCageReadFile<T>(abs: string, read: (fd: number, stat: fs.Sta
     } finally {
       fs.closeSync(fd);
     }
-  });
+  } finally {
+    if (dir !== null) fs.closeSync(dir);
+  }
 }

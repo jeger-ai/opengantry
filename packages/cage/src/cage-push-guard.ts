@@ -1,5 +1,6 @@
 // MSN-0471 (#400 S4.3b): the session's hooks dir is a scoped temp dir written through FsService, and git runs through
-// GitService; the sync names stay as bridges for cage check (S4.5) and the cage-guard pre-push command (phase 5).
+// GitService; the sync findPushViolations stays as a bridge for the cage-guard pre-push command (phase 5). cage check
+// yields changedPathsInRangeEffect (MSN-0473).
 import { Effect, type Scope } from "effect";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -164,12 +165,7 @@ export function findPushViolationsEffect(plan: CagePlan, prePushStdin: string): 
   });
 }
 
-// The sync forms stay for cage check (S4.5) and the cage-guard pre-push command (phase 5).
-
-export function changedPathsInRange(root: string, range: readonly string[]): string[] | null {
-  return runBridgeSync(changedPathsInRangeEffect(root, range), bridgePlatform());
-}
-
+/** {@link findPushViolationsEffect} for the cage-guard pre-push command (phase 5). */
 export function findPushViolations(plan: CagePlan, prePushStdin: string): PushGuardViolation[] {
   return runBridgeSync(findPushViolationsEffect(plan, prePushStdin), bridgePlatform());
 }

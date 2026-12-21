@@ -1,6 +1,6 @@
 import { Effect, type Scope } from "effect";
 import { runBridgePromise } from "#core/run-bridge.js";
-import { isRefusal, type Refusal } from "#core/refusal.js";
+import type { Refusal } from "#core/refusal.js";
 import { CagePlatformLive } from "#git/platform.js";
 import type { FsError, FsService, GitService, ProcService } from "#git/services.js";
 import { hostCageLock, trustedCageGit } from "./cage-host-git.js";
@@ -17,7 +17,7 @@ import {
 } from "./cage-journal.js";
 import { buildCageReport, type CageReport } from "./cage-report.js";
 import { resolveCageChangesEffect, restoredGitignore, type CageResolvedChange } from "./cage-revert.js";
-import { buildCagePlan, canonicalCageRoot, type CagePlan, type CageScope } from "./cage-rules.js";
+import { buildCagePlanEffect, canonicalCageRoot, type CagePlan, type CageScope } from "./cage-rules.js";
 import { assertCageScopeGitRoot, cageScopeIndex, type CageScopeIo } from "./cage-scope.js";
 import {
   CAGE_MAX_SCAN_BYTES,
@@ -171,7 +171,7 @@ function finalChanges(plan: CagePlan, before: CageSnapshot, snap: CageSnapshotOp
 }
 
 /** CLI flag, then `.cage.yaml`, then the built-in default. */
-function resolveContestLimit(opts: CageRunOptions, plan: ReturnType<typeof buildCagePlan>): number {
+function resolveContestLimit(opts: CageRunOptions, plan: CagePlan): number {
   return opts.contestLimit ?? plan.contestLimit ?? CAGE_CONTEST_LIMIT;
 }
 
@@ -179,17 +179,6 @@ function defaultRecoveryNotice(r: CageRecovery): void {
   process.stderr.write(
     `cage: recovered an interrupted session (pid ${String(r.previousPid)}, started ${r.startedAt}): restored ${String(r.restored.length)} protected path(s), killed ${String(r.orphansKilled.length)} orphan process(es)\n`,
   );
-}
-
-/** A step of a module that is still synchronous: a refusal it throws fails, anything else stays the defect it was. */
-function syncStep<A>(f: () => A): Effect.Effect<A, Refusal> {
-  return Effect.suspend(() => {
-    try {
-      return Effect.succeed(f());
-    } catch (e) {
-      return isRefusal(e) ? Effect.fail(e) : Effect.die(e);
-    }
-  });
 }
 
 /**
@@ -200,7 +189,7 @@ function syncStep<A>(f: () => A): Effect.Effect<A, Refusal> {
 function runSession(
   opts: CageRunOptions,
   s: CageSettings,
-  plan: ReturnType<typeof buildCagePlan>,
+  plan: CagePlan,
   before: CageSnapshot,
   journal: CageJournal,
 ): Effect.Effect<CageSessionResult, FsError, CageScopeIo | Scope.Scope> {
@@ -274,7 +263,7 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
     // Plan and baseline before spawning: an invalid manifest, .cage.yaml or override, a protected set over
     // the scan caps, or a revert-rule file over the per-file cap or the total budget, fails closed (exit 2)
     // and the command never runs; nothing is ever left detect-only.
-    const plan = yield* syncStep(() => buildCagePlan(s.root, { overrides: opts.allowOverride, lockDeps: opts.lockDeps, allowOnly: opts.allowOnly }));
+    const plan = yield* buildCagePlanEffect(s.root, { overrides: opts.allowOverride, lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
     const limits = { maxTargets: opts.maxTargets ?? CAGE_MAX_TARGETS, maxScanBytes: opts.maxScanBytes ?? CAGE_MAX_SCAN_BYTES };
     // A scope keeps one temporary index for the session, so each check only hashes what changed.
     if (plan.scope) yield* assertCageScopeGitRoot(s.root);

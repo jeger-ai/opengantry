@@ -1,17 +1,22 @@
+import { Effect } from "effect";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { toPosixRel } from "#core/posix-path.js";
-import { gitRunOk } from "#git/git.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import type { Refusal } from "#core/refusal.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import type { GitService } from "#git/services.js";
 import { GANTRY_STATE_HOME_REL, SECRET_ANYWHERE_PATTERNS, SECRET_HOME_PATTERNS } from "#core/secret-paths.js";
 import { GantryUserError } from "#core/user-error.js";
 import { CAGE_CONFIG_FILE, normalizeCageRelPath, type CageProtectEntry } from "./cage-config.js";
-import { CAGE_SCAN_SKIP_DIRS, buildCagePlan, classifyCagePath, type CagePlan } from "./cage-rules.js";
+import { CAGE_SCAN_SKIP_DIRS, buildCagePlanEffect, cageGit, classifyCagePath, type CagePlan, type CagePlanIo } from "./cage-rules.js";
 
 /**
  * The developer-run setup steps. `gantry cage suggest` proposes `.cage.yaml` protect entries from static heuristics;
  * `gantry cage policy` writes the cage's law as an agent's own sandbox settings (ADR-0060). Both only propose: cage
- * never loads what they print or write. A human reviews it, moves it in place and commits it.
+ * never loads what they print or write. A human reviews it, moves it in place and commits it. MSN-0473: the plan and git
+ * run as Effects; the tree walk, the link resolution and the setup file stay on node:fs.
  */
 export const CAGE_SUGGESTED_FILE = `${CAGE_CONFIG_FILE}.suggested`;
 
@@ -131,16 +136,22 @@ function isCovered(plan: CagePlan, s: CageSuggestion): boolean {
 /** Code-point order, so output is byte-identical across machines and locales. */
 const byCodePoint = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1);
 
-export function suggestCageRules(givenRoot: string): CageSuggestResult {
+export function suggestCageRulesEffect(givenRoot: string): Effect.Effect<CageSuggestResult, Refusal, CagePlanIo> {
   // An invalid existing .cage.yaml fails closed here too, with the same message cage would give.
-  const plan = buildCagePlan(givenRoot);
-  // The plan's root is canonical (MSN-0265); scan from it so found paths and plan targets share one base.
-  const root = plan.root;
-  const found = new Map<string, CageSuggestion>();
-  collect(root, root, found);
-  const all = [...found.values()];
-  const suggestions = all.filter((s) => !isCovered(plan, s)).sort((a, b) => byCodePoint(a.value, b.value) || byCodePoint(a.kind, b.kind));
-  return { root, suggestions, already_covered: all.length - suggestions.length };
+  return Effect.map(buildCagePlanEffect(givenRoot), (plan) => {
+    // The plan's root is canonical (MSN-0265); scan from it so found paths and plan targets share one base.
+    const root = plan.root;
+    const found = new Map<string, CageSuggestion>();
+    collect(root, root, found);
+    const all = [...found.values()];
+    const suggestions = all.filter((s) => !isCovered(plan, s)).sort((a, b) => byCodePoint(a.value, b.value) || byCodePoint(a.kind, b.kind));
+    return { root, suggestions, already_covered: all.length - suggestions.length };
+  });
+}
+
+/** {@link suggestCageRulesEffect} for the CLI; a refusal throws as before. */
+export function suggestCageRules(givenRoot: string): CageSuggestResult {
+  return runBridgeSync(suggestCageRulesEffect(givenRoot), bridgePlatform());
 }
 
 /** `.cage.yaml` text for the suggestions: one reason comment per entry; parses with the cage loader. */
@@ -247,14 +258,15 @@ const ADMISSION_GIT_REL = "opengantry";
  * A linked worktree's git dir is outside the project, where `.git/opengantry` does not reach: its journal dir as
  * [permission path, sandbox path] (`//abs` in a permission rule, `/abs` in the sandbox), or none.
  */
-function linkedGitDirJournal(givenRoot: string): [string, string][] {
-  const r = gitRunOk(givenRoot, ["rev-parse", "--absolute-git-dir"]);
-  if (!r.ok || r.stdout.trim() === "") return [];
-  const gitDir = physicalPath(r.stdout.trim());
-  const rel = path.relative(physicalPath(givenRoot), gitDir);
-  if (rel === ".git") return [];
-  const abs = path.join(gitDir, ADMISSION_GIT_REL).split(path.sep).join("/");
-  return [[`/${abs}`, abs]];
+function linkedGitDirJournal(givenRoot: string): Effect.Effect<[string, string][], never, GitService> {
+  return Effect.map(cageGit(givenRoot, ["rev-parse", "--absolute-git-dir"]), (r): [string, string][] => {
+    if (!r.ok || r.stdout.trim() === "") return [];
+    const gitDir = physicalPath(r.stdout.trim());
+    const rel = path.relative(physicalPath(givenRoot), gitDir);
+    if (rel === ".git") return [];
+    const abs = path.join(gitDir, ADMISSION_GIT_REL).split(path.sep).join("/");
+    return [[`/${abs}`, abs]];
+  });
 }
 
 /**
@@ -264,33 +276,40 @@ function linkedGitDirJournal(givenRoot: string): [string, string][] {
  * manifests under `vendor/`) cannot be allowed against a deny: the fragment is stricter there. Same law, same bytes.
  * `strictNetwork` adds `sandbox.network.strictAllowlist: true`; without it the bytes are unchanged.
  */
+export function cageAgentPolicyEffect(givenRoot: string, agent: string | undefined, forbiddenPaths: readonly string[] = [], env: NodeJS.ProcessEnv = process.env, opts: { strictNetwork?: boolean } = {}): Effect.Effect<string, Refusal, CagePlanIo> {
+  return Effect.gen(function* () {
+    const invalid = (what: string, hint?: string): GantryUserError => new GantryUserError("GXT_CAGE_POLICY_INVALID", `cage policy: ${what}`, hint, 2);
+    if (agent !== "claude-code") return yield* Effect.fail(invalid(agent ? `unknown agent ${agent}` : "--agent is required", "Supported agents: claude-code."));
+    const bad = forbiddenPaths.find((p) => normalizeCageRelPath(p) === null);
+    if (bad !== undefined) return yield* Effect.fail(invalid(`contract forbidden path ${JSON.stringify(bad)} is not root-relative`));
+    const rules = (yield* buildCagePlanEffect(givenRoot)).law.rules.filter((r) => r.effect === "deny").flatMap((r) => r.patterns);
+    // Git control as a main checkout lays it out; a linked worktree's git dir is outside the project, where the sandbox denies writes.
+    const write = [...rules, ...forbiddenPaths.map((p) => normalizeCageRelPath(p)!), ".git/config", ".git/hooks", `.git/${ADMISSION_GIT_REL}`];
+    const sorted = (xs: string[]): string[] => [...new Set(xs)].sort(byCodePoint);
+    // The per-user state dir holds the draft-token key and replay ledger (MSN-0381): no read, no write from the sandbox.
+    // The admission journal (ADR-0063 slice 3) is broker state as well: no read, no write, in a main or a linked worktree.
+    const states = stateDirs(env);
+    const journals = yield* linkedGitDirJournal(givenRoot);
+    const home = [...denyPaths(SECRET_HOME_PATTERNS.map((h) => path.join(os.homedir(), h))), ...states];
+    const homeRules = home.map(([rule]) => rule);
+    const homeSandbox = home.map(([, box]) => box);
+    const edit = [...write.map(permissionPath), ...[...states, ...journals].map(([rule]) => rule)].flatMap(covering).map((p) => `Edit(${p})`);
+    const deny = [...edit, ...[...SECRET_ANYWHERE_PATTERNS.map(permissionPath), `/.git/${ADMISSION_GIT_REL}`, ...journals.map(([rule]) => rule), ...homeRules].flatMap(covering).map((p) => `Read(${p})`)];
+    // git reads .git/config on every command: the Read rule keeps it out of the model's context, the sandbox lets git run.
+    const read = [...SECRET_ANYWHERE_PATTERNS.filter((p) => p !== "**/.git/config").map((p) => `./${p}`), `./.git/${ADMISSION_GIT_REL}`];
+    const journalBoxes = journals.map(([, box]) => box);
+    const filesystem = { denyWrite: sorted([...write.map((p) => `./${p}`), ...states.map(([, box]) => box), ...journalBoxes]), denyRead: sorted([...read, ...homeSandbox, ...journalBoxes]) };
+    const credentials = { files: sorted(homeSandbox).map((p) => ({ path: p, mode: "deny" })), envVars: HOST_TOKEN_ENV.map((name) => ({ name, mode: "deny" })) };
+    // Claude Code runs commands unsandboxed when its sandbox cannot start unless failIfUnavailable is set (MSN-0391).
+    const sandbox = { enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true, filesystem, credentials };
+    // Opt-in (MSN-0395): deny hosts outside the allowlist instead of prompting. Claude Code reads this key only from user,
+    // managed or --settings settings, never from a repository's .claude/settings*.json.
+    const fragment = { permissions: { deny: sorted(deny) }, sandbox: opts.strictNetwork === true ? { ...sandbox, network: { strictAllowlist: true } } : sandbox };
+    return `${JSON.stringify(fragment, null, 2)}\n`;
+  });
+}
+
+/** {@link cageAgentPolicyEffect} for the CLI; a refusal throws as before. */
 export function cageAgentPolicy(givenRoot: string, agent: string | undefined, forbiddenPaths: readonly string[] = [], env: NodeJS.ProcessEnv = process.env, opts: { strictNetwork?: boolean } = {}): string {
-  const invalid = (what: string, hint?: string): GantryUserError => new GantryUserError("GXT_CAGE_POLICY_INVALID", `cage policy: ${what}`, hint, 2);
-  if (agent !== "claude-code") throw invalid(agent ? `unknown agent ${agent}` : "--agent is required", "Supported agents: claude-code.");
-  const bad = forbiddenPaths.find((p) => normalizeCageRelPath(p) === null);
-  if (bad !== undefined) throw invalid(`contract forbidden path ${JSON.stringify(bad)} is not root-relative`);
-  const rules = buildCagePlan(givenRoot).law.rules.filter((r) => r.effect === "deny").flatMap((r) => r.patterns);
-  // Git control as a main checkout lays it out; a linked worktree's git dir is outside the project, where the sandbox denies writes.
-  const write = [...rules, ...forbiddenPaths.map((p) => normalizeCageRelPath(p)!), ".git/config", ".git/hooks", `.git/${ADMISSION_GIT_REL}`];
-  const sorted = (xs: string[]): string[] => [...new Set(xs)].sort(byCodePoint);
-  // The per-user state dir holds the draft-token key and replay ledger (MSN-0381): no read, no write from the sandbox.
-  // The admission journal (ADR-0063 slice 3) is broker state as well: no read, no write, in a main or a linked worktree.
-  const states = stateDirs(env);
-  const journals = linkedGitDirJournal(givenRoot);
-  const home = [...denyPaths(SECRET_HOME_PATTERNS.map((h) => path.join(os.homedir(), h))), ...states];
-  const homeRules = home.map(([rule]) => rule);
-  const homeSandbox = home.map(([, box]) => box);
-  const edit = [...write.map(permissionPath), ...[...states, ...journals].map(([rule]) => rule)].flatMap(covering).map((p) => `Edit(${p})`);
-  const deny = [...edit, ...[...SECRET_ANYWHERE_PATTERNS.map(permissionPath), `/.git/${ADMISSION_GIT_REL}`, ...journals.map(([rule]) => rule), ...homeRules].flatMap(covering).map((p) => `Read(${p})`)];
-  // git reads .git/config on every command: the Read rule keeps it out of the model's context, the sandbox lets git run.
-  const read = [...SECRET_ANYWHERE_PATTERNS.filter((p) => p !== "**/.git/config").map((p) => `./${p}`), `./.git/${ADMISSION_GIT_REL}`];
-  const journalBoxes = journals.map(([, box]) => box);
-  const filesystem = { denyWrite: sorted([...write.map((p) => `./${p}`), ...states.map(([, box]) => box), ...journalBoxes]), denyRead: sorted([...read, ...homeSandbox, ...journalBoxes]) };
-  const credentials = { files: sorted(homeSandbox).map((p) => ({ path: p, mode: "deny" })), envVars: HOST_TOKEN_ENV.map((name) => ({ name, mode: "deny" })) };
-  // Claude Code runs commands unsandboxed when its sandbox cannot start unless failIfUnavailable is set (MSN-0391).
-  const sandbox = { enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true, filesystem, credentials };
-  // Opt-in (MSN-0395): deny hosts outside the allowlist instead of prompting. Claude Code reads this key only from user,
-  // managed or --settings settings, never from a repository's .claude/settings*.json.
-  const fragment = { permissions: { deny: sorted(deny) }, sandbox: opts.strictNetwork === true ? { ...sandbox, network: { strictAllowlist: true } } : sandbox };
-  return `${JSON.stringify(fragment, null, 2)}\n`;
+  return runBridgeSync(cageAgentPolicyEffect(givenRoot, agent, forbiddenPaths, env, opts), bridgePlatform());
 }
