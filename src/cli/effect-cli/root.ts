@@ -1,5 +1,5 @@
 // MSN-0475 (#400 S5.1): the root `gantry` command on `effect/cli`, with the groups ported so far (S5.1: doctor and
-// planner, the pattern; S5.2: hook, ci, perimeter, mission; S5.3: verify, adapt, contract, legislate, interrogate). The router (../router.ts) sends only these here; commander
+// planner, the pattern; S5.2: hook, ci, perimeter, mission; S5.3: verify, adapt, contract, legislate, interrogate; S5.4: runtime, context-request, init, upgrade, migrate). The router (../router.ts) sends only these here; commander
 // runs the others until S5.7.
 // Kept global flags (ADR-0064): --help and --version, plus our --audience. --wizard, --completions and --log-level are
 // not built in. --version prints the bare semver (I1). A usage error is presented on stderr only, so stdout stays
@@ -18,6 +18,8 @@ import { missionCommand } from "./mission.js";
 import { adaptCommand, contractCommand, interrogateCommand, legislateCommand } from "./legislate.js";
 import { verifyCommand } from "./verify.js";
 import { normalizeArgv } from "./argv.js";
+import { contextRequestCommand, runtimeCommand } from "./runtime.js";
+import { initCommand, migrateCommand, upgradeCommand } from "./init.js";
 
 const doctor = Command.make("doctor", { json: json("Emit structured report") }, (o) =>
   handle(o.json, async () => {
@@ -38,7 +40,7 @@ const planner = Command.make("planner").pipe(Command.withDescription("Repo-local
 
 export const gantryCommand = Command.make(CLI_NAME).pipe(
   Command.withDescription("OpenGantry GXT CLI"),
-  Command.withSubcommands([doctor, planner, hookCommand, ciCommand, perimeterCommand, missionCommand, verifyCommand, adaptCommand, contractCommand, legislateCommand, interrogateCommand]),
+  Command.withSubcommands([doctor, planner, hookCommand, ciCommand, perimeterCommand, missionCommand, verifyCommand, adaptCommand, contractCommand, legislateCommand, interrogateCommand, runtimeCommand, contextRequestCommand, initCommand, upgradeCommand, migrateCommand]),
   Command.withGlobalFlags([Audience]),
 );
 

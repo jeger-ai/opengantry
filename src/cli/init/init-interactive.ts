@@ -1,6 +1,6 @@
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
-import * as p from "@clack/prompts";
+import * as p from "../flows/prompts.js";
 import {
   INTEGRATION_IDE_KEYS,
   integrationWizardLabel,

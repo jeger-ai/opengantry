@@ -4,10 +4,6 @@ kind: dependencies
 law: "ADR-0052 B3: adding an entry is a Planner edit in a substrate mission; the step-3 evaluator fails a build that uses a name not listed here."
 note: Runtime and dev dependencies of @jeger-ai/opengantry (the slim cage package depends on commander only). native marks modules with compiled bindings; ADR-0052 A10 moves the contract drift index and its native modules out of core.
 entries:
-  - name: "@clack/prompts"
-    scope: runtime
-    range: ^1.8.1
-    since: commit 12461b8
   - name: "@effect/platform-node-shared"
     scope: runtime
     range: 4.1.5
