@@ -11,7 +11,7 @@ import {
   writeMiniGantryMission,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
 
 test("runVerify: --pre-push passes legislative stub after git-proof", async () => {
   const ogRoot = getRepoRoot();
@@ -25,7 +25,7 @@ test("runVerify: --pre-push passes legislative stub after git-proof", async () =
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({ mission: ".gitagent/missions/stub.yaml", prePush: true });
+        await runCommand(runVerify({ mission: ".gitagent/missions/stub.yaml", prePush: true }));
       });
       assert.equal(process.exitCode, undefined);
       assert.match(output.stdout, /legislative stub OK/);
@@ -48,7 +48,7 @@ test("runVerify: --pre-push fails unlegislated stub with NO_MSN_COMMITS", async 
     try {
       process.exitCode = undefined;
       await captureConsoleAsync(async () => {
-        await runVerify({ mission: ".gitagent/missions/stub.yaml", prePush: true });
+        await runCommand(runVerify({ mission: ".gitagent/missions/stub.yaml", prePush: true }));
       });
       assert.equal(process.exitCode, 1);
     } finally {
@@ -70,7 +70,7 @@ test("runVerify: --pre-push runs full verify when execution claimed", async () =
     process.chdir(dest);
     try {
       process.exitCode = undefined;
-      await runVerify({ mission: ".gitagent/missions/exec.yaml", prePush: true });
+      await runCommand(runVerify({ mission: ".gitagent/missions/exec.yaml", prePush: true }));
       assert.equal(process.exitCode, 1, "trace mapping should fail");
     } finally {
       process.chdir(prevCwd);
@@ -105,7 +105,7 @@ trace_rows:
     try {
       process.exitCode = undefined;
       await captureConsoleAsync(async () => {
-        await runVerify({ mission: ".gitagent/missions/pending.yaml" });
+        await runCommand(runVerify({ mission: ".gitagent/missions/pending.yaml" }));
       });
       assert.equal(process.exitCode, 1);
     } finally {

@@ -3,7 +3,7 @@
 // (--ci and GANTRY_REQUIRE_INTERROGATION=1 still require it), --commit and --cwd. The `--contract` flags are
 // shared with the gantry-verify bin (verify-contract.ts).
 import { Command } from "effect/cli";
-import { bool, handle, optionalString } from "./command.js";
+import { bool, optionalString, run } from "./command.js";
 import { contractFlag, contractFlags, defined } from "./verify-contract.js";
 
 const missionFlags = {
@@ -29,14 +29,10 @@ const missionFlags = {
 };
 
 export const verifyCommand = Command.make("verify", { ...missionFlags, contract: contractFlag, ...contractFlags(false) }, (o) =>
-  handle({ json: o.json, format: o.format }, async () => {
+  run({ json: o.json, format: o.format }, async () => {
     const opts = defined(o);
-    if (o.contract !== undefined) {
-      const { runVerifyContractCommand } = await import("../commands/verify-contract.js");
-      await runVerifyContractCommand({ ...opts, contract: o.contract });
-      return;
-    }
+    if (o.contract !== undefined) return (await import("../commands/verify-contract.js")).runVerifyContractCommand({ ...opts, contract: o.contract });
     const [{ runVerify }, { verifyOptionsFromCli }] = await Promise.all([import("../commands/verify.js"), import("../flows/cli-options.js")]);
-    await runVerify(verifyOptionsFromCli(opts));
+    return runVerify(verifyOptionsFromCli(opts));
   }),
 ).pipe(Command.withDescription("Git-proof (Planner + MSN) + deterministic gate + hard-stop trace mapping vs EXECUTOR_LOG.md"));

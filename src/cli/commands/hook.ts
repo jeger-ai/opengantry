@@ -115,7 +115,7 @@ const verifyRangeMissions = (root: string, range: PushRange, remote: string): St
     );
     for (const mission of missions.sort()) {
       logInfo(`pre-push: ${CLI_NAME} verify --mission ${mission} (--pre-push)`);
-      const result = yield* Effect.promise(() => runVerifyCore({ mission, prePush: true }));
+      const result = yield* runVerifyCore({ mission, prePush: true });
       if (!result.ok) {
         setExitCode(result.exitCode || 1);
         return false;

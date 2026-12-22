@@ -8,7 +8,8 @@ import { writeAgentErrorPayload, type AgentErrorPayload } from "#missions/error-
 import type { ForbiddenViolation } from "#missions/forbidden-scan.js";
 import type { RuntimeExecResult } from "#missions/runtime-exec.js";
 import { errorMessage } from "#core/user-error.js";
-import { buildVerifyResultPayloadFromOptions } from "../flows/verify-run.js";
+import { missionVerifyBridge } from "#missions/mission-verify/io.js";
+import { verifyResultPayloadFromOptions } from "../flows/verify-run.js";
 import type { VerifyResultPayload } from "#missions/mission-verify/payload.js";
 import { pinActiveMission, resolvePinnedMission } from "#missions/mission/resolution.js";
 import { resolveRuntimeEnv, resolvedRuntimeEnvToJsonPayload } from "#missions/runtime-env.js";
@@ -64,12 +65,12 @@ export function handleRuntimeEnv(missionFilePath: string): RuntimeEnvMcpResult {
 }
 
 export async function handleVerify(input: { mission_file_path: string; pre_push?: boolean; skip_stale_evidence?: boolean; ci?: boolean }): Promise<VerifyResultPayload> {
-  return buildVerifyResultPayloadFromOptions({
+  return runBridgePromise(verifyResultPayloadFromOptions({
     mission: input.mission_file_path,
     prePush: input.pre_push === true,
     skipStaleEvidence: input.skip_stale_evidence === true,
     ci: input.ci === true,
-  });
+  }), missionVerifyBridge());
 }
 
 export type RuntimeExecMcpInput = {

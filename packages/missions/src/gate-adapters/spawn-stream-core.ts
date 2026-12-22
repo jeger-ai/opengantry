@@ -4,9 +4,9 @@
  * MAX_IO_BUFFER_BYTES, truncation flagged). Success-substring is checked after
  * close against the written log (fixes multibyte chunk-split false negatives).
  *
- * MSN-0452 (#400 S3.3b): the gate runs through ProcService.spawnScoped, in this process's group (Ctrl-C reaches it,
- * as with node's spawn); the log is an FsService sink. Both are closed with the scope: an interrupted run kills the
- * gate. A gate killed by a signal reports exit code null, as node's `close` event did.
+ * MSN-0452 (#400 S3.3b): the gate runs through ProcService.spawnScoped; the log is an FsService sink. Both are
+ * closed with the scope: an interrupted run stops the gate and all it started (MSN-0487), a finished one leaves alone
+ * what the gate left running. A gate killed by a signal reports exit code null, as node's `close` event did.
  *
  * Adapter-layer module: imports only gate.ts, gate-log-writer, and sibling types.
  */
@@ -79,7 +79,7 @@ export function spawnGateStreaming(
           cwd: ctx.cwd,
           // Same as runGate: no inherited repository location for the gate (MSN-0266).
           env: withoutGitRepoEnv(),
-          group: false,
+          group: "on-interrupt",
           stdio: ["ignore", "pipe", "pipe"],
         });
         const stdout = Stream.runForEach(child.stdout, (chunk) => {

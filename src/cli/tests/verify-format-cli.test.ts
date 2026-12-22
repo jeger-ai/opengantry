@@ -17,7 +17,7 @@ import {
 } from "./test-fixtures.js";
 import { logInfo } from "../output/cli-io.js";
 import { Reporter, resetReporter } from "../output/reporter.js";
-import { PLANNER_EMAIL, asCommand, captureConsoleAsync, withPlannerEnvAsync } from "./test-shared.js";
+import { PLANNER_EMAIL, asCommand, captureConsoleAsync, withPlannerEnvAsync, runCommand } from "./test-shared.js";
 
 async function runVerifyFormatInRepo(
   dest: string,
@@ -30,11 +30,11 @@ async function runVerifyFormatInRepo(
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(() =>
         asCommand(new Reporter(format), () =>
-          runVerify({
+          runCommand(runVerify({
             mission: ".gitagent/missions/m.yaml",
             executorLog: "EXECUTOR_LOG.md",
             format,
-          }),
+          })),
         ),
       );
       const exitCode = typeof process.exitCode === "number" ? process.exitCode : undefined;
@@ -126,10 +126,10 @@ test("runVerify without --format keeps the human git-proof line", async () => {
     process.chdir(dest);
     try {
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/m.yaml",
           executorLog: "EXECUTOR_LOG.md",
-        });
+        }));
       });
       return { stdout: output.stdout };
     } finally {

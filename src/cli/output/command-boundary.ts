@@ -4,7 +4,6 @@ import { CLI_NAME } from "#core/constants.js";
 import { isRefusal } from "#core/refusal.js";
 import { errorMessage } from "#core/user-error.js";
 import { logError, logInfo, setExitCode, writeStdout } from "./cli-io.js";
-import { getRepoRoot } from "#git/git.js";
 import { type FsService, GitService, type ProcService } from "#git/services.js";
 import { reportUserFacingError } from "./errors.js";
 import { userFacingErrorToJson } from "#missions/error-payloads.js";
@@ -146,24 +145,10 @@ export function reportCommandError(e: unknown, exitCode: number = EXIT_CODE.USAG
   setExitCode(exitCode);
 }
 
-/**
- * Resolve the git repo root at the command boundary.
- * On failure logs the message (stripping the CLI prefix `logError` re-adds) and exits 2.
- */
-export function resolveRepoRootAtBoundary(cwd?: string): string | null {
-  try {
-    return getRepoRoot(cwd);
-  } catch (e) {
-    logError(e instanceof Error ? e.message.replace(`${CLI_NAME}: `, "") : String(e));
-    setExitCode(EXIT_CODE.USAGE);
-    return null;
-  }
-}
-
-/** {@link resolveRepoRootAtBoundary} as an Effect (MSN-0485): the repo root, or null once the failure is logged and exit 2 set. */
+/** The git repo root, or null once the failure is logged (without the CLI prefix `logError` adds again) and exit 2 set. */
 export const repoRootAtBoundary = (cwd: string = process.cwd()): Effect.Effect<string | null, never, GitService> =>
   Effect.flatMap(Effect.service(GitService), (git) =>
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure is logged here and sets exit 2, as resolveRepoRootAtBoundary does
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure is logged here and sets exit 2
     Effect.catch(git.repoRoot(cwd), (e) =>
       Effect.sync(() => {
         logError(e.message.replace(`${CLI_NAME}: `, ""));
@@ -173,14 +158,17 @@ export const repoRootAtBoundary = (cwd: string = process.cwd()): Effect.Effect<s
     ),
   );
 
-/** `body`'s value, or null once `report` has told its failure, a refusal or a defect alike (MSN-0486). An interrupt stays one. */
-export const reportedBy = <A, E, R>(body: Effect.Effect<A, E, R>, report: (e: unknown) => void): Effect.Effect<A | null, never, R> =>
-  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure is told by `report`, which sets the exit code
-  Effect.catchCause(body, (cause) =>
-    Cause.hasInterruptsOnly(cause)
-      ? Effect.interrupt
-      : Effect.sync(() => {
-          report(Cause.squash(cause));
-          return null;
-        }),
+/** What `body` came to: its value, or what it failed with, a refusal or a defect alike (MSN-0487). An interrupt stays one. */
+export const settled = <A, E, R>(body: Effect.Effect<A, E, R>): Effect.Effect<{ ok: true; value: A } | { ok: false; error: unknown }, never, R> =>
+  Effect.map(body, (value) => ({ ok: true as const, value })).pipe(
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure is returned as `error`, for the caller to report
+    Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.succeed({ ok: false as const, error: Cause.squash(cause) }))),
   );
+
+/** `body`'s value, or null once `report` has told its failure (MSN-0486). */
+export const reportedBy = <A, E, R>(body: Effect.Effect<A, E, R>, report: (e: unknown) => void): Effect.Effect<A | null, never, R> =>
+  Effect.map(settled(body), (r) => {
+    if (r.ok) return r.value;
+    report(r.error);
+    return null;
+  });

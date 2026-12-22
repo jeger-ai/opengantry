@@ -11,7 +11,7 @@ import {
   writeManifest,
   writeSkillsForManifest,
 } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
 
 function writeImportLayerFixtureRepo(
   dest: string,
@@ -88,12 +88,12 @@ test("runVerify: --fix --non-interactive leaves source files unchanged and print
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: missionRel,
           executorLog: "EXECUTOR_LOG.md",
           fix: true,
           fixNonInteractive: true,
-        });
+        }));
       });
       const combined = output.stdout + output.stderr;
 

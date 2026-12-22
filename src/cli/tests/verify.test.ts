@@ -11,7 +11,7 @@ import {
   writeMiniGantryMission,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
 
 test("runVerify: passes with Planner git-proof in mini repo", async () => {
   const ogRoot = getRepoRoot();
@@ -23,7 +23,7 @@ test("runVerify: passes with Planner git-proof in mini repo", async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
-      await runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" });
+      await runCommand(runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" }));
       assert.equal(process.exitCode, undefined, "exitCode should not be set on success");
     } finally {
       process.chdir(prevCwd);
@@ -44,7 +44,7 @@ test("runVerify: gate failure sets exit code 1", async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
-      await runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" });
+      await runCommand(runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" }));
       assert.equal(process.exitCode, 1);
     } finally {
       process.chdir(prevCwd);
@@ -65,7 +65,7 @@ test("runVerify: trace mapping failure sets exit code 1", async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
-      await runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" });
+      await runCommand(runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" }));
       assert.equal(process.exitCode, 1);
     } finally {
       process.chdir(prevCwd);
@@ -95,7 +95,7 @@ test("runVerify: git-proof uses Planner commit author from history, not CI runne
     process.env.GIT_AUTHOR_EMAIL = "github-actions[bot]@users.noreply.github.com";
     process.chdir(dest);
     process.exitCode = undefined;
-    await runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" });
+    await runCommand(runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" }));
     assert.equal(process.exitCode, undefined, "verify must pass when Planner stamp is in history");
   } finally {
     process.chdir(prevCwd);

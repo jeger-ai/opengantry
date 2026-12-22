@@ -7,9 +7,9 @@
 // 4.1.5 cannot hand a child held fds or an argv0, and 4.2.1's spawner imports node:net, which the cage bundle must not.
 import { type ChildProcess as NodeChild, spawn, spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
 import type { Readable } from "node:stream";
-import { Effect, Fiber, Layer, type Scope, Stream } from "effect";
+import { Effect, Exit, Fiber, Layer, type Scope, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, ProcService, SyncUnsupported } from "./services.js";
+import { EndsByInterrupt, ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, ProcService, SyncUnsupported } from "./services.js";
 
 export const DEFAULT_MAX_BUFFER = 32 * 1024 * 1024;
 /** How long a child may ignore SIGTERM before it gets SIGKILL (scope close and ProcHandle.kill). */
@@ -82,10 +82,21 @@ function collect(stream: Stream.Stream<Uint8Array, ProcBroken>, max: number, wha
   ).pipe(Effect.map(({ parts }) => new Uint8Array(Buffer.concat(parts))));
 }
 
+/** Whether a process is left in the group `pid` leads. */
+function groupExists(pid: number | undefined): boolean {
+  try {
+    return pid !== undefined && process.kill(-pid, 0);
+  } catch {
+    return false;
+  }
+}
+
 /** A long-lived child under a Scope: closing it signals the child (its group, when it leads one) as `kill` does. */
-export function spawnScopedNode(cmd: string, args: ReadonlyArray<string>, options: ProcOptions = {}): Effect.Effect<ProcHandle, ProcBroken, Scope.Scope> {
+export const spawnScopedNode = (cmd: string, args: ReadonlyArray<string>, options: ProcOptions = {}): Effect.Effect<ProcHandle, ProcBroken, Scope.Scope> =>
+  Effect.flatMap(EndsByInterrupt, (ends) => spawnNode(cmd, args, options, options.group === "on-interrupt" ? ends : (options.group ?? true)));
+
+function spawnNode(cmd: string, args: ReadonlyArray<string>, options: ProcOptions, group: boolean): Effect.Effect<ProcHandle, ProcBroken, Scope.Scope> {
   const what = described(cmd, args);
-  const group = options.group ?? true;
   const broken = (message: string, extra: { signal?: NodeJS.Signals; code?: string } = {}) => new ProcBroken({ command: what, message, stderr: "", ...extra });
   const acquire = Effect.callback<{ child: NodeChild; exited: Promise<[number | null, NodeJS.Signals | null]> }, ProcBroken>((resume) => {
     let child: NodeChild;
@@ -129,9 +140,23 @@ export function spawnScopedNode(cmd: string, args: ReadonlyArray<string>, option
       if (group || (child.exitCode === null && child.signalCode === null)) send(child, "SIGKILL");
       yield* Effect.promise(() => exited);
     });
+  // "on-interrupt": nothing to do for a child that ended by itself. Else the whole group gets the grace, not the leader
+  // alone: a shell dies of SIGTERM at once, while what it runs may still be saving its work.
+  const ended = (child: NodeChild): boolean => child.exitCode !== null || child.signalCode !== null;
+  const interrupted = (child: NodeChild, exited: Promise<unknown>) =>
+    Effect.gen(function* () {
+      send(child, "SIGTERM");
+      yield* Effect.raceFirst(Effect.repeat(Effect.sleep("20 millis"), { while: () => groupExists(child.pid) }), Effect.sleep(FORCE_KILL_AFTER));
+      send(child, "SIGKILL");
+      yield* Effect.promise(() => exited);
+    });
+  const close = (child: NodeChild, exited: Promise<unknown>, exit: Exit.Exit<unknown, unknown>) => {
+    if (options.group !== "on-interrupt" || !group) return terminate(child, exited, "SIGTERM");
+    return ended(child) && !Exit.hasInterrupts(exit) ? Effect.void : interrupted(child, exited);
+  };
   const read = (r: Readable | null | undefined): Stream.Stream<Uint8Array, ProcBroken> =>
     r ? Stream.fromAsyncIterable(r as AsyncIterable<Buffer>, (e) => broken(messageOf(e))).pipe(Stream.map((b) => bytes(b))) : Stream.empty;
-  return Effect.acquireRelease(acquire, ({ child, exited }) => terminate(child, exited, "SIGTERM")).pipe(
+  return Effect.acquireRelease(acquire, ({ child, exited }, exit) => close(child, exited, exit)).pipe(
     Effect.map(({ child, exited }): ProcHandle => ({
       pid: child.pid ?? 0,
       stdout: read(child.stdout),
@@ -174,7 +199,7 @@ export const ProcAsyncLive = Layer.effect(
         const what = described(cmd, args);
         const run = Effect.scoped(
           Effect.gen(function* () {
-            const h = yield* spawnIn(cmd, args, options);
+            const h = yield* options.group === "on-interrupt" ? spawnScopedNode(cmd, args, options) : spawnIn(cmd, args, options);
             const max = options.maxBuffer ?? DEFAULT_MAX_BUFFER;
             const [stdout, stderr, status] = yield* Effect.all([collect(h.stdout, max, what), collect(h.stderr, max, what), h.exit], { concurrency: "unbounded" });
             return { status, stdout, stderr };

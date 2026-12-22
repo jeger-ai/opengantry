@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { formatRepoRelative } from "#core/posix-path.js";
 import { DraftTokenRefused, verifyDraftToken } from "#missions/draft-token.js";
 import { runLegislate, type LegislateOptions } from "../flows/legislate.js";
@@ -41,7 +43,7 @@ export function handleExecuteLegislation(
     contract: payload.contract ?? null,
   };
 
-  const result = runLegislate(legislateOpts);
+  const result = runBridgeSync(runLegislate(legislateOpts), bridgePlatform());
   if (!result.ok) {
     return mcpError("LEGISLATE_FAILED", "gantry legislate failed; check skill_key, msn, or output path", true);
   }
