@@ -59,8 +59,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const SCANNED = ["core", "git", "cage", "plane", "verify", "missions"].map((p) => `packages/${p}/src`).concat("src/cli");
 /** The reads that stay, each with its reason. A file that no longer needs its entry fails the test. */
 const EXCEPTIONS: Readonly<Record<string, readonly string[]>> = {
-  // The sleep of the sync bridge platform itself; it goes with PlatformSyncLive (S6.3).
-  "packages/git/src/clock-sync.ts": ["Atomics.wait"],
   // Scripts a plain node runs inside the sandbox, where effect does not exist.
   "packages/cage/src/sandbox-probe/canaries.ts": ["setTimeout"],
   // The broker's default BrokerClock (wall and monotonic time), which tests replace through its config.

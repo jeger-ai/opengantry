@@ -1,5 +1,5 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import type { Effect } from "effect";
 import type { Platform } from "#git/services.js";
 import test from "node:test";
@@ -10,7 +10,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { checkArchStructure, loadTargetArchitecture, ratchetArchBaseline, runArchCheck, walkPerimeterFiles } from "#missions/arch/target-architecture.js";
 
-const sync = <A, E>(effect: Effect.Effect<A, E, Platform>): A => runBridgeSync(effect, bridgePlatform());
+const sync = async <A, E>(effect: Effect.Effect<A, E, Platform>): Promise<A> => runTest(effect, PlatformLive);
 
 function repo(): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "og-arch-structural-"));
@@ -71,16 +71,16 @@ rules:
   return root;
 }
 
-test("schema 0.4.0 parses the six structural kinds; a whole-tree check reports owner, registry, dependency, duplicate, cycle and ceiling findings; excluded files are neither judged nor counted", () => {
+test("schema 0.4.0 parses the six structural kinds; a whole-tree check reports owner, registry, dependency, duplicate, cycle and ceiling findings; excluded files are neither judged nor counted", async () => {
   const root = repo();
   try {
-    const spec = sync(loadTargetArchitecture(root));
+    const spec = await sync(loadTargetArchitecture(root));
     assert.deepEqual(spec.rules.map((r) => r.kind), ["budget", "budget", "owner", "registry", "dependency", "duplicate", "cycles"]);
     assert.deepEqual(spec.exclude, ["**/tests/**"]);
     fs.writeFileSync(path.join(root, "src/lib/copy.ts"), 'function isPathUnderRoot(b: string) {}\nconst c = "GXT_NEW";\n');
-    const files = sync(walkPerimeterFiles(root, spec));
+    const files = await sync(walkPerimeterFiles(root, spec));
     assert.equal(files.some((f) => f.includes("/tests/")), false);
-    const result = sync(runArchCheck(root, files, { wholeTree: true }));
+    const result = await sync(runArchCheck(root, files, { wholeTree: true }));
     const rows = result.violations.map((v) => `${v.rule_id} ${v.file} ${v.module_specifier}`).sort();
     assert.deepEqual(rows, [
       "B-CORE src/core/law.ts file lines 4 > ceiling 3",
@@ -92,34 +92,34 @@ test("schema 0.4.0 parses the six structural kinds; a whole-tree check reports o
       "REG-CODES src/lib/copy.ts GXT_NEW is not in .gitagent/registry/error-codes.yaml",
     ]);
     // An excluded file named explicitly is not judged either.
-    assert.deepEqual(sync(runArchCheck(root, [path.join(root, "src/lib/tests/t.ts")], { wholeTree: false })).violations, []);
+    assert.deepEqual((await sync(runArchCheck(root, [path.join(root, "src/lib/tests/t.ts")], { wholeTree: false }))).violations, []);
     // A partial file list judges only per-file rules.
-    const partial = sync(runArchCheck(root, [path.join(root, "src/lib/util.ts")], { wholeTree: false }));
+    const partial = await sync(runArchCheck(root, [path.join(root, "src/lib/util.ts")], { wholeTree: false }));
     assert.deepEqual(partial.violations, []);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("budgets ratchet: no baseline passes, --ratchet records counts, growth fails the check and is refused by a lower-only ratchet", () => {
+test("budgets ratchet: no baseline passes, --ratchet records counts, growth fails the check and is refused by a lower-only ratchet", async () => {
   const root = repo();
   try {
-    const spec = sync(loadTargetArchitecture(root));
-    const files = () => sync(walkPerimeterFiles(root, spec));
-    assert.deepEqual(sync(checkArchStructure(spec, root, files())).violations.filter((v) => v.rule_id.startsWith("B-") && !v.module_specifier.includes("ceiling")), []);
-    const first = sync(ratchetArchBaseline(spec, root, files(), false));
+    const spec = await sync(loadTargetArchitecture(root));
+    const files = async () => sync(walkPerimeterFiles(root, spec));
+    assert.deepEqual((await sync(checkArchStructure(spec, root, await files()))).violations.filter((v) => v.rule_id.startsWith("B-") && !v.module_specifier.includes("ceiling")), []);
+    const first = await sync(ratchetArchBaseline(spec, root, await files(), false));
     assert.equal(first.written, true);
     assert.deepEqual(first.layers.lib, { files: 2, lines: 3, exports: 1 });
     fs.writeFileSync(path.join(root, "src/lib/more.ts"), "export const m = 1;\n");
-    const grown = sync(checkArchStructure(spec, root, files())).violations.filter((v) => v.rule_id === "B-LIB").map((v) => v.module_specifier).sort();
+    const grown = (await sync(checkArchStructure(spec, root, await files()))).violations.filter((v) => v.rule_id === "B-LIB").map((v) => v.module_specifier).sort();
     assert.deepEqual(grown, ["exports 2 > 1", "files 3 > 2", "lines 4 > 3"]);
-    const refused = sync(ratchetArchBaseline(spec, root, files(), false));
+    const refused = await sync(ratchetArchBaseline(spec, root, await files(), false));
     assert.equal(refused.written, false);
     assert.deepEqual(refused.raised, ["lib"]);
-    const raised = sync(ratchetArchBaseline(spec, root, files(), true));
+    const raised = await sync(ratchetArchBaseline(spec, root, await files(), true));
     assert.equal(raised.written, true);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, "ARCH_BASELINE.json"), "utf8")).layers.lib, { files: 3, lines: 4, exports: 2 });
-    assert.deepEqual(sync(checkArchStructure(spec, root, files())).violations.filter((v) => v.rule_id === "B-LIB"), []);
+    assert.deepEqual((await sync(checkArchStructure(spec, root, await files()))).violations.filter((v) => v.rule_id === "B-LIB"), []);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

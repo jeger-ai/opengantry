@@ -291,8 +291,6 @@ rules:
       - packages/git/src/git-service.ts
       - packages/git/src/fs-service.ts
       - packages/missions/src/admission/dispatch.ts
-      - src/cli/commands/admission.ts
-      - src/cli/flows/approve-prompt.ts
   # B3 registry: a name the code uses must be registered; adding one is a Planner edit under .gitagent/registry/.
   - id: REGISTRY-ERROR-CODES
     kind: registry

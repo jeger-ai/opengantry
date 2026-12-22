@@ -1,7 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgePromise } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 import assert from "node:assert/strict";
 import childProcess, { ChildProcess, execFileSync } from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
@@ -18,23 +16,23 @@ type Trigger = (typeof triggers)[number];
 
 async function exerciseExecStatus(requireScope: boolean): Promise<void> {
   const { root, outside } = brokerRepo();
-  const { broker } = openBroker(root, writePolicy(path.join(outside, "policy.json")));
+  const { broker } = await openBroker(root, writePolicy(path.join(outside, "policy.json")));
   try {
     const script = path.join(outside, "missing-interpreter");
     fs.writeFileSync(script, "#!/nonexistent/gantry-fixture-interpreter\n", { mode: 0o700 });
-    const missing = await runBridgePromise(broker.handle(spawnMessage(broker, root, [script])), PlatformLive);
+    const missing = await runTest(broker.handle(spawnMessage(broker, root, [script])), PlatformLive);
     assert.equal(missing.state, "failed");
     assert.match(missing.detail ?? "", /ENOENT/);
     const message = spawnMessage(broker, root, ["/bin/sh", "-c", 'test "$0" = fixture-name && exit 127; exit 1']);
     message.args.argv[0] = "fixture-name";
     message.request.argsDigest = digestOf(message.args);
-    const ran = await runBridgePromise(broker.handle(message), PlatformLive);
+    const ran = await runTest(broker.handle(message), PlatformLive);
     assert.equal(ran.state, "confirmed");
     assert.equal(ran.result?.exitCode, 127);
     if (requireScope) assert.equal(ran.result?.descendantCleanup, "confirmed-scope-empty");
     const value = "\u0001".repeat(8192);
     const env = { HOME: value, LANG: value, LC_ALL: value };
-    const envResult = await runBridgePromise(broker.handle(spawnMessage(broker, root, ["/bin/sh", "-c",
+    const envResult = await runTest(broker.handle(spawnMessage(broker, root, ["/bin/sh", "-c",
       'test "${#HOME}" = 8192 && test "$HOME" = "$LANG" && test "$LANG" = "$LC_ALL"'], env)), PlatformLive);
     assert.equal(envResult.state, "confirmed", String(envResult.detail));
     assert.equal(envResult.result?.exitCode, 0);
@@ -49,7 +47,7 @@ async function exerciseExecStatus(requireScope: boolean): Promise<void> {
       });
       try {
         syncBuiltinESMExports();
-        const failure = await runBridgePromise(broker.handle(message), PlatformLive);
+        const failure = await runTest(broker.handle(message), PlatformLive);
         assert.equal(failure.state, "failed");
         assert.match(failure.detail ?? "", /E2BIG/);
         assert.match(path.basename(leaf), /^gantry-spawn-/);
@@ -98,7 +96,7 @@ async function exerciseCrash(): Promise<void> {
       try {
         assert.equal(fs.existsSync(leaf), false);
         assert.ok(fs.existsSync(unrelated), "recovery preserves another broker's leaf");
-        assert.deepEqual(journalTrail(runBridgeSync(admissionJournalPath(root), bridgePlatform())!), ["decision:allow", "effect:dispatch-intent", "effect:unknown"]);
+        assert.deepEqual(journalTrail((await runTest(admissionJournalPath(root), PlatformLive))!), ["decision:allow", "effect:dispatch-intent", "effect:unknown"]);
       } finally { await restarted.close(); }
     } finally { fs.rmdirSync(unrelated); }
   } finally {
@@ -113,10 +111,10 @@ async function exerciseCancellation(trigger: Trigger): Promise<void> {
   if (trigger === "broker-crash") return exerciseCrash();
   if (trigger === "exec-status") return exerciseExecStatus(true);
   const { root, outside } = brokerRepo();
-  const { broker } = openBroker(root, writePolicy(path.join(outside, "policy.json")), { spawnTimeoutMs: trigger === "timeout" ? 1500 : 15000 });
+  const { broker } = await openBroker(root, writePolicy(path.join(outside, "policy.json")), { spawnTimeoutMs: trigger === "timeout" ? 1500 : 15000 });
   const ready = path.join(root, "ready");
   const message = spawnMessage(broker, root, ["/bin/sh", "-c", 'sleep 12 & echo "$$ $!" > ready.tmp && mv ready.tmp ready; wait']);
-  const running = runBridgePromise(broker.handle(message), PlatformLive);
+  const running = runTest(broker.handle(message), PlatformLive);
   try {
     for (let i = 0; i < 200 && !fs.existsSync(ready); i++) await new Promise((resolve) => setTimeout(resolve, 10));
     const [parent, child] = fs.readFileSync(ready, "utf8").trim().split(" ");
@@ -154,7 +152,7 @@ const workerTrigger = triggers.find((trigger) => process.argv[2] === `--exercise
 if (process.argv[2] === "--crash-worker") {
   const root = process.argv[3]!;
   const { broker } = await runningBroker(crashOptions(root, process.argv[4]!));
-  await runBridgePromise(broker.handle(spawnMessage(broker, root, ["/bin/sh", "-c", "echo $$ > ready.tmp && mv ready.tmp ready; exec sleep 15"])), PlatformLive);
+  await runTest(broker.handle(spawnMessage(broker, root, ["/bin/sh", "-c", "echo $$ > ready.tmp && mv ready.tmp ready; exec sleep 15"])), PlatformLive);
 } else if (workerTrigger) {
   await exerciseCancellation(workerTrigger);
 } else {

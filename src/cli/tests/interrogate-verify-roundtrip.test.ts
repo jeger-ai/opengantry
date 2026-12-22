@@ -1,7 +1,5 @@
 import { PlatformLive } from "#git/platform.js";
 import { runTest } from "#core/testing/run-test.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -40,7 +38,7 @@ function scaffoldGantryLegislateRepo(): string {
 async function legislateWithEchoOkAnswer(dest: string, msnId: string): Promise<string> {
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   const gate = "echo OK";
-  const halt = runBridgeSync(runInterrogate({
+  const halt = await runTest(runInterrogate({
     root: dest,
     manifest,
     intent: "gantry cli helper tweak",
@@ -49,11 +47,11 @@ async function legislateWithEchoOkAnswer(dest: string, msnId: string): Promise<s
     gateSuccessSubstring: "OK",
     paths: [],
     interrogation: [],
-  }), bridgePlatform());
+  }), PlatformLive);
   assert.equal(halt.status, "halt");
   if (halt.status !== "halt") throw new Error("expected halt");
   const finding_id = stableFindingId("missing_test_criteria", `gate:${gate}`);
-  const clear = runBridgeSync(runInterrogate({
+  const clear = await runTest(runInterrogate({
     root: dest,
     manifest,
     intent: "gantry cli helper tweak",
@@ -70,7 +68,7 @@ async function legislateWithEchoOkAnswer(dest: string, msnId: string): Promise<s
         operator_answer: "Operator approved echo OK for roundtrip test.",
       },
     ],
-  }), bridgePlatform());
+  }), PlatformLive);
   assert.equal(clear.status, "clear");
   if (clear.status !== "clear") throw new Error("expected clear");
 
@@ -107,9 +105,9 @@ test("interrogation tamper: verify fails GXT_INTERROGATION_MISMATCH when answer 
       ),
       "utf8",
     );
-    const mission = runBridgeSync(parseMissionFile(dest, missionRel), bridgePlatform());
+    const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
     const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-    const outcome = runBridgeSync(evaluateInterrogationPhase({
+    const outcome = await runTest(evaluateInterrogationPhase({
       root: dest,
       manifest,
       mission,
@@ -117,7 +115,7 @@ test("interrogation tamper: verify fails GXT_INTERROGATION_MISMATCH when answer 
       options: { requireInterrogation: false },
       proofMsnId: mission.msnId!,
       executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
-    }), bridgePlatform());
+    }), PlatformLive);
     assert.ok(outcome.failure);
     if (!outcome.failure) return;
     assert.equal(outcome.failure.code, GXT_ERROR.INTERROGATION_MISMATCH);

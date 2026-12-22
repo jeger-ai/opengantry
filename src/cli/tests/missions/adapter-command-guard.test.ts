@@ -1,5 +1,5 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -54,9 +54,9 @@ describe("typedAdapterCommandError", () => {
 });
 
 describe("assertTypedAdapterSingleCommand", () => {
-  it("refuses with GXT_GATE_ADAPTER_MISCONFIG (MSN-0458: a refusal, no longer the legacy GATE_ADAPTER_COMPOUND_COMMAND GantryUserError)", () => {
+  it("refuses with GXT_GATE_ADAPTER_MISCONFIG (MSN-0458: a refusal, no longer the legacy GATE_ADAPTER_COMPOUND_COMMAND GantryUserError)", async () => {
     try {
-      runBridgeSync(assertTypedAdapterSingleCommand("tsc", "npx tsc && npm test"), bridgePlatform());
+      await runTest(assertTypedAdapterSingleCommand("tsc", "npx tsc && npm test"), PlatformLive);
       assert.fail("expected throw");
     } catch (e) {
       assert.ok(isRefusal(e));

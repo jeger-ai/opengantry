@@ -1,6 +1,7 @@
 // MSN-0439 (#400 S2.7): ProcService.spawnScoped on PlatformLive, the options the admission launch and dispatch spawns
 // need: the process group, held and output fds, argv0, a signal that does not escalate, and the signal and spawn errno
 // on ProcBroken.
+import { runTest } from "#core/testing/run-test.js";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
@@ -8,7 +9,6 @@ import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { Effect, Fiber, type Scope, Stream } from "effect";
-import { runBridgePromise } from "#core/run-bridge.js";
 import { PlatformLive } from "../src/platform.js";
 import { type ProcHandle, type ProcOptions, ProcService } from "../src/services.js";
 
@@ -17,7 +17,7 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 const NODE = process.execPath;
 const text = (s: Stream.Stream<Uint8Array, unknown>) => Effect.map(Stream.runCollect(s), (c) => Buffer.concat([...c]).toString());
 const run = <A, E>(f: (p: ProcService["Service"]) => Effect.Effect<A, E, Scope.Scope>) =>
-  runBridgePromise(Effect.scoped(Effect.flatMap(Effect.service(ProcService), f)), PlatformLive);
+  runTest(Effect.scoped(Effect.flatMap(Effect.service(ProcService), f)), PlatformLive);
 const spawned = (script: string, options: ProcOptions = {}) => (p: ProcService["Service"]) => p.spawnScoped(NODE, ["-e", script], options);
 const then = <A, E>(script: string, options: ProcOptions, f: (h: ProcHandle) => Effect.Effect<A, E, Scope.Scope>) => (p: ProcService["Service"]) => Effect.flatMap(spawned(script, options)(p), f);
 const pgid = (pid: number) => execFileSync("ps", ["-o", "pgid=", "-p", String(pid)], { encoding: "utf8" }).trim();

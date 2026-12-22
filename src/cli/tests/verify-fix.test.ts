@@ -11,7 +11,7 @@ import {
   writeMiniGantryMission,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 
 test("runVerify: --fix --non-interactive emits GXT error code on gate failure", async () => {
   const ogRoot = getRepoRoot();
@@ -20,7 +20,7 @@ test("runVerify: --fix --non-interactive emits GXT error code on gate failure", 
   writeMiniGantryMission(dest, "MSN-0999", "evidence A", `bash -lc "exit 1"`, "DONE", "m.yaml");
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
@@ -64,7 +64,7 @@ trace_rows:
   );
   gitInitCommit(dest, "[MSN-0014] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
@@ -110,7 +110,7 @@ trace_rows:
   fs.writeFileSync(path.join(dest, "EXECUTOR_LOG.md"), "OK\n", "utf8");
   gitInitCommit(dest, "[MSN-0014] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
@@ -140,7 +140,7 @@ test("runVerify: --fix --non-interactive git-proof hint uses mission MSN", async
   writeMiniGantryMission(dest, "MSN-0014", "evidence A", "echo OK", "OK", "m.yaml");
   gitInitCommit(dest, "chore: init repo", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
@@ -184,7 +184,7 @@ trace_rows:
   );
   gitInitCommit(dest, "[MSN-0014] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;

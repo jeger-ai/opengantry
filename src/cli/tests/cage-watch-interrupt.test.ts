@@ -14,7 +14,6 @@ import { Effect, Fiber } from "effect";
 import { CagePlatformLive } from "#git/platform.js";
 import { getRepoRoot } from "./test-git.js";
 import { gitChildEnv } from "#git/git-env.js";
-import { runBridgePromise } from "#core/run-bridge.js";
 import { runCageWatchEffect } from "#cage/cage-watch-run.js";
 import { resolveCageJournalDirEffect } from "#cage/cage-journal.js";
 
@@ -107,7 +106,7 @@ test("cage watch interrupt: interrupting runCageWatchEffect restores, removes th
       assert.equal(fs.readdirSync(tmp).filter((n) => SCOPE_DIR.test(n)).length, 1, "the scope dir exists while the watch runs");
       yield* Fiber.interrupt(fiber);
     });
-    await runBridgePromise(run, CagePlatformLive);
+    await runTest(run, CagePlatformLive);
     await assertNothingLeft(dest, tmp);
   } finally {
     if (previous === undefined) delete process.env.TMPDIR;

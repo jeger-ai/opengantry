@@ -1,7 +1,5 @@
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -54,8 +52,8 @@ function scaffold(contract: MissionContract | null, files: Record<string, string
 
 async function runPhase(dest: string) {
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const mission = runBridgeSync(parseMissionFile(dest, MISSION_REL), bridgePlatform());
-  return runBridgeSync(evaluateContractPhase({
+  const mission = await runTest(parseMissionFile(dest, MISSION_REL), PlatformLive);
+  return await runTest(evaluateContractPhase({
     root: dest,
     manifest,
     mission,
@@ -63,7 +61,7 @@ async function runPhase(dest: string) {
     executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
     proofMsnId: MSN,
     missionRel: MISSION_REL,
-  }), bridgePlatform());
+  }), PlatformLive);
 }
 
 test("verify contract: mission without contract passes as skipped", async () => {

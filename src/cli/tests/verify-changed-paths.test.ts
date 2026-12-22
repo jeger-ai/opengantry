@@ -1,8 +1,6 @@
 import { getRepoRoot, gitOutput } from "./test-git.js";
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -59,15 +57,15 @@ function work(dest: string, msn: string, files: Record<string, string>): string 
 }
 
 async function runPhase(dest: string, msn: string, options: { record?: boolean } = {}) {
-  return runBridgeSync(evaluateContractPhase({
+  return await runTest(evaluateContractPhase({
     root: dest,
     manifest: await runTest(loadManifestEffect(dest), PlatformLive),
-    mission: runBridgeSync(parseMissionFile(dest, missionRel(msn)), bridgePlatform()),
+    mission: await runTest(parseMissionFile(dest, missionRel(msn)), PlatformLive),
     options,
     executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
     proofMsnId: msn,
     missionRel: missionRel(msn),
-  }), bridgePlatform());
+  }), PlatformLive);
 }
 
 const recordJson = (msn: string, head: string): string => `${JSON.stringify({ msn_id: msn, head })}\n`;

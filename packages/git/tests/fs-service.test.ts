@@ -1,4 +1,5 @@
-// MSN-0419 (#400 S2.2): FsService's write order and cleanup on both live layers.
+// MSN-0419 (#400 S2.2): FsService's write order and cleanup on both live file implementations:
+// PlatformLive's (effect's FileSystem) and CagePlatformLive's (node:fs).
 // - A2.3: writeAtomic writes a temp file in the target's directory, then renames it. A process killed between the two
 //   leaves the target as it was (the temp file may stay: nothing runs after SIGKILL).
 // - A2.4: after an interrupt, nothing is left: no temp directory, no lock file, no temp file.
@@ -6,29 +7,30 @@
 // under a file as absent, as existsSync did.
 import { runTest } from "#core/testing/run-test.js";
 import assert from "node:assert/strict";
-import { spawnSync, type SpawnSyncOptions } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Cause, Effect, Exit, Fiber, type Layer } from "effect";
-import { PlatformLive, PlatformSyncLive } from "../src/platform.js";
+import { Cause, Effect, Exit, Fiber } from "effect";
+import { CagePlatformLive, PlatformLive } from "../src/platform.js";
 import { verifySignatureWithAllowedSignersEffect } from "../src/receipt-signing.js";
 import { readLawFileAtEffect } from "../src/repo-text.js";
-import { FsService, type Platform } from "../src/services.js";
-import { PlatformSyncWith } from "../src/testing/platform-test.js";
+import { FsService, type Platform, ProcBroken, type ProcResult } from "../src/services.js";
+import { PlatformWith } from "../src/testing/platform-test.js";
 
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "gantry-fs-service-")));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
-const FS_SERVICE_JS = fileURLToPath(new URL("../src/fs-service.js", import.meta.url));
 const PLATFORM_JS = fileURLToPath(new URL("../src/platform.js", import.meta.url));
 const SERVICES_JS = fileURLToPath(new URL("../src/services.js", import.meta.url));
 
-const LAYERS: ReadonlyArray<{ name: string; layer: Layer.Layer<Platform>; run: <A, E>(e: Effect.Effect<A, E, Platform>) => Promise<Exit.Exit<A, E>> }> = [
-  { name: "PlatformSyncLive", layer: PlatformSyncLive, run: (e) => Promise.resolve(Effect.runSyncExit(Effect.provide(e, PlatformSyncLive))) },
-  { name: "PlatformLive", layer: PlatformLive, run: (e) => Effect.runPromiseExit(Effect.provide(e, PlatformLive)) },
+// eslint-disable-next-line no-restricted-syntax -- refusal-ok: the tests assert on the whole exit
+const runOver = (layer: typeof PlatformLive) => <A, E>(e: Effect.Effect<A, E, Platform>): Promise<Exit.Exit<A, E>> => Effect.runPromiseExit(Effect.provide(e, layer));
+const LAYERS = [
+  { name: "CagePlatformLive", run: runOver(CagePlatformLive) },
+  { name: "PlatformLive", run: runOver(PlatformLive) },
 ];
 
 const fsOf = Effect.service(FsService);
@@ -75,8 +77,7 @@ for (const { name, run } of LAYERS) {
         const { Effect } = load("effect");
         const { FsService } = load(${JSON.stringify(SERVICES_JS)});
         const write = Effect.flatMap(Effect.service(FsService), (fs) => fs.writeAtomic(${JSON.stringify(target)}, "new\\n".repeat(1000)));
-        if (${JSON.stringify(name)} === "PlatformSyncLive") Effect.runSync(Effect.provide(write, load(${JSON.stringify(FS_SERVICE_JS)}).FsSyncLive));
-        else await Effect.runPromise(Effect.provide(write, load(${JSON.stringify(PLATFORM_JS)}).PlatformLive));
+        await Effect.runPromise(Effect.provide(write, load(${JSON.stringify(PLATFORM_JS)})[${JSON.stringify(name)}]));
         process.exit(0);
       `;
       const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" });
@@ -155,17 +156,20 @@ test("A2.4 on PlatformLive: a writeAtomic interrupted in flight leaves the targe
   assert.deepEqual(tempFiles(dir), []);
 });
 
+const done = (status: number, stdout = ""): ProcResult => ({ status, stdout: new TextEncoder().encode(stdout), stderr: new Uint8Array() });
+const broken = (command: string, message: string) => new ProcBroken({ command, message, stderr: "" });
+
 test("receipt-signing: the signature file sits in a 0700 scoped directory that is gone afterwards", async () => {
   const seen: string[] = [];
-  const faulty = PlatformSyncWith((command: string, args: string[], options: SpawnSyncOptions) => {
-    const sig = args[args.indexOf("-s") + 1] ?? "";
-    if (command === "ssh-keygen" && args.includes("find-principals")) {
+  const faulty = PlatformWith((live) => (command, args, options) => {
+    if (command !== "ssh-keygen" || !args.includes("find-principals")) return live(command, args, options);
+    return Effect.sync(() => {
+      const sig = args[args.indexOf("-s") + 1] ?? "";
       seen.push(sig);
       assert.equal(readFileSync(sig, "base64"), Buffer.from("sig").toString("base64"));
       assert.equal(statSync(path.dirname(sig)).mode & 0o777, 0o700);
-      return { pid: 0, output: [], stdout: "", stderr: "", status: 1, signal: null };
-    }
-    return spawnSync(command, args, options);
+      return done(1);
+    });
   });
   const v = await runTest(verifySignatureWithAllowedSignersEffect("m", { kind: "ssh", signature_b64: Buffer.from("sig").toString("base64") }, path.join(tmp, "signers")), faulty);
   assert.deepEqual(v, { status: "bad", principal: null });
@@ -176,24 +180,26 @@ test("receipt-signing: the signature file sits in a 0700 scoped directory that i
 
 test("receipt-signing: a run that cannot start is 'bad', as a failed spawnSync was, and leaves nothing", async () => {
   let dir = "";
-  const faulty = PlatformSyncWith((command: string, args: string[]) => {
-    dir = path.dirname(args[args.indexOf("-s") + 1] ?? "");
-    const error = Object.assign(new Error(`spawnSync ${command} ENOENT`), { code: "ENOENT" });
-    return { pid: 0, output: [], stdout: "", stderr: "", status: null, signal: null, error };
-  });
+  const faulty = PlatformWith(() => (command, args) =>
+    Effect.suspend(() => {
+      dir = path.dirname(args[args.indexOf("-s") + 1] ?? "");
+      return Effect.fail(broken(command, `spawn ${command} ENOENT`));
+    }),
+  );
   assert.deepEqual(await runTest(verifySignatureWithAllowedSignersEffect("m", { kind: "ssh", signature_b64: "c2ln" }, path.join(tmp, "signers")), faulty), { status: "bad", principal: null });
   assert.ok(dir !== "" && !existsSync(dir));
 });
 
 test("receipt-signing: a verify run that breaks fails that principal only; the next one is tried, as in 4.x", async () => {
   const verified: string[] = [];
-  const faulty = PlatformSyncWith((command: string, args: string[]) => {
-    const done = (status: number | null, stdout = "", signal: NodeJS.Signals | null = null) => ({ pid: 0, output: [], stdout, stderr: "", status, signal });
-    if (args.includes("find-principals")) return done(0, "first@x\nsecond@x\n");
-    const principal = args[args.indexOf("-I") + 1] ?? "";
-    verified.push(principal);
-    return principal === "first@x" ? done(null, "", "SIGKILL") : done(0);
-  });
+  const faulty = PlatformWith(() => (command, args) =>
+    Effect.suspend(() => {
+      if (args.includes("find-principals")) return Effect.succeed(done(0, "first@x\nsecond@x\n"));
+      const principal = args[args.indexOf("-I") + 1] ?? "";
+      verified.push(principal);
+      return principal === "first@x" ? Effect.fail(broken(command, `${command} killed by SIGKILL`)) : Effect.succeed(done(0));
+    }),
+  );
   assert.deepEqual(await runTest(verifySignatureWithAllowedSignersEffect("m", { kind: "ssh", signature_b64: "c2ln" }, path.join(tmp, "signers")), faulty), { status: "good", principal: "second@x" });
   assert.deepEqual(verified, ["first@x", "second@x"]);
 });

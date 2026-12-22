@@ -1,6 +1,4 @@
 import { Effect } from "effect";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -40,11 +38,11 @@ function phaseCtx(root: string): PhaseContext {
   };
 }
 
-test("evaluatePolicyPhase: UNPINNED from missing cache reaches VerifyPhaseFailure", () => {
+test("evaluatePolicyPhase: UNPINNED from missing cache reaches VerifyPhaseFailure", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-policy-unpinned-"));
   writeOrgPolicyRepo(dest, getRepoRoot());
   fs.rmSync(path.join(dest, ".gitagent", "history", "policy"), { recursive: true, force: true });
-  const outcome = runBridgeSync(evaluatePolicyPhase(phaseCtx(dest)), bridgePlatform());
+  const outcome = await runTest(evaluatePolicyPhase(phaseCtx(dest)), PlatformLive);
   assert.equal(outcome.kind, "fail");
   if (outcome.kind !== "fail") return;
   assert.equal(outcome.failure.phase, "policy");
@@ -52,13 +50,13 @@ test("evaluatePolicyPhase: UNPINNED from missing cache reaches VerifyPhaseFailur
   assert.equal(outcome.failure.findings?.[0]?.rule_id, GXT_ERROR.POLICY_UNPINNED);
 });
 
-test("evaluatePolicyPhase: SIGNATURE_INVALID code reaches VerifyPhaseFailure without message matching", () => {
+test("evaluatePolicyPhase: SIGNATURE_INVALID code reaches VerifyPhaseFailure without message matching", async () => {
   const fail: OrgPolicyFail = {
     ok: false,
     code: GXT_ERROR.POLICY_SIGNATURE_INVALID,
     message: "policy commit failed git verify-commit",
   };
-  const outcome = runBridgeSync(evaluatePolicyPhase(phaseCtx("/tmp"), () => Effect.succeed(fail)), bridgePlatform());
+  const outcome = await runTest(evaluatePolicyPhase(phaseCtx("/tmp"), () => Effect.succeed(fail)), PlatformLive);
   assert.equal(outcome.kind, "fail");
   if (outcome.kind !== "fail") return;
   assert.equal(outcome.failure.code, GXT_ERROR.POLICY_SIGNATURE_INVALID);

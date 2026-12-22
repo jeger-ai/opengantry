@@ -1,7 +1,6 @@
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
+import { EFFECT_IMPORTS } from "./test-shared.js";
+import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgePromise } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -20,8 +19,6 @@ import { spawnGateStreaming } from "#missions/gate-adapters/spawn-stream-core.js
  */
 
 const GATE_LIB = fileURLToPath(new URL("../../packages/missions/src/gate.js", import.meta.url));
-const BRIDGE_LIB = fileURLToPath(new URL("../../packages/core/src/run-bridge.js", import.meta.url));
-const PLATFORM_LIB = fileURLToPath(new URL("../../packages/git/src/bridge-platform.js", import.meta.url));
 const PRELOAD = fileURLToPath(new URL("./test-tmpdir-setup.js", import.meta.url));
 /** What the leaking fixtures did: initialise a repo in a fresh temp dir and write config there. */
 const FIXTURE_GATE = `d="$(mktemp -d)" && cd "$d" && git init -q && git config user.name Fixture && git rev-parse --absolute-git-dir`;
@@ -70,8 +67,8 @@ test("gate git env: runGate does not hand an inherited GIT_DIR to the gate (MSN-
   const sentinel = sentinelRepo();
   const before = sentinel.config();
   const cwd = tmp("og-gate-env-cwd-");
-  const result = await withSentinelEnv(sentinel.gitDir, () =>
-    runBridgeSync(runGate(cwd, { command: FIXTURE_GATE, successSubstring: null, adapter: "generic" }), bridgePlatform()),
+  const result = await withSentinelEnv(sentinel.gitDir, async () =>
+    runTest(runGate(cwd, { command: FIXTURE_GATE, successSubstring: null, adapter: "generic" }), PlatformLive),
   );
   assert.equal(result.exitCode, 0, result.combined);
   assert.ok(!result.stdout.trim().startsWith(sentinel.dir), `the gate's git used its own repo: ${result.stdout.trim()}`);
@@ -83,7 +80,7 @@ test("gate git env: spawnGateStreaming does not hand an inherited GIT_DIR to the
   const before = sentinel.config();
   const cwd = tmp("og-gate-env-stream-");
   const result = await withSentinelEnv(sentinel.gitDir, () =>
-    runBridgePromise(spawnGateStreaming(FIXTURE_GATE, { cwd, gateLogPath: path.join(cwd, "gate.log"), successSubstring: null }, { captureStdout: true }), PlatformLive),
+    runTest(spawnGateStreaming(FIXTURE_GATE, { cwd, gateLogPath: path.join(cwd, "gate.log"), successSubstring: null }, { captureStdout: true }), PlatformLive),
   );
   assert.equal(result.exitCode, 0, fs.readFileSync(path.join(cwd, "gate.log"), "utf8"));
   assert.ok(!result.stdout.trim().startsWith(sentinel.dir), `the gate's git used its own repo: ${result.stdout.trim()}`);
@@ -107,10 +104,9 @@ test("gate git env: a gate run by a linked worktree's pre-push hook cannot write
   const runner = path.join(base, "run-gate.mjs");
   fs.writeFileSync(
     runner,
-    `import { runGate } from ${JSON.stringify(GATE_LIB)};\n` +
-      `import { runBridgeSync } from ${JSON.stringify(BRIDGE_LIB)};\n` +
-      `import { bridgePlatform } from ${JSON.stringify(PLATFORM_LIB)};\n` +
-      `const r = runBridgeSync(runGate(process.cwd(), { command: ${JSON.stringify(FIXTURE_GATE)}, successSubstring: null, adapter: "generic" }), bridgePlatform());\n` +
+    `${EFFECT_IMPORTS}\n` +
+      `import { runGate } from ${JSON.stringify(GATE_LIB)};\n` +
+      `const r = await runTest(runGate(process.cwd(), { command: ${JSON.stringify(FIXTURE_GATE)}, successSubstring: null, adapter: "generic" }), PlatformLive);\n` +
       `process.stderr.write("gate git dir: " + r.stdout);\n` +
       `process.exit(r.exitCode ?? 1);\n`,
   );

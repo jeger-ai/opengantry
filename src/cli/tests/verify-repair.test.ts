@@ -11,7 +11,7 @@ import {
   writeManifest,
   writeSkillsForManifest,
 } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 
 function writeImportLayerFixtureRepo(
   dest: string,
@@ -83,7 +83,7 @@ test("runVerify: --fix --non-interactive leaves source files unchanged and print
   const before = fs.readFileSync(badPath, "utf8");
   const prevCwd = process.cwd();
 
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;

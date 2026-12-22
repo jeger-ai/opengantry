@@ -1,5 +1,4 @@
 import { getRepoRoot, gitRun } from "./test-git.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,8 +11,7 @@ import { depsRefForRepo } from "#plane/deps-slug.js";
 import { buildLedgerEntry, genesisPrevHash, type ReceiptLedgerPayload } from "#plane/ledger-entry.js";
 import { casUpdateLedgerRef, commitLedgerEntry, readLedgerTip, verifyLedgerChain } from "#plane/ledger-chain.js";
 import { runTest } from "#core/testing/run-test.js";
-import { PlatformLive, PlatformSyncLive } from "#git/platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
+import { PlatformLive } from "#git/platform.js";
 import { Clock, Effect } from "effect";
 import type { Platform } from "#git/services.js";
 import { evaluateDependenciesPhase } from "#missions/mission-verify/org-phases.js";
@@ -72,12 +70,12 @@ function initPair(tmp: string): { producer: string; consumer: string } {
   return { producer, consumer };
 }
 
-function appendAsProducer(producer: string, payload: ReceiptLedgerPayload, opts: { issuedAt?: string; sign?: boolean } = {}): void {
-  appendLedgerFixture(producer, { msn_id: "MSN-0100", payload, issued_at: opts.issuedAt, sign: opts.sign });
+async function appendAsProducer(producer: string, payload: ReceiptLedgerPayload, opts: { issuedAt?: string; sign?: boolean } = {}): Promise<void> {
+  await appendLedgerFixture(producer, { msn_id: "MSN-0100", payload, issued_at: opts.issuedAt, sign: opts.sign });
 }
 
-function fetchLedger(producer: string, consumer: string, force = false): string {
-  const ref = runBridgeSync(depsRefForRepo(PRODUCER_REPO_ID), PlatformSyncLive);
+async function fetchLedger(producer: string, consumer: string, force = false): Promise<string> {
+  const ref = await runTest(depsRefForRepo(PRODUCER_REPO_ID), PlatformLive);
   const spec = `${force ? "+" : ""}refs/gxt/ledger:${ref}`;
   const r = gitRun(consumer, ["fetch", producer, spec]);
   if (!r.ok) throw new Error(r.stderr);
@@ -85,10 +83,10 @@ function fetchLedger(producer: string, consumer: string, force = false): string 
 }
 
 /** A passing receipt in the producer's ledger, fetched into the consumer. */
-function satisfiedPair(prefix: string): { producer: string; consumer: string } {
+async function satisfiedPair(prefix: string): Promise<{ producer: string; consumer: string }> {
   const pair = initPair(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
-  appendAsProducer(pair.producer, { verify_status: "passed" });
-  fetchLedger(pair.producer, pair.consumer);
+  await appendAsProducer(pair.producer, { verify_status: "passed" });
+  await fetchLedger(pair.producer, pair.consumer);
   return pair;
 }
 
@@ -111,7 +109,7 @@ function sshSigning(producer: string): string {
 }
 
 test("deps-resolve: a fetched passing receipt satisfies the dependency without any org config", async () => {
-  const { consumer } = satisfiedPair("og-deps-ok-");
+  const { consumer } = await satisfiedPair("og-deps-ok-");
   assert.equal(fs.existsSync(path.join(consumer, ".gitagent/foreman/ORG.export.local")), false);
   assert.equal((await run(checkMissionDependency(consumer, dep()))).code, "ok");
 });
@@ -124,17 +122,17 @@ test("deps-resolve: unfetched ref", async () => {
 });
 
 test("deps-resolve: failed verify_status is unsatisfied", async () => {
-  const { producer, consumer } = satisfiedPair("og-deps-fail-");
-  appendAsProducer(producer, { verify_status: "failed" });
-  fetchLedger(producer, consumer, true);
+  const { producer, consumer } = await satisfiedPair("og-deps-fail-");
+  await appendAsProducer(producer, { verify_status: "failed" });
+  await fetchLedger(producer, consumer, true);
   assert.equal((await run(checkMissionDependency(consumer, dep()))).code, GXT_ERROR.DEPENDENCY_UNSATISFIED);
 });
 
 test("deps-resolve: require.signed fails closed on an unsigned receipt entry commit", NEEDS_SSH, async () => {
   const { producer, consumer } = initPair(fs.mkdtempSync(path.join(os.tmpdir(), "og-deps-unsigned-")));
   gitConfig(consumer, "gpg.ssh.allowedSignersFile", sshSigning(producer));
-  appendAsProducer(producer, { verify_status: "passed" }, { sign: false });
-  fetchLedger(producer, consumer);
+  await appendAsProducer(producer, { verify_status: "passed" }, { sign: false });
+  await fetchLedger(producer, consumer);
   const result = (await run(checkMissionDependency(consumer, dep({ signed: true }))));
   assert.equal(result.code, GXT_ERROR.DEPENDENCY_UNSIGNED);
   assert.equal((await run(checkMissionDependency(consumer, dep()))).code, "ok");
@@ -143,8 +141,8 @@ test("deps-resolve: require.signed fails closed on an unsigned receipt entry com
 test("deps-resolve: require.signed passes when the receipt entry commit has a good signature from a trusted key (%G? = G)", NEEDS_SSH, async () => {
   const { producer, consumer } = initPair(fs.mkdtempSync(path.join(os.tmpdir(), "og-deps-signed-")));
   const signers = sshSigning(producer);
-  appendAsProducer(producer, { verify_status: "passed" }, { sign: true });
-  fetchLedger(producer, consumer);
+  await appendAsProducer(producer, { verify_status: "passed" }, { sign: true });
+  await fetchLedger(producer, consumer);
   // Unverifiable in the consumer (no allowed signers configured) is a failure too.
   assert.equal((await run(checkMissionDependency(consumer, dep({ signed: true })))).code, GXT_ERROR.DEPENDENCY_UNSIGNED);
   // So is an allowed-signers file that names another key.
@@ -156,13 +154,13 @@ test("deps-resolve: require.signed passes when the receipt entry commit has a go
 
 test("deps-resolve: stale max_age_days", async () => {
   const { producer, consumer } = initPair(fs.mkdtempSync(path.join(os.tmpdir(), "og-deps-stale-")));
-  appendAsProducer(producer, { verify_status: "passed" }, { issuedAt: "2020-01-01T00:00:00.000Z" });
-  fetchLedger(producer, consumer);
+  await appendAsProducer(producer, { verify_status: "passed" }, { issuedAt: "2020-01-01T00:00:00.000Z" });
+  await fetchLedger(producer, consumer);
   assert.equal((await run(checkMissionDependency(consumer, dep({ max_age_days: 1 })))).code, GXT_ERROR.DEPENDENCY_STALE);
 });
 
 test("deps-resolve: forked chain is unsatisfied", async () => {
-  const { producer, consumer } = satisfiedPair("og-deps-fork-");
+  const { producer, consumer } = await satisfiedPair("og-deps-fork-");
   const tip = await runTest(readLedgerTip(producer), PlatformLive);
   const bad = await runTest(buildLedgerEntry({
     kind: "receipt",
@@ -172,21 +170,21 @@ test("deps-resolve: forked chain is unsatisfied", async () => {
     prev_entry_hash: genesisPrevHash(),
   }));
   await runTest(casUpdateLedgerRef(producer, await runTest(commitLedgerEntry(producer, bad, tip, false), PlatformLive), tip), PlatformLive);
-  fetchLedger(producer, consumer, true);
+  await fetchLedger(producer, consumer, true);
   assert.equal((await run(checkMissionDependency(consumer, dep()))).code, GXT_ERROR.DEPENDENCY_UNSATISFIED);
 });
 
-test("deps-resolve: verify phase emits v3 finding and mapped code", () => {
+test("deps-resolve: verify phase emits v3 finding and mapped code", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-deps-phase-"));
   fs.writeFileSync(path.join(dest, "README.md"), "x\n", "utf8");
   gitInitCommit(dest, "chore: init", PLANNER_EMAIL);
-  const outcome = runBridgeSync(evaluateDependenciesPhase({
+  const outcome = await runTest(evaluateDependenciesPhase({
     root: dest,
     executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
     manifest: { schema_version: "0.5.0", skills: {}, path_risks: {}, risk_keywords: [] },
     options: {},
     mission: { ...missionWith([dep()]), msnId: "MSN-0200" },
-  }), bridgePlatform());
+  }), PlatformLive);
   assert.equal(outcome.kind, "fail");
   if (outcome.kind !== "fail") return;
   assert.equal(outcome.failure.code, GXT_ERROR.DEPENDENCY_UNFETCHED);
@@ -194,15 +192,15 @@ test("deps-resolve: verify phase emits v3 finding and mapped code", () => {
 });
 
 test("deps-resolve: a passing dependency check writes no ledger entry (ADR-0061)", async () => {
-  const { consumer } = satisfiedPair("og-deps-noentry-");
+  const { consumer } = await satisfiedPair("og-deps-noentry-");
   writeLedgerEnabledConfig(consumer);
-  const outcome = runBridgeSync(evaluateDependenciesPhase({
+  const outcome = await runTest(evaluateDependenciesPhase({
     root: consumer,
     executorLogPath: path.join(consumer, "EXECUTOR_LOG.md"),
     manifest: { schema_version: "0.5.0", skills: {}, path_risks: {}, risk_keywords: [] },
     options: {},
     mission: missionWith([dep()]),
-  }), bridgePlatform());
+  }), PlatformLive);
   assert.equal(outcome.kind, "ok");
   assert.equal(await runTest(readLedgerTip(consumer), PlatformLive), null);
   assert.equal((await runTest(verifyLedgerChain(consumer), PlatformLive)).count, 0);
@@ -259,7 +257,7 @@ test("deps check --since: failed outcome exits non-zero", async () => {
 });
 
 test("deps check --since: ok outcome", async () => {
-  const { consumer } = satisfiedPair("og-release-ok-");
+  const { consumer } = await satisfiedPair("og-release-ok-");
   stageReleaseMission(consumer);
   gitCommit(consumer, "[MSN-0204] mission");
   const body = await depsCheckSince(consumer);
@@ -290,8 +288,8 @@ function checkAt(consumer: string, nowIso: string, maxAgeDays: number) {
 
 test("deps-resolve: max_age_days is judged against the Clock (MSN-0447)", async () => {
   const { producer, consumer } = initPair(fs.mkdtempSync(path.join(os.tmpdir(), "og-deps-clock-")));
-  appendAsProducer(producer, { verify_status: "passed" }, { issuedAt: "2020-01-01T00:00:00.000Z" });
-  fetchLedger(producer, consumer);
+  await appendAsProducer(producer, { verify_status: "passed" }, { issuedAt: "2020-01-01T00:00:00.000Z" });
+  await fetchLedger(producer, consumer);
   assert.equal((await checkAt(consumer, "2020-01-01T12:00:00.000Z", 1)).code, "ok");
   assert.equal((await checkAt(consumer, "2020-01-02T00:00:00.000Z", 1)).code, "ok");
   assert.equal((await checkAt(consumer, "2020-01-02T00:00:00.001Z", 1)).code, GXT_ERROR.DEPENDENCY_STALE);

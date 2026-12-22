@@ -1,5 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgePromise } from "#core/run-bridge.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -152,7 +152,7 @@ describe("eslintJsonAdapter", () => {
       { filePath: path.join(dir, "src", "a.ts"), messages: [{ ruleId: "prefer-const", severity: 2, message: "use const", line: 1, column: 5 }] },
     ]);
     fs.writeFileSync(path.join(dir, "fake-eslint.cjs"), `process.stdout.write(${JSON.stringify(payload)}); process.exit(1);\n`);
-    const result = await runBridgePromise(eslintJsonAdapter("node fake-eslint.cjs", ctxIn(dir)), PlatformLive);
+    const result = await runTest(eslintJsonAdapter("node fake-eslint.cjs", ctxIn(dir)), PlatformLive);
     assert.equal(result.adapter_id, "eslint");
     assert.equal(result.exitCode, 1);
     assert.equal(result.findings.length, 1);

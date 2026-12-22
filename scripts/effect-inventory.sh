@@ -28,7 +28,7 @@ importers "zod importers"                  "zod(/mini)?"
 importers "commander importers"            "commander"
 importers "effect importers"               "effect(/[^\"']*)?"
 importers "platform-node-shared importers" "@effect/platform-node-shared(/[^\"']*)?"
-# S1.3: bridge calls into ported code (0 at S6.8), and the L1 disables that give a refusal-ok reason (reviewers read each).
+# S1.3: bridge calls into ported code (0: S6.3 deleted the bridges), and the L1 disables that give a refusal-ok reason (reviewers read each).
 row "bridges"             '\brunBridge(Sync|Promise)\('
 row "refusal-ok disables" 'refusal-ok:'
 # S1.4: the *Test layer files (G11), and spawn calls outside the git platform files (0 once the last OWNER-CHILD-PROCESS

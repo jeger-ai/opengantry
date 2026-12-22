@@ -6,8 +6,6 @@
  */
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -93,16 +91,16 @@ function msnRange(dest: string, base: string, head: string): { status: number | 
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
-test("bypass note: a well-formed unsigned v1 note no longer passes CI (the old forgery)", { skip: noSshKeygen }, () => {
+test("bypass note: a well-formed unsigned v1 note no longer passes CI (the old forgery)", { skip: noSshKeygen }, async () => {
   const { dest, base, head } = fixture();
-  runBridgeSync(writeBypassGitNote(dest, head, { v: 1, reason: "emergency hotfix documented in note", ts: new Date().toISOString(), msn_id: "MSN-0999" }), bridgePlatform());
+  await runTest(writeBypassGitNote(dest, head, { v: 1, reason: "emergency hotfix documented in note", ts: new Date().toISOString(), msn_id: "MSN-0999" }), PlatformLive);
   const r = msnRange(dest, base, head);
   assert.notEqual(r.status, 0);
   assert.match(r.out, /MSN check FAILED/);
   assert.match(r.out, /gxt-bypass note: the gxt-bypass note is version 1, unsigned, which no longer counts/);
 });
 
-test("bypass note: forged v2 notes are refused (own key, own key added on the branch, replayed, edited, wrong namespace)", { skip: noSshKeygen }, () => {
+test("bypass note: forged v2 notes are refused (own key, own key added on the branch, replayed, edited, wrong namespace)", { skip: noSshKeygen }, async () => {
   const { dest, base, head, planner, keys } = fixture();
   const attacker = newKey(keys, "attacker");
   const cases: [string, Record<string, unknown>, RegExp][] = [
@@ -117,7 +115,7 @@ test("bypass note: forged v2 notes are refused (own key, own key added on the br
     ["a note with no signature", (() => { const { signature: _s, ...rest } = note(planner.priv, head); return rest; })(), /no signer and signature/],
   ];
   for (const [what, n, why] of cases) {
-    runBridgeSync(writeBypassGitNote(dest, head, n), bridgePlatform());
+    await runTest(writeBypassGitNote(dest, head, n), PlatformLive);
     const r = msnRange(dest, base, head);
     assert.notEqual(r.status, 0, what);
     assert.match(r.out, why, what);
@@ -128,8 +126,8 @@ test("bypass note: forged v2 notes are refused (own key, own key added on the br
   fs.appendFileSync(path.join(dest, ".gitagent", "foreman", "PLANNER.signing.pub"), `${PLANNER_EMAIL} ${attacker.pub}\n`);
   git(dest, "commit", "-qam", "add my key");
   const head2 = git(dest, "rev-parse", "HEAD");
-  runBridgeSync(writeBypassGitNote(dest, head, note(planner.priv, head)), bridgePlatform());
-  runBridgeSync(writeBypassGitNote(dest, head2, note(attacker.priv, head2)), bridgePlatform());
+  await runTest(writeBypassGitNote(dest, head, note(planner.priv, head)), PlatformLive);
+  await runTest(writeBypassGitNote(dest, head2, note(attacker.priv, head2)), PlatformLive);
   assert.equal(msnRange(dest, base, head).status, 0, "the Planner-signed commit alone passes");
   const r = msnRange(dest, base, head2);
   assert.notEqual(r.status, 0);

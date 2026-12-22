@@ -1,7 +1,5 @@
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -58,10 +56,10 @@ const CONTRACT_YAML = `contract:
     - react
 `;
 
-test("mission schema: contract block with matching contract_sha256 parses into ParsedMission.contract", () => {
+test("mission schema: contract block with matching contract_sha256 parses into ParsedMission.contract", async () => {
   const dest = scaffold();
   const rel = writeMission(dest, `${CONTRACT_YAML}contract_sha256: "${contractSha256(CONTRACT)}"\n`);
-  const mission = runBridgeSync(parseMissionFile(dest, rel), bridgePlatform());
+  const mission = await runTest(parseMissionFile(dest, rel), PlatformLive);
   assert.deepEqual(mission.contract, {
     allowed_imports: ["react"],
     banned_imports: ["prisma"],
@@ -70,28 +68,28 @@ test("mission schema: contract block with matching contract_sha256 parses into P
   assert.equal(mission.contractSha256, contractSha256(CONTRACT));
 });
 
-test("mission schema: contract without contract_sha256 fails schema validation", () => {
+test("mission schema: contract without contract_sha256 fails schema validation", async () => {
   const dest = scaffold();
   const rel = writeMission(dest, CONTRACT_YAML);
-  assert.throws(() => runBridgeSync(parseMissionFile(dest, rel), bridgePlatform()), new RegExp(GXT_ERROR.MISSION_SCHEMA_INVALID));
+  await assert.rejects(async () => runTest(parseMissionFile(dest, rel), PlatformLive), new RegExp(GXT_ERROR.MISSION_SCHEMA_INVALID));
 });
 
-test("mission schema: unknown contract keys are rejected (additionalProperties: false)", () => {
+test("mission schema: unknown contract keys are rejected (additionalProperties: false)", async () => {
   const dest = scaffold();
   const rel = writeMission(dest, `contract:\n  widen_scope: true\ncontract_sha256: "${"0".repeat(64)}"\n`);
-  assert.throws(() => runBridgeSync(parseMissionFile(dest, rel), bridgePlatform()), /schema validation failed/);
+  await assert.rejects(async () => runTest(parseMissionFile(dest, rel), PlatformLive), /schema validation failed/);
 });
 
-test("mission schema: contract_sha256 drift fails GXT_CONTRACT_TAMPERED at parse time", () => {
+test("mission schema: contract_sha256 drift fails GXT_CONTRACT_TAMPERED at parse time", async () => {
   const dest = scaffold();
   const rel = writeMission(dest, `${CONTRACT_YAML}contract_sha256: "${"a".repeat(64)}"\n`);
-  assert.throws(() => runBridgeSync(parseMissionFile(dest, rel), bridgePlatform()), new RegExp(GXT_ERROR.CONTRACT_TAMPERED));
+  await assert.rejects(async () => runTest(parseMissionFile(dest, rel), PlatformLive), new RegExp(GXT_ERROR.CONTRACT_TAMPERED));
 });
 
-test("mission schema: missions without a contract keep contract null (backwards compatible)", () => {
+test("mission schema: missions without a contract keep contract null (backwards compatible)", async () => {
   const dest = scaffold();
   const rel = writeMission(dest, "");
-  const mission = runBridgeSync(parseMissionFile(dest, rel), bridgePlatform());
+  const mission = await runTest(parseMissionFile(dest, rel), PlatformLive);
   assert.equal(mission.contract, null);
   assert.equal(mission.contractSha256, null);
 });
@@ -108,8 +106,8 @@ test("interrogation gaps: contract tmvc_roots satisfy the empty-skill-roots boun
     gateSuccessSubstring: null,
     paths: [],
   };
-  const without = runBridgeSync(computeGaps(base), bridgePlatform());
+  const without = await runTest(computeGaps(base), PlatformLive);
   assert.ok(without.some((f) => f.kind === "undefined_boundary" && f.subject === "tmvc_roots:empty"));
-  const withContract = runBridgeSync(computeGaps({ ...base, tmvcRoots: ["src/cli/"] }), bridgePlatform());
+  const withContract = await runTest(computeGaps({ ...base, tmvcRoots: ["src/cli/"] }), PlatformLive);
   assert.equal(withContract.some((f) => f.subject === "tmvc_roots:empty"), false);
 });

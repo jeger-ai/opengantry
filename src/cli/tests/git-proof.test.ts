@@ -1,5 +1,5 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -21,7 +21,7 @@ test("commitSubjectHasMsnPrefix: requires tag on subject line", () => {
 });
 
 
-test("git-proof: MISSION_MISSING_MSN", () => {
+test("git-proof: MISSION_MISSING_MSN", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "missions"), { recursive: true });
   const missionAbs = path.join(dest, ".gitagent", "missions", "nomsn.md");
@@ -30,8 +30,8 @@ test("git-proof: MISSION_MISSING_MSN", () => {
     `## 3. Deterministic gate\n\n**Command:** \`echo 1\`\n**Success criteria:** 1\n`,
     "utf8",
   );
-  assert.throws(
-    () => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()),
+  await assert.rejects(
+    async () => runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive),
     (e: unknown) => {
       assert.ok(isRefusal(e), "a git-proof refusal (MSN-0460)");
       assert.match(String(e.message), /MISSION_MISSING_MSN/);
@@ -42,13 +42,13 @@ test("git-proof: MISSION_MISSING_MSN", () => {
 });
 
 
-test("git-proof: missionPathRepoRelative rejects outside repo", () => {
+test("git-proof: missionPathRepoRelative rejects outside repo", async () => {
   const root = getRepoRoot();
-  assert.throws(() => runBridgeSync(missionPathRepoRelative(root, "/nonexistent-outside/opengantry.md"), bridgePlatform()), /outside repository/);
+  await assert.rejects(async () => runTest(missionPathRepoRelative(root, "/nonexistent-outside/opengantry.md"), PlatformLive), /outside repository/);
 });
 
 
-test("git-proof: PLANNER_IDENTITY_UNCONFIGURED", () => {
+test("git-proof: PLANNER_IDENTITY_UNCONFIGURED", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-"));
   writeMiniGantryRepo(dest, ogRoot);
@@ -59,7 +59,7 @@ test("git-proof: PLANNER_IDENTITY_UNCONFIGURED", () => {
   const prev = process.env.GANTRY_PLANNER_EMAILS;
   delete process.env.GANTRY_PLANNER_EMAILS;
   try {
-    assert.throws(() => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), /PLANNER_IDENTITY_UNCONFIGURED/);
+    await assert.rejects(async () => runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive), /PLANNER_IDENTITY_UNCONFIGURED/);
   } finally {
     if (prev === undefined) delete process.env.GANTRY_PLANNER_EMAILS;
     else process.env.GANTRY_PLANNER_EMAILS = prev;
@@ -67,19 +67,19 @@ test("git-proof: PLANNER_IDENTITY_UNCONFIGURED", () => {
 });
 
 
-test("git-proof: NO_MSN_COMMITS", () => {
+test("git-proof: NO_MSN_COMMITS", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-"));
   writeMiniGantryRepo(dest, ogRoot);
   gitInitCommit(dest, "no msn prefix", PLANNER_EMAIL);
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
-  withPlannerEnv(() => {
-    assert.throws(() => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), /NO_MSN_COMMITS/);
+  await withPlannerEnv(async () => {
+    await assert.rejects(async () => runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive), /NO_MSN_COMMITS/);
   });
 });
 
 
-test("git-proof: [MSN] only in commit body does not satisfy stamp", () => {
+test("git-proof: [MSN] only in commit body does not satisfy stamp", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-body"));
   writeMiniGantryRepo(dest, ogRoot);
@@ -90,25 +90,25 @@ test("git-proof: [MSN] only in commit body does not satisfy stamp", () => {
     PLANNER_EMAIL,
   );
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
-  withPlannerEnv(() => {
-    assert.throws(() => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), /NO_MSN_COMMITS/);
+  await withPlannerEnv(async () => {
+    await assert.rejects(async () => runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive), /NO_MSN_COMMITS/);
   });
 });
 
 
-test("git-proof: NO_PLANNER_MSN_COMMIT", () => {
+test("git-proof: NO_PLANNER_MSN_COMMIT", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-"));
   writeMiniGantryRepo(dest, ogRoot);
   gitInitCommit(dest, "[MSN-0999] other only", OTHER_EMAIL);
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
-  withPlannerEnv(() => {
-    assert.throws(() => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), /NO_PLANNER_MSN_COMMIT/);
+  await withPlannerEnv(async () => {
+    await assert.rejects(async () => runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive), /NO_PLANNER_MSN_COMMIT/);
   });
 });
 
 
-test("git-proof: accepts Planner stamp when newer [MSN] commit is non-Planner", () => {
+test("git-proof: accepts Planner stamp when newer [MSN] commit is non-Planner", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-"));
   writeMiniGantryRepo(dest, ogRoot);
@@ -118,13 +118,13 @@ test("git-proof: accepts Planner stamp when newer [MSN] commit is non-Planner", 
   execSync("git add extra.txt", { cwd: dest, stdio: "pipe" });
   execSync('git commit -m "[MSN-0999] executor follow-up"', { cwd: dest, stdio: "pipe" });
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
-  withPlannerEnv(() => {
-    assert.equal(runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), "MSN-0999");
+  await withPlannerEnv(async () => {
+    assert.equal(await runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive), "MSN-0999");
   });
 });
 
 
-test("git-proof: a later Planner-email [MSN] commit that leaves the mission alone does not displace the stamp (RULES §6.1)", () => {
+test("git-proof: a later Planner-email [MSN] commit that leaves the mission alone does not displace the stamp (RULES §6.1)", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-"));
   writeMiniGantryRepo(dest, ogRoot);
@@ -133,13 +133,13 @@ test("git-proof: a later Planner-email [MSN] commit that leaves the mission alon
   execSync("git add noise.txt", { cwd: dest, stdio: "pipe" });
   execSync('git commit -m "[MSN-0999] noise only"', { cwd: dest, stdio: "pipe" });
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
-  withPlannerEnv(() => {
-    assert.equal(runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), "MSN-0999");
+  await withPlannerEnv(async () => {
+    assert.equal(await runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive), "MSN-0999");
   });
 });
 
 
-test("git-proof: MISSION_FILE_NOT_MODIFIED_BY_PLANNER when no Planner [MSN] commit touches the mission", () => {
+test("git-proof: MISSION_FILE_NOT_MODIFIED_BY_PLANNER when no Planner [MSN] commit touches the mission", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-"));
   writeMiniGantryRepo(dest, ogRoot);
@@ -149,9 +149,9 @@ test("git-proof: MISSION_FILE_NOT_MODIFIED_BY_PLANNER when no Planner [MSN] comm
   execSync("git add noise.txt", { cwd: dest, stdio: "pipe" });
   execSync('git commit -m "[MSN-0999] planner noise only"', { cwd: dest, stdio: "pipe" });
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
-  withPlannerEnv(() => {
-    assert.throws(
-      () => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()),
+  await withPlannerEnv(async () => {
+    await assert.rejects(
+      async () => runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive),
       /MISSION_FILE_NOT_MODIFIED_BY_PLANNER/,
     );
   });
@@ -171,7 +171,7 @@ test("resolveMsnScanDepth: explicit option overrides env and default", () => {
 });
 
 
-test("git-proof: scanDepth option reaches Planner stamp beyond default window", () => {
+test("git-proof: scanDepth option reaches Planner stamp beyond default window", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-depth-"));
   writeMiniGantryRepo(dest, ogRoot);
@@ -182,17 +182,17 @@ test("git-proof: scanDepth option reaches Planner stamp beyond default window", 
     execSync(`git commit -m "chore: filler ${i}"`, { cwd: dest, stdio: "pipe" });
   }
   const missionAbs = path.join(dest, ".gitagent", "missions", "m.yaml");
-  withPlannerEnv(() => {
-    assert.throws(
-      () => runBridgeSync(assertPlannerMissionProof(dest, missionAbs, { scanDepth: 1 }), bridgePlatform()),
+  await withPlannerEnv(async () => {
+    await assert.rejects(
+      async () => runTest(assertPlannerMissionProof(dest, missionAbs, { scanDepth: 1 }), PlatformLive),
       /NO_MSN_COMMITS/,
     );
-    assert.equal(runBridgeSync(assertPlannerMissionProof(dest, missionAbs, { scanDepth: 10 }), bridgePlatform()), "MSN-0999");
+    assert.equal(await runTest(assertPlannerMissionProof(dest, missionAbs, { scanDepth: 10 }), PlatformLive), "MSN-0999");
   });
 });
 
 
-test("git-proof: GANTRY_MSN_SCAN_DEPTH env reaches Planner stamp", () => {
+test("git-proof: GANTRY_MSN_SCAN_DEPTH env reaches Planner stamp", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-env-depth-"));
   writeMiniGantryRepo(dest, ogRoot);
@@ -206,12 +206,12 @@ test("git-proof: GANTRY_MSN_SCAN_DEPTH env reaches Planner stamp", () => {
   const prev = process.env[ENV_MSN_SCAN_DEPTH];
   process.env[ENV_MSN_SCAN_DEPTH] = "1";
   try {
-    withPlannerEnv(() => {
-      assert.throws(() => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), /NO_MSN_COMMITS/);
+    await withPlannerEnv(async () => {
+      await assert.rejects(async () => runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive), /NO_MSN_COMMITS/);
     });
     process.env[ENV_MSN_SCAN_DEPTH] = "10";
-    withPlannerEnv(() => {
-      assert.equal(runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), "MSN-0999");
+    await withPlannerEnv(async () => {
+      assert.equal(await runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive), "MSN-0999");
     });
   } finally {
     if (prev === undefined) delete process.env[ENV_MSN_SCAN_DEPTH];
@@ -220,7 +220,7 @@ test("git-proof: GANTRY_MSN_SCAN_DEPTH env reaches Planner stamp", () => {
 });
 
 
-test("git-proof: MISSION_OUTSIDE_MISSIONS_DIR", () => {
+test("git-proof: MISSION_OUTSIDE_MISSIONS_DIR", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -255,8 +255,8 @@ trace_rows: []
   fs.writeFileSync(path.join(dest, "root-mission.yaml"), missionYaml, "utf8");
   gitInitCommit(dest, "[MSN-0999] bad path", PLANNER_EMAIL);
   const missionAbs = path.join(dest, "root-mission.yaml");
-  withPlannerEnv(() => {
-    assert.throws(() => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), /MISSION_OUTSIDE_MISSIONS_DIR/);
+  await withPlannerEnv(async () => {
+    await assert.rejects(async () => runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive), /MISSION_OUTSIDE_MISSIONS_DIR/);
   });
 });
 

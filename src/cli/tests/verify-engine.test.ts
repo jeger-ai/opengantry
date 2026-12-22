@@ -8,7 +8,7 @@ import { LEGISLATE_TRACE_PLACEHOLDER } from "#core/constants.js";
 import { runVerify } from "../commands/verify.js";
 import { resolveGateWorkDir } from "#missions/gate.js";
 import { writeMiniGantryRepo, writeMiniGantryMission, gitInitCommit } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 
 test("resolveGateWorkDir: honors verify --cwd", () => {
   const root = "/repo";
@@ -36,7 +36,7 @@ test("runVerify --fix: gate evaluated once (same cwd semantics as normal verify)
   );
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
@@ -74,7 +74,7 @@ trace_rows:
   );
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;

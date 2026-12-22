@@ -1,7 +1,5 @@
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -34,18 +32,18 @@ test("gxt-config: invalid planner_signature tier defaults to off", async () => {
   assert.equal(resolvePlannerSignatureTier(await runTest(loadGxtConfigEffect(dest), PlatformLive)), "off");
 });
 
-test("git-proof: planner_signature off passes unsigned stamp", () => {
+test("git-proof: planner_signature off passes unsigned stamp", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-sig-off-"));
   writeMiniGantryRepo(dest, ogRoot);
-  withPlannerEnv(() => {
+  await withPlannerEnv(async () => {
     gitInitCommit(dest, "[MSN-0999] legislate", PLANNER_EMAIL);
     const missionAbs = path.join(dest, ".gitagent/missions/m.yaml");
-    assert.equal(runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()), "MSN-0999");
+    assert.equal(await runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive), "MSN-0999");
   });
 });
 
-test("git-proof: planner_signature require fails unsigned stamp", () => {
+test("git-proof: planner_signature require fails unsigned stamp", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-sig-req-"));
   writeMiniGantryRepo(dest, ogRoot);
@@ -55,11 +53,11 @@ test("git-proof: planner_signature require fails unsigned stamp", () => {
     JSON.stringify({ planner_signature: "require" }),
     "utf8",
   );
-  withPlannerEnv(() => {
+  await withPlannerEnv(async () => {
     gitInitCommit(dest, "[MSN-0999] legislate", PLANNER_EMAIL);
     const missionAbs = path.join(dest, ".gitagent/missions/m.yaml");
-    assert.throws(
-      () => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()),
+    await assert.rejects(
+      async () => runTest(assertPlannerMissionProof(dest, missionAbs), PlatformLive),
       (e: unknown) => {
         assert.ok(isRefusal(e), "a git-proof refusal (MSN-0460)");
         assert.match(String(e.message), /PLANNER_STAMP_UNSIGNED/);
@@ -70,7 +68,7 @@ test("git-proof: planner_signature require fails unsigned stamp", () => {
   });
 });
 
-test("git-proof: planner_signature warn collects warning", () => {
+test("git-proof: planner_signature warn collects warning", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gitpf-sig-warn-"));
   writeMiniGantryRepo(dest, ogRoot);
@@ -80,11 +78,11 @@ test("git-proof: planner_signature warn collects warning", () => {
     JSON.stringify({ planner_signature: "warn" }),
     "utf8",
   );
-  withPlannerEnv(() => {
+  await withPlannerEnv(async () => {
     gitInitCommit(dest, "[MSN-0999] legislate", PLANNER_EMAIL);
     const missionAbs = path.join(dest, ".gitagent/missions/m.yaml");
     const warnings: string[] = [];
-    assert.equal(runBridgeSync(assertPlannerMissionProof(dest, missionAbs, { warnings }), bridgePlatform()), "MSN-0999");
+    assert.equal(await runTest(assertPlannerMissionProof(dest, missionAbs, { warnings }), PlatformLive), "MSN-0999");
     assert.equal(warnings.length, 1);
     assert.match(warnings[0]!, /unsigned/);
   });

@@ -4,8 +4,8 @@
  * unless a human sets GANTRY_HOOK_LOCAL_BUILD=1. The installed gantry, told so by the shim, refuses a version other than
  * the one the repository pins.
  */
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -172,8 +172,8 @@ const PIN_CASES: [string, string, boolean][] = [
   ["4.3.0", "4.2.0-rc.1", true],
 ];
 
-test("hook pin: the CLI's rule (satisfiesPin), same major and at least the pin", () => {
-  for (const [installed, pin, ok] of PIN_CASES) assert.equal(runBridgeSync(hookPinVerdict(pinnedRepo(pin), installed), bridgePlatform()).ok, ok, `${installed} for pin ${pin}`);
+test("hook pin: the CLI's rule (satisfiesPin), same major and at least the pin", async () => {
+  for (const [installed, pin, ok] of PIN_CASES) assert.equal((await runTest(hookPinVerdict(pinnedRepo(pin), installed), PlatformLive)).ok, ok, `${installed} for pin ${pin}`);
 });
 
 test("hook shims: the shim checks the found gantry's version against the pin before it runs it (same table)", () => {

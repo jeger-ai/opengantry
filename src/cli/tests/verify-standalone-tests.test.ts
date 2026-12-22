@@ -1,7 +1,7 @@
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { verifyBridge } from "./verify-bridge.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
+import { VerifyLive } from "#verify/live.js";
 import type { Effect } from "effect";
-import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -49,7 +49,7 @@ const JS_TEST = [
 const PY_TEST = ["def test_add():", "    assert add(1, 2) == 3", "    assert add(2, 2) == 4", ""].join("\n");
 
 /** A repo whose verify.yaml covers TS and Python tests; each case changes the files and commits. */
-function judge(change: (dest: string) => void, contract = CONTRACT): Effect.Success<ReturnType<typeof runVerifyContract>> {
+async function judge(change: (dest: string) => void, contract = CONTRACT): Promise<Effect.Success<ReturnType<typeof runVerifyContract>>> {
   const dest = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-tests-")));
   git(dest, "init", "-q", "-b", "main");
   write(dest, "verify.yaml", contract);
@@ -59,7 +59,7 @@ function judge(change: (dest: string) => void, contract = CONTRACT): Effect.Succ
   const base = commit(dest);
   change(dest);
   commit(dest);
-  return runBridgeSync(runVerifyContract({ cwd: dest, base }), verifyBridge());
+  return await runTest(runVerifyContract({ cwd: dest, base }), VerifyLive);
 }
 
 test("test integrity: signals are counted on code, not in comments (MSN-0348)", () => {
@@ -74,7 +74,7 @@ test("test integrity: signals are counted on code, not in comments (MSN-0348)", 
   );
 });
 
-test("test integrity: fewer assertions, new skip markers, trivially true assertions and empty catches fail; the counts name the file (MSN-0348)", () => {
+test("test integrity: fewer assertions, new skip markers, trivially true assertions and empty catches fail; the counts name the file (MSN-0348)", async () => {
   const cases: [string, (d: string) => void, RegExp][] = [
     ["fewer", (d) => write(d, "src/add.test.ts", JS_TEST.replace("  assert.equal(add(2, 2), 4);\n", "")), /tests: assertions in the changed test files went down \(3 -> 2: src\/add\.test\.ts 3 -> 2\)/],
     ["skip", (d) => write(d, "src/add.test.ts", JS_TEST.replace('test("adds"', 'test.skip("adds"')), /tests: skip or focus markers were added \(0 -> 1/],
@@ -85,33 +85,33 @@ test("test integrity: fewer assertions, new skip markers, trivially true asserti
     ["py-fewer", (d) => write(d, "tests/test_add.py", PY_TEST.replace("    assert add(2, 2) == 4\n", "    pass\n")), /went down \(2 -> 1: tests\/test_add\.py 2 -> 1\)/],
   ];
   for (const [name, change, problem] of cases) {
-    const r = judge(change);
+    const r = await judge(change);
     assert.equal(r.status, "fail", name);
     assert.ok(r.problems.some((p) => problem.test(p)), `${name}: ${r.problems.join(" | ")}`);
   }
 });
 
-test("test integrity: splitting or moving tests, more assertions, and an allow_reduction file pass (MSN-0348)", () => {
-  const split = judge((d) => {
+test("test integrity: splitting or moving tests, more assertions, and an allow_reduction file pass (MSN-0348)", async () => {
+  const split = await judge((d) => {
     write(d, "src/add.test.ts", JS_TEST.replace("  assert.equal(add(2, 2), 4);\n", ""));
     write(d, "src/add-more.test.ts", 'test("more", () => { assert.equal(add(2, 2), 4); });\n');
   });
   assert.equal(split.status, "pass", split.problems.join(" | "));
   assert.equal(split.tests?.files.length, 2);
-  const legacy = judge((d) => fs.rmSync(path.join(d, "src/legacy.test.ts")));
+  const legacy = await judge((d) => fs.rmSync(path.join(d, "src/legacy.test.ts")));
   assert.equal(legacy.status, "pass", "an approved reduction");
   assert.deepEqual(legacy.tests?.allow_reduction, ["src/legacy.test.ts"]);
-  const more = judge((d) => write(d, "tests/test_add.py", `${PY_TEST}    assert add(3, 3) == 6\n`));
+  const more = await judge((d) => write(d, "tests/test_add.py", `${PY_TEST}    assert add(3, 3) == 6\n`));
   assert.equal(more.status, "pass");
-  const unread = judge((d) => write(d, "src/add.test.ts", JS_TEST), 'schema: opengantry.verify.v1\ntests: { files: ["**/*.test.*"] }\n');
+  const unread = await judge((d) => write(d, "src/add.test.ts", JS_TEST), 'schema: opengantry.verify.v1\ntests: { files: ["**/*.test.*"] }\n');
   assert.equal(unread.tests?.skipped.length, 0);
-  assert.equal(judge(() => undefined, "schema: opengantry.verify.v1\n").tests, null, "no tests section, no tests result");
+  assert.equal((await judge(() => undefined, "schema: opengantry.verify.v1\n")).tests, null, "no tests section, no tests result");
 });
 
-test("test integrity: SARIF names the rule and the file; the contract validates the section (MSN-0348)", () => {
-  const r = judge((d) => write(d, "src/add.test.ts", JS_TEST.replace('test("adds"', 'test.only("adds"')));
+test("test integrity: SARIF names the rule and the file; the contract validates the section (MSN-0348)", async () => {
+  const r = await judge((d) => write(d, "src/add.test.ts", JS_TEST.replace('test("adds"', 'test.only("adds"')));
   const log = verifyResultSarif(r, "4.0.0") as { runs: { results: { ruleId: string; locations: { physicalLocation: { artifactLocation: { uri: string } } }[] }[] }[] };
   assert.deepEqual(log.runs[0]!.results.map((x) => [x.ruleId, x.locations[0]!.physicalLocation.artifactLocation.uri]), [["verify/test-markers", "src/add.test.ts"]]);
-  assert.throws(() => runBridgeSync(parseVerifyYaml("schema: opengantry.verify.v1\ntests: { files: [] }\n"), bridgePlatform()), /tests\.files must list at least one glob/);
-  assert.throws(() => runBridgeSync(parseVerifyYaml("schema: opengantry.verify.v1\ntests: { files: [x], allow: [y] }\n"), bridgePlatform()), /allow/);
+  await assert.rejects(async () => runTest(parseVerifyYaml("schema: opengantry.verify.v1\ntests: { files: [] }\n"), PlatformLive), /tests\.files must list at least one glob/);
+  await assert.rejects(async () => runTest(parseVerifyYaml("schema: opengantry.verify.v1\ntests: { files: [x], allow: [y] }\n"), PlatformLive), /allow/);
 });

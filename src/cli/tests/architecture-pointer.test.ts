@@ -1,5 +1,5 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import type { Effect } from "effect";
 import type { Platform } from "#git/services.js";
 import test from "node:test";
@@ -12,34 +12,34 @@ import {
 import { composeArchitecturePointer } from "#missions/init/init-compose.js";
 import { defaultInitProfile } from "#missions/init/init-profile.js";
 
-const sync = <A, E>(effect: Effect.Effect<A, E, Platform>): A => runBridgeSync(effect, bridgePlatform());
+const sync = async <A, E>(effect: Effect.Effect<A, E, Platform>): Promise<A> => runTest(effect, PlatformLive);
 
-test("validateArchitecturePointer: accepts file, directory, external", () => {
+test("validateArchitecturePointer: accepts file, directory, external", async () => {
   assert.deepEqual(
-    sync(validateArchitecturePointer({
+    (await sync(validateArchitecturePointer({
       schema_version: "0.1.0",
       kind: "file",
       location: "docs/ARCHITECTURE.md",
       read_hint: "Read the markdown file.",
-    })).kind,
+    }))).kind,
     "file",
   );
   assert.deepEqual(
-    sync(validateArchitecturePointer({
+    (await sync(validateArchitecturePointer({
       schema_version: "0.1.0",
       kind: "directory",
       location: "docs/architecture",
       read_hint: "List the folder; read README first.",
-    })).kind,
+    }))).kind,
     "directory",
   );
   assert.deepEqual(
-    sync(validateArchitecturePointer({
+    (await sync(validateArchitecturePointer({
       schema_version: "0.1.0",
       kind: "external",
       location: "https://wiki.example.com/architecture",
       read_hint: "Fetch the wiki index via browser or MCP.",
-    })).kind,
+    }))).kind,
     "external",
   );
 });
@@ -50,8 +50,8 @@ test("composeArchitecturePointer: default profile is unset", () => {
   assert.equal(pointer.location, "");
 });
 
-test("validateArchitecturePointer: accepts unset without location", () => {
-  const pointer = sync(validateArchitecturePointer({
+test("validateArchitecturePointer: accepts unset without location", async () => {
+  const pointer = await sync(validateArchitecturePointer({
     schema_version: "0.1.0",
     kind: "unset",
     location: "",
@@ -61,8 +61,8 @@ test("validateArchitecturePointer: accepts unset without location", () => {
   assert.equal(pointer.kind, "unset");
 });
 
-test("validateArchitecturePointer: accepts access block", () => {
-  const pointer = sync(validateArchitecturePointer({
+test("validateArchitecturePointer: accepts access block", async () => {
+  const pointer = await sync(validateArchitecturePointer({
     schema_version: "0.1.0",
     kind: "external",
     location: "https://wiki.example.com/arch",
@@ -79,9 +79,9 @@ test("validateArchitecturePointer: accepts access block", () => {
   assert.equal(pointer.access?.credential_slot, "architecture/confluence");
 });
 
-test("loadArchitecturePointer: loads specimen repo pointer", () => {
+test("loadArchitecturePointer: loads specimen repo pointer", async () => {
   const root = getRepoRoot();
-  const pointer = sync(loadArchitecturePointer(root));
+  const pointer = await sync(loadArchitecturePointer(root));
   assert.equal(pointer.kind, "file");
   assert.equal(pointer.location, "docs/ARCHITECTURE.md");
 });

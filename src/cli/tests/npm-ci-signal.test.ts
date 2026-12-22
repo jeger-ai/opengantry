@@ -39,7 +39,7 @@ const running = (pid: number): boolean => {
 
 /** Start `npm ci` with its own temp dir, signal it once `ready`, and return how it ended and what it left there. */
 async function interrupted(name: string, registry: string, signal: NodeJS.Signals, ready: () => boolean, o: { node?: string; path?: string } = {}): Promise<{ signal: NodeJS.Signals | null; left: string[] }> {
-  const { dir, base } = makeRepo(tmp, { registry, deps: { a: "1.0.0" }, pkgs: pkgs() });
+  const { dir, base } = await makeRepo(tmp, { registry, deps: { a: "1.0.0" }, pkgs: pkgs() });
   const scratch = path.join(tmp, `scratch-${name}`);
   fs.mkdirSync(scratch);
   const child = spawn(o.node ?? process.execPath, [CLI, "npm", "ci", "--json", "--base", base], {
@@ -60,7 +60,7 @@ async function interrupted(name: string, registry: string, signal: NodeJS.Signal
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   test(`npm ci: ${signal} during a download ends it by the signal and removes its work folder`, T, async (t) => {
-    if (npmTarHold() !== null) return t.skip("this node's npm is held before any download (issue #404)");
+    if (await npmTarHold() !== null) return t.skip("this node's npm is held before any download (issue #404)");
     let asked = 0;
     const server = https.createServer({ key: cert.key, cert: cert.cert }, () => void (asked += 1));
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
