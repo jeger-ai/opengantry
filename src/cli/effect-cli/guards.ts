@@ -1,5 +1,5 @@
 // MSN-0479 (#400 S5.5): the guards other programs call, on effect/cli: the hidden `cage-guard pre-push` (the cage
-// session's git hook) and `read-guard` (the agent hook, ADR-0056). gantry-cage runs both on commander until S5.6.
+// session's git hook) and `read-guard` (the agent hook, ADR-0056); the gantry-cage bin has both too (cage.ts).
 import { Command, Flag } from "effect/cli";
 import { handle, optionalString } from "./command.js";
 

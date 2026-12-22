@@ -12,7 +12,7 @@ import { judgePath, pathLaw } from "#core/path-law.js";
 /** The floor rule a root-relative path gets under a plan with these dependencies. */
 const cageScanRule = (rel: string, dependencies: "report" | "revert"): string | null =>
   judgePath(pathLaw({ rules: cageFloorRules(dependencies) }), rel)?.rule ?? null;
-import { isCageSubcommandInvocation } from "../program-cage.js";
+import { normalizeArgv } from "../effect-cli/argv.js";
 import { writeManifest } from "./test-fixtures.js";
 
 const SECRET = "TOKEN=SECRET-MARKER-c4e1";
@@ -193,10 +193,10 @@ test("cage check CLI: --json is digest-only, exit 3 on violations; bad refs, inv
 });
 
 test("cage check: `gantry cage -- check` stays a command named check (MSN-0267 DoD 1, 4)", () => {
-  assert.equal(isCageSubcommandInvocation("check", ["check"], ["node", "gantry", "cage", "check", "--base", "x"]), true);
-  assert.equal(isCageSubcommandInvocation("check", ["check"], ["node", "gantry", "cage", "--json", "check"]), true);
-  assert.equal(isCageSubcommandInvocation("check", ["check"], ["node", "gantry", "cage", "--", "check"]), false);
-  assert.equal(isCageSubcommandInvocation("check", ["check", "x"], ["node", "gantry", "cage", "--no-watch", "--", "check", "x"]), false);
+  assert.deepEqual(normalizeArgv(["cage", "check", "--base", "x"]), ["cage", "check", "--base", "x"]);
+  assert.deepEqual(normalizeArgv(["cage", "--json", "check"]), ["cage", "check", "--json"]);
+  assert.deepEqual(normalizeArgv(["cage", "--", "check"]), ["cage", "--", "check"]);
+  assert.deepEqual(normalizeArgv(["cage", "--no-watch", "--", "check", "x"]), ["cage", "--no-watch", "--", "check", "x"]);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-cage-check-cmd-"));
   const bin = path.join(dir, "bin");

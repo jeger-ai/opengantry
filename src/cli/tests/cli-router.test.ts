@@ -9,7 +9,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { getRepoRoot } from "#git/git.js";
 import { CLI_VERSION } from "../version.gen.js";
 import { cliRoute } from "../router.js";
-import { normalizeArgv } from "../effect-cli/argv.js";
+import { cageBinArgv, normalizeArgv } from "../effect-cli/argv.js";
 
 const ROOT = getRepoRoot();
 const CLI = path.join(ROOT, "dist", "cli", "index.js");
@@ -33,10 +33,12 @@ test("router: the ported commands and a bare --version go to effect/cli; everyth
     ["runtime", "exec", "--mission", "m", "--", "node"], ["runtime", "env"], ["context-request", "--reason", "r"], ["init", "--yes"], ["upgrade", "plan"], ["migrate", "manifest"],
     // MSN-0479 (S5.5): arch (with the nested cred group), policy, ledger, deps, npm, mcp, admission and the guards.
     ["arch", "check", "a.ts"], ["arch", "cred", "set", "--slot", "s"], ["policy", "status"], ["ledger", "export"], ["deps", "check"], ["npm", "ci", "--base", "x"], ["mcp", "serve"], ["admission", "serve"], ["cage-guard", "pre-push"], ["read-guard"],
+    // MSN-0480 (S5.6): the cage subtree, with its own --help.
+    ["cage", "--", "ls"], ["cage", "check", "--base", "x"], ["cage", "--help"], ["cage"],
   ];
   for (const args of effect) assert.equal(cliRoute(args), "effect", args.join(" "));
   // An unknown or missing subcommand keeps commander's argv error until S5.7 (argv.unknown-subcommand golden).
-  for (const args of [[], ["cage", "check"], ["arch", "cred"], ["arch", "cred", "nope"], ["arch", "nope"], ["admission", "--help"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "frobnicate"], ["mission"], ["hook", "--help"], ["planner", "nope"], ["ledger", "show"]]) {
+  for (const args of [[], ["arch", "cred"], ["arch", "cred", "nope"], ["arch", "nope"], ["admission", "--help"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "frobnicate"], ["mission"], ["hook", "--help"], ["planner", "nope"], ["ledger", "show"]]) {
     assert.equal(cliRoute(args), "commander", args.join(" ") || "(no arguments)");
   }
 });
@@ -145,4 +147,24 @@ test("runMain and ownSignals: a signal that comes while the program blocks the e
     });
   const runs = ["block", "Effect.andThen(block, Effect.andThen(ownSignals, Effect.never))"].flatMap((p) => (["SIGINT", "SIGTERM"] as const).map((s) => [p, s] as const));
   assert.deepEqual(await Promise.all(runs.map(([p, s]) => ending(p, s))), runs.map(([, s]) => s));
+});
+
+test("cage argv: the command stands after --; --json, --lock-deps and --allow-only before a subcommand carry over; other options there are refused (MSN-0480, owner decisions)", () => {
+  assert.deepEqual(normalizeArgv(["cage", "--no-watch", "--", "npm", "test", "--json"]), ["cage", "--no-watch", "--", "npm", "test", "--json"], "nothing after -- is rewritten");
+  assert.deepEqual(normalizeArgv(["cage", "--allow-only", "src", "--lock-deps", "check", "--allow-only=docs", "--base", "x"]), ["cage", "check", "--allow-only", "src", "--lock-deps", "--allow-only=docs", "--base", "x"]);
+  assert.deepEqual(normalizeArgv(["--audience", "planner", "cage", "--json", "watch"]), ["--audience", "planner", "cage", "watch", "--json"]);
+  assert.deepEqual(cageBinArgv(["--contest-limit", "0", "--", "read-guard"]), ["--contest-limit", "0", "--", "read-guard"], "an option's value and the words after -- are no subcommand");
+  const bin = path.join(ROOT, "dist", "cli", "cage-bin.js");
+  for (const [file, args, expected] of [
+    [CLI, ["cage", "npm", "test", "--json"], /gantry cage: put the command after --: gantry cage -- npm test --json/],
+    [bin, ["--no-watch", "npm", "test"], /gantry-cage: put the command after --: gantry-cage --no-watch -- npm test/],
+    [CLI, ["cage", "--no-watch", "check", "--base", "x"], /Unrecognized flag: --watch in command gantry cage check/],
+    [bin, ["--frobnicate", "--", "true"], /Unrecognized flag: --frobnicate/],
+    [bin, [], /Missing required argument: command/],
+  ] as const) {
+    const r = spawnSync(process.execPath, [file, ...args], { cwd: ROOT, encoding: "utf8" });
+    assert.equal(r.status, 2, args.join(" "));
+    assert.equal(r.stdout, "", args.join(" "));
+    assert.match(r.stderr, expected);
+  }
 });

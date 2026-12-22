@@ -5,10 +5,8 @@
   "args": [
     "--frobnicate"
   ],
-  "exit": 1,
+  "exit": 2,
   "stdout": "",
   "stderr_codes": [],
-  "stderr_lines": [
-    "error: unknown option '--frobnicate'"
-  ]
+  "stderr_lines": []
 }

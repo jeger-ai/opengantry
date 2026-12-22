@@ -1,13 +1,16 @@
 // MSN-0476 (#400 S5.2): what every effect/cli command shares: the global --audience setting, the command boundary a
 // handler runs in, and the flag shapes commander had (optional strings, --json).
-import { Effect } from "effect";
-import { Argument, Flag, GlobalFlag } from "effect/cli";
+import { Effect, Option } from "effect";
+import { Argument, Command, Flag, GlobalFlag } from "effect/cli";
 import { runCommandEffect, withCommandReporter } from "../output/command-boundary.js";
 
 /** `--audience <role>` anywhere on the line, for the whole run (GANTRY_AUDIENCE when absent). */
 export const Audience = GlobalFlag.Setting("audience")({
   flag: Flag.String("audience").pipe(Flag.optional, Flag.withDescription("Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)")),
 });
+
+/** A slim bin has no --audience flag: its command runs with GANTRY_AUDIENCE or the default. */
+export const withoutAudience = <Name extends string, Input, ContextInput, E, R>(command: Command.Command<Name, Input, ContextInput, E, R>) => Command.provideSync(command, Audience, Option.none());
 
 export type Handler = Effect.Effect<void, never, GlobalFlag.Setting.Identifier<"audience">>;
 

@@ -15,7 +15,7 @@ import {
   suggestCageRules,
 } from "#cage/cage-suggest.js";
 import { listGxtTools } from "../mcp/mcp-tools-register.js";
-import { isCageSubcommandInvocation } from "../program-cage.js";
+import { normalizeArgv } from "../effect-cli/argv.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
 
@@ -82,11 +82,11 @@ const EXPECTED = [
 ];
 
 test("cage suggest: a gantry cage subcommand; cage -- suggest and the standalone bin still run a command (MSN-0240 DoD 1)", () => {
-  assert.equal(isCageSubcommandInvocation("suggest", ["suggest"], ["node", "gantry", "cage", "suggest"]), true);
-  assert.equal(isCageSubcommandInvocation("suggest", ["suggest"], ["node", "gantry", "cage", "--json", "suggest", "--write"]), true);
-  assert.equal(isCageSubcommandInvocation("suggest", ["suggest"], ["node", "gantry", "cage", "--", "suggest"]), false);
-  assert.equal(isCageSubcommandInvocation("suggest", ["suggest", "x"], ["node", "gantry", "cage", "--json", "--", "suggest", "x"]), false);
-  assert.equal(isCageSubcommandInvocation("suggest", ["ls"], ["node", "gantry", "cage", "ls"]), false);
+  assert.deepEqual(normalizeArgv(["cage", "suggest"]), ["cage", "suggest"]);
+  assert.deepEqual(normalizeArgv(["cage", "--json", "suggest", "--write"]), ["cage", "suggest", "--json", "--write"]);
+  assert.deepEqual(normalizeArgv(["cage", "--", "suggest"]), ["cage", "--", "suggest"]);
+  assert.deepEqual(normalizeArgv(["cage", "--json", "--", "suggest", "x"]), ["cage", "--json", "--", "suggest", "x"]);
+  assert.throws(() => normalizeArgv(["cage", "ls"]), /put the command after --: gantry cage -- ls/);
 
   const dest = makeAnchoredRepo("og-cage-suggest-cmd-");
   const sub = cli(dest, ["cage", "suggest"]);
@@ -102,13 +102,13 @@ test("cage suggest: a gantry cage subcommand; cage -- suggest and the standalone
   assert.equal(fs.readFileSync(path.join(dest, "wrapped-ran.txt"), "utf8"), "wrapped\n");
   fs.rmSync(path.join(dest, "wrapped-ran.txt"));
 
-  const standalone = spawnSync(process.execPath, [path.join(getRepoRoot(), "dist", "cli", "cage-bin.js"), "suggest"], {
+  const standalone = spawnSync(process.execPath, [path.join(getRepoRoot(), "dist", "cli", "cage-bin.js"), "--", "suggest"], {
     cwd: dest,
     encoding: "utf8",
     env,
   });
   assert.equal(standalone.status, 0, standalone.stderr);
-  assert.ok(fs.existsSync(path.join(dest, "wrapped-ran.txt")), "gantry-cage suggest runs the command named suggest");
+  assert.ok(fs.existsSync(path.join(dest, "wrapped-ran.txt")), "gantry-cage -- suggest runs the command named suggest");
 });
 
 test("cage suggest: static anchors with reasons, sorted, skipping covered paths and build trees; parses as .cage.yaml (MSN-0240 DoD 2)", () => {

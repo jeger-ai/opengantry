@@ -1,37 +1,10 @@
 // MSN-0477 (#400 S5.3): `gantry verify`, the mission mode and the `--contract` mode (ADR-0051), on effect/cli. The flags,
 // descriptions and handlers are commander's, except the F20 flags with no caller (owner decision): --require-interrogation
-// (--ci and GANTRY_REQUIRE_INTERROGATION=1 still require it), --commit and --cwd. The gantry-verify bin keeps commander's
-// registerVerifyContractOptions until S5.6.
-import { Command, Flag } from "effect/cli";
+// (--ci and GANTRY_REQUIRE_INTERROGATION=1 still require it), --commit and --cwd. The `--contract` flags are
+// shared with the gantry-verify bin (verify-contract.ts).
+import { Command } from "effect/cli";
 import { bool, handle, optionalString } from "./command.js";
-
-const w = (text: string): string => `With --contract: ${text}`;
-
-const contractFlags = {
-  contract: Flag.String("contract").pipe(
-    Flag.withDescription("Standalone verify contract instead of a mission: verify.yaml (default) or a JSON gate contract (gate.json)"),
-    Flag.withOptionalValue(""),
-    Flag.optional,
-    Flag.map((o): string | true | undefined => (o._tag === "None" ? undefined : o.value === "" ? true : o.value)),
-  ),
-  base: optionalString("base", w("base commit (required for a committed contract)")),
-  worktree: bool("worktree", w("include uncommitted and untracked work (check before committing)")),
-  quick: bool("quick", w("skip heavy checks")),
-  baseline: bool("baseline", w("at the base, record which checks already fail")),
-  baselineFile: optionalString("baseline-file", w("baseline file (default verify-baseline.json beside the contract)")),
-  checkResult: optionalString("check-result", w("pass only if that result passed in a full run for this HEAD, base and contract")),
-  out: optionalString("out", w("write the result to <file>: opengantry.verify-result.v2 when the contract has a dependencies policy, else opengantry.verify-result.v1")),
-  criticalityRecord: optionalString("criticality-record", w("write the criticality classifier's input (it holds the diff) and verdict to <dir>")),
-  sign: Flag.String("sign").pipe(
-    Flag.withDescription("With --contract and --out, or with --export: sign the result with the git signing key, or `keyless` with Sigstore through the CI's OIDC identity (network)"),
-    Flag.withOptionalValue(""),
-    Flag.optional,
-    Flag.map((o): string | true | undefined => (o._tag === "None" ? undefined : o.value === "" ? true : o.value)),
-  ),
-  allowedSigners: optionalString("allowed-signers", "With --check-result: also require a good signature by a key in this ssh-keygen allowed-signers file"),
-  certificateIdentity: optionalString("certificate-identity", "With --check-result: also require a keyless signature whose certificate identity (workflow URI or email) matches"),
-  certificateOidcIssuer: optionalString("certificate-oidc-issuer", "With --certificate-identity: the identity's OIDC issuer (default https://token.actions.githubusercontent.com)"),
-};
+import { contractFlag, contractFlags, defined } from "./verify-contract.js";
 
 const missionFlags = {
   mission: optionalString("mission", "Mission file (.md or .yaml)"),
@@ -56,12 +29,7 @@ const missionFlags = {
   export: optionalString("export", "After a pass with a run record, write the export envelope 2.0 over the record"),
 };
 
-/** commander's options object: a flag that is off or absent is left out, as commander leaves it undefined. */
-function defined<T extends Record<string, unknown>>(o: T): Partial<T> {
-  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== false)) as Partial<T>;
-}
-
-export const verifyCommand = Command.make("verify", { ...missionFlags, ...contractFlags }, (o) =>
+export const verifyCommand = Command.make("verify", { ...missionFlags, contract: contractFlag, ...contractFlags(false) }, (o) =>
   handle({ json: o.json, format: o.format }, async () => {
     const opts = defined(o);
     if (o.contract !== undefined) {

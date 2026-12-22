@@ -125,7 +125,8 @@ const verifyOptions = () => ({
   external: ["commander", "sigstore"],
   minifyWhitespace: true,
   minifySyntax: true,
-  minifyIdentifiers: false,
+  minifyIdentifiers: true,
+  keepNames: true,
   legalComments: "eof",
   logLevel: "warning",
   footer: {

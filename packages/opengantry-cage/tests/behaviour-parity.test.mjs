@@ -60,7 +60,7 @@ test("npx <tarball> with no -p runs the package's single bin, gantry-cage (MSN-0
   assert.equal(version.status, 0, version.stderr);
   assert.match(version.stdout.trim(), /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/); // a prerelease too (MSN-0444)
   const help = run(npx, ["-y", spec, "--help"], { cwd });
-  assert.match(help.stdout, /^Usage: gantry-cage \[options\] <command\.\.\.>/m);
+  assert.match(help.stdout, /^USAGE\n\s+gantry-cage .*<command\.\.\.>/m);
 });
 
 test("--lock-deps restores a lockfile and a dependency manifest, like gantry cage --lock-deps (MSN-0275 DoD 2, 5)", { timeout: 120_000 }, () => {
