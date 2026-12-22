@@ -14,7 +14,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Current substrate notes
 
-- **Versions:** `MANIFEST.yaml` `schema_version` **0.5.0**; CLI **4.1.1** (see `package.json`).
+- **Versions:** `MANIFEST.yaml` `schema_version` **0.5.0**; CLI **5.0.0** (see `package.json`).
 - **Law files are YAML:** `MANIFEST.yaml`, `config.yaml`, `ARCHITECTURE.pointer.yaml` and `POLICY.pointer.yaml`.
   - A 3.x JSON file is still read when the YAML form is absent.
   - If both forms exist and differ, the CLI fails closed (`GXT_LAW_FILE_AMBIGUOUS`).
@@ -52,6 +52,20 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 ---
 
 ## Upgrade notes
+
+### From v4.1.x (OpenGantry on Effect — v5.0.0)
+
+```bash
+npm install -g @jeger-ai/opengantry@5   # in a 4.x repository only as step 4 of the upgrade guide
+```
+
+OpenGantry 5 runs on [Effect](https://effect.website). Missions, contracts, run records and signatures from 4.x stay valid, and `--json`, SARIF and JUnit output, the `GXT_*` codes and the exit codes of checks are the same. The breaking changes: `gantry cage` needs `--` before the command, usage errors exit 2, a few unused flags are gone, and the kernel and verify libraries return Effects. Follow [Upgrade from 4.x to 5](guides/upgrade-5.md): the git hooks of a 4.x repository refuse gantry 5 until the repository is upgraded.
+
+Every single change is in the two prerelease sections below, `v5.0.0-next.3` and `v5.0.0-next.1`. New since `v5.0.0-next.3`:
+
+- **The workflow templates work (ADR-0064, MSN-0492):** they install `@jeger-ai/opengantry@^5`, which finds 5.0.0. No prerelease matched it.
+- **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
+- **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 4,433 lines over 4.1.0, the limit the owner signed.
 
 ### From v5.0.0-next.1 (the CLI on Effect, breaking changes, prerelease — v5.0.0-next.3)
 

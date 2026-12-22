@@ -16,9 +16,12 @@ HEAD_REF="${2:-HEAD}"
 
 ./scripts/dev-validate-core.sh "${BASE_REF}" "${HEAD_REF}"
 
+echo "dev-validate: net production lines since v4.1.0 (#400 G2, limit signed in ADR-0064)"
+node scripts/arch-net-sum.mjs v4.1.0 --signed
+
 if git rev-parse --verify "${BASE_REF}^{commit}" >/dev/null 2>&1; then
   echo "dev-validate: PR mission verify (${BASE_REF}...${HEAD_REF})"
   node dist/cli/index.js ci verify-missions --base "${BASE_REF}" --head "${HEAD_REF}"
 fi
 
-echo "dev-validate OK — stack: check, manifest, tests, doctor, changed-code, MSN, mission-verify"
+echo "dev-validate OK — stack: check, manifest, tests, doctor, changed-code, MSN, net lines, mission-verify"

@@ -33,6 +33,11 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `upgrade-plan.fresh-init` | 5.0.0-next.3 release | exit 0, `from_version` and `to_version` `5.0.0-next.2` | exit 0, both `5.0.0-next.3` | MSN-0496 sets the prerelease version; nothing else changes |
 | `upgrade-plan.adopter-4.1.0` | 5.0.0-next.3 release | exit 0, `to_version` `5.0.0-next.2` | exit 0, `5.0.0-next.3` | MSN-0496 sets the prerelease version; nothing else changes |
 | `verify.sarif.mission-pass` | 5.0.0-next.3 release | exit 0, the SARIF tool `version` `5.0.0-next.2` | exit 0, `5.0.0-next.3` | MSN-0496 sets the prerelease version; nothing else changes |
+| `upgrade-plan.fresh-init` | 5.0.0 release | exit 0, `from_version` and `to_version` `5.0.0-next.3` | exit 0, both `5.0.0` | MSN-0497 sets the release version; nothing else changes |
+| `upgrade-plan.adopter-4.1.0` | 5.0.0 release | exit 0, `to_version` `5.0.0-next.3`; mission file names end in `<SEMVER>` | exit 0, `5.0.0`; they end in `<SEMVER>.yaml` | MSN-0497 sets the release version, and the harness row below shows the `.yaml` gantry always printed |
+| `upgrade-plan-stage.adopter-4.1.0` | 5.0.0 release | exit 0, mission file names end in `<SEMVER>` | exit 0, they end in `<SEMVER>.yaml` | MSN-0497: the harness row below; the output did not change |
+| `harness` | 5.0.0 release | `<SEMVER>` took the `.yaml` after a prerelease (`v5.0.0-next.3.yaml`) as part of the version | it stops before `.yaml` | MSN-0497: a file name reads the same at a prerelease and a release |
+| `verify.sarif.mission-pass` | 5.0.0 release | exit 0, the SARIF tool `version` `5.0.0-next.3` | exit 0, `5.0.0` | MSN-0497 sets the release version; nothing else changes |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

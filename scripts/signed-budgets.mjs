@@ -1,7 +1,8 @@
 // MSN-0413 (#400 S1.2b): read the owner-signed budgets from ADR-0064 (section "Signed budgets").
 //
 // The table sits between the markers below. Each row is `| id | what | limit | checked by |`. A size limit is written
-// `1,348,724 bytes`, a cold-start limit `2.31×` (current over the published 4.1.0 packages, timed in the same run).
+// `1,348,724 bytes`, a cold-start limit `2.31×` (current over the published 4.1.0 packages, timed in the same run), a
+// limit on net production lines `4,433 lines` (MSN-0497).
 // The block must say who signed and when, and the Node major the gzip limits apply to.
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -13,9 +14,9 @@ const BEGIN = "<!-- budgets:signed:begin -->";
 const END = "<!-- budgets:signed:end -->";
 const SIGNED_RE = /Signed by the owner .*?on (\d{4}-\d{2}-\d{2})/;
 const GZIP_MAJOR_RE = /gzip limits apply on Node major (\d+)/;
-const ROW_RE = /^\|\s*`?([a-z][a-z0-9.-]*)`?\s*\|\s*(.+?)\s*\|\s*([0-9][0-9,.]*)\s*(bytes|×)\s*\|\s*(.+?)\s*\|$/;
+const ROW_RE = /^\|\s*`?([a-z][a-z0-9.-]*)`?\s*\|\s*(.+?)\s*\|\s*([0-9][0-9,.]*)\s*(bytes|×|lines)\s*\|\s*(.+?)\s*\|$/;
 /** A table line whose first cell is a budget id: it must parse as a row, or the block is refused (never skipped). */
-const ID_CELL_RE = /^\|\s*`?((?:size|cold)\.[^`|\s]*)`?\s*\|/;
+const ID_CELL_RE = /^\|\s*`?((?:size|cold|net)\.[^`|\s]*)`?\s*\|/;
 
 /**
  * Parse the signed budgets. Throws with a fix when the block, the signature, the gzip major or a required id is
@@ -36,15 +37,15 @@ export function readSignedBudgets(required, adr = DEFAULT_ADR) {
     const m = ROW_RE.exec(line.trim());
     if (!m) {
       const id = ID_CELL_RE.exec(line.trim())?.[1];
-      if (id !== undefined) throw new Error(`signed budget row ${id} in ${path.basename(adr)} is malformed (want \`| id | budget | N bytes or N × | checked by |\`): ${line.trim()}`);
+      if (id !== undefined) throw new Error(`signed budget row ${id} in ${path.basename(adr)} is malformed (want \`| id | budget | N bytes, N × or N lines | checked by |\`): ${line.trim()}`);
       continue;
     }
     const [, id, what, num, unit] = m;
     if (rows.has(id)) throw new Error(`signed budget ${id} appears twice in ${path.basename(adr)}`);
-    const kind = unit === "bytes" ? "bytes" : "ratio";
-    const wanted = id.startsWith("size.") ? "bytes" : id.startsWith("cold.") ? "ratio" : null;
-    if (wanted === null) throw new Error(`signed budget ${id} is neither a size.* nor a cold.* row`);
-    if (kind !== wanted) throw new Error(`signed budget ${id} must be written in ${wanted === "bytes" ? "bytes" : "× (a ratio)"}, not ${unit}`);
+    const kind = unit === "×" ? "ratio" : unit;
+    const wanted = { size: "bytes", cold: "ratio", net: "lines" }[id.split(".")[0]];
+    if (wanted === undefined) throw new Error(`signed budget ${id} is neither a size.*, a cold.* nor a net.* row`);
+    if (kind !== wanted) throw new Error(`signed budget ${id} must be written in ${wanted === "ratio" ? "× (a ratio)" : wanted}, not ${unit}`);
     const limit = Number(num.replaceAll(",", ""));
     if (!Number.isFinite(limit) || limit <= 0) throw new Error(`signed budget ${id} has no positive limit (${num})`);
     rows.set(id, { what, limit, unit: kind });

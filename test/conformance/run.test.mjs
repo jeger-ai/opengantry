@@ -63,8 +63,8 @@ const GLOBAL_NORMALIZERS = [
   // A short sha can be all digits; where the context says it is a commit, normalize it anyway.
   [/\b(record at |commit )\d{7,12}\b/g, "$1<SHORT_SHA>"],
   [/"(duration_ms|elapsed_ms|took_ms|wall_ms|pid|ppid|port)":\s*\d+/g, '"$1": "<N>"'],
-  // A version may carry a semver prerelease (5.0.0-next.1, MSN-0444).
-  [/\bv\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?\b/g, "<SEMVER>"],
+  // A version may carry a semver prerelease (5.0.0-next.1, MSN-0444); the .yaml of a file name is not part of it.
+  [/\bv\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.(?!yaml\b)[0-9A-Za-z]+)*)?\b/g, "<SEMVER>"],
   [/(?<=[ (:])\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?(?=[ ),]|$)/gm, "<SEMVER>"],
 ];
 

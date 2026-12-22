@@ -335,6 +335,7 @@ The owner signed the budgets in chat on 2026-11-28 (MSN-0413, #400 S1.2b). The s
 - `scripts/size-budget-check.mjs` checks the size rows. `scripts/npm-pack-check.sh` (`pack:check`) runs it after the build. It measures what ships: the cage bundle, every `.js` file in the verify package's `dist/` except `types/`, and the cage package's `npm pack` unpacked size.
 - `scripts/cold-start-check.mjs` (`npm run check:cold-start`) checks the cold-start rows. CI runs it in the `npm_pack` job on Node 24. It installs the 4.1.0 packages into a temp directory with `--ignore-scripts`; this is its only network use. It then times both sides interleaved, median of 20, and every run must exit 0 with its expected output.
 - Changing a limit is a new owner signature, recorded here.
+- **The line target G2 is missed (S6.8, MSN-0497; owner decision, 2026-12-22).** The spec asked for no net growth of production code between `v4.1.0` and 5.0.0. It grew by 4,433 lines: git +1,179 (the services), delivery +966 (the `effect/cli` commands), missions +930, verify +420, core +410, cage +362, lib +159, command +61, plane −54. The spec also had a stop at the end of phase 3: a sum above 0 needed an owner decision before work went on. The baseline had grown by about 3,100 lines by then, and no record shows that the owner was asked. The owner accepts the growth with a limit: the row `net.lines` below. `scripts/arch-net-sum.mjs v4.1.0 --signed` reads it, and `dev-validate.sh` and its template run it (D2), so `npm run validate` and the publish job fail above it.
 
 <!-- budgets:signed:begin -->
 Signed by the owner in chat on 2026-11-28. The gzip limits apply on Node major 24 (the zlib they were measured with). On other majors the gzip sizes are reported, not checked.
@@ -350,6 +351,7 @@ Signed by the owner in chat on 2026-11-28. The gzip limits apply on Node major 2
 | `cold.hook` | `gantry hook pre-commit`, repo with one commit and no mission | 2.29 × | `check:cold-start` |
 | `cold.cage-help` | `gantry-cage --help` | 2.57 × | `check:cold-start` |
 | `cold.verify-import` | verify library import (`index.js`) | 1.75 × | `check:cold-start` |
+| `net.lines` | net production lines over all layers since `v4.1.0` (signed 2026-12-22) | 4,433 lines | `dev-validate.sh` |
 <!-- budgets:signed:end -->
 
 The ratios come from the S1.2 table, each after/before × 1.25 rounded to two decimals: 294.9 / 159.6 × 1.25 = 2.310, 299.4 / 163.7 × 1.25 = 2.286, 79.4 / 38.6 × 1.25 = 2.571 and 92.6 / 66.0 × 1.25 = 1.754. They hold as the migration removes 4.x code, because the reference stays fixed: the three packages at 4.1.0, with their dependency ranges resolved as the registry stood on 2026-11-26 (`npm install --before`). A reference folder whose packages are not 4.1.0 is refused.

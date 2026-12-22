@@ -111,10 +111,10 @@ git add -A && git commit -m "[MSN-9001] apply substrate upgrade to v5.0.0"
 gantry doctor
 ```
 
-What changes for your scripts, CI and library code: [Upgrade from 4.x to 5](../guides/upgrade-5.md). For a prerelease, write its exact version (`@5.0.0-next.3`): `@5` finds releases only. If `apply` is interrupted, or fails before it has written the pin, run the same command again. It writes the pin last and keeps the staged files until then.
+What changes for your scripts, CI and library code: [Upgrade from 4.x to 5](../guides/upgrade-5.md). If `apply` is interrupted, or fails before it has written the pin, run the same command again. It writes the pin last and keeps the staged files until then.
 
 The global install serves every repository on your machine. Once it is 5.x, the hooks of any other repository still pinned to 4.x refuse (another major) until that repository is upgraded too. Upgrade those repositories in the same sitting, or give the ones you cannot upgrade yet their own install that comes first on `PATH` in that repository (for example a per-repository directory added by direnv), outside the checkout so the hooks accept it.
 
-`gantry doctor` compares `.gitagent/foreman/SUBSTRATE.version.json` with the version bundled in your installed CLI and warns (exit 0) when the substrate is behind. Security fixes ship only for the latest 3.x release ([Security policy](../SECURITY.md)).
+`gantry doctor` compares `.gitagent/foreman/SUBSTRATE.version.json` with the version bundled in your installed CLI and warns (exit 0) when the substrate is behind. Security fixes ship only for the latest 5.x release ([Security policy](../SECURITY.md)).
 
 Next: [Your first mission](first-mission.md).
