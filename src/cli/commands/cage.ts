@@ -22,7 +22,7 @@ export interface CageCliOptions {
   json?: boolean;
   reportOnly?: boolean;
   maxFileBytes?: string;
-  /** Commander sets false for `--no-watch`. */
+  /** False for `--no-watch`. */
   watch?: boolean;
   watchIntervalMs?: string;
   allowOverride?: string[];
@@ -164,7 +164,7 @@ export interface CageWatchCliOptions {
   decisionTimeout?: string;
   watchIntervalMs?: string;
   maxFileBytes?: string;
-  /** Commander sets false for `--no-notify`. */
+  /** False for `--no-notify`. */
   notify?: boolean;
   json?: boolean;
   lockDeps?: boolean;

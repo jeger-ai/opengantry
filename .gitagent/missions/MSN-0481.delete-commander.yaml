@@ -1,0 +1,409 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0481]. Executor must not run until the [MSN-0481] legislation commit + pin.
+#
+# Legislated intent: S5.7 of issue 400 (spec v5.3 phase 5): commander, the router and the help stubs deleted; help
+# goldens added; the delivery layer counts src/cli/effect-cli (owner decision).
+#
+# Owner request (2026-12-22). No trace rows: the evidence is .gitagent/runs/MSN-0481.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0481
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 282a6f2f4cb3
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/ARCHITECTURE.md,
+      docs/cage/session.md, docs/CHANGELOG.md, docs/DEVELOPMENT.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0481.delete-commander.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/commands.yaml, .gitagent/registry/dependencies.yaml,
+      .gitagent/runs/MSN-0481.json, package.json, package-lock.json,
+      packages/opengantry-cage/build.mjs, packages/opengantry-cage/package.json,
+      packages/opengantry-cage/README.md,
+      packages/opengantry-cage/tests/package-shape.test.mjs,
+      packages/opengantry-verify/build.mjs,
+      packages/opengantry-verify/package.json,
+      packages/opengantry-verify/README.md,
+      packages/opengantry-verify/tests/verify-package.test.mjs,
+      scripts/bundle-net-check.mjs, src/cli/commands/cage.ts,
+      src/cli/commands/runtime.ts, src/cli/effect-cli/root.ts,
+      src/cli/flows/cli-options.ts, src/cli/index.ts, src/cli/output/cli-io.ts,
+      src/cli/output/command-boundary.ts, src/cli/output/reporter.ts,
+      src/cli/program-arch.ts, src/cli/program-cage.ts, src/cli/program-ci.ts,
+      src/cli/program-core.ts, src/cli/program-hook.ts, src/cli/program-mcp.ts,
+      src/cli/program-migrate.ts, src/cli/program-mission.ts,
+      src/cli/program-org.ts, src/cli/program-reporter-hook.ts,
+      src/cli/program.ts, src/cli/program-workflow.ts, src/cli/router.ts,
+      src/cli/tests/cli-root.test.ts, src/cli/tests/cli-router.test.ts,
+      src/cli/tests/document-stdout-hook.test.ts, src/cli/tests/init.test.ts,
+      src/cli/tests/registry-surface.test.ts, src/cli/tests/test-shared.ts,
+      src/cli/tests/workflow-cli-flags.test.ts, TARGET_ARCHITECTURE.yaml,
+      test/conformance/cases.yaml, test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/argv.invalid-value.fresh-init.json,
+      test/conformance/golden/argv.no-arguments.bare-git.json,
+      test/conformance/golden/argv.unknown-command.bare-git.json,
+      test/conformance/golden/argv.unknown-subcommand.fresh-init.json,
+      test/conformance/golden/help.cage-bin.bare-git.json,
+      test/conformance/golden/help.gantry-admission.bare-git.json,
+      test/conformance/golden/help.gantry-arch.bare-git.json,
+      test/conformance/golden/help.gantry-arch-cred.bare-git.json,
+      test/conformance/golden/help.gantry.bare-git.json,
+      test/conformance/golden/help.gantry-cage.bare-git.json,
+      test/conformance/golden/help.gantry-cage-guard.bare-git.json,
+      test/conformance/golden/help.gantry-ci.bare-git.json,
+      test/conformance/golden/help.gantry-contract.bare-git.json,
+      test/conformance/golden/help.gantry-deps.bare-git.json,
+      test/conformance/golden/help.gantry-hook.bare-git.json,
+      test/conformance/golden/help.gantry-ledger.bare-git.json,
+      test/conformance/golden/help.gantry-mcp.bare-git.json,
+      test/conformance/golden/help.gantry-migrate.bare-git.json,
+      test/conformance/golden/help.gantry-mission.bare-git.json,
+      test/conformance/golden/help.gantry-npm.bare-git.json,
+      test/conformance/golden/help.gantry-planner.bare-git.json,
+      test/conformance/golden/help.gantry-policy.bare-git.json,
+      test/conformance/golden/help.gantry-runtime.bare-git.json,
+      test/conformance/golden/help.gantry-upgrade.bare-git.json,
+      test/conformance/golden/help.verify-bin.bare-git.json. Changed:
+      src/cli/router.ts, program.ts and program-*.ts (deleted), src/cli/index.ts
+      (runs gantryCommand through runBin), src/cli/effect-cli/root.ts,
+      src/cli/flows/cli-options.ts (an unknown verify --format is
+      GXT_INVALID_ARGUMENT, exit 2; mapLegislateCliOptions renamed), comments in
+      commands/cage.ts, commands/runtime.ts and output/; commander removed from
+      package.json, packages/opengantry-cage/package.json,
+      packages/opengantry-verify/package.json, package-lock.json,
+      .gitagent/registry/dependencies.yaml, both build.mjs files and
+      scripts/bundle-net-check.mjs; .gitagent/registry/commands.yaml (note);
+      TARGET_ARCHITECTURE.yaml (the delivery layer gains effect-cli/**, exit.ts,
+      verify-bin.ts and verify-lib.ts and loses the deleted files;
+      REGISTRY-COMMANDS matches Command.make only); ARCH_BASELINE.json (delivery
+      raised to the real count); tests: cli-router.test.ts becomes
+      cli-root.test.ts, registry-surface, document-stdout-hook,
+      workflow-cli-flags, init, test-shared, package-shape, verify-package;
+      test/conformance: four argv goldens re-recorded with ledger rows, 21 help
+      cases and goldens added; docs/ARCHITECTURE.md, docs/DEVELOPMENT.md,
+      docs/cage/session.md, docs/CHANGELOG.md and the two slim packages'
+      READMEs; ADR-0064 gains the S5.7 bullet. Not changed: command bodies,
+      every invariant golden, the --json envelope, the signed budgets."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S5.7 bullet: commander
+      and the router deleted, the last argv goldens at exit 2 with ledger rows,
+      help goldens for the three bins and every command group, and the delivery
+      layer's new globs and baseline (owner decision). Phase 5 is complete."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: c381e0aea4c3
+    kind: risk_escalation
+    question: "Triage escalated: Intent references path under path_risks: src/cli/.
+      Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: >-
+      substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/ARCHITECTURE.md, docs/cage/session.md, docs/CHANGELOG.md,
+      docs/DEVELOPMENT.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0481.delete-commander.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/commands.yaml, .gitagent/registry/dependencies.yaml,
+      .gitagent/runs/MSN-0481.json, package.json, package-lock.json,
+      packages/opengantry-cage/build.mjs, packages/opengantry-cage/package.json,
+      packages/opengantry-cage/README.md,
+      packages/opengantry-cage/tests/package-shape.test.mjs,
+      packages/opengantry-verify/build.mjs,
+      packages/opengantry-verify/package.json,
+      packages/opengantry-verify/README.md,
+      packages/opengantry-verify/tests/verify-package.test.mjs,
+      scripts/bundle-net-check.mjs, src/cli/commands/cage.ts,
+      src/cli/commands/runtime.ts, src/cli/effect-cli/root.ts,
+      src/cli/flows/cli-options.ts, src/cli/index.ts, src/cli/output/cli-io.ts,
+      src/cli/output/command-boundary.ts, src/cli/output/reporter.ts,
+      src/cli/program-arch.ts, src/cli/program-cage.ts, src/cli/program-ci.ts,
+      src/cli/program-core.ts, src/cli/program-hook.ts, src/cli/program-mcp.ts,
+      src/cli/program-migrate.ts, src/cli/program-mission.ts,
+      src/cli/program-org.ts, src/cli/program-reporter-hook.ts,
+      src/cli/program.ts, src/cli/program-workflow.ts, src/cli/router.ts,
+      src/cli/tests/cli-root.test.ts, src/cli/tests/cli-router.test.ts,
+      src/cli/tests/document-stdout-hook.test.ts, src/cli/tests/init.test.ts,
+      src/cli/tests/registry-surface.test.ts, src/cli/tests/test-shared.ts,
+      src/cli/tests/workflow-cli-flags.test.ts, TARGET_ARCHITECTURE.yaml,
+      test/conformance/cases.yaml, test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/argv.invalid-value.fresh-init.json,
+      test/conformance/golden/argv.no-arguments.bare-git.json,
+      test/conformance/golden/argv.unknown-command.bare-git.json,
+      test/conformance/golden/argv.unknown-subcommand.fresh-init.json,
+      test/conformance/golden/help.cage-bin.bare-git.json,
+      test/conformance/golden/help.gantry-admission.bare-git.json,
+      test/conformance/golden/help.gantry-arch.bare-git.json,
+      test/conformance/golden/help.gantry-arch-cred.bare-git.json,
+      test/conformance/golden/help.gantry.bare-git.json,
+      test/conformance/golden/help.gantry-cage.bare-git.json,
+      test/conformance/golden/help.gantry-cage-guard.bare-git.json,
+      test/conformance/golden/help.gantry-ci.bare-git.json,
+      test/conformance/golden/help.gantry-contract.bare-git.json,
+      test/conformance/golden/help.gantry-deps.bare-git.json,
+      test/conformance/golden/help.gantry-hook.bare-git.json,
+      test/conformance/golden/help.gantry-ledger.bare-git.json,
+      test/conformance/golden/help.gantry-mcp.bare-git.json,
+      test/conformance/golden/help.gantry-migrate.bare-git.json,
+      test/conformance/golden/help.gantry-mission.bare-git.json,
+      test/conformance/golden/help.gantry-npm.bare-git.json,
+      test/conformance/golden/help.gantry-planner.bare-git.json,
+      test/conformance/golden/help.gantry-policy.bare-git.json,
+      test/conformance/golden/help.gantry-runtime.bare-git.json,
+      test/conformance/golden/help.gantry-upgrade.bare-git.json,
+      test/conformance/golden/help.verify-bin.bare-git.json. Changed:
+      src/cli/router.ts, program.ts and program-*.ts (deleted), src/cli/index.ts
+      (runs gantryCommand through runBin), src/cli/effect-cli/root.ts,
+      src/cli/flows/cli-options.ts (an unknown verify --format is
+      GXT_INVALID_ARGUMENT, exit 2; mapLegislateCliOptions renamed), comments in
+      commands/cage.ts, commands/runtime.ts and output/; commander removed from
+      package.json, packages/opengantry-cage/package.json,
+      packages/opengantry-verify/package.json, package-lock.json,
+      .gitagent/registry/dependencies.yaml, both build.mjs files and
+      scripts/bundle-net-check.mjs; .gitagent/registry/commands.yaml (note);
+      TARGET_ARCHITECTURE.yaml (the delivery layer gains effect-cli/**, exit.ts,
+      verify-bin.ts and verify-lib.ts and loses the deleted files;
+      REGISTRY-COMMANDS matches Command.make only); ARCH_BASELINE.json (delivery
+      raised to the real count); tests: cli-router.test.ts becomes
+      cli-root.test.ts, registry-surface, document-stdout-hook,
+      workflow-cli-flags, init, test-shared, package-shape, verify-package;
+      test/conformance: four argv goldens re-recorded with ledger rows, 21 help
+      cases and goldens added; docs/ARCHITECTURE.md, docs/DEVELOPMENT.md,
+      docs/cage/session.md, docs/CHANGELOG.md and the two slim packages'
+      READMEs; ADR-0064 gains the S5.7 bullet. Not changed: command bodies,
+      every invariant golden, the --json envelope, the signed budgets. Owner
+      decisions (2026-12-21 and 2026-12-22, approved in chat): (1) the S5.7
+      draft as shown: delete commander and the router, re-golden the four
+      remaining argv cases to exit 2, add help goldens; (2) commander's -V is
+      dropped, -v and --version print the version; (3) the delivery layer gains
+      src/cli/effect-cli/**, exit.ts, verify-bin.ts and verify-lib.ts, which no
+      layer had counted since S5.1, and its baseline is raised to the real
+      count. Implementation findings: gantry without arguments prints its help
+      on stdout and exits 2; the slim cage package has no runtime dependencies
+      left. No trace rows: the evidence is .gitagent/runs/MSN-0481.json written
+      by gantry verify --record (RULES §3).
+       ADR stamp (2026-12-22, approved in chat): ADR-0061 accept unchanged, ADR-0064 accept and amend, the law edits (delivery globs, REGISTRY-COMMANDS) and the arch baseline raise (delivery 15/347/24 to 23/1140/69; lib -1 line).
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No command is added or dropped; one
+      dependency and commander's -V leave. The delivery baseline rises because
+      the layer now counts code it had missed, not because of a new feature.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 1ec9a3faad495c8d8e7c21f7e8b3fb299472b67157d53f42b8ca3686ab8bd324
+declared_paths:
+  - .gitagent/missions/MSN-0481.delete-commander.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/commands.yaml
+  - .gitagent/registry/dependencies.yaml
+  - .gitagent/runs/MSN-0481.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - TARGET_ARCHITECTURE.yaml
+  - docs/ARCHITECTURE.md
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - docs/cage/session.md
+  - package-lock.json
+  - package.json
+  - packages/opengantry-cage/README.md
+  - packages/opengantry-cage/build.mjs
+  - packages/opengantry-cage/package.json
+  - packages/opengantry-cage/tests/package-shape.test.mjs
+  - packages/opengantry-verify/README.md
+  - packages/opengantry-verify/build.mjs
+  - packages/opengantry-verify/package.json
+  - packages/opengantry-verify/tests/verify-package.test.mjs
+  - scripts/bundle-net-check.mjs
+  - src/cli/commands/cage.ts
+  - src/cli/commands/runtime.ts
+  - src/cli/effect-cli/root.ts
+  - src/cli/flows/cli-options.ts
+  - src/cli/index.ts
+  - src/cli/output/cli-io.ts
+  - src/cli/output/command-boundary.ts
+  - src/cli/output/reporter.ts
+  - src/cli/program-arch.ts
+  - src/cli/program-cage.ts
+  - src/cli/program-ci.ts
+  - src/cli/program-core.ts
+  - src/cli/program-hook.ts
+  - src/cli/program-mcp.ts
+  - src/cli/program-migrate.ts
+  - src/cli/program-mission.ts
+  - src/cli/program-org.ts
+  - src/cli/program-reporter-hook.ts
+  - src/cli/program-workflow.ts
+  - src/cli/program.ts
+  - src/cli/router.ts
+  - src/cli/tests/cli-root.test.ts
+  - src/cli/tests/cli-router.test.ts
+  - src/cli/tests/document-stdout-hook.test.ts
+  - src/cli/tests/init.test.ts
+  - src/cli/tests/registry-surface.test.ts
+  - src/cli/tests/test-shared.ts
+  - src/cli/tests/workflow-cli-flags.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/cases.yaml
+  - test/conformance/golden/argv.invalid-value.fresh-init.json
+  - test/conformance/golden/argv.no-arguments.bare-git.json
+  - test/conformance/golden/argv.unknown-command.bare-git.json
+  - test/conformance/golden/argv.unknown-subcommand.fresh-init.json
+  - test/conformance/golden/help.cage-bin.bare-git.json
+  - test/conformance/golden/help.gantry-admission.bare-git.json
+  - test/conformance/golden/help.gantry-arch-cred.bare-git.json
+  - test/conformance/golden/help.gantry-arch.bare-git.json
+  - test/conformance/golden/help.gantry-cage-guard.bare-git.json
+  - test/conformance/golden/help.gantry-cage.bare-git.json
+  - test/conformance/golden/help.gantry-ci.bare-git.json
+  - test/conformance/golden/help.gantry-contract.bare-git.json
+  - test/conformance/golden/help.gantry-deps.bare-git.json
+  - test/conformance/golden/help.gantry-hook.bare-git.json
+  - test/conformance/golden/help.gantry-ledger.bare-git.json
+  - test/conformance/golden/help.gantry-mcp.bare-git.json
+  - test/conformance/golden/help.gantry-migrate.bare-git.json
+  - test/conformance/golden/help.gantry-mission.bare-git.json
+  - test/conformance/golden/help.gantry-npm.bare-git.json
+  - test/conformance/golden/help.gantry-planner.bare-git.json
+  - test/conformance/golden/help.gantry-policy.bare-git.json
+  - test/conformance/golden/help.gantry-runtime.bare-git.json
+  - test/conformance/golden/help.gantry-upgrade.bare-git.json
+  - test/conformance/golden/help.gantry.bare-git.json
+  - test/conformance/golden/help.verify-bin.bare-git.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0481.delete-commander.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/commands.yaml
+    - .gitagent/registry/dependencies.yaml
+    - .gitagent/runs/MSN-0481.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - TARGET_ARCHITECTURE.yaml
+    - docs/ARCHITECTURE.md
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - docs/cage/session.md
+    - package-lock.json
+    - package.json
+    - packages/opengantry-cage/README.md
+    - packages/opengantry-cage/build.mjs
+    - packages/opengantry-cage/package.json
+    - packages/opengantry-cage/tests/package-shape.test.mjs
+    - packages/opengantry-verify/README.md
+    - packages/opengantry-verify/build.mjs
+    - packages/opengantry-verify/package.json
+    - packages/opengantry-verify/tests/verify-package.test.mjs
+    - scripts/bundle-net-check.mjs
+    - src/cli/commands/cage.ts
+    - src/cli/commands/runtime.ts
+    - src/cli/effect-cli/root.ts
+    - src/cli/flows/cli-options.ts
+    - src/cli/index.ts
+    - src/cli/output/cli-io.ts
+    - src/cli/output/command-boundary.ts
+    - src/cli/output/reporter.ts
+    - src/cli/program-arch.ts
+    - src/cli/program-cage.ts
+    - src/cli/program-ci.ts
+    - src/cli/program-core.ts
+    - src/cli/program-hook.ts
+    - src/cli/program-mcp.ts
+    - src/cli/program-migrate.ts
+    - src/cli/program-mission.ts
+    - src/cli/program-org.ts
+    - src/cli/program-reporter-hook.ts
+    - src/cli/program-workflow.ts
+    - src/cli/program.ts
+    - src/cli/router.ts
+    - src/cli/tests/cli-root.test.ts
+    - src/cli/tests/cli-router.test.ts
+    - src/cli/tests/document-stdout-hook.test.ts
+    - src/cli/tests/init.test.ts
+    - src/cli/tests/registry-surface.test.ts
+    - src/cli/tests/test-shared.ts
+    - src/cli/tests/workflow-cli-flags.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/cases.yaml
+    - test/conformance/golden/argv.invalid-value.fresh-init.json
+    - test/conformance/golden/argv.no-arguments.bare-git.json
+    - test/conformance/golden/argv.unknown-command.bare-git.json
+    - test/conformance/golden/argv.unknown-subcommand.fresh-init.json
+    - test/conformance/golden/help.cage-bin.bare-git.json
+    - test/conformance/golden/help.gantry-admission.bare-git.json
+    - test/conformance/golden/help.gantry-arch-cred.bare-git.json
+    - test/conformance/golden/help.gantry-arch.bare-git.json
+    - test/conformance/golden/help.gantry-cage-guard.bare-git.json
+    - test/conformance/golden/help.gantry-cage.bare-git.json
+    - test/conformance/golden/help.gantry-ci.bare-git.json
+    - test/conformance/golden/help.gantry-contract.bare-git.json
+    - test/conformance/golden/help.gantry-deps.bare-git.json
+    - test/conformance/golden/help.gantry-hook.bare-git.json
+    - test/conformance/golden/help.gantry-ledger.bare-git.json
+    - test/conformance/golden/help.gantry-mcp.bare-git.json
+    - test/conformance/golden/help.gantry-migrate.bare-git.json
+    - test/conformance/golden/help.gantry-mission.bare-git.json
+    - test/conformance/golden/help.gantry-npm.bare-git.json
+    - test/conformance/golden/help.gantry-planner.bare-git.json
+    - test/conformance/golden/help.gantry-policy.bare-git.json
+    - test/conformance/golden/help.gantry-runtime.bare-git.json
+    - test/conformance/golden/help.gantry-upgrade.bare-git.json
+    - test/conformance/golden/help.gantry.bare-git.json
+    - test/conformance/golden/help.verify-bin.bare-git.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+  allow_dynamic_specifiers: true
+contract_sha256: 02e4473e9d95a681eee3a135768e8854b43a8f0300eff597f68ad79343e2b3d5

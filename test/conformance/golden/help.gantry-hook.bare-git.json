@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-hook.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "hook",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Git hook entry points; the tracked .githooks/* scripts call these\n\nUSAGE\n  gantry hook <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  pre-commit       TMVC guard on the staged index (blocks when strict is armed), then an advisory contract import scan\n  pre-push         Reads git's ref lines on stdin; per pushed range: verify --pre-push on changed missions, perimeter advisory, manifest check\n  post-checkout    Creates EXECUTOR_LOG.md from the template on the first checkout of a feature branch\n  install          Arm the strict TMVC pre-commit guard via local git config\n  uninstall        Clear local gantry.tmvcGuardStrict; leave core.hooksPath unchanged\n  status           Show whether strict TMVC pre-commit is armed and which hooks path Git uses\n",
+  "stderr_codes": []
+}

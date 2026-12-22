@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-runtime.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "runtime",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Executor Runtime Contract bootstrap (`.gitagent/planner/RUNTIME.md`)\n\nUSAGE\n  gantry runtime <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  env     Print exportable env for executors (skill TMVC roots, EXECUTOR_LOG path)\n  exec    Run executor command with mission env + telemetry capture\n",
+  "stderr_codes": []
+}

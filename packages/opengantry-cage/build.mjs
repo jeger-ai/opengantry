@@ -3,8 +3,8 @@
 //
 // Layout contract (do not move): packages/cage/src/cage-push-guard.ts resolves the guard entry as
 // `../../../cli/index.js` relative to its own module. In the bundle that module is
-// dist/packages/cage/src/opengantry-cage.js, so the entry must live at dist/cli/index.js. Runtime dependencies stay
-// commander + Node built-ins.
+// dist/packages/cage/src/opengantry-cage.js, so the entry must live at dist/cli/index.js. There are no runtime
+// dependencies, only Node built-ins.
 import { build } from "esbuild";
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -28,7 +28,6 @@ await build({
   platform: "node",
   format: "esm",
   target: "node24",
-  external: ["commander"],
   minifyWhitespace: true,
   minifySyntax: true,
   minifyIdentifiers: false,

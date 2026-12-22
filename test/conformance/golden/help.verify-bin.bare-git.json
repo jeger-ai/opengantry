@@ -1,0 +1,11 @@
+{
+  "id": "help.verify-bin.bare-git",
+  "fixture": "bare-git",
+  "bin": "gantry-verify",
+  "args": [
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Decide whether a change may land, from one contract (verify.yaml or a JSON gate contract), without .gitagent/\n\nUSAGE\n  gantry-verify [flags] [<contract>]\n\nARGUMENTS\n  contract string    verify.yaml (default) or a JSON gate contract (gate.json) (optional)\n\nFLAGS\n  --base string                       base commit (required for a committed contract)\n  --worktree                          include uncommitted and untracked work (check before committing)\n  --quick                             skip heavy checks\n  --baseline                          at the base, record which checks already fail\n  --baseline-file string              baseline file (default verify-baseline.json beside the contract)\n  --check-result string               pass only if that result passed in a full run for this HEAD, base and contract\n  --out string                        write the result to <file>: opengantry.verify-result.v2 when the contract has a dependencies policy, else opengantry.verify-result.v1\n  --criticality-record string         write the criticality classifier's input (it holds the diff) and verdict to <dir>\n  --sign [=string]                    With --out: sign the result with the git signing key, or `keyless` with Sigstore through the CI's OIDC identity (network)\n  --allowed-signers string            With --check-result: also require a good signature by a key in this ssh-keygen allowed-signers file\n  --certificate-identity string       With --check-result: also require a keyless signature whose certificate identity (workflow URI or email) matches\n  --certificate-oidc-issuer string    With --certificate-identity: the identity's OIDC issuer (default https://token.actions.githubusercontent.com)\n  --json                              Print the result (or the baseline, or the check) as JSON on stdout\n  --format string                     text (default) | json | sarif | junit\n\nGLOBAL FLAGS\n  --help, -h       Show help information\n  --version, -v    Show version information\n",
+  "stderr_codes": []
+}

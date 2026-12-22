@@ -49,9 +49,11 @@ layers:
   - id: delivery
     globs:
       - src/cli/index.ts
-      - src/cli/program.ts
-      - src/cli/program-*.ts
+      - src/cli/effect-cli/**
+      - src/cli/exit.ts
       - src/cli/cage-bin.ts
+      - src/cli/verify-bin.ts
+      - src/cli/verify-lib.ts
       - src/cli/kernel.ts
 rules:
   - id: RULE-CORE-NO-FS
@@ -307,9 +309,9 @@ rules:
   - id: REGISTRY-COMMANDS
     kind: registry
     # MSN-0475 (#400 S5.1): effect/cli commands are Command.make("<name>", ...) under src/cli/effect-cli/.
-    patterns: ['\.command\("([a-z][a-z-]*)"', 'Command\.make\("([a-z][a-z-]*)"']
+    patterns: ['Command\.make\("([a-z][a-z-]*)"']
     registries: [.gitagent/registry/commands.yaml]
-    applies_to: ["src/cli/program*.ts", "src/cli/commands/**", "src/cli/cage-bin.ts", "src/cli/effect-cli/**"]
+    applies_to: ["src/cli/effect-cli/**"]
   - id: REGISTRY-MCP-TOOLS
     kind: registry
     patterns: ['"(gxt_[a-z_]+)"']

@@ -98,7 +98,6 @@ const cageOptions = () => ({
   platform: "node",
   format: "esm",
   target: "node24",
-  external: ["commander"],
   minifyWhitespace: true,
   minifySyntax: true,
   minifyIdentifiers: false,
@@ -122,7 +121,7 @@ const verifyOptions = () => ({
   platform: "node",
   format: "esm",
   target: "node24",
-  external: ["commander", "sigstore"],
+  external: ["sigstore"],
   minifyWhitespace: true,
   minifySyntax: true,
   minifyIdentifiers: true,
@@ -155,7 +154,7 @@ export const BUNDLES = {
     outfile: "opengantry-cage.js",
     shippedDir: path.join(cagePkg, "dist", "packages", "cage", "src"),
     shippedFiles: () => ["opengantry-cage.js"],
-    /** The file a user runs as `gantry-cage` (resolves commander from the repository node_modules). */
+    /** The file a user runs as `gantry-cage`. */
     bin: path.join(cagePkg, "dist", "cli", "index.js"),
   },
   verify: {
@@ -339,7 +338,7 @@ export async function checkBundle(name, { probe = false, keep = false } = {}) {
 }
 
 /**
- * Make a temp output dir runnable: its externals (commander, zod, sigstore) resolve through a node_modules symlink to
+ * Make a temp output dir runnable: its external (sigstore) resolves through a node_modules symlink to
  * the repository's. rmSync on the dir removes the link, not its target.
  */
 export function linkNodeModules(dir) {

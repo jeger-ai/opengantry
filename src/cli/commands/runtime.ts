@@ -24,7 +24,7 @@ export interface RuntimeEnvCliOptions {
   aider?: boolean;
 }
 
-/** `gantry runtime exec` as Commander parses it: the argv after `--`, --timeout-ms as text, `stream: false` for --no-stream. */
+/** `gantry runtime exec` as the CLI parses it: the argv after `--`, --timeout-ms as text, `stream: false` for --no-stream. */
 export interface RuntimeExecCliOptions {
   mission: string;
   workerCommand: string[];

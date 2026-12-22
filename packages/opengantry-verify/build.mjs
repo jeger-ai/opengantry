@@ -1,7 +1,7 @@
 // Build the slim @jeger-ai/opengantry-verify package (ADR-0051): one ESM bundle per entry with shared chunks, the CLI's
 // own `gantry-verify` bin (src/cli/verify-bin.ts) and the library API (src/cli/verify-lib.ts), plus the library's type
-// declarations. Third-party modules are inlined except commander (the bin's parser) and sigstore (loaded only by
-// `--sign keyless` and `--certificate-identity`, ADR-0055), which stay runtime dependencies.
+// declarations. Third-party modules are inlined except sigstore (loaded only by
+// `--sign keyless` and `--certificate-identity`, ADR-0055), which stays a runtime dependency.
 import { build } from "esbuild";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -30,7 +30,7 @@ await build({
   platform: "node",
   format: "esm",
   target: "node24",
-  external: ["commander", "sigstore"],
+  external: ["sigstore"],
   minifyWhitespace: true,
   minifySyntax: true,
   // Short local names keep the bundle, with effect/cli in it, under the signed size budgets (MSN-0480, owner decision);

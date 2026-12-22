@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-upgrade.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "upgrade",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Plan or apply substrate upgrades from the installed gantry package (Tier-3)\n\nUSAGE\n  gantry upgrade <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  plan     Preview upgrade file changes; with --stage, write the staging dir and draft the upgrade mission\n  apply    Apply a Teacher-signed upgrade mission after hash verification\n",
+  "stderr_codes": []
+}

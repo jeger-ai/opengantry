@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-policy.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "policy",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Org policy floor (ADR-0042)\n\nUSAGE\n  gantry policy <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  pull      Fetch and pin org policy bundle\n  status    Show effective org policy\n  diff      Compare local config to org floor\n",
+  "stderr_codes": []
+}
