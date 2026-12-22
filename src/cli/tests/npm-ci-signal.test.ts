@@ -8,7 +8,7 @@ import https from "node:https";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { makeCert, makeRepo, npmTarball, npmTarHold, type Cert, type Pkg } from "./npm-ci-fixtures.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");

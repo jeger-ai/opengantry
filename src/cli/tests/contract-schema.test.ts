@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
@@ -6,10 +8,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { contractSha256 } from "#missions/contract/contract-hash.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { computeGaps } from "#missions/interrogate/gaps.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { parseMissionFile } from "#missions/mission/parser.js";
 import type { MissionContract } from "#core/contract-types.js";
 import { copyMissionSchema, writeManifest } from "./test-fixtures.js";
@@ -94,9 +96,9 @@ test("mission schema: missions without a contract keep contract null (backwards 
   assert.equal(mission.contractSha256, null);
 });
 
-test("interrogation gaps: contract tmvc_roots satisfy the empty-skill-roots boundary finding", () => {
+test("interrogation gaps: contract tmvc_roots satisfy the empty-skill-roots boundary finding", async () => {
   const dest = scaffold();
-  const manifest = loadManifest(dest);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   const base = {
     root: dest,
     manifest,

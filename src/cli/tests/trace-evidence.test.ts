@@ -1,3 +1,4 @@
+import { gitOutput } from "./test-git.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
@@ -6,7 +7,6 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { execFileSync, execSync } from "node:child_process";
-import { gitDiffNameOnlySinceCommit } from "#git/git.js";
 import { parseBlamePorcelainByLine, UNCOMMITTED_BLAME_COMMIT, verifyTraceEvidenceFreshness } from "#missions/trace-evidence.js";
 import { verifyTraceRows } from "#missions/trace-quote.js";
 import { copyMissionSchema, gitInitCommit, writeManifest, writeSkillsForManifest } from "./test-fixtures.js";
@@ -95,19 +95,7 @@ test("verifyTraceEvidenceFreshness: committed quote with no TMVC drift passes", 
     resolved,
   ), bridgePlatform());
   assert.equal(result.failures.length, 0);
-  const diff = gitDiffNameOnlySinceCommit(dest, head, ["src/app/"]);
-  assert.equal(diff.ok, true);
-  if (diff.ok) assert.equal(diff.paths.length, 0);
-});
-
-test("gitDiffNameOnlySinceCommit: bogus commit returns ok false", () => {
-  const ogRoot = process.cwd();
-  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-diff-bogus-"));
-  writeMiniRepoWithTmvc(dest, ogRoot);
-  gitInitCommit(dest, "[MSN-0999] init", TEACHER);
-  const bogusCommit = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
-  const diff = gitDiffNameOnlySinceCommit(dest, bogusCommit, ["src/app/"]);
-  assert.equal(diff.ok, false);
+  assert.equal(gitOutput(dest, ["diff", "--name-only", head, "--", "src/app/"]), "");
 });
 
 test("verifyTraceEvidenceFreshness: TMVC edit after attestation is STALE", () => {

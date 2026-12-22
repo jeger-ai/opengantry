@@ -10,7 +10,7 @@ import { runRecordDigest, type RunRecord } from "#core/run-record.js";
 import { verifyLedgerChain } from "#plane/ledger-chain.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { PlatformSyncLive } from "#git/platform.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { runVerifyCore } from "../flows/verify-run.js";
 import { runLedgerAppend } from "../commands/ledger.js";
 import {

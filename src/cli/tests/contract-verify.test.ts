@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
@@ -7,9 +9,9 @@ import os from "node:os";
 import path from "node:path";
 import { execSync } from "node:child_process";
 import { contractSha256 } from "#missions/contract/contract-hash.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { parseMissionFile } from "#missions/mission/parser.js";
 import { REL_PLANNER_ALLOWLIST } from "#missions/planner-identity.js";
 import type { MissionContract } from "#core/contract-types.js";
@@ -50,8 +52,8 @@ function scaffold(contract: MissionContract | null, files: Record<string, string
   return dest;
 }
 
-function runPhase(dest: string) {
-  const manifest = loadManifest(dest);
+async function runPhase(dest: string) {
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   const mission = runBridgeSync(parseMissionFile(dest, MISSION_REL), bridgePlatform());
   return runBridgeSync(evaluateContractPhase({
     root: dest,
@@ -64,25 +66,25 @@ function runPhase(dest: string) {
   }), bridgePlatform());
 }
 
-test("verify contract: mission without contract passes as skipped", () => {
+test("verify contract: mission without contract passes as skipped", async () => {
   const dest = scaffold(null);
-  assert.deepEqual(runPhase(dest), { kind: "ok", skipped: true });
+  assert.deepEqual(await runPhase(dest), { kind: "ok", skipped: true });
 });
 
-test("verify contract: sealed contract with clean cage passes", () => {
+test("verify contract: sealed contract with clean cage passes", async () => {
   const dest = scaffold(
     { tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] },
     { "src/ui/a.ts": `import React from "react";\nimport { b } from "./b.js";\n`, "src/ui/b.ts": "export const b = 1;\n" },
   );
-  assert.deepEqual(runPhase(dest), { kind: "ok", skipped: false });
+  assert.deepEqual(await runPhase(dest), { kind: "ok", skipped: false });
 });
 
-test("verify contract: banned import in cage fails GXT_CONTRACT_IMPORT_BANNED with file/line findings", () => {
+test("verify contract: banned import in cage fails GXT_CONTRACT_IMPORT_BANNED with file/line findings", async () => {
   const dest = scaffold(
     { tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] },
     { "src/ui/a.ts": `import React from "react";\nimport { PrismaClient } from "prisma/client";\n` },
   );
-  const r = runPhase(dest);
+  const r = await runPhase(dest);
   assert.equal(r.kind, "fail");
   if (r.kind !== "fail") return;
   assert.equal(r.failure.code, GXT_ERROR.CONTRACT_IMPORT_BANNED);
@@ -91,51 +93,51 @@ test("verify contract: banned import in cage fails GXT_CONTRACT_IMPORT_BANNED wi
   assert.equal(r.failure.findings?.[0]?.failed_gate, "contract");
 });
 
-test("verify contract: relative import into a forbidden zone fails GXT_CONTRACT_SCOPE_ESCAPE", () => {
+test("verify contract: relative import into a forbidden zone fails GXT_CONTRACT_SCOPE_ESCAPE", async () => {
   const dest = scaffold(
     { tmvc_roots: ["src/ui/"] },
     { "src/ui/a.ts": `import { db } from "../db/client.js";\n`, "src/db/client.ts": "export const db = 1;\n" },
   );
-  const r = runPhase(dest);
+  const r = await runPhase(dest);
   assert.equal(r.kind, "fail");
   if (r.kind === "fail") assert.equal(r.failure.code, GXT_ERROR.CONTRACT_SCOPE_ESCAPE);
 });
 
-test("verify contract: contract edited after Planner stamp (hash re-sealed locally) fails GXT_CONTRACT_TAMPERED", () => {
+test("verify contract: contract edited after Planner stamp (hash re-sealed locally) fails GXT_CONTRACT_TAMPERED", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] });
   // Executor widens the cage and recomputes the hash — the stamp blob still holds the original.
   fs.writeFileSync(path.join(dest, MISSION_REL), missionYaml({ tmvc_roots: ["src/"] }), "utf8");
-  const r = runPhase(dest);
+  const r = await runPhase(dest);
   assert.equal(r.kind, "fail");
   if (r.kind !== "fail") return;
   assert.equal(r.failure.code, GXT_ERROR.CONTRACT_TAMPERED);
   assert.match(r.failure.message, /contract changed after Planner stamp/);
 });
 
-test("verify contract: contract removed after Planner stamp fails GXT_CONTRACT_TAMPERED", () => {
+test("verify contract: contract removed after Planner stamp fails GXT_CONTRACT_TAMPERED", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"] });
   fs.writeFileSync(path.join(dest, MISSION_REL), missionYaml(null), "utf8");
-  const r = runPhase(dest);
+  const r = await runPhase(dest);
   assert.equal(r.kind, "fail");
   if (r.kind === "fail") assert.match(r.failure.message, /removed after Planner stamp/);
 });
 
-test("verify contract: contract added after Planner stamp fails GXT_CONTRACT_TAMPERED", () => {
+test("verify contract: contract added after Planner stamp fails GXT_CONTRACT_TAMPERED", async () => {
   const dest = scaffold(null);
   fs.writeFileSync(path.join(dest, MISSION_REL), missionYaml({ tmvc_roots: ["src/ui/"] }), "utf8");
-  const r = runPhase(dest);
+  const r = await runPhase(dest);
   assert.equal(r.kind, "fail");
   if (r.kind === "fail") assert.match(r.failure.message, /added after Planner stamp/);
 });
 
-test("verify contract: a newer Planner stamp re-seals a changed contract", () => {
+test("verify contract: a newer Planner stamp re-seals a changed contract", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"] });
   fs.writeFileSync(path.join(dest, MISSION_REL), missionYaml({ tmvc_roots: ["src/ui/", "src/shared/"] }), "utf8");
   execSync("git add -A", { cwd: dest, stdio: "pipe" });
   execSync(`git -C "${dest}" commit -q -m "[${MSN}] Legislate widened contract" --author="Planner <${PLANNER}>"`, {
     stdio: "pipe",
   });
-  assert.deepEqual(runPhase(dest), { kind: "ok", skipped: false });
+  assert.deepEqual(await runPhase(dest), { kind: "ok", skipped: false });
 });
 
 test("verify contract: stampedContractDigest ignores key order in the stamped blob", () => {

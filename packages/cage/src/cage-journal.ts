@@ -5,10 +5,8 @@ import { Clock, Effect } from "effect";
 import crypto from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { runBridgeSync } from "#core/run-bridge.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { FsService, GitService, ProcService, type FsError } from "#git/services.js";
 import { trustedCageGit } from "./cage-host-git.js";
 import { errorMessage } from "#core/user-error.js";
@@ -97,14 +95,6 @@ export interface CageJournal {
   replaceBaseline(baseline: CageSnapshot): Effect.Effect<void, FsError, FsService>;
   /** Clean shutdown: the session restored everything it had to, so the journal is no longer needed. */
   dispose: Effect.Effect<void, FsError, FsService>;
-}
-
-/** {@link CageJournal} with synchronous steps, for the callers that are not ported yet. */
-export interface CageJournalHandle {
-  dir: string;
-  refreshPids(childPid: number | null): void;
-  replaceBaseline(baseline: CageSnapshot): void;
-  dispose(): void;
 }
 
 export interface CageRecovery {
@@ -427,30 +417,4 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
     yield* (yield* FsService).remove(dir, { recursive: true });
     return { journalDir: dir, previousPid: m.wrapper.pid, startedAt: m.started_at, restored, orphansKilled };
   });
-}
-
-// The sync forms stay for the tests (as S3.7a kept the loaders' sync names).
-
-export function resolveCageJournalDir(root: string): string {
-  return runBridgeSync(resolveCageJournalDirEffect(root), bridgePlatform());
-}
-
-export function writeCageJournal(
-  dir: string,
-  root: string,
-  baseline: CageSnapshot,
-  overrides: readonly string[],
-  opts: { lockDeps?: boolean; allowOnly?: readonly string[] } = {},
-): CageJournalHandle {
-  const journal = runBridgeSync(writeCageJournalEffect(dir, root, baseline, overrides, opts), bridgePlatform());
-  return {
-    dir,
-    refreshPids: (childPid) => runBridgeSync(journal.refreshPids(childPid), bridgePlatform()),
-    replaceBaseline: (next) => runBridgeSync(journal.replaceBaseline(next), bridgePlatform()),
-    dispose: () => runBridgeSync(journal.dispose, bridgePlatform()),
-  };
-}
-
-export function recoverCageJournal(root: string, dir: string, snap: CageSnapshotOptions): CageRecovery | null {
-  return runBridgeSync(recoverCageJournalEffect(root, dir, snap), bridgePlatform());
 }

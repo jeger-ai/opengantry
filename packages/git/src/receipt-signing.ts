@@ -1,14 +1,10 @@
 // MSN-0419 (#400 S2.2): ssh-keygen and gpg run through ProcService, and each signing or verification call keeps its
-// temp files in one mkdtempScoped directory (0700) that the scope removes, on failure too. The scope and the runs
-// that use it sit in one runBridgeSync (ADR-0064 §4a: a scoped resource may not span a bridge).
+// temp files in one mkdtempScoped directory (0700) that the scope removes, on failure too.
 import os from "node:os";
 import path from "node:path";
 import { Effect } from "effect";
 
 import { canonicalJson } from "#core/canonical-json.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "./bridge-platform.js";
-import { gitConfigGet } from "./git.js";
 import { FsService, type FsError, GitService, type ProcBroken, ProcService } from "./services.js";
 
 export type ReceiptSignatureKind = "ssh" | "gpg" | "none";
@@ -33,14 +29,6 @@ const utf8 = (b: Uint8Array): string => Buffer.from(b.buffer, b.byteOffset, b.by
 
 type Platformed<A> = Effect.Effect<A, ProcBroken | FsError, FsService | ProcService>;
 
-/**
- * Run `f` with a fresh temp directory, removed when it ends. A run that did not reach an exit code is `fallback`, as a
- * failed spawnSync was; a file error throws, as fs did.
- */
-function withTempDir<A>(prefix: string, fallback: A, f: (dir: string, fs: FsService["Service"], proc: ProcService["Service"]) => Platformed<A>): A {
-  return runBridgeSync(inTempDir(prefix, fallback, f), bridgePlatform());
-}
-
 /** `f` in a scoped temp directory; a run that broke is the fallback, as a failed spawnSync was in 4.x. */
 function inTempDir<A>(prefix: string, fallback: A, f: (dir: string, fs: FsService["Service"], proc: ProcService["Service"]) => Platformed<A>): Effect.Effect<A, FsError, FsService | ProcService> {
   return Effect.scoped(
@@ -59,16 +47,6 @@ function expandHome(value: string): string {
     return path.join(os.homedir(), value.slice(2));
   }
   return value;
-}
-
-function resolveSigningFormat(repoRoot: string): "ssh" | "gpg" {
-  const fmt = gitConfigGet(repoRoot, "gpg.format")?.toLowerCase();
-  return fmt === "ssh" ? "ssh" : "gpg";
-}
-
-function resolveSigningKey(repoRoot: string): string | null {
-  const key = gitConfigGet(repoRoot, "user.signingkey");
-  return key?.trim() ? key.trim() : null;
 }
 
 /** A key file named by `user.signingkey`: `~/` is home, a relative path is relative to the repository, as git reads it. */
@@ -102,25 +80,21 @@ function sshSignIn(dir: string, fs: FsService["Service"], proc: ProcService["Ser
   });
 }
 
-function sshSign(keyFile: string, namespace: string, message: string): Buffer | null {
-  return withTempDir("gxt-sign-", null, (dir, fs, proc) => sshSignIn(dir, fs, proc, keyFile, namespace, message));
-}
-
 /**
  * An armored SSH signature over `message` for `namespace` with the git signing key, as git signs commits: `gpg.format`
  * ssh, `user.signingkey` a key file (a `.pub` signs through ssh-agent) or a `key::` literal. Null when not configured
  * or signing fails. The break-glass note uses it (MSN-0385).
  */
-export function sshSignWithGitKey(repoRoot: string, message: string, namespace: string): string | null {
-  const signingKey = resolveSigningKey(repoRoot);
-  if (!signingKey || resolveSigningFormat(repoRoot) !== "ssh") return null;
-  if (!signingKey.startsWith("key::")) return sshSign(signingKeyFile(repoRoot, signingKey), namespace, message)?.toString("utf8") ?? null;
-  return withTempDir("gxt-signing-key-", null, (dir, fs, proc) => {
-    const keyFile = path.join(dir, "signing-key.pub");
-    return fs.writeAtomic(keyFile, `${signingKey.slice("key::".length)}\n`, { mode: 0o600 }).pipe(
-      Effect.andThen(sshSignIn(dir, fs, proc, keyFile, namespace, message)),
-      Effect.map((sig) => sig?.toString("utf8") ?? null),
-    );
+export function sshSignWithGitKey(repoRoot: string, message: string, namespace: string): Effect.Effect<string | null, FsError, GitService | FsService | ProcService> {
+  return Effect.gen(function* () {
+    const signingKey = yield* configGet(repoRoot, "user.signingkey");
+    if (!signingKey || (yield* configGet(repoRoot, "gpg.format"))?.toLowerCase() !== "ssh") return null;
+    const sig = yield* inTempDir("gxt-sign-", null, (dir, fs, proc) => {
+      if (!signingKey.startsWith("key::")) return sshSignIn(dir, fs, proc, signingKeyFile(repoRoot, signingKey), namespace, message);
+      const keyFile = path.join(dir, "signing-key.pub");
+      return Effect.andThen(fs.writeAtomic(keyFile, `${signingKey.slice("key::".length)}\n`, { mode: 0o600 }), sshSignIn(dir, fs, proc, keyFile, namespace, message));
+    });
+    return sig?.toString("utf8") ?? null;
   });
 }
 
@@ -130,7 +104,7 @@ export function canonicalReceiptUtf8(signed: object): string {
   return canonicalJson(body);
 }
 
-/** `git config --get key`, trimmed; null when unset, empty or the run broke (as gitConfigGet). */
+/** `git config --get key`, trimmed; null when unset, empty or the run broke. */
 function configGet(repoRoot: string, key: string): Effect.Effect<string | null, never, GitService> {
   return Effect.flatMap(Effect.service(GitService), (git) => git.run(repoRoot, ["config", "--get", key])).pipe(
     Effect.map((r) => (r.ok && r.stdout.trim() ? r.stdout.trim() : null)),
@@ -144,10 +118,7 @@ const orFallback = <A, B>(fallback: B) => (run: Effect.Effect<A, ProcBroken | Fs
   // eslint-disable-next-line no-restricted-syntax -- refusal-ok: ProcBroken is a service failure, not a refusal; a failed spawnSync was the fallback in 4.x
   run.pipe(Effect.catchTag("ProcBroken", () => Effect.succeed(fallback)));
 
-/**
- * The signature {@link signReceiptMessage} returns, as an Effect for ported callers (MSN-0446): the same steps, temp
- * directory and fallbacks.
- */
+/** A signature over `message` with the git signing key, ssh or gpg; null when none is configured or signing fails. */
 export function signReceiptMessageEffect(
   repoRoot: string,
   message: string,
@@ -190,23 +161,10 @@ export function signReceiptMessageEffect(
   });
 }
 
-export function signReceiptMessage(repoRoot: string, message: string, payloadEncoding: ReceiptPayloadEncoding): ReceiptSignature | null {
-  return runBridgeSync(signReceiptMessageEffect(repoRoot, message, payloadEncoding), bridgePlatform());
-}
-
 /**
  * Verify a signature against an allowed-signers file (a team's or CI's list, `ssh-keygen` ALLOWED SIGNERS format)
  * instead of the local signing key, and name the signer. SSH only: other kinds report `unknown`.
  */
-export function verifySignatureWithAllowedSigners(
-  message: string,
-  signature: ReceiptSignature,
-  allowedSignersFile: string,
-): { status: ReceiptSignatureVerifyStatus; principal: string | null } {
-  return runBridgeSync(verifySignatureWithAllowedSignersEffect(message, signature, allowedSignersFile), bridgePlatform());
-}
-
-/** {@link verifySignatureWithAllowedSigners} as an Effect over FsService and ProcService (MSN-0450, #400 S3.2c). */
 export function verifySignatureWithAllowedSignersEffect(
   message: string,
   signature: ReceiptSignature,

@@ -3,14 +3,11 @@ import { trustedCageGit } from "./cage-host-git.js";
 import fs from "node:fs";
 import path from "node:path";
 import { toPosixRel } from "#core/posix-path.js";
-import { LAW_FILES, readLawFile } from "#core/law-file.js";
 import { parseManifestSource } from "#core/manifest.js";
-import { workingTreeReader } from "#git/repo-text.js";
+import { readLawFileAtEffect } from "#git/repo-text.js";
 import { GitService, type FsService, type ProcService } from "#git/services.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import type { Manifest } from "#core/manifest.js";
 import { judgePath, pathLaw, type PathEffect, type PathLaw, type PathLawRule } from "#core/path-law.js";
 import { SECRET_ENV_EXCEPT, SECRET_ENV_PATTERNS } from "#core/secret-paths.js";
@@ -276,10 +273,12 @@ export function cageManifestZones(manifest: Manifest): string[] {
  * Zones from the working-tree manifest when one exists. An unreadable or invalid manifest throws
  * so cage fails closed before the wrapped command runs.
  */
-function manifestZones(root: string): string[] {
-  const source = readLawFile(LAW_FILES.manifest, workingTreeReader(root));
-  return source ? cageManifestZones(parseManifestSource(source)) : [];
-}
+const manifestZones = (root: string): Effect.Effect<string[], Refusal, FsService> =>
+  readLawFileAtEffect(root, "manifest").pipe(
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a refusal stays one; a manifest that cannot be read stops the run with its file error
+    Effect.catch((e) => (isRefusal(e) ? Effect.fail(e) : Effect.die(e))),
+    Effect.flatMap((source) => cageSyncStep(() => (source ? cageManifestZones(parseManifestSource(source)) : []))),
+  );
 
 /** `rel` equals `base` or lies inside it. */
 function underPath(rel: string, base: string): boolean {
@@ -429,18 +428,13 @@ export type CagePlanIo = GitService | ProcService | FsService;
 export function buildCagePlanEffect(givenRoot: string, opts: CagePlanOptions & { overrides?: readonly string[] } = {}): Effect.Effect<CagePlan, Refusal, CagePlanIo> {
   return Effect.gen(function* () {
     const root = canonicalCageRoot(givenRoot);
-    const zones = yield* cageSyncStep(() => manifestZones(root));
+    const zones = yield* manifestZones(root);
     const config = yield* loadCageConfigEffect(root);
     const inputs = { zones, config, configCommitted: config.present ? yield* cageConfigCommittedEffect(root) : null };
     const plan = yield* assembleCagePlan(root, inputs, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
     plan.overrides = yield* cageSyncStep(() => validateOverrides(plan, opts.overrides ?? []));
     return plan;
   });
-}
-
-/** {@link buildCagePlanEffect} for the CLI and setup steps; a refusal throws as before. */
-export function buildCagePlan(givenRoot: string, opts: CagePlanOptions & { overrides?: readonly string[] } = {}): CagePlan {
-  return runBridgeSync(buildCagePlanEffect(givenRoot, opts), bridgePlatform());
 }
 
 interface SerializedCagePlan {

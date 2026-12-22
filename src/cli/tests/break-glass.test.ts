@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import { ENV_BYPASS_SECRET, isBypassSecretAuthorized } from "#missions/break-glass.js";
 import { execFileSync } from "node:child_process";
-import { gitChildEnv } from "#git/git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { gitInitCommit, writeBypassAnchor } from "./test-fixtures.js";
 
 // MSN-0381: the anchor is read from the trusted base commit, so the fixture commits it (a working-tree anchor in a

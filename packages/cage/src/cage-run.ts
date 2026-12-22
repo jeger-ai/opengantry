@@ -1,12 +1,9 @@
 import { Effect, type Scope } from "effect";
-import { runBridgePromise } from "#core/run-bridge.js";
 import type { Refusal } from "#core/refusal.js";
-import { CagePlatformLive } from "#git/platform.js";
-import type { FsError, FsService, GitService, ProcService } from "#git/services.js";
+import { type FsError, type FsService, GitService, type ProcService } from "#git/services.js";
 import { hostCageLock, trustedCageGit } from "./cage-host-git.js";
 import fs from "node:fs";
 import path from "node:path";
-import { getRepoRoot } from "#git/git.js";
 import {
   CAGE_JOURNAL_PID_REFRESH_MIN_MS,
   recoverCageJournalEffect,
@@ -17,7 +14,7 @@ import {
 } from "./cage-journal.js";
 import { buildCageReport, type CageReport } from "./cage-report.js";
 import { resolveCageChangesEffect, restoredGitignore, type CageResolvedChange } from "./cage-revert.js";
-import { buildCagePlanEffect, canonicalCageRoot, type CagePlan, type CageScope } from "./cage-rules.js";
+import { buildCagePlanEffect, cageSyncStep, canonicalCageRoot, type CagePlan, type CageScope } from "./cage-rules.js";
 import { assertCageScopeGitRoot, cageScopeIndex, type CageScopeIo } from "./cage-scope.js";
 import {
   CAGE_MAX_SCAN_BYTES,
@@ -92,14 +89,13 @@ export interface CageRunOptions {
 }
 
 /** Zero-config root: the enclosing git work tree when there is one, otherwise the directory itself. */
-export function resolveCageRoot(cwd: string): string {
-  const host = trustedCageGit(cwd);
-  if (host) return host.root;
-  try {
-    return canonicalCageRoot(getRepoRoot(cwd));
-  } catch {
-    return canonicalCageRoot(cwd);
-  }
+export function resolveCageRoot(cwd: string): Effect.Effect<string, Refusal, GitService> {
+  return Effect.gen(function* () {
+    const host = yield* cageSyncStep(() => trustedCageGit(cwd));
+    if (host) return host.root;
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a directory outside a repository is its own root
+    return canonicalCageRoot(yield* Effect.orElseSucceed((yield* GitService).repoRoot(cwd), () => cwd));
+  });
 }
 
 function countRefusedPushes(log: CageSessionLog | null): number {
@@ -127,12 +123,12 @@ interface CageSettings {
   snap: CageSnapshotOptions;
 }
 
-function resolveSettings(opts: CageRunOptions): CageSettings {
+function resolveSettings(opts: CageRunOptions, root: string): CageSettings {
   const cwd = path.resolve(opts.cwd ?? process.cwd());
   const reportOnly = opts.reportOnly === true;
   return {
     cwd,
-    root: resolveCageRoot(cwd),
+    root,
     reportOnly,
     watch: opts.watch !== false && !reportOnly,
     intervalMs: opts.watchIntervalMs ?? CAGE_DEFAULT_WATCH_INTERVAL_MS,
@@ -247,14 +243,9 @@ export function runCageEffect(opts: CageRunOptions): Effect.Effect<CageReport, R
   return Effect.scoped(Effect.andThen(hostCageLock(opts.cwd ?? process.cwd()), cageSession(opts)));
 }
 
-/** {@link runCageEffect} for the CLI and the tests. */
-export async function runCage(opts: CageRunOptions): Promise<CageReport> {
-  return runBridgePromise(runCageEffect(opts), CagePlatformLive);
-}
-
 function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | FsError, ProcService | FsService | GitService | Scope.Scope> {
   return Effect.gen(function* () {
-    const s = resolveSettings(opts);
+    const s = resolveSettings(opts, yield* resolveCageRoot(path.resolve(opts.cwd ?? process.cwd())));
     // A journal left by an interrupted session is recovered first: orphans killed, baseline restored,
     // journal cleared. A corrupt journal or a still-running session fails closed before anything spawns.
     const journalDir = yield* resolveCageJournalDirEffect(s.root);

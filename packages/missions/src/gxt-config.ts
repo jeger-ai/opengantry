@@ -3,8 +3,6 @@ import { parseGxtConfigSource, resolveFlightTelemetryBodyMode, resolveLedgerMode
 import type { PolicyConfigFloor } from "#plane/policy-types.js";
 import { Effect } from "effect";
 import type { Refusal } from "#core/refusal.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { readLawFileAtEffect } from "#git/repo-text.js";
 import type { FsError, FsService } from "#git/services.js";
 
@@ -16,19 +14,9 @@ export function loadGxtConfigEffect(root: string): Effect.Effect<GxtConfig, FsEr
   return Effect.flatMap(readLawFileAtEffect(root, "config"), (source) => (source ? Effect.sync(() => parseGxtConfigSource(source)) : Effect.succeed({})));
 }
 
-/** The sync form stays for unported callers until S5/S6 (owner decision, MSN-0461). */
-export function loadGxtConfig(root: string): GxtConfig {
-  return runBridgeSync(loadGxtConfigEffect(root), bridgePlatform());
-}
-
 /** The local config as the floor the org policy tightens (plane compares it with `configFloorViolations`). */
 export function localConfigFloorEffect(root: string): Effect.Effect<PolicyConfigFloor, FsError | Refusal, FsService> {
   return Effect.map(loadGxtConfigEffect(root), floorOf);
-}
-
-/** The sync form stays for the unported policy command and legislate warning (MSN-0464). */
-export function localConfigFloor(root: string): PolicyConfigFloor {
-  return floorOf(loadGxtConfig(root));
 }
 
 function floorOf(config: GxtConfig): PolicyConfigFloor {

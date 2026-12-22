@@ -6,10 +6,10 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { runLegislate } from "../flows/legislate.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { execSync } from "node:child_process";
 import { findForbiddenZoneHits } from "#missions/legislate/legislate-forbidden-zone.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { stableFindingId } from "#core/interrogation.js";
 import { echoOkInterrogation } from "./test-fixtures.js";
 test("legislate: writes next YAML mission under .gitagent/missions/", async () => {
@@ -303,7 +303,7 @@ test("legislate: --gate-command preserves spaces in complex command", async () =
 });
 
 test("findForbiddenZoneHits: flags intent paths in skill forbidden_zones", async () => {
-  const manifest = loadManifest(getRepoRoot());
+  const manifest = await runTest(loadManifestEffect(getRepoRoot()), PlatformLive);
   const hits = findForbiddenZoneHits(
     manifest,
     "gantry",

@@ -3,10 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { toPosixRel } from "#core/posix-path.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import type { GitService } from "#git/services.js";
 import { GANTRY_STATE_HOME_REL, SECRET_ANYWHERE_PATTERNS, SECRET_HOME_PATTERNS } from "#core/secret-paths.js";
 import { CAGE_CONFIG_FILE, normalizeCageRelPath, type CageProtectEntry } from "./cage-config.js";
@@ -147,11 +145,6 @@ export function suggestCageRulesEffect(givenRoot: string): Effect.Effect<CageSug
     const suggestions = all.filter((s) => !isCovered(plan, s)).sort((a, b) => byCodePoint(a.value, b.value) || byCodePoint(a.kind, b.kind));
     return { root, suggestions, already_covered: all.length - suggestions.length };
   });
-}
-
-/** {@link suggestCageRulesEffect} for the CLI; a refusal throws as before. */
-export function suggestCageRules(givenRoot: string): CageSuggestResult {
-  return runBridgeSync(suggestCageRulesEffect(givenRoot), bridgePlatform());
 }
 
 /** `.cage.yaml` text for the suggestions: one reason comment per entry; parses with the cage loader. */
@@ -307,9 +300,4 @@ export function cageAgentPolicyEffect(givenRoot: string, agent: string | undefin
     const fragment = { permissions: { deny: sorted(deny) }, sandbox: opts.strictNetwork === true ? { ...sandbox, network: { strictAllowlist: true } } : sandbox };
     return `${JSON.stringify(fragment, null, 2)}\n`;
   });
-}
-
-/** {@link cageAgentPolicyEffect} for the CLI; a refusal throws as before. */
-export function cageAgentPolicy(givenRoot: string, agent: string | undefined, forbiddenPaths: readonly string[] = [], env: NodeJS.ProcessEnv = process.env, opts: { strictNetwork?: boolean } = {}): string {
-  return runBridgeSync(cageAgentPolicyEffect(givenRoot, agent, forbiddenPaths, env, opts), bridgePlatform());
 }

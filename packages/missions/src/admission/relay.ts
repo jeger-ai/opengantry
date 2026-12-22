@@ -19,7 +19,7 @@
  * through GitService; the send stays the S2.6 client's. It never fails: every problem is `unavailable`.
  */
 import path from "node:path";
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { FsService, GitService } from "#git/services.js";
 import { sendBrokerRaw } from "./client.js";
 import { recordedBrokerProblem } from "./serve.js";
@@ -48,12 +48,11 @@ function relaySocket(env: NodeJS.ProcessEnv, root: string | undefined): Effect.E
     const repo = root === undefined ? yield* Effect.result((yield* GitService).repoRoot(process.cwd())) : null; // eslint-disable-line no-restricted-syntax -- refusal-ok: no repository is the relay's problem text, as in 4.x
     if (repo?._tag === "Failure") return { problem: `no repository to check the broker against: ${repo.failure.message}` };
     const at = root ?? (repo?._tag === "Success" ? repo.success : process.cwd());
-    let problem: string | null;
-    try {
-      problem = recordedBrokerProblem(at, socket, env);
-    } catch (err) {
-      problem = `no repository to check the broker against: ${messageOf(err)}`;
-    }
+    const checked = recordedBrokerProblem(at, socket, env).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a record that cannot be read is the relay's problem text, as the catch was in 4.x
+      Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.succeed(`no repository to check the broker against: ${messageOf(Cause.squash(cause))}`))),
+    );
+    const problem = yield* checked;
     return problem === null ? { socket } : { problem };
   });
 }
@@ -67,8 +66,8 @@ export function relayAdmissionMessage(
     const target = yield* relaySocket(opts.env ?? process.env, opts.root);
     if ("problem" in target) return unavailable(target.problem);
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broker that does not answer is unavailable, as the caught rejection was in 4.x
-    const sent = yield* Effect.result(Effect.tryPromise({ try: () => sendBrokerRaw(target.socket, `${JSON.stringify(message)}\n`, opts.timeoutMs ?? RELAY_TIMEOUT_MS), catch: messageOf }));
-    if (sent._tag === "Failure") return unavailable(`the admission broker at ${target.socket} did not answer: ${sent.failure}`);
+    const sent = yield* Effect.result(sendBrokerRaw(target.socket, `${JSON.stringify(message)}\n`, opts.timeoutMs ?? RELAY_TIMEOUT_MS));
+    if (sent._tag === "Failure") return unavailable(`the admission broker at ${target.socket} did not answer: ${messageOf(sent.failure)}`);
     const line = sent.success.split("\n", 1)[0] ?? "";
     try {
       return { status: "answered", response: JSON.parse(line) as unknown } as const;

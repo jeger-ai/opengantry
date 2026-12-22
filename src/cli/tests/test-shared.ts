@@ -106,4 +106,9 @@ export async function asCommand<T>(reporter: Reporter, fn: () => T | Promise<T>)
 }
 
 /** Run a command (an Effect after its boundary) as the bins do, over PlatformLive. */
+const built = (rel: string): string => JSON.stringify(new URL(`../../packages/${rel}`, import.meta.url).href);
+/** For a child script that runs an Effect: `runTest` and the platform layers. */
+export const EFFECT_IMPORTS = `import { runTest } from ${built("core/src/testing/run-test.js")};
+import { CagePlatformLive, PlatformLive } from ${built("git/src/platform.js")};`;
+
 export const runCommand = (command: CommandEffect): Promise<void> => Effect.runPromise(Effect.provide(command, PlatformLive));

@@ -9,7 +9,7 @@ import { execFileSync, execSync } from "node:child_process";
 import { handleDraftLegislation } from "../mcp/mcp-draft-legislation.js";
 import { handleExecuteLegislation } from "../mcp/mcp-execute-legislation.js";
 import { handleCheckSignature } from "../mcp/mcp-check-signature.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { interrogationSha256, stableFindingId } from "#core/interrogation.js";
 
 function mcpLegislationDraftInput(

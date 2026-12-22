@@ -11,7 +11,7 @@ import { runDoctor } from "../commands/doctor.js";
 import { loadIntegrationCompat } from "#missions/integration-compat.js";
 import { resolveTemplateRootFromModule } from "../init/templates-root.js";
 import { writeSubstrateVersionFile } from "#missions/substrate-version.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { writeMiniGantryRepo, gitInitCommit } from "./test-fixtures.js";
 import { captureConsoleAsync, PLANNER_EMAIL, runCommand } from "./test-shared.js";
 import type { Manifest } from "#core/manifest.js";

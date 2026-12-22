@@ -3,7 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { admissionCapabilityReport } from "#core/admission-capabilities.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");

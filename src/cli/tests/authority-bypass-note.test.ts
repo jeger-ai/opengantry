@@ -4,6 +4,8 @@
  * now counts only when it is version 2, names the noted commit, and is SSH-signed by a key the base commit's
  * PLANNER.signing.pub lists for its signer. CI holds no secret; the Planner key is the proof.
  */
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
@@ -14,7 +16,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import YAML from "yaml";
 import { canonicalJson } from "#core/canonical-json.js";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { writeBypassGitNote } from "#missions/break-glass.js";
 import { sshSignWithGitKey } from "#git/receipt-signing.js";
 import { writeBypassAnchor, writeMiniGantryRepo } from "./test-fixtures.js";
@@ -222,7 +225,7 @@ function verifies(pub: string, message: string, signature: string): boolean {
   return spawnSync("ssh-keygen", ["-Y", "verify", "-f", path.join(dir, "allowed"), "-I", PLANNER_EMAIL, "-n", NAMESPACE, "-s", path.join(dir, "sig")], { input: message }).status === 0;
 }
 
-test("bypass note: the git signing key signs as a .pub through ssh-agent and as a key:: literal, as git accepts", { skip: noAgent }, () => {
+test("bypass note: the git signing key signs as a .pub through ssh-agent and as a key:: literal, as git accepts", { skip: noAgent }, async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-agent-repo-"));
   git(dest, "init", "-q");
   git(dest, "config", "gpg.format", "ssh");
@@ -236,14 +239,14 @@ test("bypass note: the git signing key signs as a .pub through ssh-agent and as 
     process.env.SSH_AUTH_SOCK = sock;
     for (const signingKey of [pubOnly, `key::${k.pub}`]) {
       git(dest, "config", "user.signingkey", signingKey);
-      const sig = sshSignWithGitKey(dest, "message for the note", NAMESPACE);
+      const sig = await runTest(sshSignWithGitKey(dest, "message for the note", NAMESPACE), PlatformLive);
       assert.ok(sig, `${signingKey}: signed through the agent`);
       assert.ok(verifies(k.pub, "message for the note", sig), `${signingKey}: verifies`);
       assert.equal(verifies(k.pub, "another message", sig), false, `${signingKey}: bound to the message`);
     }
     // Without the agent neither form can sign: null, and break-glass refuses (BYPASS_SIGNING_UNAVAILABLE).
     delete process.env.SSH_AUTH_SOCK;
-    assert.equal(sshSignWithGitKey(dest, "m", NAMESPACE), null);
+    assert.equal(await runTest(sshSignWithGitKey(dest, "m", NAMESPACE), PlatformLive), null);
   } finally {
     if (saved === undefined) delete process.env.SSH_AUTH_SOCK;
     else process.env.SSH_AUTH_SOCK = saved;
@@ -266,7 +269,7 @@ test("bypass note: this repository's msn_commits job judges the range with a gan
   assert.equal(steps.some((s) => !s["working-directory"] && /npm (ci|run build)/.test(s.run ?? "")), false, "the PR head is never built in this job");
 });
 
-test("bypass note: a relative user.signingkey is read from the repository, not from the process's directory (PR #369 review round 3)", { skip: noSshKeygen }, () => {
+test("bypass note: a relative user.signingkey is read from the repository, not from the process's directory (PR #369 review round 3)", { skip: noSshKeygen }, async () => {
   const { dest, planner } = fixture();
   fs.mkdirSync(path.join(dest, "keys"));
   fs.copyFileSync(planner.priv, path.join(dest, "keys", "planner"));
@@ -278,7 +281,7 @@ test("bypass note: a relative user.signingkey is read from the repository, not f
   process.env.GIT_CONFIG_GLOBAL = EMPTY_GLOBAL_GITCONFIG;
   try {
     const message = canonicalJson({ v: 2, commit: "c0ffee" });
-    const signature = sshSignWithGitKey(dest, message, NAMESPACE);
+    const signature = await runTest(sshSignWithGitKey(dest, message, NAMESPACE), PlatformLive);
     assert.ok(signature, "signed with <repo>/keys/planner");
     assert.equal(verifies(planner.pub, message, signature), true);
   } finally {

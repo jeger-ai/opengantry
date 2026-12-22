@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
@@ -9,10 +11,10 @@ import { assertPlannerMissionProof } from "#missions/git/git-proof.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { isGoodGitSignatureStatus } from "#missions/planner-signature.js";
 import { resolvePlannerSignatureTier } from "#core/config.js";
-import { loadGxtConfig } from "#missions/gxt-config.js";
+import { loadGxtConfigEffect } from "#missions/gxt-config.js";
 import { isRefusal } from "#core/refusal.js";
 import { writeMiniGantryRepo, gitInitCommit } from "./test-fixtures.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { PLANNER_EMAIL, withPlannerEnv } from "./test-shared.js";
 
 test("planner-signature: G and U are good", () => {
@@ -21,7 +23,7 @@ test("planner-signature: G and U are good", () => {
   assert.equal(isGoodGitSignatureStatus("N"), false);
 });
 
-test("gxt-config: invalid planner_signature tier defaults to off", () => {
+test("gxt-config: invalid planner_signature tier defaults to off", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gxt-config-"));
   fs.mkdirSync(path.join(dest, ".gitagent"), { recursive: true });
   fs.writeFileSync(
@@ -29,7 +31,7 @@ test("gxt-config: invalid planner_signature tier defaults to off", () => {
     JSON.stringify({ planner_signature: "bogus" }),
     "utf8",
   );
-  assert.equal(resolvePlannerSignatureTier(loadGxtConfig(dest)), "off");
+  assert.equal(resolvePlannerSignatureTier(await runTest(loadGxtConfigEffect(dest), PlatformLive)), "off");
 });
 
 test("git-proof: planner_signature off passes unsigned stamp", () => {

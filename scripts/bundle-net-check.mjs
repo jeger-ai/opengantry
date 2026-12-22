@@ -22,6 +22,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
+import { appendYamlLicense } from "../packages/opengantry-verify/yaml-license.mjs";
 
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -128,13 +129,10 @@ const verifyOptions = () => ({
   keepNames: true,
   legalComments: "eof",
   logLevel: "warning",
-  footer: {
-    js: [`/*! Inlined: yaml, ISC license.\n${readFileSync(path.join(repoRoot, "node_modules", "yaml", "LICENSE"), "utf8").trim()}\n*/`].join("\n"),
-  },
   banner: {
     js: [
       "// @jeger-ai/opengantry-verify — bundled from github.com/jeger-ai/opengantry src/cli and packages/ (Apache-2.0).",
-      "// Inlined third-party modules keep their license notices at the end of this file.",
+      "// An inlined third-party module keeps its license notice at the end of the file that holds it.",
       "import { createRequire as __verifyCreateRequire } from 'node:module';",
       "const require = __verifyCreateRequire(import.meta.url);",
     ].join("\n"),
@@ -160,6 +158,8 @@ export const BUNDLES = {
   verify: {
     absWorkingDir: verifyPkg,
     options: verifyOptions,
+    /** What build.mjs does to the written files. */
+    finish: (metafile) => appendYamlLicense(metafile, verifyPkg, repoRoot),
     entries: { cli: path.join(repoRoot, "src", "cli", "verify-bin.ts"), index: path.join(repoRoot, "src", "cli", "verify-lib.ts") },
     probeEffects: { cli: path.join(probeDir, "verify-cli-effects.ts"), index: path.join(probeDir, "verify-index-effects.ts") },
     shippedDir: path.join(verifyPkg, "dist"),
@@ -204,6 +204,7 @@ export async function buildBundle(name, { probe = false, outDir }) {
   const entryPoints = probe ? writeProbeEntries(cfg, outDir) : cfg.entries;
   const placement = cfg.outfile ? { outfile: path.join(outDir, cfg.outfile) } : { outdir: outDir };
   const result = await build({ ...cfg.options(), entryPoints: cfg.outfile ? Object.values(entryPoints) : entryPoints, ...placement, absWorkingDir: cfg.absWorkingDir, metafile: true });
+  cfg.finish?.(result.metafile);
   return { metafile: result.metafile, absWorkingDir: cfg.absWorkingDir, files: listJs(outDir) };
 }
 

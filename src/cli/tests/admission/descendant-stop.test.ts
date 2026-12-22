@@ -10,9 +10,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { mock } from "node:test";
 import { once } from "node:events";
-import { startBroker } from "#missions/admission/serve.js";
 import { admissionJournalPath } from "#missions/admission/journal-file.js";
-import { CONTRACT_DIGEST, journalTrail, brokerRepo, digestOf, openBroker, spawnMessage, writePolicy } from "./fixtures.js";
+import { CONTRACT_DIGEST, journalTrail, brokerRepo, digestOf, openBroker, spawnMessage, writePolicy, runningBroker } from "./fixtures.js";
 
 const triggers = ["revoke", "shutdown", "timeout", "signal-error", "exec-status", "broker-crash"] as const;
 type Trigger = (typeof triggers)[number];
@@ -95,7 +94,7 @@ async function exerciseCrash(): Promise<void> {
     fs.unlinkSync(opts.socket);
     const unrelated = fs.mkdtempSync(path.join(path.dirname(leaf), "gantry-spawn-"));
     try {
-      const restarted = await startBroker(opts);
+      const restarted = await runningBroker(opts);
       try {
         assert.equal(fs.existsSync(leaf), false);
         assert.ok(fs.existsSync(unrelated), "recovery preserves another broker's leaf");
@@ -154,7 +153,7 @@ async function exerciseCancellation(trigger: Trigger): Promise<void> {
 const workerTrigger = triggers.find((trigger) => process.argv[2] === `--exercise=${trigger}`);
 if (process.argv[2] === "--crash-worker") {
   const root = process.argv[3]!;
-  const { broker } = await startBroker(crashOptions(root, process.argv[4]!));
+  const { broker } = await runningBroker(crashOptions(root, process.argv[4]!));
   await runBridgePromise(broker.handle(spawnMessage(broker, root, ["/bin/sh", "-c", "echo $$ > ready.tmp && mv ready.tmp ready; exec sleep 15"])), PlatformLive);
 } else if (workerTrigger) {
   await exerciseCancellation(workerTrigger);

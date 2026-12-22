@@ -1,5 +1,5 @@
 import { bridgePlatform } from "#git/bridge-platform.js";
-import { verifyBridge } from "#verify/live.js";
+import { verifyBridge } from "./verify-bridge.js";
 import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
 import { SigstoreTest } from "#verify/testing/sigstore-test.js";
 import test from "node:test";
@@ -16,7 +16,8 @@ import { parseNpmLockfile, type NpmGraph } from "#core/dependency-graph.js";
 import { dependencyPolicyRevision } from "#core/dependency-policy.js";
 import { lockfileUpdateProblem, manifestUpdateProblem } from "#core/dependency-update.js";
 import { verifyDependenciesProblem } from "#core/schemas/verify-dependencies-schema.js";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { mergeRepositoryLaw, parseVerifyYaml } from "#verify/contract.js";
 import { contentDigestAt, judgeDependencies } from "#verify/dependencies.js";
 import { verifyResultJUnit, verifyResultSarif } from "#verify/export.js";
@@ -99,8 +100,7 @@ function newKey(): Key {
 function sshsig(key: Key, message: string): string {
   const sig = sign(null, sshSignatureSignedData(message, APPROVAL_SIGNATURE_NAMESPACE, "sha512"), key.priv);
   const blob = Buffer.concat([
-    Buffer.from("SSHSIG"),
-    Buffer.from([0, 0, 0, 1]),
+    Buffer.from("SSHSIG\0\0\0\x01"),
     sshString(key.blob),
     sshString(APPROVAL_SIGNATURE_NAMESPACE),
     sshString(""),

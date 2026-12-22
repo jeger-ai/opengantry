@@ -4,8 +4,6 @@
 import { Effect, type Scope } from "effect";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { FsService, GitService, type FsError } from "#git/services.js";
 import { trustedCageGit } from "./cage-host-git.js";
 import { classifyCagePath, serializeCagePlan, type CagePlan, type CageRuleId } from "./cage-rules.js";
@@ -163,9 +161,4 @@ export function findPushViolationsEffect(plan: CagePlan, prePushStdin: string): 
     }
     return [...hits].map(([p, rule]) => ({ path: p, rule })).sort((a, b) => a.path.localeCompare(b.path));
   });
-}
-
-/** {@link findPushViolationsEffect} for the cage-guard pre-push command (phase 5). */
-export function findPushViolations(plan: CagePlan, prePushStdin: string): PushGuardViolation[] {
-  return runBridgeSync(findPushViolationsEffect(plan, prePushStdin), bridgePlatform());
 }

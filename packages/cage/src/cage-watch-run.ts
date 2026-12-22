@@ -4,13 +4,11 @@
 import { Cause, Deferred, Effect, Exit, FiberSet, Semaphore, type Scope } from "effect";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
-import { runBridgePromise } from "#core/run-bridge.js";
-import { CagePlatformLive } from "#git/platform.js";
 import { ProcService, type FsError, type FsService, type GitService } from "#git/services.js";
 import { hostCageLock } from "./cage-host-git.js";
 import { recoverCageJournalEffect, resolveCageJournalDirEffect, writeCageJournalEffect, type CageJournal, type CageRecovery } from "./cage-journal.js";
 import { cageScopeReport, cageStartSuffix } from "./cage-report.js";
-import { buildCagePlanEffect, cageSyncStep, type CagePlan } from "./cage-rules.js";
+import { buildCagePlanEffect, type CagePlan } from "./cage-rules.js";
 import { assertCageScopeGitRoot, cageScopeIndex, type CageScopeIo } from "./cage-scope.js";
 import { CAGE_DEFAULT_MAX_FILE_BYTES, CAGE_DEFAULT_MAX_TOTAL_BYTES, resolveCageRoot } from "./cage-run.js";
 import { takeCageSnapshotEffect, type CageSnapshot, type CageSnapshotOptions } from "./cage-snapshot.js";
@@ -130,18 +128,13 @@ export function runCageWatchEffect(opts: CageWatchRunOptions = {}): Effect.Effec
   return Effect.scoped(Effect.andThen(hostCageLock(opts.cwd ?? process.cwd()), watchSession(opts)));
 }
 
-/** {@link runCageWatchEffect} for the CLI and the tests. */
-export async function runCageWatch(opts: CageWatchRunOptions = {}): Promise<CageWatchReport> {
-  return runBridgePromise(runCageWatchEffect(opts), CagePlatformLive);
-}
-
 type WatchEnv = ProcService | FsService | GitService | Scope.Scope;
 
 function watchSession(opts: CageWatchRunOptions): Effect.Effect<CageWatchReport, Refusal | FsError, WatchEnv> {
   return Effect.gen(function* () {
     const input: CageWatchInput = opts.input ?? process.stdin;
     yield* requireTty(input);
-    const root = yield* cageSyncStep(() => resolveCageRoot(opts.cwd ?? process.cwd()));
+    const root = yield* resolveCageRoot(opts.cwd ?? process.cwd());
     const snap: CageSnapshotOptions = {
       keepBytes: true,
       maxFileBytes: opts.maxFileBytes ?? CAGE_DEFAULT_MAX_FILE_BYTES,

@@ -1,3 +1,4 @@
+import { runTest } from "#core/testing/run-test.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
@@ -10,9 +11,9 @@ import path from "node:path";
 import { execSync, spawnSync } from "node:child_process";
 import { contractSha256 } from "#missions/contract/contract-hash.js";
 import { agentErrorAbsolutePath } from "#missions/error-payloads.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { resolvedRuntimeEnvToJsonPayload, resolveRuntimeEnv } from "#missions/runtime-env.js";
 import { runRuntimeExec } from "#missions/runtime-exec.js";
 import { evaluateStagedTmvcGuard } from "#missions/staged-tmvc-guard.js";
@@ -50,14 +51,14 @@ contract_sha256: "${contractSha256(contract)}"
   return dest;
 }
 
-test("runtime env: effective scope narrows GANTRY_TMVC_ROOTS_ABSOLUTE and exports GANTRY_ALLOWED_IMPORTS/GANTRY_BANNED_IMPORTS", () => {
+test("runtime env: effective scope narrows GANTRY_TMVC_ROOTS_ABSOLUTE and exports GANTRY_ALLOWED_IMPORTS/GANTRY_BANNED_IMPORTS", async () => {
   const dest = scaffold({
     tmvc_roots: ["src/ui/"],
     forbidden_zones: ["src/db/"],
     allowed_imports: ["react", "zod"],
     banned_imports: ["prisma"],
   });
-  const r = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest: loadManifest(dest) }, MISSION_REL), bridgePlatform());
+  const r = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) }, MISSION_REL), bridgePlatform());
   assert.deepEqual(r.scope.tmvcRoots, ["src/ui/"]);
   assert.deepEqual(r.scope.forbiddenZones, [".gitagent/foreman/", "src/db/"]);
   const payload = resolvedRuntimeEnvToJsonPayload(r);
@@ -68,20 +69,20 @@ test("runtime env: effective scope narrows GANTRY_TMVC_ROOTS_ABSOLUTE and export
   assert.equal(payload.GANTRY_BANNED_IMPORTS, "prisma");
 });
 
-test("runtime env: GANTRY_TMVC_ROOTS joins repo-relative roots with spaces", () => {
+test("runtime env: GANTRY_TMVC_ROOTS joins repo-relative roots with spaces", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/", "src/cli/"] });
   const payload = resolvedRuntimeEnvToJsonPayload(
-    runBridgeSync(resolveRuntimeEnv({ root: dest, manifest: loadManifest(dest) }, MISSION_REL), bridgePlatform()),
+    runBridgeSync(resolveRuntimeEnv({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) }, MISSION_REL), bridgePlatform()),
   );
   assert.equal(payload.GANTRY_TMVC_ROOTS, "src/cli/ src/ui/");
   assert.equal(payload.GANTRY_TMVC_ROOTS.includes("\n"), false);
   assert.equal(payload.GANTRY_TMVC_ROOTS.includes(dest), false);
 });
 
-test("runtime env: contract widening beyond skill roots fails GXT_CONTRACT_SCOPE_ESCAPE", () => {
+test("runtime env: contract widening beyond skill roots fails GXT_CONTRACT_SCOPE_ESCAPE", async () => {
   const dest = scaffold({ tmvc_roots: ["infra/"] });
-  assert.throws(
-    () => runBridgeSync(resolveRuntimeEnv({ root: dest, manifest: loadManifest(dest) }, MISSION_REL), bridgePlatform()),
+  await assert.rejects(
+    async () => runBridgeSync(resolveRuntimeEnv({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) }, MISSION_REL), bridgePlatform()),
     new RegExp(GXT_ERROR.CONTRACT_SCOPE_ESCAPE),
   );
 });
@@ -89,7 +90,7 @@ test("runtime env: contract widening beyond skill roots fails GXT_CONTRACT_SCOPE
 test("runtime exec: worker introducing a banned import ends the flight as contract_violation (exit 3)", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] }, { "src/ui/a.ts": "export const a = 1;\n" });
   const result = await runBridgePromise(runRuntimeExec(
-    { root: dest, manifest: loadManifest(dest) },
+    { root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) },
     {
       mission: MISSION_REL,
       workerCommand: [
@@ -114,21 +115,21 @@ test("runtime exec: worker introducing a banned import ends the flight as contra
 test("runtime exec: clean worker under a contract succeeds", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] }, { "src/ui/a.ts": `import z from "zod";\n` });
   const result = await runBridgePromise(runRuntimeExec(
-    { root: dest, manifest: loadManifest(dest) },
+    { root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) },
     { mission: MISSION_REL, workerCommand: ["node", "-e", "process.exit(0)"], streamOutput: false },
   ), PlatformLive);
   assert.equal(result.status, "success");
   assert.deepEqual(result.contractViolations, []);
 });
 
-test("staged tmvc guard: uses contract-narrowed scope when provided", () => {
+test("staged tmvc guard: uses contract-narrowed scope when provided", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"], forbidden_zones: ["src/db/"] }, {
     "src/ui/ok.ts": "export {};\n",
     "src/other/out.ts": "export {};\n",
     "src/db/x.ts": "export {};\n",
   });
   execSync("git init -q && git add -A", { cwd: dest, stdio: "pipe" });
-  const manifest = loadManifest(dest);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   const resolved = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL), bridgePlatform());
   const withScope = runBridgeSync(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope }), bridgePlatform());
   const kinds = new Map(withScope.violations.map((v) => [v.path, v.classification]));
@@ -139,7 +140,7 @@ test("staged tmvc guard: uses contract-narrowed scope when provided", () => {
   assert.equal(skillOnly.violations.some((v) => v.path === "src/other/out.ts"), false);
 });
 
-test("staged tmvc guard: a skill without roots judges the contract roots it prints (RULES §4)", () => {
+test("staged tmvc guard: a skill without roots judges the contract roots it prints (RULES §4)", async () => {
   const dest = scaffold({ tmvc_roots: ["docs/CHANGELOG.md", "src/ui/"] }, {
     "docs/CHANGELOG.md": "# x\n",
     "src/ui/ok.ts": "export {};\n",
@@ -147,7 +148,7 @@ test("staged tmvc guard: a skill without roots judges the contract roots it prin
   });
   writeManifest(dest, { ui: { trust_threshold: "Tier-3", tmvc_roots: [], forbidden_zones: [".gitagent/foreman/"] } });
   execSync("git init -q && git add -A", { cwd: dest, stdio: "pipe" });
-  const manifest = loadManifest(dest);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   const resolved = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL), bridgePlatform());
   const guard = runBridgeSync(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope }), bridgePlatform());
   assert.deepEqual(guard.tmvcRoots, ["docs/CHANGELOG.md", "src/ui/"]);

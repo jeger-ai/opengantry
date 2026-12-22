@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { isPathUnderRoot } from "#core/law.js";
@@ -20,7 +22,7 @@ import {
 } from "#missions/staged-tmvc-guard.js";
 import { runContextRequest } from "../commands/context-request.js";
 import { runTmvcGuard } from "../commands/tmvc-guard.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { copyMissionSchema, writeManifest } from "./test-fixtures.js";
 import { runCommand } from "./test-shared.js";
 
@@ -103,7 +105,7 @@ test("context-request: format and append scaffold", () => {
   assert.match(body, /Context Request PENDING/);
 });
 
-test("staged-tmvc-guard: governance files never violate", () => {
+test("staged-tmvc-guard: governance files never violate", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-guard-gov-"));
   initGitRepo(dest);
@@ -112,7 +114,7 @@ test("staged-tmvc-guard: governance files never violate", () => {
   fs.writeFileSync(path.join(dest, "README.md"), "# readme\n", "utf8");
   execSync("git add EXECUTOR_LOG.md README.md", { cwd: dest, stdio: "pipe" });
 
-  const manifest = loadManifest(dest);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   const result = runBridgeSync(evaluateStagedTmvcGuard({
     repoRoot: dest,
     manifest,

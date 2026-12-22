@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { upgradeEligibleAssets } from "#missions/upgrade/upgrade-plan-catalog.js";
 import { loadInitAssetCatalog, templatePathForAsset } from "#missions/init/init-asset-catalog.js";
 

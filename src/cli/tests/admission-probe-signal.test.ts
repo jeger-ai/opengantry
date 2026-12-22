@@ -10,7 +10,7 @@ import path from "node:path";
 import { Effect } from "effect";
 import { fixtureScoped } from "#cage/sandbox-probe/fixture.js";
 import { runTest } from "#core/testing/run-test.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { PlatformLive } from "#git/platform.js";
 import { brokerLauncher } from "../commands/admission.js";
 

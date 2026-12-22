@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
@@ -6,12 +8,12 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { execSync, spawnSync } from "node:child_process";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { writeBypassGitNote } from "#missions/break-glass.js";
 import { canonicalJson } from "#core/canonical-json.js";
 import { gitInitCommit, gitCommit } from "./test-fixtures.js";
 import { PLANNER_EMAIL } from "./test-shared.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { manifestMsnEnforcedPrefixes } from "#missions/trusted-automation.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
@@ -110,8 +112,8 @@ test("ci upgrade-tmp: passes on a clean repo", () => {
   assert.match(r.out, /upgrade-tmp OK/);
 });
 
-test("MSN-enforced prefixes: the specimen manifest lists src/cli and the fixed substrate paths", () => {
-  const prefixes = manifestMsnEnforcedPrefixes(loadManifest(getRepoRoot()));
+test("MSN-enforced prefixes: the specimen manifest lists src/cli and the fixed substrate paths", async () => {
+  const prefixes = manifestMsnEnforcedPrefixes(await runTest(loadManifestEffect(getRepoRoot()), PlatformLive));
   assert.ok(prefixes.includes("src/cli/"));
   assert.ok(prefixes.includes(".gitagent/"));
   assert.ok(prefixes.includes("EXECUTOR_LOG.md"));

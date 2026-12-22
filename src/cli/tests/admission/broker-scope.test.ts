@@ -1,3 +1,4 @@
+import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
@@ -12,14 +13,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Effect, Exit, Fiber, type Layer, Scope } from "effect";
-import { gitChildEnv } from "#git/git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { BrokerSocketLive } from "#git/broker-socket-live.js";
 import { BrokerSocket, SocketFailed } from "#git/services.js";
 import { BrokerSocketTest } from "#git/testing/broker-socket-test.js";
 import { admissionJournalPath } from "#missions/admission/journal-file.js";
 import { sendBrokerMessage, sendBrokerRaw } from "#missions/admission/client.js";
-import { BrokerSetupError, startBroker } from "#missions/admission/serve.js";
-import { CONTRACT_DIGEST, brokerRepo, openBroker, spawnMessage, writePolicy } from "./fixtures.js";
+import { BrokerSetupError } from "#missions/admission/serve.js";
+import { CONTRACT_DIGEST, brokerRepo, openBroker, spawnMessage, writePolicy, runningBroker } from "./fixtures.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 
@@ -50,13 +51,13 @@ const refusedConnect = (e: unknown): boolean => e instanceof SocketFailed && e.c
 
 test("close() leaves no socket file and no lock, and nothing is served after it", async () => {
   const opts = brokerOptions();
-  const running = await startBroker(opts);
+  const running = await runningBroker(opts);
   assert.equal(fs.statSync(opts.socket).mode & 0o777, 0o600, "the socket is the user's alone");
-  assert.equal((await sendBrokerMessage(opts.socket, { type: "capabilities" }) as { ok?: boolean }).ok, true);
+  assert.equal((await runTest(sendBrokerMessage(opts.socket, { type: "capabilities" }), PlatformLive) as { ok?: boolean }).ok, true);
   await running.close();
   assert.equal(fs.existsSync(opts.socket), false, "the socket file went with the scope");
-  await assert.rejects(sendBrokerRaw(opts.socket, '{"type":"capabilities"}\n'), refusedConnect);
-  const again = await startBroker(opts);
+  await assert.rejects(runTest(sendBrokerRaw(opts.socket, '{"type":"capabilities"}\n'), PlatformLive), refusedConnect);
+  const again = await runningBroker(opts);
   await again.close();
 });
 
@@ -65,11 +66,11 @@ test("a startup refused after the socket directory was prepared leaves no socket
   const journal = runBridgeSync(admissionJournalPath(opts.root), bridgePlatform())!;
   fs.mkdirSync(path.dirname(journal), { recursive: true });
   fs.writeFileSync(journal, "not a journal\n");
-  await assert.rejects(startBroker(opts), (e: unknown) => e instanceof BrokerSetupError && e.code === "journal" && e._tag === "TraceRefusal");
+  await assert.rejects(runningBroker(opts), (e: unknown) => e instanceof BrokerSetupError && e.code === "journal" && e._tag === "TraceRefusal");
   assert.equal(fs.existsSync(path.dirname(opts.socket)), true, "the socket directory was prepared");
   assert.equal(fs.existsSync(opts.socket), false);
   fs.rmSync(journal);
-  const running = await startBroker(opts);
+  const running = await runningBroker(opts);
   await running.close();
 });
 
@@ -85,10 +86,10 @@ test("interrupting a listening scope stops the listener and removes the socket f
   });
   const fiber = Effect.runFork(Effect.provide(Effect.scoped(listening), BrokerSocketLive));
   for (let i = 0; i < 200 && !fs.existsSync(socket); i += 1) await new Promise((r) => setTimeout(r, 10));
-  assert.equal(await sendBrokerRaw(socket, "x\n"), "served\n");
+  assert.equal(await runTest(sendBrokerRaw(socket, "x\n"), PlatformLive), "served\n");
   await Effect.runPromise(Fiber.interrupt(fiber));
   assert.equal(fs.existsSync(socket), false);
-  await assert.rejects(sendBrokerRaw(socket, "x\n"), refusedConnect);
+  await assert.rejects(runTest(sendBrokerRaw(socket, "x\n"), PlatformLive), refusedConnect);
 });
 
 const LAYERS: readonly (readonly [string, () => Layer.Layer<BrokerSocket>])[] = [

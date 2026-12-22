@@ -1,3 +1,4 @@
+import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
@@ -83,7 +84,7 @@ test("git.publish: a push that never landed stays unknown on reconciliation; onl
   await inflight;
   // The operator, outside the sandbox and with no broker running, asserts the failure.
   const env = { ...process.env, GANTRY_STATE_DIR: path.join(repo.outside, "state") };
-  const asserted = assumeAttemptFailed(repo.root, `${operationId}/${attemptId}`, env);
+  const asserted = await runTest(assumeAttemptFailed(repo.root, `${operationId}/${attemptId}`, env), PlatformLive);
   const third = openHostBroker(repo, policy, { credentials });
   assert.equal(third.broker.attemptState(operationId, attemptId), "reconciled-failed");
   const records = fs.readFileSync(third.journalFile, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { recordDigest: string; receipt: { state?: string; provenance?: { observer: string; evidenceDigest: string | null } } });
@@ -137,18 +138,18 @@ test("operator assertion: refused while a broker holds the instance lock, for an
   const lock = path.join(brokerStateDir(repo.root, path.dirname(path.dirname(path.dirname(runBridgeSync(admissionJournalPath(repo.root), bridgePlatform())!))), env), "broker.lock");
   fs.mkdirSync(path.dirname(lock), { recursive: true, mode: 0o700 });
   fs.writeFileSync(lock, "running\n");
-  assert.throws(() => assumeAttemptFailed(repo.root, `${operationId}/${attemptId}`, env), (e: unknown) => e instanceof BrokerSetupError && e.code === "locked");
+  await assert.rejects(async () => runTest(assumeAttemptFailed(repo.root, `${operationId}/${attemptId}`, env), PlatformLive), (e: unknown) => e instanceof BrokerSetupError && e.code === "locked");
   fs.rmSync(lock);
   const repositoryLock = path.join(repo.root, ".git", "opengantry-admission.lock");
   fs.writeFileSync(repositoryLock, "running\n");
   const otherEnv = { ...env, GANTRY_STATE_DIR: path.join(repo.outside, "second-state") };
-  assert.throws(() => assumeAttemptFailed(repo.root, `${operationId}/${attemptId}`, otherEnv), (e: unknown) => e instanceof BrokerSetupError && e.code === "locked");
+  await assert.rejects(async () => runTest(assumeAttemptFailed(repo.root, `${operationId}/${attemptId}`, otherEnv), PlatformLive), (e: unknown) => e instanceof BrokerSetupError && e.code === "locked");
   fs.rmSync(repositoryLock);
-  assert.throws(() => assumeAttemptFailed(repo.root, `${operationId}/at-000000000000000000000000`, env), /not unknown/);
-  assert.throws(() => assumeAttemptFailed(repo.root, "no-slash", env), /operationId>\/<attemptId/);
-  assumeAttemptFailed(repo.root, `${operationId}/${attemptId}`, env);
+  await assert.rejects(async () => runTest(assumeAttemptFailed(repo.root, `${operationId}/at-000000000000000000000000`, env), PlatformLive), /not unknown/);
+  await assert.rejects(async () => runTest(assumeAttemptFailed(repo.root, "no-slash", env), PlatformLive), /operationId>\/<attemptId/);
+  await runTest(assumeAttemptFailed(repo.root, `${operationId}/${attemptId}`, env), PlatformLive);
   assert.equal(fs.existsSync(lock), false, "the lock is released");
-  assert.throws(() => assumeAttemptFailed(repo.root, `${operationId}/${attemptId}`, env), /reconciled-failed, not unknown/, "asserted once only");
+  await assert.rejects(async () => runTest(assumeAttemptFailed(repo.root, `${operationId}/${attemptId}`, env), PlatformLive), /reconciled-failed, not unknown/, "asserted once only");
   assert.equal(openHostBroker(repo, policy, { credentials }).broker.attemptState(operationId, attemptId), "reconciled-failed");
 });
 

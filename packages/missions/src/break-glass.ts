@@ -8,7 +8,7 @@ import { refusal, type RefusalOf } from "#core/refusal.js";
 import { toPosixRel } from "#core/posix-path.js";
 import { BYPASS_NOTE_NAMESPACE, bypassNoteVerdict } from "#core/trusted-automation.js";
 import { sshSignWithGitKey } from "#git/receipt-signing.js";
-import { type FsService, GitService } from "#git/services.js";
+import { type FsService, GitService, type ProcService } from "#git/services.js";
 import { msnIdOrDefault, type ParsedMission } from "#core/mission-types.js";
 import type { VerifyEvaluation } from "./mission-verify/options.js";
 import { appendLedgerIfEnabled, ledgerFailureLine } from "./ledger/ledger-append.js";
@@ -167,15 +167,15 @@ function resolveAuditCommit(root: string, commit?: string): Effect.Effect<string
  * key over its canonical JSON. CI counts it only when the base commit's PLANNER.signing.pub lists that key for the
  * signer (bypassNoteVerdict). No signing key refuses: an unsigned note would never count.
  */
-function signedBypassNote(root: string, commit: string, payload: BypassAuditPayload): Effect.Effect<Record<string, unknown>, Refused, GitService> {
+function signedBypassNote(root: string, commit: string, payload: BypassAuditPayload): Effect.Effect<Record<string, unknown>, Refused, GitService | FsService | ProcService> {
   return Effect.gen(function* () {
     const unavailable = (why: string) =>
       refused(`BYPASS_SIGNING_UNAVAILABLE — ${why}. CI counts a gxt-bypass note only when it is SSH-signed by a Planner key listed in ${REL_PLANNER_SIGNING_PUB}; or use --audit-commit.`);
     const signer = trimmedOrNull(yield* gitRun(root, ["config", "--get", "user.email"]));
     if (!signer) return yield* unavailable("git user.email is not set, and the note names its signer");
     const body = { ...payload, v: 2, commit, signer };
-    // sshSignWithGitKey ports with the git package's receipt signing; it runs inside this Effect.
-    const signature = yield* Effect.sync(() => sshSignWithGitKey(root, canonicalJson(body), BYPASS_NOTE_NAMESPACE));
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a temp file that cannot be written is a file error, thrown as fs did in 4.x
+    const signature = yield* Effect.orDie(sshSignWithGitKey(root, canonicalJson(body), BYPASS_NOTE_NAMESPACE));
     if (!signature) return yield* unavailable("no SSH signature: set gpg.format=ssh and user.signingkey to an ed25519 key");
     return { ...body, signature };
   });
@@ -197,7 +197,7 @@ function noteCheckWarning(root: string, commit: string, note: Record<string, unk
 function runBreakGlassAudit(
   root: string,
   options: { reason: string; msnId?: string | null; missionFile?: string; commit?: string; auditCommit?: boolean },
-): Effect.Effect<{ commitSha: string; warning: string | null }, Refused, GitService> {
+): Effect.Effect<{ commitSha: string; warning: string | null }, Refused, GitService | FsService | ProcService> {
   return Effect.gen(function* () {
     const commitSha = yield* resolveAuditCommit(root, options.commit);
     const payload: BypassAuditPayload = {
@@ -238,7 +238,7 @@ interface BreakGlassAuditFail {
 type BreakGlassAuditOutcome = BreakGlassAuditOk | BreakGlassAuditFail;
 
 /** Single break-glass audit path shared by human and JSON presenters: every failure, refusal or not, is the fail outcome. */
-export function runBreakGlassAuditFlow(root: string, mission: ParsedMission, options: VerifyEvaluation): Effect.Effect<BreakGlassAuditOutcome, never, GitService | FsService> {
+export function runBreakGlassAuditFlow(root: string, mission: ParsedMission, options: VerifyEvaluation): Effect.Effect<BreakGlassAuditOutcome, never, GitService | FsService | ProcService> {
   const flow = Effect.gen(function* () {
     const reason = yield* validateBreakGlassReason(options.breakGlassReason);
     yield* assertBypassSecretAuthorized(root);

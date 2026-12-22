@@ -9,8 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { contractSha256, normalizeContract } from "#missions/contract/contract-hash.js";
-import { createDraftToken, DraftTokenRefused, verifyDraftToken } from "#missions/draft-token.js";
-import { getRepoRoot } from "#git/git.js";
+import { createDraftTokenEffect, DraftTokenRefused, verifyDraftTokenEffect } from "#missions/draft-token.js";
+import { getRepoRoot } from "./test-git.js";
 import { handleDraftLegislation } from "../mcp/mcp-draft-legislation.js";
 import { handleExecuteLegislation } from "../mcp/mcp-execute-legislation.js";
 import { handleProposeContract } from "../mcp/mcp-propose-contract.js";
@@ -38,30 +38,30 @@ function scaffold(): string {
   return dest;
 }
 
-test("draft token v3: contract round-trips; v2 with contract is rejected", () => {
+test("draft token v3: contract round-trips; v2 with contract is rejected", async () => {
   const dest = scaffold();
   const contract = normalizeContract({ tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] });
-  const created = createDraftToken(dest, {
+  const created = await runTest(createDraftTokenEffect(dest, {
     title: "Cage billing",
     msn_id: "MSN-0960",
     skill_key: "ui",
     gate_command: "echo OK",
     contract,
     ...emptyDraftTokenInterrogationFields(),
-  });
+  }), PlatformLive);
   assert.equal(created.payload.v, 3);
   assert.equal(created.payload.contract_sha256, contractSha256(contract));
-  const verified = verifyDraftToken(dest, created.draft_token, { consume: false });
+  const verified = await runTest(verifyDraftTokenEffect(dest, created.draft_token, { consume: false }), PlatformLive);
   assert.equal(verified.v, 3);
   assert.deepEqual(verified.contract, contract);
 
-  const v3empty = createDraftToken(dest, {
+  const v3empty = await runTest(createDraftTokenEffect(dest, {
     title: "No cage",
     msn_id: "MSN-0961",
     skill_key: "ui",
     gate_command: "echo OK",
     ...emptyDraftTokenInterrogationFields(),
-  });
+  }), PlatformLive);
   assert.equal(v3empty.payload.v, 3);
   assert.equal(v3empty.payload.contract, undefined);
   const tampered = JSON.parse(Buffer.from(v3empty.draft_token.split(".")[0]!, "base64url").toString("utf8")) as {
@@ -73,7 +73,7 @@ test("draft token v3: contract round-trips; v2 with contract is rejected", () =>
   tampered.contract = contract;
   tampered.contract_sha256 = contractSha256(contract);
   const raw = `${Buffer.from(JSON.stringify(tampered)).toString("base64url")}.${v3empty.draft_token.split(".")[1]}`;
-  assert.throws(() => verifyDraftToken(dest, raw, { consume: false }), DraftTokenRefused);
+  await assert.rejects(async () => runTest(verifyDraftTokenEffect(dest, raw, { consume: false }), PlatformLive), DraftTokenRefused);
 });
 
 test("legislate --from-intent --yes writes contract + contract_sha256", () => {

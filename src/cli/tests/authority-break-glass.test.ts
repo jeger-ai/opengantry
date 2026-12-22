@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { gitChildEnv } from "#git/git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { ENV_BYPASS_SECRET, bypassAuthorization, isBypassSecretAuthorized } from "#missions/break-glass.js";
 
 const ANCHOR = path.join(".gitagent", "foreman", "BYPASS.sha256");

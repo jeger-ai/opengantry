@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { commitSubjectHasMsnPrefix, ENV_MSN_SCAN_DEPTH, resolveMsnScanDepth } from "#git/msn-commits.js";
 import { assertPlannerMissionProof, missionPathRepoRelative } from "#missions/git/git-proof.js";
 import { isRefusal } from "#core/refusal.js";

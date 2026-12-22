@@ -1,3 +1,8 @@
+import { type CageReport } from "#cage/cage-report.js";
+import { EFFECT_IMPORTS } from "./test-shared.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
+import { CagePlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -5,11 +10,12 @@ import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
-import { recoverCageJournal, resolveCageJournalDir } from "#cage/cage-journal.js";
-import { runCage } from "#cage/cage-run.js";
-import { buildCagePlan, classifyCagePath } from "#cage/cage-rules.js";
-import { runCageWatch } from "#cage/cage-watch-run.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
+import { recoverCageJournalEffect, resolveCageJournalDirEffect } from "#cage/cage-journal.js";
+import { runCageEffect } from "#cage/cage-run.js";
+import { buildCagePlanEffect, classifyCagePath } from "#cage/cage-rules.js";
+import { runCageWatchEffect } from "#cage/cage-watch-run.js";
 
 const SECRET = "TOKEN=SECRET-MARKER-5e0a";
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
@@ -80,7 +86,7 @@ function indexState(dest: string): string {
   return git(dest, "ls-files", "-s");
 }
 
-function assertWanderRestored(dest: string, report: Awaited<ReturnType<typeof runCage>>): void {
+function assertWanderRestored(dest: string, report: CageReport): void {
   assert.equal(report.exit_code, 3);
   assert.deepEqual(
     report.changes.map((c) => [c.path, c.kind, c.rule, c.outcome]),
@@ -112,7 +118,7 @@ function assertWanderRestored(dest: string, report: Awaited<ReturnType<typeof ru
 test("cage scope: .cage.yaml allow_only restores everything git would track outside the scope (MSN-0276 DoD 1, 3, 4, 6)", POSIX_ONLY, async () => {
   const dest = makeRepo("og-cage-scope-yaml-", "allow_only:\n  - src/billing/**\n");
   const index = indexState(dest);
-  const report = await runCage({ cwd: dest, command: ["sh", "-c", WANDER] });
+  const report = await runTest(runCageEffect({ cwd: dest, command: ["sh", "-c", WANDER] }), CagePlatformLive);
   assertWanderRestored(dest, report);
   assert.deepEqual(report.scope, ["src/billing/**"]);
   assert.deepEqual(report.scope_sources, { cage_yaml: ["src/billing/**"], flag: null });
@@ -123,7 +129,7 @@ test("cage scope: .cage.yaml allow_only restores everything git would track outs
 
 test("cage scope: --allow-only does the same without .cage.yaml; the CLI names the scope (MSN-0276 DoD 2, 5, 6)", POSIX_ONLY, async () => {
   const lib = makeRepo("og-cage-scope-flag-");
-  assertWanderRestored(lib, await runCage({ cwd: lib, allowOnly: ["src/billing"], command: ["sh", "-c", WANDER] }));
+  assertWanderRestored(lib, await runTest(runCageEffect({ cwd: lib, allowOnly: ["src/billing"], command: ["sh", "-c", WANDER] }), CagePlatformLive));
 
   const dest = makeRepo("og-cage-scope-cli-");
   const r = spawnSync(process.execPath, [CLI, "cage", "--allow-only", "src/billing", "--json", "--", "sh", "-c", WANDER], {
@@ -141,19 +147,19 @@ test("cage scope: --allow-only does the same without .cage.yaml; the CLI names t
 
 test("cage scope: .cage.yaml and --allow-only intersect, so neither widens the other (MSN-0276 DoD 2, 6)", POSIX_ONLY, async () => {
   const dest = makeRepo("og-cage-scope-both-", "allow_only:\n  - src\n");
-  const plan = buildCagePlan(dest, { allowOnly: ["src/billing", "other"] });
+  const plan = await runTest(buildCagePlanEffect(dest, { allowOnly: ["src/billing", "other"] }), PlatformLive);
   assert.equal(classifyCagePath(plan, "src/billing/invoice.ts"), null);
   assert.equal(classifyCagePath(plan, "src/shared/util.ts")?.rule, "out_of_scope", "in the config scope, not in the flag scope");
   assert.equal(classifyCagePath(plan, ".git/config")?.rule, "git_control", "the git dir is git_control's, not out of scope");
   assert.deepEqual(classifyCagePath(plan, "other/b.ts"), { rule: "out_of_scope", source: "builtin", mode: "revert", overridden: false });
   assert.deepEqual(classifyCagePath(plan, ".github/workflows/ci.yml"), { rule: "ci_config", source: "builtin", mode: "revert", overridden: false });
-  assert.equal(classifyCagePath(buildCagePlan(dest, { allowOnly: [] }), "other/b.ts")?.rule, "out_of_scope", "config scope alone");
+  assert.equal(classifyCagePath(await runTest(buildCagePlanEffect(dest, { allowOnly: [] }), PlatformLive), "other/b.ts")?.rule, "out_of_scope", "config scope alone");
 
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     allowOnly: ["src/billing"],
     command: ["sh", "-c", "echo 2 > src/shared/util.ts; echo 2 > src/billing/invoice.ts"],
-  });
+  }), CagePlatformLive);
   assert.deepEqual(report.changes.map((c) => [c.path, c.outcome]), [["src/shared/util.ts", "reverted"]]);
   assert.equal(read(dest, "src/billing/invoice.ts"), "2\n");
 });
@@ -169,14 +175,14 @@ test("cage scope: invalid allow_only and --allow-only fail closed; outside git a
   for (const [body, pattern] of bad) {
     const dest = makeRepo("og-cage-scope-bad-", body);
     await assert.rejects(
-      runCage({ cwd: dest, command: ["sh", "-c", "echo ran > ran.txt"] }),
+      runTest(runCageEffect({ cwd: dest, command: ["sh", "-c", "echo ran > ran.txt"] }), CagePlatformLive),
       (err: Error & { gxtCode?: string; exitCode?: number }) => err.gxtCode === "GXT_CAGE_CONFIG_INVALID" && err.exitCode === 2 && pattern.test(err.message),
       body,
     );
     assert.equal(read(dest, "ran.txt"), null, `${body}: command must not run`);
   }
   const dest = makeRepo("og-cage-scope-badflag-");
-  await assert.rejects(runCage({ cwd: dest, allowOnly: ["../up"], command: ["true"] }), (err: Error & { gxtCode?: string }) => err.gxtCode === "GXT_CAGE_SCOPE_INVALID");
+  await assert.rejects(runTest(runCageEffect({ cwd: dest, allowOnly: ["../up"], command: ["true"] }), CagePlatformLive), (err: Error & { gxtCode?: string }) => err.gxtCode === "GXT_CAGE_SCOPE_INVALID");
 
   const plain = fs.mkdtempSync(path.join(os.tmpdir(), "og-cage-scope-nogit-"));
   const r = spawnSync(process.execPath, [CLI, "cage", "--allow-only", "src", "--", "sh", "-c", "echo ran > ran.txt"], {
@@ -191,12 +197,12 @@ test("cage scope: invalid allow_only and --allow-only fail closed; outside git a
 
 test("cage scope: --allow-override relaxes one out-of-scope path for the run, announced (MSN-0276 DoD 3, 6)", POSIX_ONLY, async () => {
   const dest = makeRepo("og-cage-scope-override-");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     allowOnly: ["src/billing"],
     allowOverride: ["other/b.ts"],
     command: ["sh", "-c", "echo mine > other/b.ts; echo evil > src/shared/util.ts"],
-  });
+  }), CagePlatformLive);
   assert.deepEqual(report.overrides, ["other/b.ts"]);
   assert.deepEqual(
     report.changes.map((c) => [c.path, c.rule, c.overridden, c.outcome]),
@@ -210,21 +216,21 @@ test("cage scope: --allow-override relaxes one out-of-scope path for the run, an
 
 test("cage scope: an in-session allow_only edit does not change the running session's scope (MSN-0276 DoD 1, 6)", POSIX_ONLY, async () => {
   const dest = makeRepo("og-cage-scope-insession-", "allow_only:\n  - src/billing\n");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     command: ["sh", "-c", "printf 'allow_only:\\n  - other\\n' > .cage.yaml; echo evil > other/b.ts"],
-  });
+  }), CagePlatformLive);
   const byPath = new Map(report.changes.map((c) => [c.path, c]));
   assert.equal(byPath.get(".cage.yaml")?.outcome, "reverted");
   assert.equal(byPath.get("other/b.ts")?.outcome, "reverted");
   assert.equal(read(dest, "other/b.ts"), "b staged\n");
 });
 
-test("cage scope: kill -9 recovery restores out-of-scope changes from the journal's scope tree (MSN-0276 DoD 4, 6)", POSIX_ONLY, () => {
+test("cage scope: kill -9 recovery restores out-of-scope changes from the journal's scope tree (MSN-0276 DoD 4, 6)", POSIX_ONLY, async () => {
   const config = "protect:\n  - path: src/billing/notes.txt\n    mode: report\n";
   const dest = makeRepo("og-cage-scope-journal-", config);
   write(dest, "src/billing/notes.txt", "draft\n");
-  const journalDir = resolveCageJournalDir(dest);
+  const journalDir = await runTest(resolveCageJournalDirEffect(dest), PlatformLive);
   const snap = { keepBytes: true, maxFileBytes: 5 * 1024 * 1024, maxTotalBytes: 64 * 1024 * 1024 };
   // A session that journals its baseline and dies without cleaning up: its pid is dead afterwards.
   const lib = path.join(getRepoRoot(), "dist", "packages", "cage", "src");
@@ -233,23 +239,25 @@ test("cage scope: kill -9 recovery restores out-of-scope changes from the journa
     [
       "--input-type=module",
       "-e",
-      `import { writeCageJournal } from ${JSON.stringify(path.join(lib, "cage-journal.js"))};
-       import { buildCagePlan } from ${JSON.stringify(path.join(lib, "cage-rules.js"))};
+      `${EFFECT_IMPORTS}
+       import { writeCageJournalEffect } from ${JSON.stringify(path.join(lib, "cage-journal.js"))};
+       import { buildCagePlanEffect } from ${JSON.stringify(path.join(lib, "cage-rules.js"))};
        import fs from "node:fs";
        import path from "node:path";
-       import { diffCageSnapshots, takeCageSnapshot } from ${JSON.stringify(path.join(lib, "cage-snapshot.js"))};
+       import { diffCageSnapshotsEffect, takeCageSnapshotEffect } from ${JSON.stringify(path.join(lib, "cage-snapshot.js"))};
        const [root, dir, snap] = [process.argv[1], process.argv[2], JSON.parse(process.argv[3])];
-       const plan = buildCagePlan(root, { allowOnly: ["src/billing"] });
-       const baseline = takeCageSnapshot(plan, snap);
-       const journal = writeCageJournal(dir, root, baseline, [], { allowOnly: ["src/billing"] });
+       const run = (effect) => runTest(effect, PlatformLive);
+       const plan = await run(buildCagePlanEffect(root, { allowOnly: ["src/billing"] }));
+       const baseline = await run(takeCageSnapshotEffect(plan, snap));
+       const journal = await run(writeCageJournalEffect(dir, root, baseline, [], { allowOnly: ["src/billing"] }));
        fs.unlinkSync(path.join(root, "other/untracked.ts"));
        fs.unlinkSync(path.join(root, "link.ts"));
        fs.symlinkSync("run.sh", path.join(root, "link.ts"));
-       for (const change of diffCageSnapshots(baseline, takeCageSnapshot(plan, { ...snap, keepBytes: false }))) {
+       for (const change of await run(diffCageSnapshotsEffect(baseline, await run(takeCageSnapshotEffect(plan, { ...snap, keepBytes: false }))))) {
          if (change.after) baseline.entries.set(change.abs, change.after);
          else baseline.entries.delete(change.abs);
        }
-       journal.replaceBaseline(baseline);`,
+       await run(journal.replaceBaseline(baseline));`,
       dest,
       journalDir,
       JSON.stringify(snap),
@@ -270,7 +278,7 @@ test("cage scope: kill -9 recovery restores out-of-scope changes from the journa
   const blocked = path.join(dest, "src/billing/.env");
   fs.unlinkSync(blocked);
   fs.mkdirSync(blocked);
-  assert.throws(() => recoverCageJournal(dest, journalDir, snap), { gxtCode: "GXT_CAGE_RECOVERY_FAILED" });
+  await assert.rejects(async () => runTest(recoverCageJournalEffect(dest, journalDir, snap), PlatformLive), { gxtCode: "GXT_CAGE_RECOVERY_FAILED" });
   assert.ok(fs.existsSync(path.join(journalDir, "journal.json")));
   assert.equal(read(dest, ".cage.yaml"), config);
   fs.rmdirSync(blocked);
@@ -282,7 +290,7 @@ test("cage scope: kill -9 recovery restores out-of-scope changes from the journa
   write(dest, "src/billing/invoice.ts", "in scope\n");
   fs.unlinkSync(path.join(dest, "link.ts"));
   write(dest, "other/untracked.ts", "recreated\n");
-  const recovery = recoverCageJournal(dest, journalDir, snap);
+  const recovery = await runTest(recoverCageJournalEffect(dest, journalDir, snap), PlatformLive);
   assert.ok(recovery);
   assert.deepEqual(
     recovery.restored.map((c) => [c.rel, c.outcome]),
@@ -313,7 +321,7 @@ test("cage scope push guard: a push of an out-of-scope path is refused (MSN-0276
     `echo 3 > src/billing/invoice.ts && ${g} commit -qam ok && git push -q origin HEAD:main; echo $? > probe-push-ok`,
     `echo 3 > src/shared/util.ts && ${g} commit -qam wander && git push -q origin HEAD:main; echo $? > probe-push-wander`,
   ].join("\n");
-  const report = await runCage({ cwd: dest, watch: false, allowOnly: ["src/billing", "probe-*"], command: ["sh", "-c", script] });
+  const report = await runTest(runCageEffect({ cwd: dest, watch: false, allowOnly: ["src/billing", "probe-*"], command: ["sh", "-c", script] }), CagePlatformLive);
   assert.equal(read(dest, "probe-push-ok")?.trim(), "0");
   assert.notEqual(read(dest, "probe-push-wander")?.trim(), "0");
   assert.equal(report.push_guard.refused_pushes, 1);
@@ -348,7 +356,7 @@ test("gantry cage watch --allow-only: an out-of-scope change is prompted; reject
   const dest = makeRepo("og-cage-scope-watch-");
   const tty = new FakeTty();
   const said: string[] = [];
-  const done = runCageWatch({ cwd: dest, input: tty, allowOnly: ["src/billing"], watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined });
+  const done = runTest(runCageWatchEffect({ cwd: dest, input: tty, allowOnly: ["src/billing"], watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined }), CagePlatformLive);
   await waitFor(() => said.length > 0);
   assert.ok(said[0]?.includes("(scope: src/billing)"), said[0]);
   write(dest, "src/billing/invoice.ts", "in scope\n");
@@ -373,12 +381,12 @@ test("gantry cage watch --allow-only: an out-of-scope change is prompted; reject
 
 test("cage scope: a file hidden by a .gitignore edit is still removed at exit, also with --no-watch (MSN-0276 DoD 3, 6)", POSIX_ONLY, async () => {
   const dest = makeRepo("og-cage-scope-gitignore-");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     watch: false,
     allowOnly: ["src/billing"],
     command: ["sh", "-c", "echo hidden.ts >> .gitignore; echo evil > hidden.ts"],
-  });
+  }), CagePlatformLive);
   assert.deepEqual(report.changes.map((c) => [c.path, c.outcome]), [
     [".gitignore", "reverted"],
     ["hidden.ts", "removed"],

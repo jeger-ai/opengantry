@@ -1,6 +1,6 @@
 // MSN-0375: the criticality verdict next to the verify result (ADR-0051 decisions 13-16).
 import { bridgePlatform } from "#git/bridge-platform.js";
-import { verifyBridge } from "#verify/live.js";
+import { verifyBridge } from "./verify-bridge.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { gitChildEnv } from "#git/git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { GATE_SCHEMA, parseVerifyContract, parseVerifyYaml } from "#verify/contract.js";
 import { parseCriticality } from "#verify/criticality.js";
 import { runVerifyContract } from "#verify/run.js";

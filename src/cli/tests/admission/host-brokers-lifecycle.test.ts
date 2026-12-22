@@ -13,9 +13,9 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
-import { startBroker } from "#missions/admission/serve.js";
-import { CONTRACT_DIGEST, journalTrail } from "./fixtures.js";
+import { getRepoRoot } from "../test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
+import { CONTRACT_DIGEST, journalTrail, runningBroker } from "./fixtures.js";
 import { FakeGitHub, TestCredentialProvider, hostConfig, hostPolicy, hostRepo, openHostBroker, publishMessage, pullMessage, testToken, type HostRepo } from "./host-fixtures.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
@@ -55,7 +55,7 @@ function hostState(fake: FakeGitHub): string {
 
 /** The real broker (`startBroker`, as `serve` runs it) with the host brokers, on a socket outside the work tree. */
 function serveHost(repo: HostRepo, stateDir: string) {
-  return startBroker({
+  return runningBroker({
     root: repo.root,
     harness: "claude-code",
     contractDigest: CONTRACT_DIGEST,

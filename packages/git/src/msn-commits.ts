@@ -4,7 +4,6 @@ import { Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type RefusalOf } from "#core/refusal.js";
-import { gitRun } from "./git.js";
 import { GitService } from "./services.js";
 
 export const ENV_MSN_SCAN_DEPTH = "GANTRY_MSN_SCAN_DEPTH" as const;
@@ -43,32 +42,8 @@ export function commitSubjectHasMsnPrefix(subject: string, msnId: string): boole
 }
 
 /**
- * Newest-first commits among the last `scanDepth` history entries whose **subject** (%s) starts
- * with `[msnId]`. Uses plain `git log` (no `--grep`) so matches cannot come from the body alone.
- */
-export function listMsnSubjectCommits(
-  root: string,
-  msnId: string,
-  scanDepth?: number,
-): MsnCommitRow[] {
-  const depth = resolveMsnScanDepth(scanDepth);
-  const { ok, stdout, stderr } = gitRun(root, [
-    "log",
-    "-z",
-    "--format=%H%x1f%s%x1f%aE",
-    "-n",
-    String(depth),
-  ]);
-  if (!ok) {
-    throw new Error(
-      `git log failed: ${stderr.trim() || stdout.trim() || "unknown"}`,
-    );
-  }
-  return msnRowsOf(stdout, msnId);
-}
-
-/**
- * listMsnSubjectCommits as an Effect over GitService (MSN-0464): a failed or broken `git log` refuses
+ * Newest-first commits among the last `scanDepth` history entries whose **subject** (%s) starts with `[msnId]`. Uses
+ * plain `git log` (no `--grep`) so matches cannot come from the body alone. A failed or broken `git log` refuses
  * GXT_VERIFY_GIT_FAILED with the listing's message, at exit 1 (the plain error read as exit 1 before).
  */
 export function listMsnSubjectCommitsEffect(

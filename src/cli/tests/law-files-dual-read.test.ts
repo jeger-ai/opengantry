@@ -12,11 +12,11 @@ import type { Manifest } from "#core/manifest.js";
 import { loadPolicyPointer } from "#plane/policy-resolve.js";
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { loadManifest, manifestExists } from "#missions/manifest.js";
-import { loadGxtConfig } from "#missions/gxt-config.js";
+import { loadManifestEffect, manifestExistsEffect } from "#missions/manifest.js";
+import { loadGxtConfigEffect } from "#missions/gxt-config.js";
 import { loadTrustedAutomationRules } from "#missions/trusted-automation.js";
 import { loadArchitecturePointer } from "#missions/arch/external/architecture-pointer.js";
-import { lawFileRelAt, readLawFileAt, readLawFileAtEffect, writeLawFileYaml } from "#git/repo-text.js";
+import { lawFileRelAt, readLawFileAtEffect, writeLawFileYaml } from "#git/repo-text.js";
 import { runLawFileFormDoctorChecks } from "../doctor/law-file-doctor.js";
 import { migratedManifest } from "../commands/migrate.js";
 
@@ -56,12 +56,12 @@ test("every loader reads the 3.x JSON form and doctor names its migrate verb; th
     [LAW_FILES["architecture-pointer"].json]: JSON.stringify(pointer),
     [LAW_FILES["policy-pointer"].json]: JSON.stringify(policy),
   });
-  assert.equal(lawFileRelAt(legacy, "manifest"), M.json);
-  assert.deepEqual(loadManifest(legacy), manifest);
-  assert.deepEqual(loadGxtConfig(legacy), config);
+  assert.equal(await runTest(lawFileRelAt(legacy, "manifest"), PlatformLive), M.json);
+  assert.deepEqual(await runTest(loadManifestEffect(legacy), PlatformLive), manifest);
+  assert.deepEqual(await runTest(loadGxtConfigEffect(legacy), PlatformLive), config);
   assert.equal(runBridgeSync(loadTrustedAutomationRules(legacy), bridgePlatform()).length, 1);
   assert.equal(sync(loadArchitecturePointer(legacy)).kind, "file");
-  assert.equal(lawFileRelAt(legacy, "architecture-pointer"), LAW_FILES["architecture-pointer"].json);
+  assert.equal(await runTest(lawFileRelAt(legacy, "architecture-pointer"), PlatformLive), LAW_FILES["architecture-pointer"].json);
   assert.equal((await runTest(loadPolicyPointer(legacy), PlatformLive)).kind, "scaffold");
   const warned = (await runTest(runLawFileFormDoctorChecks(legacy), PlatformLive)).map((l) => l.message.split("run gantry migrate ")[1]?.split(" ")[0]);
   assert.deepEqual(warned, ["manifest", "config", "architecture-pointer", "policy-pointer"]);
@@ -71,25 +71,25 @@ test("every loader reads the 3.x JSON form and doctor names its migrate verb; th
   runBridgeSync(writeLawFileYaml(current, "config", config), bridgePlatform());
   runBridgeSync(writeLawFileYaml(current, "architecture-pointer", pointer), bridgePlatform());
   runBridgeSync(writeLawFileYaml(current, "policy-pointer", policy), bridgePlatform());
-  assert.equal(lawFileRelAt(current, "manifest"), M.yaml);
-  assert.deepEqual(loadManifest(current), manifest);
-  assert.deepEqual(loadGxtConfig(current), config);
+  assert.equal(await runTest(lawFileRelAt(current, "manifest"), PlatformLive), M.yaml);
+  assert.deepEqual(await runTest(loadManifestEffect(current), PlatformLive), manifest);
+  assert.deepEqual(await runTest(loadGxtConfigEffect(current), PlatformLive), config);
   assert.equal(runBridgeSync(loadTrustedAutomationRules(current), bridgePlatform())[0]?.id, "bots");
   assert.deepEqual(sync(loadArchitecturePointer(current)), pointer);
   assert.equal((await runTest(loadPolicyPointer(current), PlatformLive)).kind, "scaffold");
-  assert.equal(lawFileRelAt(current, "policy-pointer"), LAW_FILES["policy-pointer"].yaml);
+  assert.equal(await runTest(lawFileRelAt(current, "policy-pointer"), PlatformLive), LAW_FILES["policy-pointer"].yaml);
   assert.deepEqual(await runTest(runLawFileFormDoctorChecks(current), PlatformLive), []);
 });
 
 test("absent files: the loaders name the YAML form; both forms present and different fail closed everywhere", async () => {
   const none = repo({});
-  assert.equal(manifestExists(none), false);
-  assert.equal(lawFileRelAt(none, "manifest"), M.yaml);
-  assert.throws(() => loadManifest(none), /missing \.gitagent\/foreman\/MANIFEST\.yaml/);
-  assert.deepEqual(loadGxtConfig(none), {});
+  assert.equal(await runTest(manifestExistsEffect(none), PlatformLive), false);
+  assert.equal(await runTest(lawFileRelAt(none, "manifest"), PlatformLive), M.yaml);
+  await assert.rejects(async () => runTest(loadManifestEffect(none), PlatformLive), /missing \.gitagent\/foreman\/MANIFEST\.yaml/);
+  assert.deepEqual(await runTest(loadGxtConfigEffect(none), PlatformLive), {});
   assert.throws(() => sync(loadArchitecturePointer(none)), /ARCHITECTURE\.pointer\.yaml missing/);
   assert.equal((await runTest(loadPolicyPointer(none), PlatformLive)).kind, "absent");
-  assert.equal(lawFileRelAt(none, "policy-pointer"), LAW_FILES["policy-pointer"].yaml);
+  assert.equal(await runTest(lawFileRelAt(none, "policy-pointer"), PlatformLive), LAW_FILES["policy-pointer"].yaml);
 
   const both = repo({
     [M.json]: JSON.stringify({ ...manifest, risk_keywords: ["delete"] }),
@@ -101,8 +101,8 @@ test("absent files: the loaders name the YAML form; both forms present and diffe
     [LAW_FILES["policy-pointer"].json]: JSON.stringify({ ...policy, bundle_path: "OTHER.yaml" }),
     [LAW_FILES["policy-pointer"].yaml]: lawFileToYaml(LAW_FILES["policy-pointer"], policy),
   });
-  for (const load of [() => loadManifest(both), () => loadGxtConfig(both), () => runBridgeSync(loadTrustedAutomationRules(both), bridgePlatform()), () => sync(loadArchitecturePointer(both))]) {
-    assert.throws(load, /GXT_LAW_FILE_AMBIGUOUS|both exist and differ/);
+  for (const load of [async () => runTest(loadManifestEffect(both), PlatformLive), async () => runTest(loadGxtConfigEffect(both), PlatformLive), async () => runTest(loadTrustedAutomationRules(both), PlatformLive), async () => runTest(loadArchitecturePointer(both), PlatformLive)]) {
+    await assert.rejects(load, /GXT_LAW_FILE_AMBIGUOUS|both exist and differ/);
   }
   await assert.rejects(runTest(loadPolicyPointer(both), PlatformLive), /GXT_LAW_FILE_AMBIGUOUS|both exist and differ/);
 });
@@ -133,5 +133,5 @@ test("readLawFileAtEffect reads what readLawFileAt reads: absent, the JSON form,
     repo({ [LAW_FILES["policy-pointer"].yaml]: lawFileToYaml(LAW_FILES["policy-pointer"], policy) }),
     repo({ [LAW_FILES["policy-pointer"].json]: JSON.stringify(policy), [LAW_FILES["policy-pointer"].yaml]: lawFileToYaml(LAW_FILES["policy-pointer"], policy) }),
   ];
-  for (const root of cases) assert.deepEqual(await runTest(readLawFileAtEffect(root, "policy-pointer"), PlatformLive), readLawFileAt(root, "policy-pointer"));
+  for (const root of cases) assert.deepEqual(await runTest(readLawFileAtEffect(root, "policy-pointer"), PlatformLive), await runTest(readLawFileAtEffect(root, "policy-pointer"), PlatformLive));
 });

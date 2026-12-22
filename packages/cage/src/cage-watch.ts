@@ -5,8 +5,6 @@ import crypto from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { nowIso } from "#core/clock.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { FsService, type FsError } from "#git/services.js";
 import { resolveCageChangesEffect, type CageResolvedChange } from "./cage-revert.js";
 import type { CagePlan, CageRuleId } from "./cage-rules.js";
@@ -50,11 +48,6 @@ export function openCageSessionLogEffect(dir = os.tmpdir()): Effect.Effect<CageS
     path: file,
     append: (event) => Effect.flatMap(nowIso, (at) => appendLine(file, `${JSON.stringify({ at, ...event })}\n`)),
   });
-}
-
-/** {@link openCageSessionLogEffect} for the tests. */
-export function openCageSessionLog(dir?: string): CageSessionLog {
-  return runBridgeSync(openCageSessionLogEffect(dir), bridgePlatform());
 }
 
 /** A step that failed or died is logged as `watch_error` and the watch goes on, as the try/catch around each tick did. */

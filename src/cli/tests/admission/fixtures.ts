@@ -1,3 +1,7 @@
+import { type RunningBroker, type ServeOptions, startBroker } from "#missions/admission/serve.js";
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
+import { Exit, Scope } from "effect";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 /** Shared fixtures for the admission broker tests (issue #356 slice 3). */
@@ -7,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { admissionDigest } from "#core/admission.js";
-import { gitChildEnv } from "#git/git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { AdmissionBroker, type BrokerClock, type BrokerResponse, type RequestTemplate } from "#missions/admission/broker.js";
 import { buildAdmissionRequest, posixFileRef, sha256File } from "#missions/admission/client.js";
 import { environmentNamesDigest } from "#missions/admission/dispatch.js";
@@ -129,3 +133,15 @@ export function journalTrail(journalFile: string): string[] {
 }
 
 export const digestOf = admissionDigest;
+
+/** A broker running in this process until `close()`: `startBroker` in a scope the test closes. */
+export async function runningBroker(opts: ServeOptions): Promise<RunningBroker & { close: () => Promise<void> }> {
+  const scope = Scope.makeUnsafe();
+  const close = (): Promise<void> => runTest(Scope.close(scope, Exit.void));
+  try {
+    return { ...(await runTest(Scope.provide(scope)(startBroker(opts)), PlatformLive)), close };
+  } catch (err) {
+    await close();
+    throw err;
+  }
+}

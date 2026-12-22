@@ -4,7 +4,7 @@ import type { Effect } from "effect";
 import type { Platform } from "#git/services.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import {
   loadArchitecturePointer,
   validateArchitecturePointer,

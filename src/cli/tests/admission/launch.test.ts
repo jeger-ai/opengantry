@@ -3,6 +3,7 @@
  * GANTRY_BROKER_SOCKET, its MCP server (simulated here by a fake harness calling the relay the gxt_admission_request tool calls)
  * reaches the broker, the harness's exit status is launch's, and the broker is gone when the harness is.
  */
+import { EFFECT_IMPORTS } from "../test-shared.js";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
@@ -10,7 +11,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { getRepoRoot } from "../test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { admissionJournalPath } from "#missions/admission/journal-file.js";
 import { closeFdsExec } from "#core/close-fds.js";
 import { CONTRACT_DIGEST, brokerRepo, writePolicy } from "./fixtures.js";
@@ -19,12 +21,8 @@ const OG = getRepoRoot();
 const CLI = path.join(OG, "dist", "cli", "index.js");
 /** What the gxt_admission_request tool calls: the fake harness plays its MCP server. */
 const RELAY = path.join(OG, "dist", "packages", "missions", "src", "admission", "relay.js");
-// MSN-0453: the relay is an Effect; a harness runs it through the bridge, as the MCP handler does.
-const BRIDGE = path.join(OG, "dist", "packages", "core", "src", "run-bridge.js");
-const PLATFORM = path.join(OG, "dist", "packages", "git", "src", "bridge-platform.js");
-const RELAY_IMPORTS = `import { relayAdmissionMessage } from ${JSON.stringify(RELAY)};
-import { runBridgePromise } from ${JSON.stringify(BRIDGE)};
-import { bridgePlatform } from ${JSON.stringify(PLATFORM)};`;
+const RELAY_IMPORTS = `${EFFECT_IMPORTS}
+import { relayAdmissionMessage } from ${JSON.stringify(RELAY)};`;
 
 /** Temp dirs this file made; removed when the file's tests are done (shared /tmp is an inode-limited tmpfs). */
 const made: string[] = [];
@@ -45,7 +43,7 @@ function fakeHarness(dir: string): string {
   fs.writeFileSync(
     file,
     `${RELAY_IMPORTS}
-const r = await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }), bridgePlatform());
+const r = await runTest(relayAdmissionMessage({ type: "capabilities" }), PlatformLive);
 console.log(JSON.stringify({ socket: process.env.GANTRY_BROKER_SOCKET ?? null, status: r.status, ok: r.response?.ok ?? null }));
 if (process.argv[2] === "wait") { process.on("SIGTERM", () => process.exit(42)); setInterval(() => {}, 1000); console.log("waiting"); }
 else if (process.argv[2] === "sigint") {
@@ -217,7 +215,7 @@ test("launch --host-config starts the broker with the host brokers, as serve doe
   fs.writeFileSync(path.join(admin, "github-app.pem"), pem, { mode: 0o600 });
   const harness = path.join(f.outside, "families.mjs");
   fs.writeFileSync(harness, `${RELAY_IMPORTS}
-const r = await runBridgePromise(relayAdmissionMessage({ type: "capabilities" }), bridgePlatform());
+const r = await runTest(relayAdmissionMessage({ type: "capabilities" }), PlatformLive);
 console.log(JSON.stringify({ dispatched: r.response?.capabilities?.dispatched ?? null }));
 `);
   const r = await run(f, [process.execPath, harness], undefined, { extra: ["--host-config", path.join(admin, "host.json")] });

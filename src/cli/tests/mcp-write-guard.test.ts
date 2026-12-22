@@ -13,8 +13,8 @@ import {
 } from "#missions/substrate-write-guard.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { handlePinMission } from "../mcp/mcp-runtime.js";
-import { getRepoRoot } from "#git/git.js";
-import { loadManifest } from "#missions/manifest.js";
+import { getRepoRoot } from "./test-git.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 
 function scaffoldRepo(): string {
   const ogRoot = getRepoRoot();
@@ -44,9 +44,9 @@ test("mcp-write-guard: rejects path traversal", () => {
   );
 });
 
-test("mcp-write-guard: substrate upgrade allows forbidden paths listed in planned_writes", () => {
+test("mcp-write-guard: substrate upgrade allows forbidden paths listed in planned_writes", async () => {
   const dest = scaffoldRepo();
-  const manifest = loadManifest(dest);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   assert.doesNotThrow(() =>
     assertMcpSubstrateUpgradeWritePaths(manifest, [".gitagent/planner/RULES.md"]),
   );
