@@ -24,20 +24,19 @@ npm run examples:benchmark
 Example output:
 
 ```
-[✓] Raw script: 254ms (exit 0)
+[✓] Raw script: 151ms (exit 0)
     Raw script would leave debris (.agent-state.json) — no crash-safe cleanup
-[✓] OpenGantry: 1200ms total (init 287ms · legislate 284ms · verify 448ms)
-    Gantry virtual flight purged after verify
+[✓] OpenGantry: 2593ms total (init 498ms · legislate 1390ms · verify 642ms)
 
 Benchmark comparison
-+--------------------+-------------------------------+---------------------------------------------+
-| Dimension          | Raw script                    | OpenGantry                                  |
-+--------------------+-------------------------------+---------------------------------------------+
-| LOC (measured)     | 161                           | 42                                          |
-| Execution time     | 254ms                         | 1200ms                                      |
-| State tracking     | Ephemeral .agent-state.json   | .active-mission + git-native EXECUTOR_LOG.md  |
-| Concurrency safety | Ad-hoc file writes            | Atomic swaps + verify-gated workflow        |
-+--------------------+-------------------------------+---------------------------------------------+
++----------------------+---------------------------------+-----------------------------------------------+
+| Dimension            | Raw script                      | OpenGantry                                    |
++----------------------+---------------------------------+-----------------------------------------------+
+| LOC (measured)       | 142                             | 18                                            |
+| Execution time       | 151ms                           | 2593ms                                        |
+| State tracking       | Ephemeral .agent-state.json     | Mission in git + machine-written run record   |
+| Concurrency safety   | Ad-hoc file writes              | Atomic swaps + verify-gated workflow          |
++----------------------+---------------------------------+-----------------------------------------------+
 * Gantry LOC = mission YAML + executor patch payload (non-empty lines; CRLF-normalized).
 Benchmark complete — repo working tree unchanged.
 ```
@@ -47,7 +46,7 @@ LOC values are measured at runtime (not hard-coded). **Raw LOC** = orchestrator 
 **Machine-readable:**
 
 ```bash
-npm run examples:benchmark -- --json          # schema v2 (raw + gantry phases)
+npm run examples:benchmark -- --json          # schema v3 (raw + gantry phases)
 ./scripts/benchmark-scaffold.sh               # legacy schema v1 (gantry timings only)
 ```
 
@@ -59,18 +58,16 @@ Sandboxes are created under **`.gitagent/virtual/benchmark-run/<runId>/`** (giti
 |----------|--------|
 | **Scavenger** | On startup, deletes stale `benchmark-run_*` dirs older than 15 minutes — never wipes the whole `virtual/` tree or other flights |
 | **Teardown** | After each run, the orchestrator removes **only** the current `<runId>` tree (`finally` + `process.on('exit')`) |
-| **Host git** | `git status` stays clean (virtual paths are ignored) |
+| **Host git** | `git status` is the same before and after (the sandbox path is ignored) |
 
 ## What it proves
 
 | Phase | Mechanism |
 |-------|-----------|
 | **Raw script (specimen)** | [`raw-script.mjs`](raw-script.mjs) — compressed anti-patterns (local state, heuristic scope, no legislative gate); measured LOC is this file only |
-| **OpenGantry** | `gantry init` → dynamic `gantry legislate` → Planner commit → executor patch → **full** `gantry verify` with `virtual_capture: true` and dependency-free gate (`node --test test/smoke.test.js`) |
+| **OpenGantry** | `gantry init` → `gantry interrogate` until every question is answered → `gantry legislate` → Planner commit → executor patch → `gantry verify --record` with a dependency-free gate (`node --test test/smoke.test.js`) |
 
 Both phases use `git init` + seed commit inside their sandbox. The orchestrator tears down the run directory before exit — repeated runs do not accrue debris layers.
-
-Virtual scratch: [`docs/reference/experimental.md`](../../docs/reference/experimental.md#virtual-scratch) · design record [`docs/ADR-EPHEMERAL-VIRTUALIZATION.md`](../../docs/ADR-EPHEMERAL-VIRTUALIZATION.md)
 
 ## Layout
 

@@ -75,7 +75,7 @@ Harness-specific checks (after init):
 
 | Harness | Additional check |
 | --- | --- |
-| Cursor | `gantry mcp doctor` |
+| Cursor | `.cursor/mcp.json` present; after a reload, Cursor lists the `gxt_*` tools |
 | Claude Code | `scripts/gxt-shell-agent.sh` exists; `claude --version` |
 | Codex CLI | `.codex/config.toml` present |
 | Aider | `.aider.conf.yml` lists `AGENTS.md` |

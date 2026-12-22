@@ -57,11 +57,11 @@ Commands are `effect/cli` commands under `gantryCommand` in `root.ts`; `run.ts` 
 
 | Pattern | When | Example |
 |---------|------|---------|
-| **Pass-through** | Flag names match the command's `*Options` interface | `doctor`: `(o) => handle(o.json, async () => …runDoctor(o))` |
+| **Pass-through** | Flag names match the command's `*Options` interface | `doctor`: `(o) => run(o.json, async () => …runDoctor(o))` |
 | **Typed adapter** | Names differ or values need coercion | `verify`: `verifyOptionsFromCli` in `src/cli/flows/cli-options.ts` (`--reason` → `breakGlassReason`, `--scan-depth` string → number) |
 | **Value forms** | Callers write `--flag a b` or an optional value | `effect-cli/argv.ts` rewrites them per command before parsing |
 
-Run the body through `handle()` (`command.ts`): it sets the reporter, reports a failure once and loads the command module only when it runs. A command that ends on its own signal handlers runs `ownSignals` first. Every command name is in `.gitagent/registry/commands.yaml`.
+A command in `src/cli/commands/` returns a `CommandEffect`. `run()` (`command.ts`) loads its module and the platform only when it runs, sets the reporter, reports a failure once, and interrupts the command on a signal. A command that ends on its own signal handlers runs `ownSignals` first. Every command name is in `.gitagent/registry/commands.yaml`.
 
 ## Mission graph (required for substantive work)
 
@@ -317,7 +317,7 @@ Local `npm run validate` is the full superset (includes `gantry ci verify-missio
 
 `gantry init` ships the workflow when CI is enabled; it calls `gantry ci msn-range` and `gantry ci verify-missions` (ADR-0052 step 5b). Existing installs: run `gantry upgrade apply` or re-init managed CI assets.
 
-The shipped workflows are not copies of this repository's CI. [`templates/.github/workflows/gxt-validate.yml`](../templates/.github/workflows/gxt-validate.yml) is what adopters get: it installs `@jeger-ai/opengantry@^4` from npm and keeps the jobs `pr_governance`, `manifest` (`gantry doctor`, `gantry perimeter --ci`), `msn_commits` and `mission_verify`. [`.github/workflows/gxt-validate.yml`](../.github/workflows/gxt-validate.yml) builds the CLI from source and adds the unit tests, `code_quality`, `npm_pack` and the iii example steps. The same split holds for `gxt-attest-ingest.yml`. `npm run gen:dogfood` mirrors only `templates/scripts/` and the planner schemas, and `scripts/assert-dogfood-sync.sh` checks those; a change to the CI logic goes into both workflow files by hand. `src/cli/tests/ci-template-adopter.test.ts` fails a template that references this repository's build, scripts or examples, or calls a command missing from `.gitagent/registry/commands.yaml`.
+The shipped workflows are not copies of this repository's CI. [`templates/.github/workflows/gxt-validate.yml`](../templates/.github/workflows/gxt-validate.yml) is what adopters get: it installs `@jeger-ai/opengantry@^5` from npm and keeps the jobs `pr_governance`, `manifest` (`gantry doctor`, `gantry perimeter --ci`), `msn_commits` and `mission_verify`. [`.github/workflows/gxt-validate.yml`](../.github/workflows/gxt-validate.yml) builds the CLI from source and adds the unit tests, `code_quality`, `npm_pack` and the iii example steps. The same split holds for `gxt-attest-ingest.yml`. `npm run gen:dogfood` mirrors only `templates/scripts/` and the planner schemas, and `scripts/assert-dogfood-sync.sh` checks those; a change to the CI logic goes into both workflow files by hand. `src/cli/tests/ci-template-adopter.test.ts` fails a template that references this repository's build, scripts or examples, or calls a command missing from `.gitagent/registry/commands.yaml`.
 
 ## Troubleshooting verify / hooks
 

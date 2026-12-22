@@ -3,7 +3,7 @@
 # class script: drives a file under scripts/; those scripts go away with ADR-0052 A8, so this is not CLI contract.
 # class none: spawns git only (in-process CLI calls); listed for completeness.
 schema: opengantry.spawning-tests.v1
-count: 56
+count: 58
 entries:
   - file: admission/broker-process.test.ts
     class: cli
@@ -170,6 +170,13 @@ entries:
   - file: upgrade-4-to-5.test.ts
     class: cli
     spawns: [cli, git]
+  # benchmark-example.test.ts runs examples/benchmark-agent, which drives the CLI from init to verify --record.
+  - file: benchmark-example.test.ts
+    class: cli
+    spawns: [cli, git]
+  - file: cli-callers-check.test.ts
+    class: script
+    spawns: [script, git]
   - file: upgrade.test.ts
     class: none
     spawns: [git]

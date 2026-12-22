@@ -67,7 +67,7 @@ properties:
     default: generic
   virtual_capture:
     type: boolean
-    description: Ignored since 4.0 (ADR-0052 A10 parked the virtual scratch store; see examples/virtual-scratch/). Still accepted, so v3 missions keep validating.
+    description: Ignored since 4.0 (ADR-0052 A10 parked the virtual scratch store; see examples/virtual-scratch/ at the tag v4.1.1). Still accepted, so v3 missions keep validating.
     default: false
   upgrade_payload:
     type: object

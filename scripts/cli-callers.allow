@@ -1,0 +1,26 @@
+# Text scripts/cli-callers-check.mjs reads as a gantry call that fails to parse, and why it is right as it stands.
+# "<start of the call as the check prints it> :: <reason>". An entry that no text needs any more fails the check.
+gantry version is pinned :: message of the resolver block in the hooks and launchers
+gantry outside this checkout on PATH :: message of the resolver block in the hooks and launchers
+gantry unavailable after build :: message of dev-validate-core.sh
+gantry reports :: message of make-adopter-fixture.sh
+gantry unit tests :: name of a CI step
+gantry from the base commit :: name of a CI step
+gantry built from the base commit :: message of a CI step
+gantry subcommand :: prose in the commands registry
+gantry finds a command to run :: prose in the commands registry
+gantry hook in ADR-0052 step 5 :: prose in the commands registry
+gantry phases :: prose in the benchmark example: the phases of its output
+gantry timings only :: prose in the benchmark example: what its output holds
+gantry judges the repository :: prose in the content governance example
+gantry scan :: removed in 4.0; the docs name it to say so
+gantry contract preflight :: removed in 4.0; the docs name it to say so
+gantry contract embed :: removed in 4.0; the docs name it to say so
+gantry cage npm test :: the 4.x form in the upgrade guide
+gantry -V :: the 4.x form in the upgrade guide
+gantry verify --json-out :: the 4.x form in the upgrade guide
+gantry verify --require-interrogation :: the 4.x form in the upgrade guide
+gantry verify --commit :: the 4.x form in the upgrade guide
+gantry verify --cwd :: the 4.x form in the upgrade guide
+gantry runtime exec --cwd :: the 4.x form in the upgrade guide
+gantry init --docs-path :: the 4.x form in the upgrade guide

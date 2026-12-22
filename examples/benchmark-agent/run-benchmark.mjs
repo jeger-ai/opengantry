@@ -2,12 +2,13 @@
 /**
  * Time-to-Scaffold benchmark: raw agent script vs OpenGantry TMVC in isolated sandboxes.
  * Sandboxes live under .gitagent/virtual/benchmark-run/ (gitignored); torn down after each run.
- * Default: human-readable summary on stdout. Use --json (v2) or --timings-only (v1 legacy).
+ * Default: human-readable summary on stdout. Use --json (v3) or --timings-only (v1 legacy).
  */
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import YAML from "yaml";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BENCHMARK_DIR = __dirname;
@@ -19,12 +20,11 @@ const BENCHMARK_RUN_ROOT = path.join(REPO_ROOT, ".gitagent/virtual/benchmark-run
 const RUN_ID_PREFIX = "benchmark-run_";
 const STALE_RUN_MS = 15 * 60 * 1000;
 const MSN_ID = "MSN-0999";
-const BENCHMARK_TRACE_QUOTE = "benchmark greet exports VERSION and smoke test passes";
+const BENCHMARK_LOG_LINE = "benchmark greet exports VERSION and smoke test passes";
 const GATE_COMMAND = "node --test test/smoke.test.js";
 const GATE_SUCCESS_SUBSTRING = "pass";
 const TEACHER_EMAIL = process.env.BENCHMARK_TEACHER_EMAIL ?? "benchmark-teacher@example.com";
 const TEACHER_NAME = process.env.BENCHMARK_TEACHER_NAME ?? "Benchmark Teacher";
-const LEGISLATE_PLACEHOLDER = "REPLACE_WITH_VERBATIM_QUOTE_FROM_EXECUTOR_LOG_AFTER_EXECUTION";
 
 /** Formatter-stable executor patch payload (counted in Gantry LOC boundary). */
 const WORKER_PATCH_PAYLOAD_LINES = [
@@ -114,7 +114,7 @@ function formatAsciiMatrix({ rawLoc, gantryLoc, raw, gantry }) {
     border,
     row("LOC (measured)", String(rawLoc), String(gantryLoc)),
     row("Execution time", `${raw.durationMs}ms`, `${gantry.totalMs}ms`),
-    row("State tracking", "Ephemeral .agent-state.json", ".active-mission + git-native EXECUTOR_LOG.md"),
+    row("State tracking", "Ephemeral .agent-state.json", "Mission in git + machine-written run record"),
     row("Concurrency safety", "Ad-hoc file writes", "Atomic swaps + verify-gated workflow"),
     border,
     "* Gantry LOC = mission YAML + executor patch payload (non-empty lines; CRLF-normalized).",
@@ -141,7 +141,7 @@ function gantryArgs() {
 }
 
 function teacherEnv() {
-  return { GANTRY_TEACHER_EMAILS: TEACHER_EMAIL };
+  return { GANTRY_PLANNER_EMAILS: TEACHER_EMAIL };
 }
 
 function run(cmd, cwd, env = {}) {
@@ -234,11 +234,11 @@ function applyGreetingPatch(source) {
 }
 
 function resolveTmvcTarget(sandbox, skillKey) {
-  const manifestPath = path.join(sandbox, ".gitagent/foreman/MANIFEST.json");
+  const manifestPath = path.join(sandbox, ".gitagent/foreman/MANIFEST.yaml");
   if (!fs.existsSync(manifestPath)) {
     die(`manifest missing in sandbox: ${manifestPath}`);
   }
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const manifest = YAML.parse(fs.readFileSync(manifestPath, "utf8"));
   const skill = manifest.skills?.[skillKey];
   if (!skill?.tmvc_roots?.length) {
     die(`skill ${skillKey} has no tmvc_roots in sandbox manifest`);
@@ -247,43 +247,34 @@ function resolveTmvcTarget(sandbox, skillKey) {
   return path.join(root, "greeting.js");
 }
 
-function patchBenchmarkMission(missionAbs, { status }) {
-  let yaml = fs.readFileSync(missionAbs, "utf8");
-  yaml = yaml.replace(
-    `trace_quote: ${LEGISLATE_PLACEHOLDER}`,
-    `trace_quote: "${BENCHMARK_TRACE_QUOTE}"`,
-  );
-  yaml = yaml.replace(/gate_command: .+\n/, `gate_command: "${GATE_COMMAND}"\n`);
-  yaml = yaml.replace(
-    /gate_success_substring: .+\n/,
-    `gate_success_substring: "${GATE_SUCCESS_SUBSTRING}"\n`,
-  );
-  if (!yaml.includes("virtual_capture:")) {
-    yaml = yaml.replace(
-      /gate_success_substring: .+\n/,
-      (line) => `${line}virtual_capture: true\n`,
-    );
-  }
-  yaml = yaml.replace(/status: PENDING/, `status: ${status}`);
-  yaml = yaml.replace(/status: PASS/, `status: ${status}`);
-  fs.writeFileSync(missionAbs, yaml, "utf8");
+/** The scaffold as the Planner approves it: without trace rows, so the run record is the evidence. */
+function finishMission(missionAbs) {
+  const mission = YAML.parse(fs.readFileSync(missionAbs, "utf8"));
+  delete mission.trace_rows;
+  fs.writeFileSync(missionAbs, YAML.stringify(mission), "utf8");
 }
 
-function assertGantryVirtualPurged(sandbox) {
-  const virtualRoot = path.join(sandbox, ".gitagent", "virtual");
-  if (!fs.existsSync(virtualRoot)) return;
-  const entries = fs.readdirSync(virtualRoot);
-  if (entries.length > 0) {
-    die(`gantry virtual flight not purged after verify (left: ${entries.join(", ")})`);
-  }
-}
-
-function assertHostGitClean() {
-  const status = git(REPO_ROOT, ["status", "--porcelain"]);
+/** The host repository's changed tracked files, so the run can show that it changed nothing there. */
+function hostGitStatus() {
+  const status = git(REPO_ROOT, ["status", "--porcelain", "--untracked-files=no"]);
   if (!status.ok) die(`git status failed: ${status.stderr}`);
-  if (status.stdout.trim()) {
-    die(`host git working tree dirty:\n${status.stdout}`);
+  return status.stdout;
+}
+
+/** Answer gantry's questions about the mission, as the Planner would, and return the file with the answers. */
+function answerInterrogation(sandbox, runId, missionArgs, env) {
+  const answersFile = path.join(BENCHMARK_RUN_ROOT, runId, "answers.json");
+  const answers = [];
+  for (let i = 0; i < 10; i += 1) {
+    fs.writeFileSync(answersFile, JSON.stringify(answers), "utf8");
+    const asked = run([...gantryArgs(), "interrogate", ...missionArgs, "--answers", answersFile, "--json"], sandbox, env);
+    const result = asked.stdout.trim() ? JSON.parse(asked.stdout) : {};
+    if (result.status === "clear") return answersFile;
+    if (result.status !== "halt") summarizeCommandError("gantry interrogate failed", asked);
+    const { finding_id, kind, question, hypothesis } = result.next_question;
+    answers.push({ finding_id, kind, question, hypothesis, operator_answer: "Benchmark task: one versioned greet() under the logic skill, checked by its smoke test." });
   }
+  return die("gantry interrogate did not finish after 10 answers");
 }
 
 function runRawPath(runId) {
@@ -338,23 +329,19 @@ function runGantryPath(runId) {
   git(sandbox, ["commit", "-m", "post-init", "-q"], env);
 
   const t2 = nowNs();
-  const legislateResult = run(
-    [
-      ...gantryArgs(),
-      "legislate",
-      "benchmark task",
-      "--msn",
-      MSN_ID,
-      "--skill-key",
-      "logic",
-      "--gate-command",
-      GATE_COMMAND,
-      "--gate-success-substring",
-      GATE_SUCCESS_SUBSTRING,
-    ],
-    sandbox,
-    env,
-  );
+  const missionArgs = [
+    "logic: benchmark task",
+    "--msn",
+    MSN_ID,
+    "--skill-key",
+    "logic",
+    "--gate-command",
+    GATE_COMMAND,
+    "--gate-success-substring",
+    GATE_SUCCESS_SUBSTRING,
+  ];
+  const answersFile = answerInterrogation(sandbox, runId, missionArgs, env);
+  const legislateResult = run([...gantryArgs(), "legislate", ...missionArgs, "--interrogation-file", answersFile], sandbox, env);
   const t3 = nowNs();
   if (!legislateResult.ok) {
     summarizeCommandError("gantry legislate failed", legislateResult);
@@ -372,7 +359,7 @@ function runGantryPath(runId) {
   }
 
   const missionAbs = path.join(sandbox, missionRel);
-  patchBenchmarkMission(missionAbs, { status: "PENDING" });
+  finishMission(missionAbs);
 
   git(sandbox, ["add", missionRel], env);
   git(sandbox, ["commit", "-m", `[${MSN_ID}] legislate mission`, "-q"], env);
@@ -388,16 +375,14 @@ function runGantryPath(runId) {
   fs.writeFileSync(targetAbs, patched, "utf8");
 
   const executorLog = path.join(sandbox, "EXECUTOR_LOG.md");
-  const traceLine = `- ${MSN_ID}: ${BENCHMARK_TRACE_QUOTE}`;
+  const logLine = `- ${MSN_ID}: ${BENCHMARK_LOG_LINE}`;
   if (fs.existsSync(executorLog)) {
-    fs.appendFileSync(executorLog, `${traceLine}\n`, "utf8");
+    fs.appendFileSync(executorLog, `${logLine}\n`, "utf8");
   } else {
-    fs.writeFileSync(executorLog, `${traceLine}\n`, "utf8");
+    fs.writeFileSync(executorLog, `${logLine}\n`, "utf8");
   }
 
-  patchBenchmarkMission(missionAbs, { status: "PASS" });
-
-  git(sandbox, ["add", missionRel, targetRel, "EXECUTOR_LOG.md"], env);
+  git(sandbox, ["add", targetRel, "EXECUTOR_LOG.md"], env);
   const workerCommit = git(sandbox, ["commit", "-m", `[${MSN_ID}] executor benchmark evidence`, "-q"], env);
   if (!workerCommit.ok) {
     die(`executor commit failed: ${workerCommit.stderr}`);
@@ -405,7 +390,7 @@ function runGantryPath(runId) {
 
   const t4 = nowNs();
   const verifyResult = run(
-    [...gantryArgs(), "verify", "--mission", missionRel],
+    [...gantryArgs(), "verify", "--mission", missionRel, "--record"],
     sandbox,
     env,
   );
@@ -416,8 +401,6 @@ function runGantryPath(runId) {
 
   const missionYaml = fs.readFileSync(missionAbs, "utf8");
 
-  assertGantryVirtualPurged(sandbox);
-
   return {
     initMs: elapsedMs(t0, t1),
     legislateMs: elapsedMs(t2, t3),
@@ -425,7 +408,6 @@ function runGantryPath(runId) {
     totalMs: elapsedMs(t0, t5),
     missionFile: missionRel,
     missionYaml,
-    virtualPurged: true,
   };
 }
 
@@ -454,7 +436,7 @@ function emitSummary(raw, gantry) {
   if (jsonMode) {
     const payload = {
       benchmark: "time-to-scaffold",
-      schema_version: 2,
+      schema_version: 3,
       phases: {
         raw_script: {
           exit_code: raw.exitCode,
@@ -467,7 +449,6 @@ function emitSummary(raw, gantry) {
           legislate_ms: gantry.legislateMs,
           verify_ms: gantry.verifyMs,
           total_ms: gantry.totalMs,
-          virtual_purged: gantry.virtualPurged,
           loc: gantryLoc,
           loc_boundary: "mission YAML + executor patch payload",
         },
@@ -486,7 +467,6 @@ function emitSummary(raw, gantry) {
   console.log(
     `[✓] OpenGantry: ${gantry.totalMs}ms total (init ${gantry.initMs}ms · legislate ${gantry.legislateMs}ms · verify ${gantry.verifyMs}ms)`,
   );
-  console.log("    Gantry virtual flight purged after verify");
   console.log(formatAsciiMatrix({ rawLoc, gantryLoc, raw, gantry }));
   console.log("Benchmark complete — repo working tree unchanged.");
 }
@@ -499,11 +479,12 @@ function main() {
   fs.mkdirSync(BENCHMARK_RUN_ROOT, { recursive: true });
   scavengeStaleBenchmarkRuns(runId);
 
+  const before = hostGitStatus();
   try {
     const raw = runRawPath(runId);
     const gantry = runGantryPath(runId);
     emitSummary(raw, gantry);
-    assertHostGitClean();
+    if (hostGitStatus() !== before) die(`the run changed the host working tree:\n${hostGitStatus()}`);
   } finally {
     teardownRunDir();
   }
