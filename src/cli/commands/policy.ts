@@ -3,7 +3,7 @@ import { reportLedger } from "../output/cli-io.js";
 import { loadWorkspaceEffect } from "#missions/workspace.js";
 import { pullOrgPolicy } from "#plane/policy-fetch.js";
 import { configFloorViolations, orgPolicySnapshot, resolveOrgPolicyOrThrow } from "#plane/policy-resolve.js";
-import { localConfigFloor } from "#missions/gxt-config.js";
+import { localConfigFloorEffect } from "#missions/gxt-config.js";
 import { appendLedgerIfEnabled } from "#missions/ledger/ledger-append.js";
 import { msnIdOrDefault } from "#core/mission-types.js";
 import { type CommandEffect, runCommandEffect } from "../output/command-boundary.js";
@@ -54,7 +54,7 @@ export const runPolicyDiff = (opts: { json?: boolean }): CommandEffect =>
       const effective = orgPolicySnapshot(resolved);
       const drift = yield* expectedDigestDrift(root, effective.bundle?.expected_digests);
       if (drift.length > 0) return yield* refusal(GXT_ERROR.POLICY_DRIFT, drift.join("; "), { exitCode: 1 });
-      const violations = configFloorViolations(effective.bundle?.config_floor ?? {}, localConfigFloor(root));
+      const violations = configFloorViolations(effective.bundle?.config_floor ?? {}, yield* localConfigFloorEffect(root));
       return {
         json: { status: "ok", violations, effective },
         human:

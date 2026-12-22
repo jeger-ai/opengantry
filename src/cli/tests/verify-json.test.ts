@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
@@ -158,7 +160,7 @@ test("runVerify --json gate failure matches handleVerify field subset", async ()
   await withPlannerEnvAsync(async () => {
     process.chdir(dest);
     try {
-      const mcp = (await handleVerify({ mission_file_path: ".gitagent/missions/m.yaml" })) as VerifyFailedPayload;
+      const mcp = (await runTest(handleVerify({ mission_file_path: ".gitagent/missions/m.yaml" }), PlatformLive)) as VerifyFailedPayload;
       runBridgeSync(clearRemediationSnapshot(dest), bridgePlatform());
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
@@ -222,7 +224,7 @@ test("handleVerify: missing mission uses flat init failure envelope", async () =
   await withPlannerEnvAsync(async () => {
     process.chdir(dest);
     try {
-      const result = (await handleVerify({ mission_file_path: ".gitagent/missions/missing.yaml" })) as VerifyFailedPayload;
+      const result = (await runTest(handleVerify({ mission_file_path: ".gitagent/missions/missing.yaml" }), PlatformLive)) as VerifyFailedPayload;
       assert.equal(result.status, "failed");
       assert.equal(result.phase, "init");
       assert.equal(result.error_code, GXT_ERROR.PARSE_ERROR);

@@ -4,7 +4,7 @@
 import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { ownSignals } from "#git/cli-platform.js";
-import { bool, handle, json, optionalString } from "./command.js";
+import { bool, json, optionalString, run } from "./command.js";
 import { cageGuardCommand, readGuardCommand } from "./guards.js";
 
 const commands = () => import("../commands/cage.js");
@@ -34,7 +34,7 @@ const CAGE_HELP =
 
 /** The cage session under `name`: `gantry cage` and the gantry-cage bin are the same command. */
 const session = <const Name extends string>(name: Name) =>
-  Command.make(name, sessionInput, (o) => Effect.andThen(ownSignals, handle(o.json, async () => (await commands()).runCageCommand({ ...o, command: [...o.command] })))).pipe(
+  Command.make(name, sessionInput, (o) => Effect.andThen(ownSignals, run(o.json, async () => (await commands()).runCageCommand({ ...o, command: [...o.command] })))).pipe(
     Command.withDescription(CAGE_HELP),
   );
 
@@ -47,7 +47,7 @@ const check = Command.make(
     allowOnly: many("allow-only", `${ALLOW_ONLY_HELP} (narrows the base commit's scope)`),
     json: json("Emit the digest-only gantry.cage-check.v1 report on stdout"),
   },
-  (o) => handle(o.json, async () => (await commands()).runCageCheckCommand(o)),
+  (o) => run(o.json, async () => (await commands()).runCageCheckCommand(o)),
 ).pipe(Command.withDescription("Check commits in base..head for protected-path changes, with the cage rules committed at base (pre-push, CI); exit 3 when there are any"));
 
 const watch = Command.make(
@@ -61,7 +61,7 @@ const watch = Command.make(
     allowOnly: many("allow-only", ALLOW_ONLY_HELP),
     json: json("Emit the digest-only gantry.cage-watch.v1 report on stdout when the watch stops"),
   },
-  (o) => Effect.andThen(ownSignals, handle(o.json, async () => (await commands()).runCageWatchCommand(o))),
+  (o) => Effect.andThen(ownSignals, run(o.json, async () => (await commands()).runCageWatchCommand(o))),
 ).pipe(Command.withDescription("Watch protected files on disk (gitignored .env and .git hooks included); you accept or reject every change in this terminal"));
 
 const suggest = Command.make(
@@ -71,7 +71,7 @@ const suggest = Command.make(
     force: bool("force", "Replace an existing .cage.yaml.suggested"),
     json: json("Emit suggestions as JSON on stdout"),
   },
-  (o) => handle(o.json, async () => (await commands()).runCageSuggestCommand(o)),
+  (o) => run(o.json, async () => (await commands()).runCageSuggestCommand(o)),
 ).pipe(Command.withDescription("Propose .cage.yaml protect entries for review (setup step; refused inside a cage session)"));
 
 const policy = Command.make(
@@ -84,7 +84,7 @@ const policy = Command.make(
     force: bool("force", "Replace an existing --out file"),
     json: json("Emit { agent, written, settings } on stdout"),
   },
-  (o) => handle(o.json, async () => (await commands()).runCagePolicyCommand(o)),
+  (o) => run(o.json, async () => (await commands()).runCagePolicyCommand(o)),
 ).pipe(Command.withDescription("Print the agent's sandbox and permission settings built from the cage's rules, for review (setup step; refused inside a cage session)"));
 
 export const cageCommand = session("cage").pipe(Command.withSubcommands([check, watch, suggest, policy]));

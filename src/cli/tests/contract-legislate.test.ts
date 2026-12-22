@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
@@ -117,29 +119,29 @@ test("legislate --from-intent without TTY or --yes exits 2", () => {
   assert.match(r.stderr, /TTY|--yes/);
 });
 
-test("MCP propose + draft/execute forwards a hand-written contract", () => {
+test("MCP propose + draft/execute forwards a hand-written contract", async () => {
   const dest = scaffold();
   const prev = process.cwd();
   process.chdir(dest);
   try {
-    const proposed = handleProposeContract({ intent: "narrow src/ui/", skill_key: "ui", paths: ["src/ui/"] });
+    const proposed = await runTest(handleProposeContract({ intent: "narrow src/ui/", skill_key: "ui", paths: ["src/ui/"] }), PlatformLive);
     assert.equal(proposed.status, "ok");
     if (proposed.status !== "ok") return;
     assert.match(proposed.block, /Scope:/);
 
     const contract = { tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] };
-    const draft = handleDraftLegislation({
+    const draft = await runTest(handleDraftLegislation({
       title: "Cage ui",
       msn_id: "MSN-0964",
       skill_key: "ui",
       gate_command: "echo OK",
       contract,
       interrogation: echoOkInterrogation().rows,
-    });
+    }), PlatformLive);
     assert.equal(draft.status, "awaiting_human_approval", JSON.stringify(draft));
     if (draft.status !== "awaiting_human_approval") return;
     assert.match(draft.chat_message_to_user, /Mission contract/);
-    const executed = handleExecuteLegislation(draft.draft_token);
+    const executed = await runTest(handleExecuteLegislation(draft.draft_token), PlatformLive);
     assert.equal(executed.status, "pending_signature");
     if (executed.status !== "pending_signature") return;
     const mission = runBridgeSync(parseMissionFile(dest, executed.mission_file_path), bridgePlatform());

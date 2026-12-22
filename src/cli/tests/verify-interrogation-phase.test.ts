@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
@@ -229,7 +231,7 @@ test("path drift: spoofed planner commit with Tier-3 app path still fires", () =
   assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_PATH_DRIFT);
 });
 
-test("handleDraftLegislation: incomplete interrogation returns INTERROGATION_INCOMPLETE", () => {
+test("handleDraftLegislation: incomplete interrogation returns INTERROGATION_INCOMPLETE", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-draft-incomplete-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -245,13 +247,13 @@ test("handleDraftLegislation: incomplete interrogation returns INTERROGATION_INC
   const prevCwd = process.cwd();
   process.chdir(dest);
   try {
-    const result = handleDraftLegislation({
+    const result = await runTest(handleDraftLegislation({
       title: "Incomplete gate",
       msn_id: "MSN-0934",
       skill_key: "gantry",
       gate_command: "echo OK",
       interrogation: [],
-    });
+    }), PlatformLive);
     assert.equal(result.status, "error");
     if (result.status === "error") {
       assert.equal(result.error.code, "INTERROGATION_INCOMPLETE");

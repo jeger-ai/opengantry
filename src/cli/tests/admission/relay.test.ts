@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runBridgePromise } from "#core/run-bridge.js";
@@ -183,7 +185,7 @@ test("relay refuses a same-user socket that is not the broker this repository's 
 
 /** The registered gxt_admission_request tool, called as the MCP server calls it; returns its parsed JSON text. */
 async function callAdmissionTool(args: Record<string, unknown>): Promise<AdmissionRelayResult> {
-  const result = await callGxtTool("gxt_admission_request", args);
+  const result = await runTest(callGxtTool("gxt_admission_request", args), PlatformLive);
   assert.notEqual(result.isError, true, JSON.stringify(result));
   return JSON.parse((result.content[0] as { text: string }).text) as AdmissionRelayResult;
 }

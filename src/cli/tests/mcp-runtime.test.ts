@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -18,7 +20,7 @@ test("handleVerify: gate failure includes fix_hints and error_code", async () =>
   await withPlannerEnvAsync(async () => {
     process.chdir(dest);
     try {
-      const result = await handleVerify({ mission_file_path: ".gitagent/missions/m.yaml" });
+      const result = await runTest(handleVerify({ mission_file_path: ".gitagent/missions/m.yaml" }), PlatformLive);
       assert.equal(result.status, "failed");
       assert.equal(result.phase, "gate");
       assert.equal(result.error_code, "GXT_GATE_FAILED");

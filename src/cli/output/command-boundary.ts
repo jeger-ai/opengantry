@@ -77,36 +77,13 @@ function presentCommand(opts: { json?: boolean }, view: CommandPresentation): vo
   }
 }
 
-/** Run a sync command body with one JSON-aware error and success boundary. */
-export function runUserCommand(opts: CommandRunOptions, fn: () => CommandPresentation | void): void {
-  try {
-    const view = fn();
-    if (view !== undefined) presentCommand(opts, view);
-  } catch (e) {
-    reportCommandFailure(opts, e);
-  }
-}
-
-/** Async variant of {@link runUserCommand}. */
-export async function runUserCommandAsync(
-  opts: CommandRunOptions,
-  fn: () => Promise<CommandPresentation | void>,
-): Promise<void> {
-  try {
-    const view = await fn();
-    if (view !== undefined) presentCommand(opts, view);
-  } catch (e) {
-    reportCommandFailure(opts, e);
-  }
-}
-
 /** The services a command runs over: PlatformLive in the bins (MSN-0485, effect-cli/command.ts), a test's layer in tests. */
 export type CommandEnv = GitService | FsService | ProcService;
 /** A command after its boundary: what failed is reported and the exit code set, so it never fails. */
 export type CommandEffect = Effect.Effect<void, never, CommandEnv>;
 
 /**
- * {@link runUserCommandAsync} for `effect/cli` handlers (MSN-0475): the body's result is presented, and a failure, a
+ * The command boundary (MSN-0475): the body's result is presented, and a failure, a
  * refusal or a thrown error alike, is reported once as the `--json` failure envelope or the stderr lines (I5) and sets
  * the exit code. The handler then succeeds, so the exit mapper sees only what no command boundary caught.
  */

@@ -24,10 +24,7 @@ function inReporter(output: Output, body: Effect.Effect<void, unknown>): Handler
   );
 }
 
-/** A command body in the run's reporter and the command boundary, for the commands not on Effect yet (S5.9d). */
-export const handle = (output: Output, body: () => Promise<unknown>): Handler => inReporter(output, Effect.asVoid(Effect.promise(body)));
-
-/** {@link handle} for a command that is an Effect (MSN-0485), over PlatformLive; a signal interrupts it. Its module and the platform load only when it runs. */
+/** A command (MSN-0485) in the run's reporter and the command boundary, over PlatformLive; a signal interrupts it. Its module and the platform load only when it runs. */
 export const run = (output: Output, load: () => Promise<CommandEffect>): Handler =>
   inReporter(
     output,

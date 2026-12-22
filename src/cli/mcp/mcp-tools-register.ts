@@ -1,10 +1,11 @@
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgePromise } from "#core/run-bridge.js";
 // MSN-0441 (#400 S2.8b, P2''): the GXT tools on Effect Schema behind the SDK's low-level Server. Unknown argument keys are
 // ignored, as zod's default object did; tools/list is equivalent to the zod one (src/cli/tests/mcp-server.test.ts).
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, type CallToolResult, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { Result, Schema, type Types } from "effect";
+import { Effect, FiberSet, Result, Schema, type Scope, Semaphore, type Types } from "effect";
+import { errorMessage } from "#core/user-error.js";
+import { type CommandEnv, settled } from "../output/command-boundary.js";
+import type { McpTool } from "./mcp-governance-shared.js";
 import { formatSchemaProblems, schemaProblems } from "#core/schemas/issues.js";
 import { INTERROGATION_FINDING_KINDS } from "#core/interrogation.js";
 import { handleCheckSignature } from "./mcp-check-signature.js";
@@ -57,11 +58,13 @@ interface GxtTool {
   readonly name: string;
   readonly description: string;
   readonly input: Schema.ConstraintDecoder<unknown>;
-  readonly handler: (args: never) => unknown;
+  readonly handler: (args: never) => McpTool<unknown>;
+  /** Runs a command or waits for the broker: beside the other calls. The rest run one at a time, in the order they came. */
+  readonly runs?: "command" | "request";
 }
 /** The GXT tools; row() checks each handler against its schema's decoded input, and results return as JSON text. */
-const row = <F extends Schema.Struct.Fields>(t: { name: string; description: string; schema: F; handler: (args: Types.DeepMutable<Schema.Struct<F>["Type"]>) => unknown }): GxtTool =>
-  ({ name: t.name, description: t.description, input: Schema.Struct(t.schema) as unknown as Schema.ConstraintDecoder<unknown>, handler: t.handler as (args: never) => unknown });
+const row = <F extends Schema.Struct.Fields>(t: { name: string; description: string; schema: F; handler: (args: Types.DeepMutable<Schema.Struct<F>["Type"]>) => McpTool<unknown>; runs?: GxtTool["runs"] }): GxtTool =>
+  ({ name: t.name, description: t.description, input: Schema.Struct(t.schema) as unknown as Schema.ConstraintDecoder<unknown>, handler: t.handler as (args: never) => McpTool<unknown>, runs: t.runs });
 const GXT_TOOLS = [
   row({
     name: "gxt_interrogate",
@@ -140,6 +143,7 @@ const GXT_TOOLS = [
       ci: optional(flag, "Authoritative CI mode (perimeter and interrogation fail closed)"),
     },
     handler: handleVerify,
+    runs: "command",
   }),
   row({
     name: "gxt_runtime_exec",
@@ -151,6 +155,7 @@ const GXT_TOOLS = [
       timeout_ms: optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER))),
     },
     handler: handleRuntimeExec,
+    runs: "command",
   }),
   row({
     name: "gxt_resolve_mission",
@@ -171,7 +176,8 @@ const GXT_TOOLS = [
       "Send one message to this session's operation admission broker (GANTRY_BROKER_SOCKET, set by gantry admission launch) and return its answer: {type:'capabilities'}, {type:'prepare',kind}, or {type:'dispatch',request,args}. The broker decides and journals; fails closed when no broker serves the session.",
     schema: { message: described(Schema.Record(str, Schema.Unknown), "One broker message (opengantry admission broker protocol)") },
     // Forwards verbatim (MSN-0394): the broker, outside the sandbox, decides and journals; sandboxed commands have no broker access.
-    handler: (a: { message: Record<string, unknown> }) => runBridgePromise(relayAdmissionMessage(a.message), bridgePlatform()),
+    handler: (a: { message: Record<string, unknown> }) => relayAdmissionMessage(a.message),
+    runs: "request",
   }),
   row({
     name: "gxt_last_error",
@@ -195,29 +201,47 @@ const failure = (text: string): CallToolResult => ({ content: [{ type: "text", t
 
 /**
  * One tools/call: decode the arguments, run the handler, return its result as JSON text. An unknown tool, arguments that
- * do not decode (the handler is not called) and a handler that throws are each an isError result (A2.16).
+ * do not decode (the handler is not called) and a handler that fails are each an isError result (A2.16).
  */
-export async function callGxtTool(name: string, args: unknown): Promise<CallToolResult> {
+export function callGxtTool(name: string, args: unknown): Effect.Effect<CallToolResult, never, CommandEnv> {
   const tool = TOOLS.get(name);
-  if (tool === undefined) return failure(`MCP error -32602: Tool ${name} not found`);
+  if (tool === undefined) return Effect.succeed(failure(`MCP error -32602: Tool ${name} not found`));
   // The arguments as the wire carries them (an in-process caller's undefined values drop out, as JSON drops them).
   const input: unknown = JSON.parse(JSON.stringify(args ?? {}));
   // eslint-disable-next-line no-restricted-syntax -- refusal-ok: arguments that do not decode are the caller's isError result
   const decoded = Schema.decodeUnknownResult(tool.input)(input);
   if (Result.isFailure(decoded)) {
-    return failure(`MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${formatSchemaProblems(schemaProblems(tool.input, input) ?? [])}`);
+    return Effect.succeed(failure(`MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${formatSchemaProblems(schemaProblems(tool.input, input) ?? [])}`));
   }
-  try {
-    return { content: [{ type: "text", text: JSON.stringify(await tool.handler(decoded.success as never), null, 2) }] };
-  } catch (e) {
-    return failure(e instanceof Error ? e.message : String(e));
-  }
+  const called = Effect.suspend(() => tool.handler(decoded.success as never));
+  return Effect.map(settled(called), (r) => (r.ok ? { content: [{ type: "text", text: JSON.stringify(r.value, null, 2) }] } : failure(errorMessage(r.error))));
 }
 
-/** The GXT MCP server: the SDK's low-level Server with the tools capability (A2.16b). */
-export function createGxtMcpServer(version: string): Server {
-  const server = new Server({ name: "opengantry-gxt", version }, { capabilities: { tools: {} } });
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: listGxtTools() }));
-  server.setRequestHandler(CallToolRequestSchema, (request) => callGxtTool(request.params.name, request.params.arguments));
-  return server;
+export interface GxtMcpServer {
+  readonly server: Server;
+  /** The client is gone: stop the commands `gxt_verify` and `gxt_runtime_exec` run, let the other calls answer. */
+  readonly disconnected: Effect.Effect<void>;
 }
+
+/**
+ * The GXT MCP server: the SDK's low-level Server with the tools capability (A2.16b). Each call is a fiber of the scope, so
+ * the command a tool runs is stopped when the client cancels the call and when the scope closes (MSN-0488, owner decision).
+ */
+export const gxtMcpServer = (version: string): Effect.Effect<GxtMcpServer, never, CommandEnv | Scope.Scope> =>
+  Effect.gen(function* () {
+    const commands = yield* FiberSet.make<CallToolResult>();
+    const others = yield* FiberSet.make<CallToolResult>();
+    const runCommand = yield* FiberSet.runtimePromise(commands)<CommandEnv>();
+    const runOther = yield* FiberSet.runtimePromise(others)<CommandEnv>();
+    const inOrder = yield* Semaphore.make(1);
+
+    const server = new Server({ name: "opengantry-gxt", version }, { capabilities: { tools: {} } });
+    server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: listGxtTools() }));
+    server.setRequestHandler(CallToolRequestSchema, (request, { signal }) => {
+      const call = callGxtTool(request.params.name, request.params.arguments);
+      const runs = TOOLS.get(request.params.name)?.runs;
+      if (runs === "command") return runCommand(call, { signal });
+      return runOther(runs === "request" ? call : inOrder.withPermit(call), { signal });
+    });
+    return { server, disconnected: Effect.andThen(FiberSet.clear(commands), FiberSet.awaitEmpty(others)) };
+  });

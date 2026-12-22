@@ -1,0 +1,302 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0488]. Executor must not run until the [MSN-0488] legislation commit + pin.
+#
+# Legislated intent: S5.9d of issue 400 (spec v5.3 phase 5): the MCP tools, cage, admission and the guards on Effect; a
+# running MCP tool stops when its caller cancels or goes (owner decision).
+#
+# Owner request (2026-12-22). No trace rows: the evidence is .gitagent/runs/MSN-0488.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0488
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 203f7820c42a
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      docs/reference/mcp-tools.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0488.mcp-cage-admission.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0488.json, packages/cage/src/sandbox-probe/probe.ts,
+      src/cli/commands/admission.ts, src/cli/commands/cage.ts,
+      src/cli/commands/mcp-serve.ts, src/cli/commands/policy.ts,
+      src/cli/effect-cli/admission.ts, src/cli/effect-cli/cage.ts,
+      src/cli/effect-cli/command.ts, src/cli/effect-cli/guards.ts,
+      src/cli/effect-cli/org.ts, src/cli/mcp/mcp-check-signature.ts,
+      src/cli/mcp/mcp-doctor.ts, src/cli/mcp/mcp-draft-legislation.ts,
+      src/cli/mcp/mcp-execute-legislation.ts,
+      src/cli/mcp/mcp-governance-shared.ts, src/cli/mcp/mcp-interrogate.ts,
+      src/cli/mcp/mcp-propose-contract.ts, src/cli/mcp/mcp-runtime.ts,
+      src/cli/mcp/mcp-tools-register.ts, src/cli/output/command-boundary.ts,
+      src/cli/tests/admission-probe-signal.test.ts,
+      src/cli/tests/admission/relay.test.ts,
+      src/cli/tests/contract-legislate.test.ts,
+      src/cli/tests/mcp-doctor.test.ts, src/cli/tests/mcp-legislation.test.ts,
+      src/cli/tests/mcp-runtime.test.ts, src/cli/tests/mcp-server.test.ts,
+      src/cli/tests/mcp-stop.test.ts, src/cli/tests/mcp-tools-register.test.ts,
+      src/cli/tests/mcp-write-guard.test.ts, src/cli/tests/no-sync-io.test.ts,
+      src/cli/tests/verify-interrogation-phase.test.ts,
+      src/cli/tests/verify-json.test.ts. Changed: src/cli/mcp/ (every tool is an
+      Effect; the server runs calls in its scope),
+      src/cli/commands/mcp-serve.ts, cage.ts, admission.ts (Effects) and
+      policy.ts (one loader), src/cli/output/command-boundary.ts (runUserCommand
+      and its async form deleted), the effect-cli handlers admission, cage,
+      command (handle deleted), guards and org;
+      packages/cage/src/sandbox-probe/probe.ts (generatePolicy and startBroker
+      are Effects); scripts/validate-mcp-dogfood.mjs; the tests that call these
+      in process; new tests mcp-stop.test.ts, admission-probe-signal.test.ts and
+      no-sync-io.test.ts; docs/reference/mcp-tools.md; docs/CHANGELOG.md;
+      ADR-0064 gains the S5.9d bullet; ARCH_BASELINE.json. Changed behaviour: a
+      running MCP tool stops on cancel, signal and disconnect; an interrupted
+      admission probe cleans up. Not changed: output, messages, codes, exit
+      codes, tool schemas and results, every golden, the public API."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No ingestion, envelope or CI contract change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Conventions gains the S5.9d bullet, including
+      the rule that a running tool stops with its caller.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Rules, floor, overrides, reports and exit
+      codes stay; setup steps are still refused inside a session, and no MCP
+      tool touches cage rules.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: a7bb97b7d55a
+    kind: adr_conflict
+    question: Intent may relate to ADR-0022. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0022 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Mission writes are checked by the same
+      guard, with the same denials.
+    adr_refs:
+      - ADR-0052
+      - ADR-0022
+  - finding_id: bbbb95bd011b
+    kind: adr_conflict
+    question: Intent may relate to ADR-0063. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0063 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Request, decision, journal and capability
+      levels stay the same.
+    adr_refs:
+      - ADR-0052
+      - ADR-0063
+  - finding_id: c381e0aea4c3
+    kind: risk_escalation
+    question: "Triage escalated: Intent references path under path_risks: src/cli/.
+      Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/reference/mcp-tools.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0488.mcp-cage-admission.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0488.json, packages/cage/src/sandbox-probe/probe.ts,
+      src/cli/commands/admission.ts, src/cli/commands/cage.ts,
+      src/cli/commands/mcp-serve.ts, src/cli/commands/policy.ts,
+      src/cli/effect-cli/admission.ts, src/cli/effect-cli/cage.ts,
+      src/cli/effect-cli/command.ts, src/cli/effect-cli/guards.ts,
+      src/cli/effect-cli/org.ts, src/cli/mcp/mcp-check-signature.ts,
+      src/cli/mcp/mcp-doctor.ts, src/cli/mcp/mcp-draft-legislation.ts,
+      src/cli/mcp/mcp-execute-legislation.ts,
+      src/cli/mcp/mcp-governance-shared.ts, src/cli/mcp/mcp-interrogate.ts,
+      src/cli/mcp/mcp-propose-contract.ts, src/cli/mcp/mcp-runtime.ts,
+      src/cli/mcp/mcp-tools-register.ts, src/cli/output/command-boundary.ts,
+      src/cli/tests/admission-probe-signal.test.ts,
+      src/cli/tests/admission/relay.test.ts,
+      src/cli/tests/contract-legislate.test.ts,
+      src/cli/tests/mcp-doctor.test.ts, src/cli/tests/mcp-legislation.test.ts,
+      src/cli/tests/mcp-runtime.test.ts, src/cli/tests/mcp-server.test.ts,
+      src/cli/tests/mcp-stop.test.ts, src/cli/tests/mcp-tools-register.test.ts,
+      src/cli/tests/mcp-write-guard.test.ts, src/cli/tests/no-sync-io.test.ts,
+      src/cli/tests/verify-interrogation-phase.test.ts,
+      src/cli/tests/verify-json.test.ts. Changed: src/cli/mcp/ (every tool is an
+      Effect; the server runs calls in its scope),
+      src/cli/commands/mcp-serve.ts, cage.ts, admission.ts (Effects) and
+      policy.ts (one loader), src/cli/output/command-boundary.ts (runUserCommand
+      and its async form deleted), the effect-cli handlers admission, cage,
+      command (handle deleted), guards and org;
+      packages/cage/src/sandbox-probe/probe.ts (generatePolicy and startBroker
+      are Effects); scripts/validate-mcp-dogfood.mjs; the tests that call these
+      in process; new tests mcp-stop.test.ts, admission-probe-signal.test.ts and
+      no-sync-io.test.ts; docs/reference/mcp-tools.md; docs/CHANGELOG.md;
+      ADR-0064 gains the S5.9d bullet; ARCH_BASELINE.json. Changed behaviour: a
+      running MCP tool stops on cancel, signal and disconnect; an interrupted
+      admission probe cleans up. Not changed: output, messages, codes, exit
+      codes, tool schemas and results, every golden, the public API. Owner
+      decisions (2026-12-22, approved in chat): (1) the S5.9d draft as shown;
+      (2) the command gxt_verify or gxt_runtime_exec runs is stopped (SIGTERM,
+      SIGKILL after 3 s) when the client cancels, when the server gets a signal
+      and when the client disconnects. Evidence beyond the goldens: 319 cage,
+      guard, admission and MCP runs gave the same exit code, output and written
+      files on the build before and after. No trace rows: the evidence is
+      .gitagent/runs/MSN-0488.json written by gantry verify --record (RULES §3).
+      ADR stamp (2026-12-22, approved in chat): ADR-0022, 0048, 0061 and 0063
+      accept unchanged, ADR-0037 not applicable, ADR-0064 accept and amend, and
+      the arch baseline raise (command +46 lines, +1 export; lib -121, delivery
+      -3 and cage -2 lines)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No command, flag or record is added.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: a274abacdd294f567836fd9448890fc262b4ef1ad87a23f4095f4ce57fcc251b
+declared_paths:
+  - .gitagent/missions/MSN-0488.mcp-cage-admission.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0488.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/reference/mcp-tools.md
+  - packages/cage/src/sandbox-probe/probe.ts
+  - src/cli/commands/admission.ts
+  - src/cli/commands/cage.ts
+  - src/cli/commands/mcp-serve.ts
+  - src/cli/commands/policy.ts
+  - src/cli/effect-cli/admission.ts
+  - src/cli/effect-cli/cage.ts
+  - src/cli/effect-cli/command.ts
+  - src/cli/effect-cli/guards.ts
+  - src/cli/effect-cli/org.ts
+  - src/cli/mcp/mcp-check-signature.ts
+  - src/cli/mcp/mcp-doctor.ts
+  - src/cli/mcp/mcp-draft-legislation.ts
+  - src/cli/mcp/mcp-execute-legislation.ts
+  - src/cli/mcp/mcp-governance-shared.ts
+  - src/cli/mcp/mcp-interrogate.ts
+  - src/cli/mcp/mcp-propose-contract.ts
+  - src/cli/mcp/mcp-runtime.ts
+  - src/cli/mcp/mcp-tools-register.ts
+  - src/cli/output/command-boundary.ts
+  - src/cli/tests/admission-probe-signal.test.ts
+  - src/cli/tests/admission/relay.test.ts
+  - src/cli/tests/contract-legislate.test.ts
+  - src/cli/tests/mcp-doctor.test.ts
+  - src/cli/tests/mcp-legislation.test.ts
+  - src/cli/tests/mcp-runtime.test.ts
+  - src/cli/tests/mcp-server.test.ts
+  - src/cli/tests/mcp-stop.test.ts
+  - src/cli/tests/mcp-tools-register.test.ts
+  - src/cli/tests/mcp-write-guard.test.ts
+  - src/cli/tests/no-sync-io.test.ts
+  - src/cli/tests/verify-interrogation-phase.test.ts
+  - src/cli/tests/verify-json.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0488.mcp-cage-admission.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0488.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/reference/mcp-tools.md
+    - packages/cage/src/sandbox-probe/probe.ts
+    - src/cli/commands/admission.ts
+    - src/cli/commands/cage.ts
+    - src/cli/commands/mcp-serve.ts
+    - src/cli/commands/policy.ts
+    - src/cli/effect-cli/admission.ts
+    - src/cli/effect-cli/cage.ts
+    - src/cli/effect-cli/command.ts
+    - src/cli/effect-cli/guards.ts
+    - src/cli/effect-cli/org.ts
+    - src/cli/mcp/mcp-check-signature.ts
+    - src/cli/mcp/mcp-doctor.ts
+    - src/cli/mcp/mcp-draft-legislation.ts
+    - src/cli/mcp/mcp-execute-legislation.ts
+    - src/cli/mcp/mcp-governance-shared.ts
+    - src/cli/mcp/mcp-interrogate.ts
+    - src/cli/mcp/mcp-propose-contract.ts
+    - src/cli/mcp/mcp-runtime.ts
+    - src/cli/mcp/mcp-tools-register.ts
+    - src/cli/output/command-boundary.ts
+    - src/cli/tests/admission-probe-signal.test.ts
+    - src/cli/tests/admission/relay.test.ts
+    - src/cli/tests/contract-legislate.test.ts
+    - src/cli/tests/mcp-doctor.test.ts
+    - src/cli/tests/mcp-legislation.test.ts
+    - src/cli/tests/mcp-runtime.test.ts
+    - src/cli/tests/mcp-server.test.ts
+    - src/cli/tests/mcp-stop.test.ts
+    - src/cli/tests/mcp-tools-register.test.ts
+    - src/cli/tests/mcp-write-guard.test.ts
+    - src/cli/tests/no-sync-io.test.ts
+    - src/cli/tests/verify-interrogation-phase.test.ts
+    - src/cli/tests/verify-json.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: fc7a6b3316de83a015229738d8926843a6fbe0da5a863f479b79aae2ab599de2

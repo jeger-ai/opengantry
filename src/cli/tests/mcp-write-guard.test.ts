@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -59,14 +61,14 @@ test("mcp-write-guard: the write refusal maps to GXT_MCP_WRITE_DENIED", () => {
   }
 });
 
-test("mcp governance: pin rejects mission outside missions dir", () => {
+test("mcp governance: pin rejects mission outside missions dir", async () => {
   const dest = scaffoldRepo();
   const prevCwd = process.cwd();
   process.chdir(dest);
   try {
     const missionAbs = path.join(dest, "evil-mission.yaml");
     fs.writeFileSync(missionAbs, "msn_id: MSN-0999\nskill_key: gantry\ngate_command: echo OK\n", "utf8");
-    const result = handlePinMission("evil-mission.yaml");
+    const result = await runTest(handlePinMission("evil-mission.yaml"), PlatformLive);
     assert.equal(result.status, "error");
     if (result.status === "error") {
       assert.equal(result.error.code, GXT_ERROR.MCP_WRITE_DENIED);

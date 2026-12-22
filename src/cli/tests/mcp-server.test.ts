@@ -11,7 +11,9 @@ import { Ajv } from "ajv";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { createGxtMcpServer } from "../mcp/mcp-tools-register.js";
+import { Effect, Exit, Scope } from "effect";
+import { PlatformLive } from "#git/platform.js";
+import { gxtMcpServer } from "../mcp/mcp-tools-register.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CORPUS = path.join(ROOT, "src/cli/tests/fixtures/mcp-corpus");
@@ -25,12 +27,17 @@ const { mutants } = (await import(pathToFileURL(path.join(ROOT, "dist/packages/c
 };
 
 const client = new Client({ name: "mcp-server-test", version: "0" });
+const scope = Scope.makeUnsafe();
 before(async () => {
   const [server, ours] = InMemoryTransport.createLinkedPair();
-  await createGxtMcpServer("0.0.0-test").connect(server);
+  const gxt = await Effect.runPromise(Scope.provide(scope)(gxtMcpServer("0.0.0-test")).pipe(Effect.provide(PlatformLive)));
+  await gxt.server.connect(server);
   await client.connect(ours);
 });
-after(() => client.close());
+after(async () => {
+  await client.close();
+  await Effect.runPromise(Scope.close(scope, Exit.void));
+});
 
 const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args }) as Promise<CallToolResult>;
 const text = (r: CallToolResult) => (r.content[0] as { text: string }).text;
