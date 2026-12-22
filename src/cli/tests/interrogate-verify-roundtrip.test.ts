@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
@@ -35,7 +37,7 @@ function scaffoldGantryLegislateRepo(): string {
   return dest;
 }
 
-function legislateWithEchoOkAnswer(dest: string, msnId: string): string {
+async function legislateWithEchoOkAnswer(dest: string, msnId: string): Promise<string> {
   const manifest = loadManifest(dest);
   const gate = "echo OK";
   const halt = runBridgeSync(runInterrogate({
@@ -72,7 +74,7 @@ function legislateWithEchoOkAnswer(dest: string, msnId: string): string {
   assert.equal(clear.status, "clear");
   if (clear.status !== "clear") throw new Error("expected clear");
 
-  const result = runLegislate({
+  const result = await runTest(runLegislate({
     intent: "gantry cli helper tweak",
     msn: msnId,
     skillKey: "gantry",
@@ -83,18 +85,18 @@ function legislateWithEchoOkAnswer(dest: string, msnId: string): string {
       rows: clear.interrogation,
     },
     silent: true,
-  });
+  }), PlatformLive);
   assert.equal(result.ok, true);
   if (!result.ok) throw new Error("legislate failed");
   return result.missionRel;
 }
 
-test("interrogation tamper: verify fails GXT_INTERROGATION_MISMATCH when answer edited", () => {
+test("interrogation tamper: verify fails GXT_INTERROGATION_MISMATCH when answer edited", async () => {
   const dest = scaffoldGantryLegislateRepo();
   const prevCwd = process.cwd();
   process.chdir(dest);
   try {
-    const missionRel = legislateWithEchoOkAnswer(dest, "MSN-0911");
+    const missionRel = await legislateWithEchoOkAnswer(dest, "MSN-0911");
     const missionAbs = path.join(dest, missionRel);
     const body = fs.readFileSync(missionAbs, "utf8");
     fs.writeFileSync(

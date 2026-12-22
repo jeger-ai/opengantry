@@ -2,7 +2,7 @@
 // the gantry-verify bin, where the contract is the positional argument. The bin's bundle loads this module and not
 // verify.ts, so mission verify stays out of it.
 import { Command, Flag } from "effect/cli";
-import { bool, handle, json, optionalArg, optionalString } from "./command.js";
+import { bool, json, optionalArg, optionalString, run } from "./command.js";
 
 /** `--name` or `--name=<value>`: true without a value, undefined when absent (argv.ts joins `--name value`). */
 const optionalValue = (name: string, description: string) =>
@@ -49,5 +49,5 @@ export const verifyBinCommand = Command.make(
     json: json("Print the result (or the baseline, or the check) as JSON on stdout"),
     format: optionalString("format", "text (default) | json | sarif | junit"),
   },
-  (o) => handle({ json: o.json, format: o.format }, async () => (await import("../commands/verify-contract.js")).runVerifyContractCommand({ ...defined(o), contract: o.contract ?? true })),
+  (o) => run({ json: o.json, format: o.format }, async () => (await import("../commands/verify-contract.js")).runVerifyContractCommand({ ...defined(o), contract: o.contract ?? true })),
 ).pipe(Command.withDescription("Decide whether a change may land, from one contract (verify.yaml or a JSON gate contract), without .gitagent/"));

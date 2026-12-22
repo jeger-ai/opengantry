@@ -24,14 +24,16 @@ function inReporter(output: Output, body: Effect.Effect<void, unknown>): Handler
   );
 }
 
-/** A command body in the run's reporter and the command boundary, for the commands not on Effect yet (S5.9b to S5.9d). */
+/** A command body in the run's reporter and the command boundary, for the commands not on Effect yet (S5.9d). */
 export const handle = (output: Output, body: () => Promise<unknown>): Handler => inReporter(output, Effect.asVoid(Effect.promise(body)));
 
-/** {@link handle} for a command that is an Effect (MSN-0485), over PlatformLive. Its module and the platform load only when it runs. */
+/** {@link handle} for a command that is an Effect (MSN-0485), over PlatformLive; a signal interrupts it. Its module and the platform load only when it runs. */
 export const run = (output: Output, load: () => Promise<CommandEffect>): Handler =>
   inReporter(
     output,
-    Effect.flatMap(Effect.promise(() => Promise.all([load(), import("#git/platform.js")])), ([command, { PlatformLive }]) => Effect.provide(command, PlatformLive)),
+    Effect.flatMap(Effect.promise(() => Promise.all([load(), import("#git/platform.js"), import("#git/services.js")])), ([command, { PlatformLive }, { EndsByInterrupt }]) =>
+      Effect.provideService(Effect.provide(command, PlatformLive), EndsByInterrupt, true),
+    ),
   );
 
 export const json = (description: string) => Flag.Boolean("json").pipe(Flag.withDescription(description), Flag.withDefault(false));

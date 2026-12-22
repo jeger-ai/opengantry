@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -5,13 +7,13 @@ import os from "node:os";
 import path from "node:path";
 import { mapLegislateCliOptions, verifyOptionsFromCli } from "../flows/cli-options.js";
 
-test("mapLegislateCliOptions forwards --path as paths, with the intent", () => {
-  const mapped = mapLegislateCliOptions({ msn: "MSN-0101", path: ["src/cli/foo.ts", "src/cli/bar.ts"] }, "ship gate");
+test("mapLegislateCliOptions forwards --path as paths, with the intent", async () => {
+  const mapped = await runTest(mapLegislateCliOptions({ msn: "MSN-0101", path: ["src/cli/foo.ts", "src/cli/bar.ts"] }, "ship gate"), PlatformLive);
   assert.deepEqual(mapped.paths, ["src/cli/foo.ts", "src/cli/bar.ts"]);
   assert.equal(mapped.intent, "ship gate");
 });
 
-test("mapLegislateCliOptions reads --interrogation-file JSON", () => {
+test("mapLegislateCliOptions reads --interrogation-file JSON", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-legislate-flag-"));
   const answersPath = path.join(dir, "answers.json");
   fs.writeFileSync(
@@ -27,10 +29,10 @@ test("mapLegislateCliOptions reads --interrogation-file JSON", () => {
     ]),
     "utf8",
   );
-  const mapped = mapLegislateCliOptions(
+  const mapped = await runTest(mapLegislateCliOptions(
     { msn: "MSN-0102", interrogationFile: answersPath },
     "intent",
-  );
+  ), PlatformLive);
   assert.equal(mapped.interrogation?.source, "operator_file");
   assert.equal(mapped.interrogation?.rows.length, 1);
 });

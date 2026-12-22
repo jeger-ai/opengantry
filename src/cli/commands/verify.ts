@@ -1,5 +1,4 @@
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
+import { Effect } from "effect";
 import { setExitCode } from "../output/cli-io.js";
 import { Reporter, currentReporter } from "../output/reporter.js";
 import { initFailurePayload } from "#missions/mission-verify/payload.js";
@@ -7,9 +6,11 @@ import { emitVerifyDocument } from "../flows/verify-presenters.js";
 import type { VerifyOptions } from "../flows/verify-options.js";
 import { resolveDefaultChangedBaseRef } from "#missions/mission-changed.js";
 import { discoverChangedMissionFiles } from "#missions/mission-verify/engine.js";
-import { loadWorkspace } from "#missions/workspace.js";
+import { loadWorkspaceEffect } from "#missions/workspace.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { refusal } from "#core/refusal.js";
+import { refusal, type Refusal } from "#core/refusal.js";
+import type { FsService, GitService } from "#git/services.js";
+import { type CommandEffect, settled } from "../output/command-boundary.js";
 import { reportUserFacingError } from "../output/errors.js";
 import { runVerifyCore } from "../flows/verify-run.js";
 
@@ -18,104 +19,64 @@ function structuredVerifyOutput(options: VerifyOptions): boolean {
 }
 
 /** Boundary reporter: structured document on stdout, human error otherwise. */
-function reportVerifyBoundaryError(e: unknown, options: VerifyOptions, reporter: Reporter): void {
-  if (structuredVerifyOutput(options)) {
+function reportVerifyBoundaryError(e: unknown, options: VerifyOptions, reporter: Reporter): Effect.Effect<void, never, GitService | FsService> {
+  if (!structuredVerifyOutput(options)) return Effect.sync(() => reportUserFacingError(e));
+  return Effect.gen(function* () {
     const payload = initFailurePayload(e);
-    let root: string | undefined;
-    try {
-      root = loadWorkspace().root;
-    } catch {
-      root = undefined;
-    }
-    emitVerifyDocument(payload, options, reporter, { root });
+    const workspace = yield* settled(loadWorkspaceEffect());
+    yield* emitVerifyDocument(payload, options, reporter, { root: workspace.ok ? workspace.value.root : undefined });
     setExitCode(payload.exit_code);
-    return;
-  }
-  reportUserFacingError(e);
+  });
 }
 
-function assertVerifyOptionsCompatible(options: VerifyOptions): void {
+function incompatibleOptions(options: VerifyOptions): string | null {
+  const exporting = Boolean(options.exportPath?.trim());
   if (options.fix === true && structuredVerifyOutput(options)) {
-    throw refusal(
-      GXT_ERROR.INVALID_ARGUMENT,
-      "The --fix flag cannot be used with structured output (--json or --format json|sarif|junit). Automated repair is not supported in structured output mode.",
-      { exitCode: 2 },
-    );
+    return "The --fix flag cannot be used with structured output (--json or --format json|sarif|junit). Automated repair is not supported in structured output mode.";
   }
-  if (options.changedMissions === true && options.exportPath?.trim()) {
-    throw refusal(
-      GXT_ERROR.INVALID_ARGUMENT,
-      "gantry verify --export cannot be used with --changed-missions (one envelope per mission file).",
-      { exitCode: 2 },
-    );
+  if (options.changedMissions === true && exporting) return "gantry verify --export cannot be used with --changed-missions (one envelope per mission file).";
+  if (options.breakGlass === true && exporting) return "gantry verify --export needs a passing verify; --break-glass skips it.";
+  if (options.sign !== undefined && (options.sign !== true || !exporting)) {
+    return "gantry verify --mission: --sign takes no value and signs the --export envelope (keyless is --contract only).";
   }
-  if (options.breakGlass === true && options.exportPath?.trim()) {
-    throw refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry verify --export needs a passing verify; --break-glass skips it.", { exitCode: 2 });
-  }
-  if (options.sign !== undefined && (options.sign !== true || !options.exportPath?.trim())) {
-    throw refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry verify --mission: --sign takes no value and signs the --export envelope (keyless is --contract only).", { exitCode: 2 });
-  }
-  if (options.changedMissions === true && !options.mission) {
-    return;
-  }
-  if (options.changedMissions === true && options.mission) {
-    throw refusal(
-      GXT_ERROR.INVALID_ARGUMENT,
-      "Use either --mission or --changed-missions, not both.",
-      { exitCode: 2 },
-    );
-  }
+  if (options.changedMissions === true && options.mission) return "Use either --mission or --changed-missions, not both.";
+  return null;
 }
 
-async function runVerifyChangedMissions(options: VerifyOptions, reporter: Reporter): Promise<void> {
-  const { root } = loadWorkspace();
-  const baseRef = options.baseRef?.trim() || runBridgeSync(resolveDefaultChangedBaseRef(root), bridgePlatform());
-  const missions = runBridgeSync(discoverChangedMissionFiles(root, baseRef), bridgePlatform());
-  if (missions.length === 0) {
-    reporter.info(`gantry verify: no changed mission files vs ${baseRef}`);
-    return;
-  }
-  let worstExit = 0;
-  for (const mission of missions) {
-    reporter.info(`gantry verify: ${mission} (changed vs ${baseRef})`);
-    const result = await runVerifyCore({ ...options, mission, changedMissions: false }, reporter);
-    if (!result.ok && result.exitCode > worstExit) {
-      worstExit = result.exitCode;
+const assertVerifyOptionsCompatible = (options: VerifyOptions): Effect.Effect<void, Refusal> => {
+  const problem = incompatibleOptions(options);
+  return problem === null ? Effect.void : refusal(GXT_ERROR.INVALID_ARGUMENT, problem, { exitCode: 2 });
+};
+
+const runVerifyChangedMissions = (options: VerifyOptions, reporter: Reporter) =>
+  Effect.gen(function* () {
+    const { root } = yield* loadWorkspaceEffect();
+    const baseRef = options.baseRef?.trim() || (yield* resolveDefaultChangedBaseRef(root));
+    const missions = yield* discoverChangedMissionFiles(root, baseRef);
+    if (missions.length === 0) {
+      reporter.info(`gantry verify: no changed mission files vs ${baseRef}`);
+      return 0;
     }
-  }
-  if (worstExit !== 0) {
-    setExitCode(worstExit);
-  }
-}
+    let worstExit = 0;
+    for (const mission of missions) {
+      reporter.info(`gantry verify: ${mission} (changed vs ${baseRef})`);
+      const result = yield* runVerifyCore({ ...options, mission, changedMissions: false }, reporter);
+      if (!result.ok) worstExit = Math.max(worstExit, result.exitCode);
+    }
+    return worstExit;
+  });
 
 /**
  * The verify command. Its one reporter comes from its options (--json, --format, --audience); an in-process caller
  * that sets no audience inherits the command's.
  */
-export async function runVerify(options: VerifyOptions): Promise<void> {
-  const reporter = Reporter.forVerify({ ...options, audience: options.audience ?? currentReporter().audience });
-  try {
-    assertVerifyOptionsCompatible(options);
-  } catch (e) {
-    reportVerifyBoundaryError(e, options, reporter);
-    return;
-  }
-
-  if (options.changedMissions) {
-    try {
-      await runVerifyChangedMissions(options, reporter);
-    } catch (e) {
-      reportVerifyBoundaryError(e, options, reporter);
-    }
-    return;
-  }
-
-  try {
-    const result = await runVerifyCore(options, reporter);
-    if (!result.ok) {
-      setExitCode(result.exitCode);
-    }
-  } catch (e) {
-    reportVerifyBoundaryError(e, options, reporter);
-  }
-}
+export const runVerify = (options: VerifyOptions): CommandEffect =>
+  Effect.gen(function* () {
+    const reporter = Reporter.forVerify({ ...options, audience: options.audience ?? currentReporter().audience });
+    const body = options.changedMissions
+      ? runVerifyChangedMissions(options, reporter)
+      : Effect.map(runVerifyCore(options, reporter), (result) => (result.ok ? 0 : result.exitCode));
+    const outcome = yield* settled(Effect.andThen(assertVerifyOptionsCompatible(options), body));
+    if (!outcome.ok) yield* reportVerifyBoundaryError(outcome.error, options, reporter);
+    else if (outcome.value !== 0) setExitCode(outcome.value);
+  });

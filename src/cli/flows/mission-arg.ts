@@ -1,5 +1,3 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { Effect } from "effect";
 import type { FsError, FsService } from "#git/services.js";
 import { exists } from "#missions/git-io.js";
@@ -41,11 +39,6 @@ export function resolveMissionArgEffect(repoRoot: string, explicit?: string): Ef
     if (pinAbs !== null && (yield* exists(pinAbs))) return found(pinAbs, "pin");
     return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry: --mission is required (or pin a mission first)", { hint: MISSION_REQUIRED_HINT, exitCode: 2 });
   });
-}
-
-/** {@link resolveMissionArgEffect} for the callers not on Effect yet (runtime S5.9b, verify S5.9c). */
-export function resolveMissionArg(repoRoot: string, explicit?: string): ResolvedMissionArg {
-  return runBridgeSync(resolveMissionArgEffect(repoRoot, explicit), bridgePlatform());
 }
 
 /** Human banner when mission came from pin (skipped in JSON / explicit --mission). */

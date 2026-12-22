@@ -45,8 +45,12 @@ export interface ProcOptions {
   readonly maxBuffer?: number;
   /** run: milliseconds before the child is killed and the run is broken with code ETIMEDOUT (default none). */
   readonly timeout?: number;
-  /** spawnScoped: the child leads its own process group, which closing the scope kills as a whole (default true). */
-  readonly group?: boolean;
+  /**
+   * spawnScoped: the child leads its own process group, which closing the scope kills as a whole (default true).
+   * "on-interrupt" (also for run): the group is killed only when the run is interrupted, so what a finished child left
+   * running stays; it leads a group only where {@link EndsByInterrupt} is set, else it stays in this process's group.
+   */
+  readonly group?: boolean | "on-interrupt";
   /** spawnScoped: stdin, stdout and stderr (default pipe; stdin ignore without input). */
   readonly stdio?: readonly [ProcStdio, ProcStdio, ProcStdio];
   /**
@@ -82,6 +86,12 @@ export interface ProcHandle {
   /** What the child writes to fd `fd`, an "output" entry of ProcOptions.fds. */
   readonly output: (fd: number) => Stream.Stream<Uint8Array, ProcBroken>;
 }
+
+/**
+ * This process ends by interrupting its Effects, so a signal reaches their children through the interrupt (MSN-0487). The
+ * bins set it. In a program that dies by the signal instead, a child in a group of its own would outlive Ctrl-C.
+ */
+export const EndsByInterrupt = Context.Reference<boolean>("@jeger-ai/opengantry/EndsByInterrupt", { defaultValue: () => false });
 
 /** Every child process. `stream` and `spawnScoped` exist on PlatformLive only; PlatformSyncLive dies with SyncUnsupported. */
 export class ProcService extends Context.Service<

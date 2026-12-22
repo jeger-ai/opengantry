@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -34,10 +36,10 @@ test("runVerifyCore: returns typed result without setting process.exitCode on su
     process.chdir(dest);
     try {
       process.exitCode = undefined;
-      const result = await runVerifyCore({
+      const result = await runTest(runVerifyCore({
         mission: ".gitagent/missions/m.yaml",
         executorLog: "EXECUTOR_LOG.md",
-      });
+      }), PlatformLive);
       assert.equal(result.ok, true);
       assert.equal(result.exitCode, 0);
       assert.equal(process.exitCode, undefined, "runVerifyCore must not set process.exitCode");
@@ -59,10 +61,10 @@ test("runVerifyCore: returns failure exit code for gate failure", async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
-      const result = await runVerifyCore({
+      const result = await runTest(runVerifyCore({
         mission: ".gitagent/missions/m.yaml",
         executorLog: "EXECUTOR_LOG.md",
-      });
+      }), PlatformLive);
       assert.equal(result.ok, false);
       assert.equal(result.exitCode, 1);
       assert.equal(process.exitCode, undefined, "runVerifyCore must not set process.exitCode");
@@ -86,12 +88,12 @@ test("runVerifyCore: --fix with the ledger on appends one verify_findings entry 
   await withPlannerEnvAsync(async () => {
     process.chdir(dest);
     try {
-      const result = await runVerifyCore({
+      const result = await runTest(runVerifyCore({
         mission: missionRel,
         executorLog: "EXECUTOR_LOG.md",
         fix: true,
         fixNonInteractive: true,
-      });
+      }), PlatformLive);
       assert.equal(result.ok, false);
       assert.equal(result.exitCode, 1);
       assert.deepEqual(ledgerKinds(dest), ["verify_findings"]);
@@ -115,13 +117,13 @@ test("verify --export: envelope 2.0 over the run record round-trips into ledger 
   await withPlannerEnvAsync(async () => {
     process.chdir(dest);
     try {
-      const noRecord = await runVerifyCore({ mission: missionRel, exportPath: "envelope.json" });
+      const noRecord = await runTest(runVerifyCore({ mission: missionRel, exportPath: "envelope.json" }), PlatformLive);
       assert.equal(noRecord.ok, false, "a failed verify (no run record yet) writes no envelope");
       assert.equal(fs.existsSync(envelopePath), false);
 
-      assert.equal((await runVerifyCore({ mission: missionRel, record: true })).ok, true);
+      assert.equal((await runTest(runVerifyCore({ mission: missionRel, record: true }), PlatformLive)).ok, true);
       gitCommit(dest, "[MSN-0999] Run record");
-      assert.equal((await runVerifyCore({ mission: missionRel, exportPath: "envelope.json" })).ok, true);
+      assert.equal((await runTest(runVerifyCore({ mission: missionRel, exportPath: "envelope.json" }), PlatformLive)).ok, true);
 
       const record = JSON.parse(fs.readFileSync(path.join(dest, ".gitagent/runs/MSN-0999.json"), "utf8")) as RunRecord;
       const envelope = JSON.parse(fs.readFileSync(envelopePath, "utf8")) as { envelope_schema_version: string; payload_b64: string; signature?: unknown };

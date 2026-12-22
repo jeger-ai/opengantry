@@ -11,6 +11,10 @@ import { plannerMissionStamped } from "#missions/git/git-proof.js";
 import { runLegislate } from "../flows/legislate.js";
 import { loadWorkspaceEffect } from "#missions/workspace.js";
 import { listMissionFiles } from "#missions/mission/resolution.js";
+import type { InterrogationRow, PresentedQuestion } from "#core/interrogation.js";
+import { loadPolicyBundleQuiet, resolveEffectiveScope } from "#missions/contract/effective-scope.js";
+import { isStubOperatorAnswer } from "#missions/interrogate/answers.js";
+import { runInterrogate } from "#missions/interrogate/run.js";
 import { runVerifyCore } from "../flows/verify-run.js";
 
 const ADOPTION_DOC = "docs/ADOPTION.md";
@@ -74,6 +78,50 @@ function confirmTeacherStamp(
   });
 }
 
+/** What the tutorial legislates. */
+export const tutorialMission = (skillKey: string) => ({
+  intent: "Tutorial: experience the OpenGantry mission graph (init --tutorial)",
+  msn: TUTORIAL_MSN_ID,
+  skillKey,
+  gateCommand: "gantry doctor",
+});
+
+/** The planner's answer to one interrogation question; CANCEL when they quit. */
+type AskPlanner = (question: PresentedQuestion) => p.Asked<string>;
+
+const askPlanner: AskPlanner = (question) => {
+  p.note([question.question, `Suggested: ${question.hypothesis}`, `Evidence: ${question.evidence}`].join("\n"), "gantry interrogate — a question for the Planner");
+  return p.text({
+    message: "Your answer (it is recorded in the mission)",
+    validate: (value) => (isStubOperatorAnswer(value) ? "Answer in your own words; it stays on the record" : undefined),
+  });
+};
+
+/**
+ * The questions legislate would stop at for the tutorial mission, answered by the user (MSN-0487, owner decision); null
+ * once they quit. A new repository asks one: the tutorial's gate is not on the skill allowlist.
+ */
+export function answerTutorialQuestions(
+  root: string,
+  mission: { intent: string; skillKey: string; gateCommand: string },
+  ask: AskPlanner,
+): Effect.Effect<InterrogationRow[] | null, unknown, CommandEnv> {
+  return Effect.gen(function* () {
+    const { manifest } = yield* loadWorkspaceEffect();
+    const policy = yield* loadPolicyBundleQuiet(root);
+    const { tmvcRoots } = yield* resolveEffectiveScope({ manifest, skillKey: mission.skillKey, contract: null, policy });
+    const interrogation: InterrogationRow[] = [];
+    for (;;) {
+      const asked = yield* runInterrogate({ root, manifest, ...mission, gateSuccessSubstring: null, paths: [], tmvcRoots, interrogation });
+      if (asked.status === "clear") return interrogation;
+      const { finding_id, kind, question, hypothesis } = asked.next_question;
+      const answer = yield* ask(asked.next_question);
+      if (p.isCancel(answer)) return null;
+      interrogation.push({ finding_id, kind, question, hypothesis, operator_answer: answer.trim() });
+    }
+  });
+}
+
 function scaffoldTutorialMission(
   repoRoot: string,
   skillKey: string,
@@ -86,13 +134,13 @@ function scaffoldTutorialMission(
       return existing;
     }
 
-    const result = yield* Effect.sync(() => runLegislate({
-      intent: "Tutorial: experience the OpenGantry mission graph (init --tutorial)",
-      msn: TUTORIAL_MSN_ID,
-      skillKey,
-      gateCommand: "gantry doctor",
-      silent: true,
-    }));
+    const mission = tutorialMission(skillKey);
+    const rows = yield* answerTutorialQuestions(repoRoot, mission, askPlanner);
+    if (rows === null) {
+      p.outro(`Tutorial paused before the mission was written — see ${ADOPTION_DOC}`);
+      return null;
+    }
+    const result = yield* runLegislate({ ...mission, interrogation: { source: "operator_file", rows }, silent: true });
     if (!result.ok) {
       logError("Tutorial start failed — check the MANIFEST skills, then rerun gantry init --tutorial");
       setExitCode(result.exitCode);
@@ -118,12 +166,12 @@ function runTutorialVerifyStep(
       return { verifyOk: true, ranVerify: false };
     }
 
-    const verifyResult = yield* Effect.promise(() => runVerifyCore({
+    const verifyResult = yield* runVerifyCore({
       mission: missionPath,
       fix: true,
       fixNonInteractive: true,
       audience: "planner",
-    }));
+    });
     const verifyOk = verifyResult.ok;
     if (!verifyOk) {
       p.log.warn("Verify did not pass yet — expected until gate runs and trace rows cite EXECUTOR_LOG.md");

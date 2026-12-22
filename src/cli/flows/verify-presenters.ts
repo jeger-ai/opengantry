@@ -1,6 +1,5 @@
 import { Effect } from "effect";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
+import type { FsService, GitService } from "#git/services.js";
 import type { VerifyPhaseResult, VerifyPhaseSuccess } from "#missions/mission-verify/engine.js";
 import { CLI_VERSION } from "../version.gen.js";
 import type { ResolvedMissionArg } from "./mission-arg.js";
@@ -82,29 +81,33 @@ export type VerifyRun =
   | { ok: true; result: VerifyPhaseSuccess }
   | { ok: false; result: VerifyPhaseFailure; failure: VerifyFailure; persisted: VerifyFailedPayload };
 
-export function presentBreakGlassJson(ctx: VerifyPresentContext): VerifyPresentResult {
-  const payload = runBridgeSync(buildBreakGlassPayload(ctx.root, ctx.mission, ctx.options), bridgePlatform());
-  emitVerifyDocument(payload, ctx.options, ctx.reporter, { root: ctx.root });
-  return { ok: payload.exit_code === 0, exitCode: payload.exit_code };
+export function presentBreakGlassJson(ctx: VerifyPresentContext): Effect.Effect<VerifyPresentResult, never, GitService | FsService> {
+  return Effect.gen(function* () {
+    const payload = yield* buildBreakGlassPayload(ctx.root, ctx.mission, ctx.options);
+    yield* emitVerifyDocument(payload, ctx.options, ctx.reporter, { root: ctx.root });
+    return { ok: payload.exit_code === 0, exitCode: payload.exit_code };
+  });
 }
 
-export function presentBreakGlassHuman(ctx: VerifyPresentContext): VerifyPresentResult {
-  const reporter = ctx.reporter;
-  const outcome = runBridgeSync(runBreakGlassAuditFlow(ctx.root, ctx.mission, ctx.options), bridgePlatform());
-  if (outcome.kind === "fail") {
-    reporter.error(errorMessage(outcome.error));
-    return { ok: false, exitCode: 2 };
-  }
-  for (const w of outcome.warnings) reporter.warn(w);
-  reporter.info(`${CLI_NAME} verify: BREAK-GLASS — all gates skipped (audited on ${outcome.commitSha})`);
-  reporter.info(`  reason: ${outcome.reason}`);
-  if (outcome.msnId) reporter.info(`  msn_id: ${outcome.msnId}`);
-  if (outcome.auditCommit) {
-    reporter.fixHint("git push origin HEAD  # audit empty commit (no gxt-bypass note)");
-  } else {
-    reporter.fixHint("git push origin refs/notes/gxt-bypass");
-  }
-  return { ok: true, exitCode: 0 };
+export function presentBreakGlassHuman(ctx: VerifyPresentContext): Effect.Effect<VerifyPresentResult, never, GitService | FsService> {
+  return Effect.gen(function* () {
+    const reporter = ctx.reporter;
+    const outcome = yield* runBreakGlassAuditFlow(ctx.root, ctx.mission, ctx.options);
+    if (outcome.kind === "fail") {
+      reporter.error(errorMessage(outcome.error));
+      return { ok: false, exitCode: 2 };
+    }
+    for (const w of outcome.warnings) reporter.warn(w);
+    reporter.info(`${CLI_NAME} verify: BREAK-GLASS — all gates skipped (audited on ${outcome.commitSha})`);
+    reporter.info(`  reason: ${outcome.reason}`);
+    if (outcome.msnId) reporter.info(`  msn_id: ${outcome.msnId}`);
+    if (outcome.auditCommit) {
+      reporter.fixHint("git push origin HEAD  # audit empty commit (no gxt-bypass note)");
+    } else {
+      reporter.fixHint("git push origin refs/notes/gxt-bypass");
+    }
+    return { ok: true, exitCode: 0 };
+  });
 }
 
 /**
@@ -116,15 +119,21 @@ export function emitVerifyDocument(
   options: VerifyPresentContext["options"],
   reporter: Reporter,
   { root, result }: { root?: string; result?: VerifyPhaseResult } = {},
-): void {
-  const format = resolveVerifyExportFormat(options) ?? "json";
-  const isDirectory = (uri: string): boolean => (root ? uriIsDirectory(uri, root) : uri.endsWith("/"));
-  const doc =
-    format === "junit"
-      ? junitXml("gantry-verify", "gantry.verify", payloadJUnitCases(payload, result))
-      : JSON.stringify(format === "sarif" ? sarifLog(CLI_VERSION, payloadExportFindings(payload, isDirectory)) : payload, null, 2);
-  reporter.document(doc);
+): Effect.Effect<void, never, FsService> {
+  return Effect.gen(function* () {
+    const format = resolveVerifyExportFormat(options) ?? "json";
+    if (format === "json") return reporter.document(JSON.stringify(payload, null, 2));
+    if (format === "junit") return reporter.document(junitXml("gantry-verify", "gantry.verify", payloadJUnitCases(payload, result)));
+    const directories = new Set<string>();
+    for (const uri of payloadUris(payload)) if (root && (yield* uriIsDirectory(uri, root))) directories.add(uri);
+    const findings = payloadExportFindings(payload, (uri) => uri.endsWith("/") || directories.has(uri));
+    reporter.document(JSON.stringify(sarifLog(CLI_VERSION, findings), null, 2));
+  });
 }
+
+/** Every path a SARIF log of the payload may name. */
+const payloadUris = (payload: VerifyResultPayload): string[] =>
+  payload.status === "failed" ? [payload.mission_file_path ?? "", ...payload.findings.map((f) => f.offending_file)].map((uri) => uri.trim()).filter((uri) => uri !== "") : [];
 
 /** Attach the resolved mission from the loaded verify context. */
 function withContextFields<T extends VerifyResultPayload>(
@@ -138,91 +147,103 @@ function withContextFields<T extends VerifyResultPayload>(
   };
 }
 
-export function presentJsonFromResult(ctx: VerifyPresentContext, run: VerifyRun): VerifyPresentResult {
-  if (run.ok) runBridgeSync(clearRemediationSnapshot(ctx.root), bridgePlatform());
-  const payload = withContextFields(
-    run.ok ? buildVerifyResultPayloadFromPhaseResult(ctx.root, ctx.mission, run.result) : run.persisted,
-    ctx,
-  );
-  emitVerifyDocument(payload, ctx.options, ctx.reporter, { root: ctx.root, result: run.result });
-  return { ok: run.ok, exitCode: payload.exit_code };
+export function presentJsonFromResult(ctx: VerifyPresentContext, run: VerifyRun): Effect.Effect<VerifyPresentResult, never, FsService> {
+  return Effect.gen(function* () {
+    if (run.ok) yield* clearRemediationSnapshot(ctx.root);
+    const payload = withContextFields(
+      run.ok ? buildVerifyResultPayloadFromPhaseResult(ctx.root, ctx.mission, run.result) : run.persisted,
+      ctx,
+    );
+    yield* emitVerifyDocument(payload, ctx.options, ctx.reporter, { root: ctx.root, result: run.result });
+    return { ok: run.ok, exitCode: payload.exit_code };
+  });
 }
 
 /** Init failures feed the remediation snapshot too (no msn_id, so the findings breaker never trips). */
-function persistedInitFailure(ctx: VerifyPresentContext, error: unknown): VerifyFailedPayload {
-  const payload = withContextFields(initFailurePayload(error), ctx);
-  runBridgeSync(persistVerifyFailure(ctx.root, payload, { mission_file_path: ctx.options.mission }), bridgePlatform());
-  return payload;
+function persistedInitFailure(ctx: VerifyPresentContext, error: unknown): Effect.Effect<VerifyFailedPayload, never, FsService> {
+  return Effect.gen(function* () {
+    const payload = withContextFields(initFailurePayload(error), ctx);
+    yield* persistVerifyFailure(ctx.root, payload, { mission_file_path: ctx.options.mission });
+    return payload;
+  });
 }
 
 export function presentJsonInitFailure(
   ctx: VerifyPresentContext,
   error: unknown,
-): VerifyPresentResult {
-  const payload = persistedInitFailure(ctx, error);
-  emitVerifyDocument(payload, ctx.options, ctx.reporter, { root: ctx.root });
-  return { ok: false, exitCode: payload.exit_code };
+): Effect.Effect<VerifyPresentResult, never, FsService> {
+  return Effect.gen(function* () {
+    const payload = yield* persistedInitFailure(ctx, error);
+    yield* emitVerifyDocument(payload, ctx.options, ctx.reporter, { root: ctx.root });
+    return { ok: false, exitCode: payload.exit_code };
+  });
 }
 
 export function presentHumanInitFailure(
   ctx: VerifyPresentContext,
   thrown: unknown,
-): VerifyPresentResult {
-  const reporter = ctx.reporter;
-  const error = thrown;
-  const payload = persistedInitFailure(ctx, error);
-  if (isRefusal(error)) {
-    reporter.error(`[${error.gxtCode}] ${error.message}`);
-    if (error.hint) reporter.fixHint(error.hint);
-    return { ok: false, exitCode: error.exitCode };
-  }
-  reporter.error(errorMessage(error));
-  return { ok: false, exitCode: payload.exit_code };
+): Effect.Effect<VerifyPresentResult, never, FsService> {
+  return Effect.gen(function* () {
+    const reporter = ctx.reporter;
+    const error = thrown;
+    const payload = yield* persistedInitFailure(ctx, error);
+    if (isRefusal(error)) {
+      reporter.error(`[${error.gxtCode}] ${error.message}`);
+      if (error.hint) reporter.fixHint(error.hint);
+      return { ok: false, exitCode: error.exitCode };
+    }
+    reporter.error(errorMessage(error));
+    return { ok: false, exitCode: payload.exit_code };
+  });
 }
 
-export function presentHuman(ctx: VerifyPresentContext, run: VerifyRun): VerifyPresentResult {
-  const reporter = ctx.reporter;
-  if (run.ok) {
-    runBridgeSync(clearRemediationSnapshot(ctx.root), bridgePlatform());
-    presentVerifySuccess(reporter, run.result);
-    return { ok: true, exitCode: 0 };
-  }
-  const { failure, persisted } = run;
-  reporter.error(`[${persisted.error_code}] ${failure.headline}`);
-  for (const line of failure.detail_lines) {
-    reporter.error(line.startsWith("---") ? line : `  ${line}`);
-  }
-  for (const hint of persisted.fix_hints) reporter.fixHint(hint);
-  reporter.nextSteps("next actions", persisted.next_actions, failure.tagged_steps);
-  return { ok: false, exitCode: persisted.exit_code };
+export function presentHuman(ctx: VerifyPresentContext, run: VerifyRun): Effect.Effect<VerifyPresentResult, never, FsService> {
+  return Effect.gen(function* () {
+    const reporter = ctx.reporter;
+    if (run.ok) {
+      yield* clearRemediationSnapshot(ctx.root);
+      presentVerifySuccess(reporter, run.result);
+      return { ok: true, exitCode: 0 };
+    }
+    const { failure, persisted } = run;
+    reporter.error(`[${persisted.error_code}] ${failure.headline}`);
+    for (const line of failure.detail_lines) {
+      reporter.error(line.startsWith("---") ? line : `  ${line}`);
+    }
+    for (const hint of persisted.fix_hints) reporter.fixHint(hint);
+    reporter.nextSteps("next actions", persisted.next_actions, failure.tagged_steps);
+    return { ok: false, exitCode: persisted.exit_code };
+  });
 }
 
 /** Interactive --fix: choose among the phase's own hints; code and next steps are the persisted ones. */
-export async function presentFixInteractive(ctx: VerifyPresentContext, run: VerifyRun): Promise<VerifyPresentResult> {
-  if (run.ok) return presentHuman(ctx, run);
-  const { failure, persisted } = run;
-  const reporter = ctx.reporter;
-  reporter.error(`[${persisted.error_code}] verify failed at phase: ${persisted.phase}`);
+export function presentFixInteractive(ctx: VerifyPresentContext, run: VerifyRun): Effect.Effect<VerifyPresentResult, never, FsService> {
+  return Effect.gen(function* () {
+    if (run.ok) return yield* presentHuman(ctx, run);
+    const { failure, persisted } = run;
+    const reporter = ctx.reporter;
+    reporter.error(`[${persisted.error_code}] verify failed at phase: ${persisted.phase}`);
 
-  const p = prompts;
-  const choices = failure.payload.fix_hints.map((hint, i) => ({
-    value: String(i),
-    label: hint.length > 100 ? `${hint.slice(0, 97)}…` : hint,
-    hint,
-  }));
-  choices.push({ value: "quit", label: "Exit (fix manually)", hint: "" });
+    const p = prompts;
+    const choices = failure.payload.fix_hints.map((hint, i) => ({
+      value: String(i),
+      label: hint.length > 100 ? `${hint.slice(0, 97)}…` : hint,
+      hint,
+    }));
+    choices.push({ value: "quit", label: "Exit (fix manually)", hint: "" });
 
-  const selected = await Effect.runPromise(p.select({
-    message: "Choose a remediation step",
-    options: choices,
-  }));
+    const selected = yield* p.select({
+      message: "Choose a remediation step",
+      options: choices,
+    });
 
-  if (!p.isCancel(selected) && selected !== "quit") {
-    const hint = persisted.fix_hints[Number.parseInt(String(selected), 10)];
-    if (hint) reporter.fixHint(hint);
-  }
-  reporter.nextSteps("next actions", persisted.next_actions, failure.tagged_steps);
-  return { ok: false, exitCode: persisted.exit_code };
+    if (!p.isCancel(selected) && selected !== "quit") {
+      const hint = persisted.fix_hints[Number.parseInt(String(selected), 10)];
+      if (hint) reporter.fixHint(hint);
+    }
+    reporter.nextSteps("next actions", persisted.next_actions, failure.tagged_steps);
+    return { ok: false, exitCode: persisted.exit_code };
+  });
 }
 
 function presentVerifySuccess(reporter: Reporter, result: VerifyPhaseSuccess): void {

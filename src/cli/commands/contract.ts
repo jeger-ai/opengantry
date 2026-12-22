@@ -101,12 +101,12 @@ export const runContractPropose = (options: ContractProposeCliOptions): CommandE
         return;
       }
       const workspace = yield* loadWorkspaceEffect();
-      const resolved = yield* Effect.sync(() => resolveSkillKeyForLegislation({
+      const resolved = yield* resolveSkillKeyForLegislation({
         root: workspace.root,
         manifest: workspace.manifest,
         intent: options.intent,
         skillKey: options.skillKey,
-      }));
+      });
       if (!resolved.ok) {
         return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, `contract propose: ${resolved.reason}`, { exitCode: 2 });
       }

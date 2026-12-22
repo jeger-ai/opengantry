@@ -15,7 +15,7 @@ import {
   writeMiniGantryMission,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
 import type { VerifyFailedPayload } from "#missions/mission-verify/payload.js";
 
 function parseStdoutJson(stdout: string): Record<string, unknown> {
@@ -36,7 +36,7 @@ async function runVerifyJsonInRepo(
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({ mission, executorLog: extra.executorLog, json: true });
+        await runCommand(runVerify({ mission, executorLog: extra.executorLog, json: true }));
       });
       return { payload: parseStdoutJson(output.stdout), stdout: output.stdout.trim() };
     } finally {
@@ -162,11 +162,11 @@ test("runVerify --json gate failure matches handleVerify field subset", async ()
       runBridgeSync(clearRemediationSnapshot(dest), bridgePlatform());
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/m.yaml",
           executorLog: "EXECUTOR_LOG.md",
           json: true,
-        });
+        }));
       });
       const payload = parseStdoutJson(output.stdout);
       assert.equal(payload.status, mcp.status);
@@ -194,12 +194,12 @@ test("runVerify --json --fix: rejects with GXT_INVALID_ARGUMENT", async () => {
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/m.yaml",
           executorLog: "EXECUTOR_LOG.md",
           json: true,
           fix: true,
-        });
+        }));
       });
       const payload = parseStdoutJson(output.stdout);
       assert.equal(payload.status, "failed");

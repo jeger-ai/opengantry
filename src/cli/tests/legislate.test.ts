@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -10,7 +12,7 @@ import { findForbiddenZoneHits } from "#missions/legislate/legislate-forbidden-z
 import { loadManifest } from "#missions/manifest.js";
 import { stableFindingId } from "#core/interrogation.js";
 import { echoOkInterrogation } from "./test-fixtures.js";
-test("legislate: writes next YAML mission under .gitagent/missions/", () => {
+test("legislate: writes next YAML mission under .gitagent/missions/", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -35,14 +37,14 @@ trace_rows: []
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    const result = runLegislate({
+    const result = await runTest(runLegislate({
       intent: "Add gantry verify helper",
       msn: "MSN-0989",
       skillKey: "gantry",
       gateCommand: "echo OK",
       gateSuccessSubstring: "OK",
       interrogation: echoOkInterrogation(),
-    });
+    }), PlatformLive);
     assert.equal(result.ok, true);
     assert.equal(process.exitCode, undefined);
     const files = fs.readdirSync(path.join(dest, ".gitagent", "missions"));
@@ -60,7 +62,7 @@ trace_rows: []
 });
 
 
-test("legislate: triage escalation exits 2 without --skill-key", () => {
+test("legislate: triage escalation exits 2 without --skill-key", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-ex-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -75,7 +77,7 @@ test("legislate: triage escalation exits 2 without --skill-key", () => {
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    const result = runLegislate({ intent: "refactor all security-critical paths everywhere", msn: "MSN-4444" });
+    const result = await runTest(runLegislate({ intent: "refactor all security-critical paths everywhere", msn: "MSN-4444" }), PlatformLive);
     assert.equal(result.ok, false);
     if (!result.ok) assert.equal(result.exitCode, 2);
     assert.equal(process.exitCode, undefined);
@@ -86,7 +88,7 @@ test("legislate: triage escalation exits 2 without --skill-key", () => {
 });
 
 
-test("legislate: rejects missing msn", () => {
+test("legislate: rejects missing msn", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-no-msn-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -101,7 +103,7 @@ test("legislate: rejects missing msn", () => {
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    const result = runLegislate({ intent: "ui adjust spacing", skillKey: "gantry" });
+    const result = await runTest(runLegislate({ intent: "ui adjust spacing", skillKey: "gantry" }), PlatformLive);
     assert.equal(result.ok, false);
     if (!result.ok) assert.equal(result.exitCode, 2);
     assert.equal(process.exitCode, undefined);
@@ -112,7 +114,7 @@ test("legislate: rejects missing msn", () => {
 });
 
 
-test("legislate: rejects malformed msn", () => {
+test("legislate: rejects malformed msn", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-bad-msn-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -127,11 +129,11 @@ test("legislate: rejects malformed msn", () => {
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    const result = runLegislate({
+    const result = await runTest(runLegislate({
       intent: "ui adjust spacing",
       msn: "msn-0043",
       skillKey: "gantry",
-    });
+    }), PlatformLive);
     assert.equal(result.ok, false);
     if (!result.ok) assert.equal(result.exitCode, 2);
     assert.equal(process.exitCode, undefined);
@@ -142,7 +144,7 @@ test("legislate: rejects malformed msn", () => {
 });
 
 
-test("legislate: duplicate msn fails closed by default", () => {
+test("legislate: duplicate msn fails closed by default", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-dupe-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -163,11 +165,11 @@ test("legislate: duplicate msn fails closed by default", () => {
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    const result = runLegislate({
+    const result = await runTest(runLegislate({
       intent: "ui adjust spacing",
       msn: "MSN-0999",
       skillKey: "gantry",
-    });
+    }), PlatformLive);
     assert.equal(result.ok, false);
     if (!result.ok) assert.equal(result.exitCode, 2);
     assert.equal(process.exitCode, undefined);
@@ -178,7 +180,7 @@ test("legislate: duplicate msn fails closed by default", () => {
 });
 
 
-test("legislate: --allow-duplicate permits duplicate msn", () => {
+test("legislate: --allow-duplicate permits duplicate msn", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-dupe-allow-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -199,7 +201,7 @@ test("legislate: --allow-duplicate permits duplicate msn", () => {
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    const result = runLegislate({
+    const result = await runTest(runLegislate({
       intent: "gantry add hover state duplicate",
       msn: "MSN-0999",
       skillKey: "gantry",
@@ -207,7 +209,7 @@ test("legislate: --allow-duplicate permits duplicate msn", () => {
       gateCommand: "echo OK",
       gateSuccessSubstring: "OK",
       interrogation: echoOkInterrogation(),
-    });
+    }), PlatformLive);
     assert.equal(result.ok, true);
     assert.equal(process.exitCode, undefined);
     const files = fs.readdirSync(missionsDir);
@@ -218,7 +220,7 @@ test("legislate: --allow-duplicate permits duplicate msn", () => {
   }
 });
 
-test("legislate: emits PENDING stub trace row", () => {
+test("legislate: emits PENDING stub trace row", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-pending-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -233,14 +235,14 @@ test("legislate: emits PENDING stub trace row", () => {
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    runLegislate({
+    await runTest(runLegislate({
       intent: "gantry tweak padding",
       msn: "MSN-0777",
       skillKey: "gantry",
       gateCommand: "echo OK",
       gateSuccessSubstring: "OK",
       interrogation: echoOkInterrogation(),
-    });
+    }), PlatformLive);
     const created = fs
       .readdirSync(path.join(dest, ".gitagent", "missions"))
       .find((f) => f.startsWith("MSN-0777.") && f.endsWith(".yaml"))!;
@@ -252,7 +254,7 @@ test("legislate: emits PENDING stub trace row", () => {
   }
 });
 
-test("legislate: --gate-command preserves spaces in complex command", () => {
+test("legislate: --gate-command preserves spaces in complex command", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-gate-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -269,7 +271,7 @@ test("legislate: --gate-command preserves spaces in complex command", () => {
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    runLegislate({
+    await runTest(runLegislate({
       intent: "gantry ui timeline card padding",
       msn: "MSN-0778",
       skillKey: "gantry",
@@ -287,7 +289,7 @@ test("legislate: --gate-command preserves spaces in complex command", () => {
           },
         ],
       },
-    });
+    }), PlatformLive);
     const created = fs
       .readdirSync(path.join(dest, ".gitagent", "missions"))
       .find((f) => f.startsWith("MSN-0778.") && f.endsWith(".yaml"))!;
@@ -300,7 +302,7 @@ test("legislate: --gate-command preserves spaces in complex command", () => {
   }
 });
 
-test("findForbiddenZoneHits: flags intent paths in skill forbidden_zones", () => {
+test("findForbiddenZoneHits: flags intent paths in skill forbidden_zones", async () => {
   const manifest = loadManifest(getRepoRoot());
   const hits = findForbiddenZoneHits(
     manifest,
@@ -310,7 +312,7 @@ test("findForbiddenZoneHits: flags intent paths in skill forbidden_zones", () =>
   assert.ok(hits.some((z) => z.includes("RULES.md")));
 });
 
-function legislateWithAdapter(tag: string, gateAdapter: "generic" | "eslint" | "tsc" | undefined): string {
+async function legislateWithAdapter(tag: string, gateAdapter: "generic" | "eslint" | "tsc" | undefined): Promise<string> {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), `og-leg-adapter-${tag}-`));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -324,7 +326,7 @@ function legislateWithAdapter(tag: string, gateAdapter: "generic" | "eslint" | "
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    const result = runLegislate({
+    const result = await runTest(runLegislate({
       intent: "gantry lint gate with adapter",
       msn: "MSN-0778",
       skillKey: "gantry",
@@ -333,7 +335,7 @@ function legislateWithAdapter(tag: string, gateAdapter: "generic" | "eslint" | "
       gateAdapter,
       interrogation: echoOkInterrogation(),
       silent: true,
-    });
+    }), PlatformLive);
     assert.equal(result.ok, true);
     const created = fs
       .readdirSync(path.join(dest, ".gitagent", "missions"))
@@ -345,17 +347,17 @@ function legislateWithAdapter(tag: string, gateAdapter: "generic" | "eslint" | "
   }
 }
 
-test("legislate: --gate-adapter eslint lands in mission YAML", () => {
-  const body = legislateWithAdapter("eslint", "eslint");
+test("legislate: --gate-adapter eslint lands in mission YAML", async () => {
+  const body = await legislateWithAdapter("eslint", "eslint");
   assert.ok(body.includes("gate_adapter: eslint"), body);
 });
 
-test("legislate: generic / omitted gate adapter is not written (schema default)", () => {
-  assert.ok(!legislateWithAdapter("generic", "generic").includes("gate_adapter"));
-  assert.ok(!legislateWithAdapter("omitted", undefined).includes("gate_adapter"));
+test("legislate: generic / omitted gate adapter is not written (schema default)", async () => {
+  assert.ok(!(await legislateWithAdapter("generic", "generic")).includes("gate_adapter"));
+  assert.ok(!(await legislateWithAdapter("omitted", undefined)).includes("gate_adapter"));
 });
 
-test("legislate: typed adapter with compound gate_command is rejected", () => {
+test("legislate: typed adapter with compound gate_command is rejected", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-compound-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -374,7 +376,7 @@ test("legislate: typed adapter with compound gate_command is rejected", () => {
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    const result = runLegislate({
+    const result = await runTest(runLegislate({
       intent: "gantry lint gate with adapter",
       msn: "MSN-0779",
       skillKey: "gantry",
@@ -382,7 +384,7 @@ test("legislate: typed adapter with compound gate_command is rejected", () => {
       gateAdapter: "tsc",
       interrogation: echoOkInterrogation(),
       silent: true,
-    });
+    }), PlatformLive);
     assert.equal(result.ok, false);
   } finally {
     process.chdir(prevCwd);

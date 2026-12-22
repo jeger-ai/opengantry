@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { GATE_ADAPTER_IDS } from "#core/gate-adapter.js";
 import { PLAN_ADAPTERS } from "#verify/plan-adapters.js";
-import { bool, handle, json, optionalString, run } from "./command.js";
+import { bool, json, optionalString, run } from "./command.js";
 
 const words = (name: string, description: string) => Argument.String(name).pipe(Argument.withDescription(description), Argument.variadic());
 const many = (name: string, description: string) => Flag.String(name).pipe(Flag.withDescription(description), Flag.atLeast(0));
@@ -34,10 +34,7 @@ const legislate = Command.make(
     contractFile: optionalString("contract-file", "YAML file with a contract: block (skips propose prompt)"),
   },
   ({ intent, ...o }) =>
-    handle(false, async () => {
-      const { runLegislateCli } = await import("../flows/cli-options.js");
-      await runLegislateCli([...intent], { ...defined(o), msn: o.msn, path: o.path.length > 0 ? [...o.path] : undefined });
-    }),
+    run(false, async () => (await import("../flows/cli-options.js")).runLegislateCli([...intent], { ...defined(o), msn: o.msn, path: o.path.length > 0 ? [...o.path] : undefined })),
 ).pipe(Command.withDescription("Scaffold YAML mission under .gitagent/missions/ using explicit MSN (Planner still commits)"));
 
 const interrogate = Command.make(

@@ -104,7 +104,7 @@ export const runCiVerifyMissions = (options: CiRangeOptions): CommandEffect =>
         case "verify": {
           for (const mission of outcome.missions) {
             logInfo(`${CLI_NAME} ci verify-missions: ${CLI_NAME} verify --mission ${mission}`);
-            const result = yield* Effect.promise(() => runVerifyCore({ mission, audience: "verifier" }));
+            const result = yield* runVerifyCore({ mission, audience: "verifier" });
             if (!result.ok) {
               setExitCode(result.exitCode || 1);
               return;

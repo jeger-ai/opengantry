@@ -36,12 +36,12 @@ export function handleProposeContract(
     return mcpError("VALIDATION_ERROR", "skill_key is required for gxt_propose_contract", true);
   }
   const { root, manifest } = loadWorkspace();
-  const resolved = resolveSkillKeyForLegislation({
+  const resolved = runBridgeSync(resolveSkillKeyForLegislation({
     root,
     manifest,
     intent: input.intent.trim(),
     skillKey: input.skill_key.trim(),
-  });
+  }), bridgePlatform());
   if (!resolved.ok) {
     return mcpError(resolved.kind === "unknown_skill" ? "UNKNOWN_SKILL" : "VALIDATION_ERROR", resolved.reason, true);
   }

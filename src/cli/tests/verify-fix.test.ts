@@ -11,7 +11,7 @@ import {
   writeMiniGantryMission,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
 
 test("runVerify: --fix --non-interactive emits GXT error code on gate failure", async () => {
   const ogRoot = getRepoRoot();
@@ -25,12 +25,12 @@ test("runVerify: --fix --non-interactive emits GXT error code on gate failure", 
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/m.yaml",
           executorLog: "EXECUTOR_LOG.md",
           fix: true,
           fixNonInteractive: true,
-        });
+        }));
       });
       const combined = output.stdout + output.stderr;
       assert.equal(process.exitCode, 1);
@@ -69,11 +69,11 @@ trace_rows:
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/pending.yaml",
           fix: true,
           fixNonInteractive: true,
-        });
+        }));
       });
       const combined = output.stdout + output.stderr;
       assert.equal(process.exitCode, 1);
@@ -115,11 +115,11 @@ trace_rows:
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/pass-placeholder.yaml",
           fix: true,
           fixNonInteractive: true,
-        });
+        }));
       });
       const combined = output.stdout + output.stderr;
       assert.equal(process.exitCode, 1);
@@ -145,11 +145,11 @@ test("runVerify: --fix --non-interactive git-proof hint uses mission MSN", async
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/m.yaml",
           fix: true,
           fixNonInteractive: true,
-        });
+        }));
       });
       const combined = output.stdout + output.stderr;
       assert.equal(process.exitCode, 1);
@@ -189,12 +189,12 @@ trace_rows:
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/pending.yaml",
           fix: true,
           fixNonInteractive: true,
           audience: "executor",
-        });
+        }));
       });
       const combined = output.stdout + output.stderr;
       assert.equal(process.exitCode, 1);

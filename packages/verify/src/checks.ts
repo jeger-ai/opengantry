@@ -74,7 +74,7 @@ export function runVerifyCheck(root: string, check: VerifyCheck, mode: VerifyMod
     const started = yield* Clock.currentTimeMillis;
     const proc = yield* ProcService;
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: ProcBroken is a service failure, not a refusal; a broken run is the unjudged failing verdict, as in 4.x
-    const run = yield* Effect.result(proc.run("sh", ["-c", picked.command], { cwd: root, env: withoutGitRepoEnv(), maxBuffer: MAX_BUFFER }));
+    const run = yield* Effect.result(proc.run("sh", ["-c", picked.command], { cwd: root, env: withoutGitRepoEnv(), maxBuffer: MAX_BUFFER, group: "on-interrupt" }));
     const seconds = Math.round(((yield* Clock.currentTimeMillis) - started) / 1000);
     if (run._tag === "Failure") {
       // Never judge cut output (MSN-0389): a signal or an unread stream is a failure whatever the check expects.
