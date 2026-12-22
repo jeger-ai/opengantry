@@ -2,7 +2,7 @@
 // handler runs in, and the flag shapes commander had (optional strings, --json).
 import { Effect, Option } from "effect";
 import { Argument, Command, Flag, GlobalFlag } from "effect/cli";
-import { runCommandEffect, withCommandReporter } from "../output/command-boundary.js";
+import { type CommandEffect, runCommandEffect, withCommandReporter } from "../output/command-boundary.js";
 
 /** `--audience <role>` anywhere on the line, for the whole run (GANTRY_AUDIENCE when absent). */
 export const Audience = GlobalFlag.Setting("audience")({
@@ -14,16 +14,25 @@ export const withoutAudience = <Name extends string, Input, ContextInput, E, R>(
 
 export type Handler = Effect.Effect<void, never, GlobalFlag.Setting.Identifier<"audience">>;
 
-/**
- * A command body in the run's reporter and the command boundary. The module is loaded only when the command runs.
- * `output` is --json, or --json and --format where the command has one (the reporter's structured mode, MSN-0477).
- */
-export function handle(output: boolean | { readonly json: boolean; readonly format?: string | undefined }, body: () => Promise<unknown>): Handler {
+/** --json, or --json and --format where the command has one (the reporter's structured mode, MSN-0477). */
+type Output = boolean | { readonly json: boolean; readonly format?: string | undefined };
+
+function inReporter(output: Output, body: Effect.Effect<void, unknown>): Handler {
   const { json, format } = typeof output === "boolean" ? { json: output, format: undefined } : output;
   return Effect.flatMap(Audience, (audience) =>
-    withCommandReporter({ audience: audience._tag === "Some" ? audience.value : undefined, json, format }, runCommandEffect({ json }, Effect.asVoid(Effect.promise(body)))),
+    withCommandReporter({ audience: audience._tag === "Some" ? audience.value : undefined, json, format }, runCommandEffect({ json }, body)),
   );
 }
+
+/** A command body in the run's reporter and the command boundary, for the commands not on Effect yet (S5.9b to S5.9d). */
+export const handle = (output: Output, body: () => Promise<unknown>): Handler => inReporter(output, Effect.asVoid(Effect.promise(body)));
+
+/** {@link handle} for a command that is an Effect (MSN-0485), over PlatformLive. Its module and the platform load only when it runs. */
+export const run = (output: Output, load: () => Promise<CommandEffect>): Handler =>
+  inReporter(
+    output,
+    Effect.flatMap(Effect.promise(() => Promise.all([load(), import("#git/platform.js")])), ([command, { PlatformLive }]) => Effect.provide(command, PlatformLive)),
+  );
 
 export const json = (description: string) => Flag.Boolean("json").pipe(Flag.withDescription(description), Flag.withDefault(false));
 export const bool = (name: string, description: string) => Flag.Boolean(name).pipe(Flag.withDescription(description), Flag.withDefault(false));

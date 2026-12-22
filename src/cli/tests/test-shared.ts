@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { PlatformLive } from "#git/platform.js";
+import type { CommandEffect } from "../output/command-boundary.js";
 import { resetReporter, setReporter, type Reporter } from "../output/reporter.js";
 import { ENV_PLANNER_EMAILS } from "#missions/config-namespace.js";
 
@@ -101,3 +104,6 @@ export async function asCommand<T>(reporter: Reporter, fn: () => T | Promise<T>)
     resetReporter();
   }
 }
+
+/** Run a command (an Effect after its boundary) as the bins do, over PlatformLive. */
+export const runCommand = (command: CommandEffect): Promise<void> => Effect.runPromise(Effect.provide(command, PlatformLive));

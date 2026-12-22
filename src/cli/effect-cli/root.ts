@@ -3,7 +3,7 @@
 import { Argument, Command } from "effect/cli";
 import { CLI_NAME } from "#core/constants.js";
 import { currentReporter } from "../output/reporter.js";
-import { Audience, handle, json } from "./command.js";
+import { Audience, handle, json, run } from "./command.js";
 import { ciCommand, perimeterCommand } from "./ci.js";
 import { hookCommand } from "./hook.js";
 import { missionCommand } from "./mission.js";
@@ -25,11 +25,11 @@ const doctor = Command.make("doctor", { json: json("Emit structured report") }, 
 ).pipe(Command.withDescription("Active GXT readiness check (warnings do not fail exit)"));
 
 const plannerShow = Command.make("show", { json: json("Emit structured JSON") }, (o) =>
-  handle(o.json, async () => (await import("../commands/planner.js")).runPlannerShow({ json: o.json })),
+  run(o.json, async () => (await import("../commands/planner.js")).runPlannerShow({ json: o.json })),
 ).pipe(Command.withDescription("Show resolved Planner emails and source for this repository"));
 
 const plannerSet = Command.make("set", { emails: Argument.String("emails").pipe(Argument.withDescription("One or more Planner emails (comma-separated ok)"), Argument.variadic({ min: 1 })) }, (o) =>
-  handle(false, async () => (await import("../commands/planner.js")).runPlannerSet({ emails: [...o.emails] })),
+  run(false, async () => (await import("../commands/planner.js")).runPlannerSet({ emails: [...o.emails] })),
 ).pipe(Command.withDescription("Write .gitagent/foreman/PLANNER.allowlist.local (gitignored, per-repo)"));
 
 const planner = Command.make("planner").pipe(Command.withDescription("Repo-local Planner identity (git-proof allowlist)"), Command.withSubcommands([plannerShow, plannerSet]));

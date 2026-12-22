@@ -1,10 +1,11 @@
 // MSN-0477 (#400 S5.3): `gantry legislate`, `interrogate`, `contract check|propose|show` and `adapt` on effect/cli, with
 // commander's flags, descriptions and handlers. The intent words are a variadic positional; stdin fills an empty one.
 // Commander's `--path a b c` reaches here as repeated flags (argv.ts).
+import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { GATE_ADAPTER_IDS } from "#core/gate-adapter.js";
 import { PLAN_ADAPTERS } from "#verify/plan-adapters.js";
-import { bool, handle, json, optionalString } from "./command.js";
+import { bool, handle, json, optionalString, run } from "./command.js";
 
 const words = (name: string, description: string) => Argument.String(name).pipe(Argument.withDescription(description), Argument.variadic());
 const many = (name: string, description: string) => Flag.String(name).pipe(Flag.withDescription(description), Flag.atLeast(0));
@@ -52,10 +53,10 @@ const interrogate = Command.make(
     json: json("Structured JSON output"),
   },
   ({ intent, path, answers, ...o }) =>
-    handle(o.json, async () => {
+    run(o.json, async () => {
       const [{ intentText }, { runInterrogateCommand }] = await Promise.all([import("../flows/cli-options.js"), import("../commands/interrogate.js")]);
       const text = await intentText([...intent], "interrogate");
-      if (text) runInterrogateCommand({ ...defined(o), intent: text, paths: [...path], answersFile: answers });
+      return text ? runInterrogateCommand({ ...defined(o), intent: text, paths: [...path], answersFile: answers }) : Effect.void;
     }),
 ).pipe(Command.withDescription("Deterministic gap analysis before legislation (one question at a time)"));
 
@@ -97,7 +98,7 @@ export const adaptCommand = Command.make(
     out: optionalString("out", "Write verify.yaml here instead of stdout"),
     json: json("Print the scope, the verify.yaml text and the cage flags as JSON"),
   },
-  ({ plan, ...o }) => handle(o.json, async () => (await import("../commands/adapt.js")).runAdaptCommand(plan, { ...o, allowNew: [...o.allowNew], check: [...o.check] })),
+  ({ plan, ...o }) => run(o.json, async () => (await import("../commands/adapt.js")).runAdaptCommand(plan, { ...o, allowNew: [...o.allowNew], check: [...o.check] })),
 ).pipe(Command.withDescription("Turn another framework's plan into a verify.yaml and the cage scope for its step (deterministic, no model)"));
 
 export { legislate as legislateCommand, interrogate as interrogateCommand };

@@ -5,6 +5,7 @@ import { isRefusal } from "#core/refusal.js";
 import { errorMessage } from "#core/user-error.js";
 import { logError, logInfo, setExitCode, writeStdout } from "./cli-io.js";
 import { getRepoRoot } from "#git/git.js";
+import { type FsService, GitService, type ProcService } from "#git/services.js";
 import { reportUserFacingError } from "./errors.js";
 import { userFacingErrorToJson } from "#missions/error-payloads.js";
 import { reporterFromArgv, resetReporter, setReporter, type ReporterArgv } from "./reporter.js";
@@ -100,6 +101,11 @@ export async function runUserCommandAsync(
   }
 }
 
+/** The services a command runs over: PlatformLive in the bins (MSN-0485, effect-cli/command.ts), a test's layer in tests. */
+export type CommandEnv = GitService | FsService | ProcService;
+/** A command after its boundary: what failed is reported and the exit code set, so it never fails. */
+export type CommandEffect = Effect.Effect<void, never, CommandEnv>;
+
 /**
  * {@link runUserCommandAsync} for `effect/cli` handlers (MSN-0475): the body's result is presented, and a failure, a
  * refusal or a thrown error alike, is reported once as the `--json` failure envelope or the stderr lines (I5) and sets
@@ -153,3 +159,16 @@ export function resolveRepoRootAtBoundary(cwd?: string): string | null {
     return null;
   }
 }
+
+/** {@link resolveRepoRootAtBoundary} as an Effect (MSN-0485): the repo root, or null once the failure is logged and exit 2 set. */
+export const repoRootAtBoundary = (cwd: string = process.cwd()): Effect.Effect<string | null, never, GitService> =>
+  Effect.flatMap(Effect.service(GitService), (git) =>
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure is logged here and sets exit 2, as resolveRepoRootAtBoundary does
+    Effect.catch(git.repoRoot(cwd), (e) =>
+      Effect.sync(() => {
+        logError(e.message.replace(`${CLI_NAME}: `, ""));
+        setExitCode(EXIT_CODE.USAGE);
+        return null;
+      }),
+    ),
+  );

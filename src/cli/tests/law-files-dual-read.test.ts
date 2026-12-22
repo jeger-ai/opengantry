@@ -67,10 +67,10 @@ test("every loader reads the 3.x JSON form and doctor names its migrate verb; th
   assert.deepEqual(warned, ["manifest", "config", "architecture-pointer", "policy-pointer"]);
 
   const current = repo({});
-  writeLawFileYaml(current, "manifest", manifest);
-  writeLawFileYaml(current, "config", config);
-  writeLawFileYaml(current, "architecture-pointer", pointer);
-  writeLawFileYaml(current, "policy-pointer", policy);
+  runBridgeSync(writeLawFileYaml(current, "manifest", manifest), bridgePlatform());
+  runBridgeSync(writeLawFileYaml(current, "config", config), bridgePlatform());
+  runBridgeSync(writeLawFileYaml(current, "architecture-pointer", pointer), bridgePlatform());
+  runBridgeSync(writeLawFileYaml(current, "policy-pointer", policy), bridgePlatform());
   assert.equal(lawFileRelAt(current, "manifest"), M.yaml);
   assert.deepEqual(loadManifest(current), manifest);
   assert.deepEqual(loadGxtConfig(current), config);

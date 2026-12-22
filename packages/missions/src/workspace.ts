@@ -1,7 +1,5 @@
 import { Effect } from "effect";
 import type { Refusal } from "#core/refusal.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { getRepoRoot } from "#git/git.js";
 import { type FsError, type FsService, GitService, type NotARepository } from "#git/services.js";
 import { loadManifest, loadManifestEffect } from "./manifest.js";
@@ -27,8 +25,6 @@ export function loadWorkspaceEffect(cwd: string = process.cwd()): Effect.Effect<
   });
 }
 
-export function loadWorkspaceWithSkillSync(): Workspace & { skillSync: SkillSyncResult } {
-  const { root, manifest } = loadWorkspace();
-  const skillSync = runBridgeSync(checkSkillManifestSync(root, manifest), bridgePlatform());
-  return { root, manifest, skillSync };
+export function loadWorkspaceWithSkillSync(): Effect.Effect<Workspace & { skillSync: SkillSyncResult }, NotARepository | FsError | Refusal, GitService | FsService> {
+  return Effect.flatMap(loadWorkspaceEffect(), (w) => Effect.map(checkSkillManifestSync(w.root, w.manifest), (skillSync) => ({ ...w, skillSync })));
 }
