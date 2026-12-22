@@ -115,6 +115,17 @@ export function writeSubstrateVersionFile(
   });
 }
 
+const majorOf = (version: string): number => Number(version.split(".")[0]);
+
+/** What npm installs for a version: its major, or the exact version of a prerelease, which no range matches (MSN-0491). */
+export const npmSpec = (version: string): string => `@jeger-ai/opengantry@${version.includes("-") ? version : version.split(".")[0]!}`;
+
+/** Whether an upgrade crosses to a new major of a pinned repository: the hooks then need the old one until the pin moves. */
+export const crossesMajor = (from: string, to: string): boolean => majorOf(from) > 0 && majorOf(to) > majorOf(from);
+
+/** How to run the upgrade commands of `to` in a repository still on `from`. */
+export const upgradeCommand = (from: string, to: string): string => (crossesMajor(from, to) ? `npx -y ${npmSpec(to)} upgrade` : "gantry upgrade");
+
 export function alreadyCurrentMessage(installed: string, bundled: string, packageName: string): string {
   return [
     `Substrate is up to date (installed ${installed}, bundled ${bundled}).`,
@@ -173,9 +184,10 @@ function pinVerdictOf(pinned: InstalledSubstrateVersion, cliVersion: string): Ho
     return { ok: false, message: `${REL_SUBSTRATE_VERSION} is missing or unreadable, so no gantry version is pinned for the hooks` };
   }
   if (!satisfiesPin(cliVersion, pinned.version)) {
+    const upgrade = compareSemver(cliVersion, pinned.version) > 0 ? `; or upgrade this repository to it: npx -y ${npmSpec(cliVersion)} upgrade plan --stage` : "";
     return {
       ok: false,
-      message: `installed gantry ${cliVersion} does not satisfy the version ${pinned.version} pinned in ${REL_SUBSTRATE_VERSION} (same major, at least the pin); install @jeger-ai/opengantry@${pinned.version}, or run gantry upgrade`,
+      message: `installed gantry ${cliVersion} does not satisfy the version ${pinned.version} pinned in ${REL_SUBSTRATE_VERSION} (same major, at least the pin); install: npm install -g ${npmSpec(pinned.version)}${upgrade}`,
     };
   }
   return { ok: true };

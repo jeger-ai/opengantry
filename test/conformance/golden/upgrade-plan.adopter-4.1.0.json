@@ -1,0 +1,213 @@
+{
+  "id": "upgrade-plan.adopter-4.1.0",
+  "fixture": "adopter-4.1.0",
+  "args": [
+    "upgrade",
+    "plan",
+    "--json"
+  ],
+  "exit": 0,
+  "stdout": {
+    "schema_version": 1,
+    "status": "planned",
+    "from_version": "4.1.0",
+    "to_version": "5.0.0-next.1",
+    "mission_rel": ".gitagent/missions/MSN-9000.upgrade-<SEMVER>",
+    "suggested_human_action": "git add .gitagent/missions/MSN-9000.upgrade-<SEMVER>\ngit commit -m \"[MSN-9000] approve substrate upgrade to <SEMVER>\"",
+    "planned_writes": [
+      ".cursor/hooks/gxt-before-shell.sh",
+      ".cursor/hooks/gxt-session-start.sh",
+      ".gitagent/planner/MISSION.schema.yaml",
+      ".gitagent/planner/ORG-POLICY.schema.yaml",
+      ".githooks/post-checkout",
+      ".githooks/pre-commit",
+      ".githooks/pre-push",
+      "scripts/gxt-runtime-env.sh",
+      "scripts/gxt-shell-agent.sh",
+      "scripts/mcp-launcher.sh"
+    ],
+    "skipped_scaffold_only": [],
+    "unchanged": [
+      ".cursor/hooks.json",
+      ".cursor/mcp.json",
+      ".cursor/rules/opengantry-gxt-substrate.mdc",
+      ".cursor/skills/setup-opengantry/SKILL.md",
+      ".gitagent/planner/EXECUTOR_LOG.template.md",
+      ".github/workflows/gxt-validate.yml"
+    ],
+    "legacy_warning": null,
+    "file_changes": [
+      {
+        "path": ".cursor/hooks/gxt-before-shell.sh",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      },
+      {
+        "path": ".cursor/hooks/gxt-session-start.sh",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      },
+      {
+        "path": ".gitagent/planner/MISSION.schema.yaml",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      },
+      {
+        "path": ".gitagent/planner/ORG-POLICY.schema.yaml",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      },
+      {
+        "path": ".githooks/post-checkout",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      },
+      {
+        "path": ".githooks/pre-commit",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      },
+      {
+        "path": ".githooks/pre-push",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      },
+      {
+        "path": "scripts/gxt-runtime-env.sh",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      },
+      {
+        "path": "scripts/gxt-shell-agent.sh",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      },
+      {
+        "path": "scripts/mcp-launcher.sh",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      }
+    ],
+    "changes_by_category": {
+      "workflows": [],
+      "scripts": [
+        {
+          "path": "scripts/gxt-runtime-env.sh",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        },
+        {
+          "path": "scripts/gxt-shell-agent.sh",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        },
+        {
+          "path": "scripts/mcp-launcher.sh",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        }
+      ],
+      "hooks": [
+        {
+          "path": ".cursor/hooks/gxt-before-shell.sh",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        },
+        {
+          "path": ".cursor/hooks/gxt-session-start.sh",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        },
+        {
+          "path": ".githooks/post-checkout",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        },
+        {
+          "path": ".githooks/pre-commit",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        },
+        {
+          "path": ".githooks/pre-push",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        }
+      ],
+      "substrate": [
+        {
+          "path": ".gitagent/planner/MISSION.schema.yaml",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        },
+        {
+          "path": ".gitagent/planner/ORG-POLICY.schema.yaml",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        }
+      ],
+      "other": []
+    }
+  },
+  "stderr_codes": []
+}

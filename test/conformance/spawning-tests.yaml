@@ -3,7 +3,7 @@
 # class script: drives a file under scripts/; those scripts go away with ADR-0052 A8, so this is not CLI contract.
 # class none: spawns git only (in-process CLI calls); listed for completeness.
 schema: opengantry.spawning-tests.v1
-count: 55
+count: 56
 entries:
   - file: admission/broker-process.test.ts
     class: cli
@@ -166,6 +166,10 @@ entries:
   - file: upgrade-plan-payload.test.ts
     class: none
     spawns: [git]
+  # upgrade-4-to-5.test.ts installs the published 4.1.0 and this build's tarball with npm and runs both through npx, the hooks and PATH (needs the registry).
+  - file: upgrade-4-to-5.test.ts
+    class: cli
+    spawns: [cli, git]
   - file: upgrade.test.ts
     class: none
     spawns: [git]

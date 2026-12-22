@@ -6,6 +6,7 @@ import { REL_UPGRADE_TMP, type UpgradePlanResult } from "#missions/upgrade/upgra
 import { type CommandEffect, emitCliJson, reportCommandError, reportedBy, repoRootAtBoundary, runCommandEffect } from "../output/command-boundary.js";
 import { resolveTemplateRootFromModule } from "../init/templates-root.js";
 import { NPM_PACKAGE_NAME } from "../version.gen.js";
+import { upgradeCommand } from "#missions/substrate-version.js";
 import { runUpgradeApply } from "#missions/upgrade/upgrade-apply.js";
 import { runUpgradePlan } from "#missions/upgrade/upgrade-plan.js";
 import { toStableUpgradePlanPayloadV1 } from "#missions/upgrade/upgrade-plan-payload.js";
@@ -82,5 +83,5 @@ function printUpgradePlanSummary(result: UpgradePlanResult, dryRun: boolean): vo
   if (result.legacy_warning) logWarn(result.legacy_warning);
   logInfo(`${dryRun ? "Would write" : "Wrote upgrade"} mission: ${result.mission_rel ?? ""}`);
   logInfo(`${dryRun ? "Suggested Planner action" : "Review staged diff, then"}:\n${result.suggested_human_action ?? ""}`);
-  if (!dryRun) logInfo(`After Planner commit: gantry upgrade apply --mission ${result.mission_rel ?? ""}`);
+  if (!dryRun) logInfo(`After Planner commit: ${upgradeCommand(result.from_version, result.to_version)} apply --mission ${result.mission_rel ?? ""}`);
 }

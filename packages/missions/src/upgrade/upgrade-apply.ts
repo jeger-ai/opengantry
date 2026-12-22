@@ -20,7 +20,7 @@ import { resolveMissionPathRequired } from "../mission/resolution.js";
 import { assertMissionSchemaValid } from "../mission/validator.js";
 import { assertMcpSubstrateUpgradeWritePaths, isMcpWriteDenied } from "../substrate-write-guard.js";
 import { loadManifestEffect } from "../manifest.js";
-import { writeSubstrateVersionFile } from "../substrate-version.js";
+import { crossesMajor, npmSpec, writeSubstrateVersionFile } from "../substrate-version.js";
 import { parseUpgradePayloadFromMissionBody } from "./upgrade-plan-scaffold.js";
 import { REL_UPGRADE_TMP, type UpgradePayload } from "./upgrade-plan-types.js";
 
@@ -82,7 +82,7 @@ function verifyStagedHashes(repoRoot: string, payload: UpgradePayload): Apply<vo
   });
 }
 
-/** Copy the staged files into a fresh apply dir, then promote each atomically into the repository. */
+/** Copy the staged files into a fresh apply dir, then promote each atomically into the repository; an executable stays one. */
 function stageAndPromote(repoRoot: string, payload: UpgradePayload, applyTmpRoot: string): Apply<void> {
   return Effect.gen(function* () {
     const fsys = yield* FsService;
@@ -93,7 +93,10 @@ function stageAndPromote(repoRoot: string, payload: UpgradePayload, applyTmpRoot
     for (const relPath of payload.planned_writes) {
       const stagedAbs = path.join(applyTmpRoot, fromPosix(relPath));
       yield* fsys.makeDirectory(path.dirname(stagedAbs));
-      yield* fsys.writeAtomic(stagedAbs, yield* fsys.readBytes(path.join(tmpRoot, fromPosix(relPath))));
+      const source = path.join(tmpRoot, fromPosix(relPath));
+      yield* fsys.writeAtomic(stagedAbs, yield* fsys.readBytes(source));
+      // git skips a hook that is not executable.
+      if (((yield* fsys.info(source))?.mode ?? 0) & 0o111) yield* fsys.chmod(stagedAbs, 0o755);
       promotions.push({ staged: stagedAbs, target: path.join(repoRoot, fromPosix(relPath)) });
     }
     for (const { staged, target } of promotions) {
@@ -149,18 +152,25 @@ export function runUpgradeApply(options: RunUpgradeApplyOptions): Apply<UpgradeA
 
     const tmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_TMP));
     const applyTmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_APPLY_TMP));
-    yield* Effect.ensuring(
-      Effect.flatMap(stageAndPromote(repoRoot, payload, applyTmpRoot), () => writeSubstrateVersionFile(repoRoot, payload.to_version, "gantry upgrade --apply")),
-      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: cleanup is best effort and never replaces the outcome
-      Effect.ignore(Effect.andThen(fsys.remove(applyTmpRoot, { recursive: true }), fsys.remove(tmpRoot, { recursive: true }))),
-    );
+    // The pin comes last, and the staged files stay until it is written, so an apply that was cut short can run again.
+    const applied = Effect.gen(function* () {
+      yield* stageAndPromote(repoRoot, payload, applyTmpRoot);
+      const fragments: MergedFragment[] = yield* Effect.all([mergeGitignoreFromTemplate(repoRoot, templatesRoot), mergePrettierignoreFromTemplate(repoRoot, templatesRoot)]);
+      yield* writeSubstrateVersionFile(repoRoot, payload.to_version, "gantry upgrade --apply");
+      return fragments;
+    });
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: cleanup is best effort and never replaces the outcome
+    const quietly = (dir: string) => Effect.ignore(fsys.remove(dir, { recursive: true }));
+    const merged = yield* Effect.ensuring(applied, quietly(applyTmpRoot));
+    yield* quietly(tmpRoot);
 
-    const merged: MergedFragment[] = yield* Effect.all([mergeGitignoreFromTemplate(repoRoot, templatesRoot), mergePrettierignoreFromTemplate(repoRoot, templatesRoot)]);
     const appliedPaths = payload.planned_writes;
     const message = [
       `${CLI_NAME} upgrade: applied substrate ${payload.from_version} → ${payload.to_version}`,
       `Updated ${appliedPaths.length} managed asset(s).`,
-      "Next: restart Cursor, confirm MCP enabled, run gantry doctor.",
+      crossesMajor(payload.from_version, payload.to_version)
+        ? `Next: npm install -g ${npmSpec(payload.to_version)} (the hooks now refuse ${payload.from_version.split(".")[0]!}.x), then commit the upgrade, restart Cursor, confirm MCP enabled, run gantry doctor.`
+        : "Next: restart Cursor, confirm MCP enabled, run gantry doctor.",
     ].join("\n");
 
     return { status: "applied", message, to_version: payload.to_version, applied_paths: appliedPaths, warnings, merged } satisfies UpgradeApplyResult;

@@ -33,6 +33,8 @@ cases:
   - { id: migrate-architecture-pointer.fresh-init, fixture: fresh-init, args: [migrate, architecture-pointer, --json] }
   - { id: migrate-policy-pointer.fresh-init, fixture: fresh-init, args: [migrate, policy-pointer, --json] }
   - { id: upgrade-plan.fresh-init, fixture: fresh-init, args: [upgrade, plan, --json] }
+  - { id: upgrade-plan.adopter-4.1.0, fixture: adopter-4.1.0, args: [upgrade, plan, --json], normalize: [{ pattern: "\"(bytes_before|bytes_after)\":\\s*\\d+", replace: "\"$1\": \"<N>\"" }] }
+  - { id: upgrade-plan-stage.adopter-4.1.0, fixture: adopter-4.1.0, args: [upgrade, plan, --stage], normalize: [{ pattern: "opengantry@[0-9][^ ]*", replace: "opengantry@<NPM_SPEC>" }] }
   - { id: upgrade-apply.no-mission.fresh-init, fixture: fresh-init, args: [upgrade, apply, --json], invariant: true }
   - { id: hook-status.fresh-init, fixture: fresh-init, args: [hook, status] }
   - { id: hook-install.fresh-init, fixture: fresh-init, args: [hook, install], record_tree: true }

@@ -17,6 +17,7 @@ import {
   compareSemver,
   legacyVersionWarning,
   readInstalledSubstrateVersion,
+  upgradeCommand,
 } from "../substrate-version.js";
 import {
   buildUpgradeFileChanges,
@@ -87,11 +88,13 @@ export function runUpgradePlan(options: RunUpgradePlanOptions): Effect.Effect<Up
     }
 
     if (plan.writes.length === 0) {
+      const staged = yield* Effect.flatMap(FsService, (fsys) => fsys.stat(path.join(repoRoot, fromPosix(REL_UPGRADE_TMP))));
+      const unfinished = `\nStaged files of an unfinished apply are in ${REL_UPGRADE_TMP}/. Finish it: ${upgradeCommand(installed.version, bundled)} apply --mission <the upgrade mission>`;
       return {
         status: "no_changes",
         from_version: installed.version,
         to_version: bundled,
-        message: `${CLI_NAME} upgrade: no managed_strict asset changes detected`,
+        message: `${CLI_NAME} upgrade: no managed_strict asset changes detected${staged === null ? "" : unfinished}`,
         unchanged: plan.unchanged,
         skipped_scaffold_only: plan.skippedUserMutable,
         legacy_warning: legacyWarning,

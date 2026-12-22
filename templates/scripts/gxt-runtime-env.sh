@@ -96,6 +96,18 @@ _gxt_sanitize_path() {
   export PATH
 }
 _gxt_local_build() { [[ "${!_gxt_local_build_var:-}" == 1 ]]; }
+# What npm installs for version $1: its major, or the exact version of a prerelease, which no range matches (MSN-0491).
+_gxt_npm_spec() {
+  case "$1" in *-*) echo "@jeger-ai/opengantry@$1" ;; *) echo "@jeger-ai/opengantry@${1%%.*}" ;; esac
+}
+# 0 when version $1 has a later major than version $2.
+_gxt_later_major() {
+  local major='^([0-9]{1,9})\.'
+  [[ "$1" =~ $major ]] || return 1
+  local a=$((10#${BASH_REMATCH[1]}))
+  [[ "$2" =~ $major ]] || return 1
+  ((a > 10#${BASH_REMATCH[1]}))
+}
 _gxt_pinned_gantry() {
   local pinfile=.gitagent/foreman/SUBSTRATE.version.json pin dir node ver
   local -a dirs=()
@@ -118,13 +130,16 @@ _gxt_pinned_gantry() {
     ver="$("$dir/gantry" --version 2>/dev/null | head -n 1 || true)"
     ver="${ver//[[:space:]]/}"
     if ! _gxt_satisfies "$ver" "$pin"; then
-      _gxt_refusal="refused: $dir/gantry reports version '$ver', which does not satisfy $pin pinned in $pinfile (same major, at least the pin); install: npm install -g @jeger-ai/opengantry@$pin"
+      _gxt_refusal="refused: $dir/gantry reports version '$ver', which does not satisfy $pin pinned in $pinfile (same major, at least the pin); install: npm install -g $(_gxt_npm_spec "$pin")"
+      if _gxt_later_major "$ver" "$pin"; then
+        _gxt_refusal="$_gxt_refusal; or upgrade this repository to it: npx -y $(_gxt_npm_spec "$ver") upgrade plan --stage"
+      fi
       return 1
     fi
     _gxt_gantry="$dir/gantry"
     return 0
   done
-  _gxt_refusal="no installed gantry outside this checkout on PATH; install the pinned version: npm install -g @jeger-ai/opengantry@$pin. Developing OpenGantry itself: $_gxt_local_build_var=1 (docs/DEVELOPMENT.md)"
+  _gxt_refusal="no installed gantry outside this checkout on PATH; install the pinned version: npm install -g $(_gxt_npm_spec "$pin"). Developing OpenGantry itself: $_gxt_local_build_var=1 (docs/DEVELOPMENT.md)"
   return 1
 }
 # <<< gantry-pinned-resolver
@@ -194,7 +209,7 @@ _gxt_runtime_load() {
   _gxt_runtime_main "$@" || rc=$?
   builtin cd -- "$caller" 2>/dev/null || true
   unset -f _gxt_satisfies _gxt_inside _gxt_path_inside _gxt_outside_file _gxt_sanitize_path _gxt_local_build \
-    _gxt_pinned_gantry _gxt_runtime_main _gxt_runtime_load
+    _gxt_npm_spec _gxt_later_major _gxt_pinned_gantry _gxt_runtime_main _gxt_runtime_load
   return "$rc"
 }
 _gxt_runtime_load "$@"
