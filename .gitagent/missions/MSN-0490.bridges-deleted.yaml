@@ -1,0 +1,760 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0490]. Executor must not run until the [MSN-0490] legislation commit + pin.
+#
+# Legislated intent: S6.3 of issue 400 (spec v5.3 phase 6): run-bridge, the sync platform and the sync clock are deleted;
+# the tests that bridged run the Effect over the real platform (owner decision).
+#
+# Owner request (2026-12-22). No trace rows: the evidence is .gitagent/runs/MSN-0490.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0490
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 09266262993a
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: delete. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/STYLE.md, eslint.config.js, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0490.bridges-deleted.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0490.json, packages/core/src/run-bridge.ts,
+      packages/core/tests/clock.test.ts, packages/core/tests/run-bridge.test.ts,
+      packages/core/tests/run-test.test.ts, packages/git/src/bridge-platform.ts,
+      packages/git/src/clock-sync.ts, packages/git/src/platform.ts,
+      packages/git/src/proc-service.ts, packages/git/src/services.ts,
+      packages/git/src/testing/platform-test.ts,
+      packages/git/tests/fs-service.test.ts,
+      packages/git/tests/git-service.test.ts,
+      packages/git/tests/platform-contract.test.ts,
+      packages/git/tests/platform.test.ts,
+      packages/git/tests/proc-spawn-scoped.test.ts,
+      packages/plane/src/ledger-chain.ts, scripts/arch-net-sum.mjs,
+      scripts/effect-inventory.sh, src/cli/tests/adapt.test.ts,
+      src/cli/tests/admission/broker-process.test.ts,
+      src/cli/tests/admission/broker-scope.test.ts,
+      src/cli/tests/admission/broker.test.ts,
+      src/cli/tests/admission/descendant-stop.test.ts,
+      src/cli/tests/admission/fixtures.ts,
+      src/cli/tests/admission/host-brokers-lifecycle.test.ts,
+      src/cli/tests/admission/host-brokers-reconcile.test.ts,
+      src/cli/tests/admission/host-brokers.test.ts,
+      src/cli/tests/admission/host-fixtures.ts,
+      src/cli/tests/admission/journal-file.test.ts,
+      src/cli/tests/admission/relay.test.ts,
+      src/cli/tests/architecture-credential.test.ts,
+      src/cli/tests/architecture-fetch.test.ts,
+      src/cli/tests/architecture-pointer.test.ts,
+      src/cli/tests/arch-structural.test.ts, src/cli/tests/atomic-fs.test.ts,
+      src/cli/tests/authority-break-glass.test.ts,
+      src/cli/tests/authority-bypass-note.test.ts,
+      src/cli/tests/authority-draft-token.test.ts,
+      src/cli/tests/authority-hook-shim.test.ts,
+      src/cli/tests/break-glass.test.ts, src/cli/tests/cage-interrupt.test.ts,
+      src/cli/tests/cage-watch-interrupt.test.ts,
+      src/cli/tests/ci-msn-range.test.ts,
+      src/cli/tests/config-namespace.test.ts,
+      src/cli/tests/content-governance-loop.test.ts,
+      src/cli/tests/context-request.test.ts,
+      src/cli/tests/contract-hash.test.ts,
+      src/cli/tests/contract-legislate.test.ts,
+      src/cli/tests/contract-propose.test.ts,
+      src/cli/tests/contract-runtime.test.ts,
+      src/cli/tests/contract-scan.test.ts,
+      src/cli/tests/contract-schema.test.ts,
+      src/cli/tests/contract-verify.test.ts, src/cli/tests/deps-resolve.test.ts,
+      src/cli/tests/doctor-substrate-drift.test.ts,
+      src/cli/tests/domains.test.ts, src/cli/tests/dx-mission-pin.test.ts,
+      src/cli/tests/effect-import-rules.test.ts,
+      src/cli/tests/eslint-json-adapter.test.ts,
+      src/cli/tests/factory-acceptance.test.ts,
+      src/cli/tests/fail-closed-follow-ups.test.ts,
+      src/cli/tests/file-merge-gxt.test.ts,
+      src/cli/tests/findings-circuit-breaker.test.ts,
+      src/cli/tests/gate-git-env.test.ts, src/cli/tests/gate-log-writer.test.ts,
+      src/cli/tests/generic-spawn-adapter.test.ts,
+      src/cli/tests/git-hooks.test.ts,
+      src/cli/tests/git-output-fail-closed.test.ts,
+      src/cli/tests/git-proof.test.ts, src/cli/tests/hook.test.ts,
+      src/cli/tests/init-profile.test.ts, src/cli/tests/init.test.ts,
+      src/cli/tests/interrogate-gaps.test.ts,
+      src/cli/tests/interrogate-halt.test.ts,
+      src/cli/tests/interrogate-verify-roundtrip.test.ts,
+      src/cli/tests/kernel-exports.test.ts,
+      src/cli/tests/law-files-dual-read.test.ts,
+      src/cli/tests/layer-live-only.test.ts,
+      src/cli/tests/ledger-verify.test.ts, src/cli/tests/mcp-runtime.test.ts,
+      src/cli/tests/mission-changed.test.ts,
+      src/cli/tests/missions/adapter-command-guard.test.ts,
+      src/cli/tests/missions/mission-parser.test.ts,
+      src/cli/tests/missions/mission-path-resolution.test.ts,
+      src/cli/tests/missions/mission-schema.test.ts,
+      src/cli/tests/msn-allocate.test.ts, src/cli/tests/no-sync-io.test.ts,
+      src/cli/tests/npm-ci-fixtures.ts, src/cli/tests/npm-ci-signal.test.ts,
+      src/cli/tests/npm-ci-tar-list.test.ts, src/cli/tests/npm-ci.test.ts,
+      src/cli/tests/perimeter.test.ts, src/cli/tests/planner-identity.test.ts,
+      src/cli/tests/planner-signature.test.ts, src/cli/tests/run-record.test.ts,
+      src/cli/tests/runtime.test.ts, src/cli/tests/substrate-version.test.ts,
+      src/cli/tests/sync-range.test.ts,
+      src/cli/tests/target-architecture.test.ts,
+      src/cli/tests/template-parity.test.ts, src/cli/tests/test-org-fixtures.ts,
+      src/cli/tests/test-shared.ts, src/cli/tests/trace-evidence.test.ts,
+      src/cli/tests/trace-gate.test.ts, src/cli/tests/triage.test.ts,
+      src/cli/tests/tsc-adapter.test.ts,
+      src/cli/tests/upgrade-plan-payload.test.ts, src/cli/tests/upgrade.test.ts,
+      src/cli/tests/verify-break-glass.test.ts, src/cli/tests/verify-bridge.ts,
+      src/cli/tests/verify-changed-paths.test.ts,
+      src/cli/tests/verify-criticality.test.ts,
+      src/cli/tests/verify-dependency-admission.test.ts,
+      src/cli/tests/verify-dependency-policy.test.ts,
+      src/cli/tests/verify-engine.test.ts, src/cli/tests/verify-fix.test.ts,
+      src/cli/tests/verify-format-cli.test.ts,
+      src/cli/tests/verify-interrogation-phase.test.ts,
+      src/cli/tests/verify-json.test.ts,
+      src/cli/tests/verify-org-policy-phase.test.ts,
+      src/cli/tests/verify-pre-push.test.ts,
+      src/cli/tests/verify-repair.test.ts, src/cli/tests/verify-run.test.ts,
+      src/cli/tests/verify-standalone-imports.test.ts,
+      src/cli/tests/verify-standalone-sign.test.ts,
+      src/cli/tests/verify-standalone-tests.test.ts,
+      src/cli/tests/verify-standalone.test.ts, src/cli/tests/verify.test.ts,
+      TARGET_ARCHITECTURE.yaml, test/effect-compat/git.ts. Deleted:
+      packages/core/src/run-bridge.ts; packages/git/src/ bridge-platform.ts and
+      clock-sync.ts; PlatformSyncLive, ProcSyncLive and SyncUnsupported in
+      packages/git/src/ platform.ts, proc-service.ts and services.ts;
+      src/cli/tests/verify-bridge.ts. Changed: the tests that bridged (they
+      await the Effect over PlatformLive),
+      packages/git/src/testing/platform-test.ts (PlatformWith and PlatformFaulty
+      wrap the live process service), the platform contract suite (PlatformLive
+      and CagePlatformLive), packages/core/tests/run-test.test.ts (was
+      run-bridge.test.ts), src/cli/tests/no-sync-io.test.ts (now guards all
+      packages); scripts/arch-net-sum.mjs, scripts/effect-inventory.sh,
+      eslint.config.js (one exemption less), test/effect-compat/git.ts;
+      docs/STYLE.md; a comment in packages/plane/src/ledger-chain.ts;
+      TARGET_ARCHITECTURE.yaml (two owners of OWNER-CHILD-PROCESS less);
+      ADR-0064 (S6.3 bullet, section 4a closed); ARCH_BASELINE.json. Not
+      changed: any command, output, message, code, exit code, golden or the
+      public API. Owner decisions (2026-12-22, approved in chat): (1) the tests
+      that bridged run the Effect over the real platform; (2)
+      src/cli/commands/admission.ts and src/cli/flows/approve-prompt.ts leave
+      the owners of OWNER-CHILD-PROCESS; (3) the S6.3 draft. ADR stamp
+      (2026-12-22, approved in chat): ADR-0037 not applicable, ADR-0061 accept
+      unchanged, ADR-0064 accept and amend, the lower arch baseline, and two
+      differences from the draft: the platform contract suite runs on
+      CagePlatformLive in place of the sync platform, and run-bridge.test.ts
+      becomes run-test.test.ts with the same checks on runTest. Evidence beyond
+      the goldens: test and assertion counts per file, and the fault tests
+      failed when the protected code was broken on purpose. No trace rows: the
+      evidence is .gitagent/runs/MSN-0490.json written by gantry verify --record
+      (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 195b7320d27e
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/STYLE.md, eslint.config.js,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0490.bridges-deleted.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0490.json, packages/core/src/run-bridge.ts,
+      packages/core/tests/clock.test.ts, packages/core/tests/run-bridge.test.ts,
+      packages/core/tests/run-test.test.ts, packages/git/src/bridge-platform.ts,
+      packages/git/src/clock-sync.ts, packages/git/src/platform.ts,
+      packages/git/src/proc-service.ts, packages/git/src/services.ts,
+      packages/git/src/testing/platform-test.ts,
+      packages/git/tests/fs-service.test.ts,
+      packages/git/tests/git-service.test.ts,
+      packages/git/tests/platform-contract.test.ts,
+      packages/git/tests/platform.test.ts,
+      packages/git/tests/proc-spawn-scoped.test.ts,
+      packages/plane/src/ledger-chain.ts, scripts/arch-net-sum.mjs,
+      scripts/effect-inventory.sh, src/cli/tests/adapt.test.ts,
+      src/cli/tests/admission/broker-process.test.ts,
+      src/cli/tests/admission/broker-scope.test.ts,
+      src/cli/tests/admission/broker.test.ts,
+      src/cli/tests/admission/descendant-stop.test.ts,
+      src/cli/tests/admission/fixtures.ts,
+      src/cli/tests/admission/host-brokers-lifecycle.test.ts,
+      src/cli/tests/admission/host-brokers-reconcile.test.ts,
+      src/cli/tests/admission/host-brokers.test.ts,
+      src/cli/tests/admission/host-fixtures.ts,
+      src/cli/tests/admission/journal-file.test.ts,
+      src/cli/tests/admission/relay.test.ts,
+      src/cli/tests/architecture-credential.test.ts,
+      src/cli/tests/architecture-fetch.test.ts,
+      src/cli/tests/architecture-pointer.test.ts,
+      src/cli/tests/arch-structural.test.ts, src/cli/tests/atomic-fs.test.ts,
+      src/cli/tests/authority-break-glass.test.ts,
+      src/cli/tests/authority-bypass-note.test.ts,
+      src/cli/tests/authority-draft-token.test.ts,
+      src/cli/tests/authority-hook-shim.test.ts,
+      src/cli/tests/break-glass.test.ts, src/cli/tests/cage-interrupt.test.ts,
+      src/cli/tests/cage-watch-interrupt.test.ts,
+      src/cli/tests/ci-msn-range.test.ts,
+      src/cli/tests/config-namespace.test.ts,
+      src/cli/tests/content-governance-loop.test.ts,
+      src/cli/tests/context-request.test.ts,
+      src/cli/tests/contract-hash.test.ts,
+      src/cli/tests/contract-legislate.test.ts,
+      src/cli/tests/contract-propose.test.ts,
+      src/cli/tests/contract-runtime.test.ts,
+      src/cli/tests/contract-scan.test.ts,
+      src/cli/tests/contract-schema.test.ts,
+      src/cli/tests/contract-verify.test.ts, src/cli/tests/deps-resolve.test.ts,
+      src/cli/tests/doctor-substrate-drift.test.ts,
+      src/cli/tests/domains.test.ts, src/cli/tests/dx-mission-pin.test.ts,
+      src/cli/tests/effect-import-rules.test.ts,
+      src/cli/tests/eslint-json-adapter.test.ts,
+      src/cli/tests/factory-acceptance.test.ts,
+      src/cli/tests/fail-closed-follow-ups.test.ts,
+      src/cli/tests/file-merge-gxt.test.ts,
+      src/cli/tests/findings-circuit-breaker.test.ts,
+      src/cli/tests/gate-git-env.test.ts, src/cli/tests/gate-log-writer.test.ts,
+      src/cli/tests/generic-spawn-adapter.test.ts,
+      src/cli/tests/git-hooks.test.ts,
+      src/cli/tests/git-output-fail-closed.test.ts,
+      src/cli/tests/git-proof.test.ts, src/cli/tests/hook.test.ts,
+      src/cli/tests/init-profile.test.ts, src/cli/tests/init.test.ts,
+      src/cli/tests/interrogate-gaps.test.ts,
+      src/cli/tests/interrogate-halt.test.ts,
+      src/cli/tests/interrogate-verify-roundtrip.test.ts,
+      src/cli/tests/kernel-exports.test.ts,
+      src/cli/tests/law-files-dual-read.test.ts,
+      src/cli/tests/layer-live-only.test.ts,
+      src/cli/tests/ledger-verify.test.ts, src/cli/tests/mcp-runtime.test.ts,
+      src/cli/tests/mission-changed.test.ts,
+      src/cli/tests/missions/adapter-command-guard.test.ts,
+      src/cli/tests/missions/mission-parser.test.ts,
+      src/cli/tests/missions/mission-path-resolution.test.ts,
+      src/cli/tests/missions/mission-schema.test.ts,
+      src/cli/tests/msn-allocate.test.ts, src/cli/tests/no-sync-io.test.ts,
+      src/cli/tests/npm-ci-fixtures.ts, src/cli/tests/npm-ci-signal.test.ts,
+      src/cli/tests/npm-ci-tar-list.test.ts, src/cli/tests/npm-ci.test.ts,
+      src/cli/tests/perimeter.test.ts, src/cli/tests/planner-identity.test.ts,
+      src/cli/tests/planner-signature.test.ts, src/cli/tests/run-record.test.ts,
+      src/cli/tests/runtime.test.ts, src/cli/tests/substrate-version.test.ts,
+      src/cli/tests/sync-range.test.ts,
+      src/cli/tests/target-architecture.test.ts,
+      src/cli/tests/template-parity.test.ts, src/cli/tests/test-org-fixtures.ts,
+      src/cli/tests/test-shared.ts, src/cli/tests/trace-evidence.test.ts,
+      src/cli/tests/trace-gate.test.ts, src/cli/tests/triage.test.ts,
+      src/cli/tests/tsc-adapter.test.ts,
+      src/cli/tests/upgrade-plan-payload.test.ts, src/cli/tests/upgrade.test.ts,
+      src/cli/tests/verify-break-glass.test.ts, src/cli/tests/verify-bridge.ts,
+      src/cli/tests/verify-changed-paths.test.ts,
+      src/cli/tests/verify-criticality.test.ts,
+      src/cli/tests/verify-dependency-admission.test.ts,
+      src/cli/tests/verify-dependency-policy.test.ts,
+      src/cli/tests/verify-engine.test.ts, src/cli/tests/verify-fix.test.ts,
+      src/cli/tests/verify-format-cli.test.ts,
+      src/cli/tests/verify-interrogation-phase.test.ts,
+      src/cli/tests/verify-json.test.ts,
+      src/cli/tests/verify-org-policy-phase.test.ts,
+      src/cli/tests/verify-pre-push.test.ts,
+      src/cli/tests/verify-repair.test.ts, src/cli/tests/verify-run.test.ts,
+      src/cli/tests/verify-standalone-imports.test.ts,
+      src/cli/tests/verify-standalone-sign.test.ts,
+      src/cli/tests/verify-standalone-tests.test.ts,
+      src/cli/tests/verify-standalone.test.ts, src/cli/tests/verify.test.ts,
+      TARGET_ARCHITECTURE.yaml, test/effect-compat/git.ts. Deleted:
+      packages/core/src/run-bridge.ts; packages/git/src/ bridge-platform.ts and
+      clock-sync.ts; PlatformSyncLive, ProcSyncLive and SyncUnsupported in
+      packages/git/src/ platform.ts, proc-service.ts and services.ts;
+      src/cli/tests/verify-bridge.ts. Changed: the tests that bridged (they
+      await the Effect over PlatformLive),
+      packages/git/src/testing/platform-test.ts (PlatformWith and PlatformFaulty
+      wrap the live process service), the platform contract suite (PlatformLive
+      and CagePlatformLive), packages/core/tests/run-test.test.ts (was
+      run-bridge.test.ts), src/cli/tests/no-sync-io.test.ts (now guards all
+      packages); scripts/arch-net-sum.mjs, scripts/effect-inventory.sh,
+      eslint.config.js (one exemption less), test/effect-compat/git.ts;
+      docs/STYLE.md; a comment in packages/plane/src/ledger-chain.ts;
+      TARGET_ARCHITECTURE.yaml (two owners of OWNER-CHILD-PROCESS less);
+      ADR-0064 (S6.3 bullet, section 4a closed); ARCH_BASELINE.json. Not
+      changed: any command, output, message, code, exit code, golden or the
+      public API."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No ingestion, envelope or CI contract change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Section 4a is closed, the conventions drop the
+      bridges and the lint exemption for run-bridge.ts, and Conventions gains
+      the S6.3 bullet.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 7f1c277b5d2e
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/STYLE.md, eslint.config.js,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0490.bridges-deleted.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0490.json, packages/core/src/run-bridge.ts,
+      packages/core/tests/clock.test.ts, packages/core/tests/run-bridge.test.ts,
+      packages/core/tests/run-test.test.ts, packages/git/src/bridge-platform.ts,
+      packages/git/src/clock-sync.ts, packages/git/src/platform.ts,
+      packages/git/src/proc-service.ts, packages/git/src/services.ts,
+      packages/git/src/testing/platform-test.ts,
+      packages/git/tests/fs-service.test.ts,
+      packages/git/tests/git-service.test.ts,
+      packages/git/tests/platform-contract.test.ts,
+      packages/git/tests/platform.test.ts,
+      packages/git/tests/proc-spawn-scoped.test.ts,
+      packages/plane/src/ledger-chain.ts, scripts/arch-net-sum.mjs,
+      scripts/effect-inventory.sh, src/cli/tests/adapt.test.ts,
+      src/cli/tests/admission/broker-process.test.ts,
+      src/cli/tests/admission/broker-scope.test.ts,
+      src/cli/tests/admission/broker.test.ts,
+      src/cli/tests/admission/descendant-stop.test.ts,
+      src/cli/tests/admission/fixtures.ts,
+      src/cli/tests/admission/host-brokers-lifecycle.test.ts,
+      src/cli/tests/admission/host-brokers-reconcile.test.ts,
+      src/cli/tests/admission/host-brokers.test.ts,
+      src/cli/tests/admission/host-fixtures.ts,
+      src/cli/tests/admission/journal-file.test.ts,
+      src/cli/tests/admission/relay.test.ts,
+      src/cli/tests/architecture-credential.test.ts,
+      src/cli/tests/architecture-fetch.test.ts,
+      src/cli/tests/architecture-pointer.test.ts,
+      src/cli/tests/arch-structural.test.ts, src/cli/tests/atomic-fs.test.ts,
+      src/cli/tests/authority-break-glass.test.ts,
+      src/cli/tests/authority-bypass-note.test.ts,
+      src/cli/tests/authority-draft-token.test.ts,
+      src/cli/tests/authority-hook-shim.test.ts,
+      src/cli/tests/break-glass.test.ts, src/cli/tests/cage-interrupt.test.ts,
+      src/cli/tests/cage-watch-interrupt.test.ts,
+      src/cli/tests/ci-msn-range.test.ts,
+      src/cli/tests/config-namespace.test.ts,
+      src/cli/tests/content-governance-loop.test.ts,
+      src/cli/tests/context-request.test.ts,
+      src/cli/tests/contract-hash.test.ts,
+      src/cli/tests/contract-legislate.test.ts,
+      src/cli/tests/contract-propose.test.ts,
+      src/cli/tests/contract-runtime.test.ts,
+      src/cli/tests/contract-scan.test.ts,
+      src/cli/tests/contract-schema.test.ts,
+      src/cli/tests/contract-verify.test.ts, src/cli/tests/deps-resolve.test.ts,
+      src/cli/tests/doctor-substrate-drift.test.ts,
+      src/cli/tests/domains.test.ts, src/cli/tests/dx-mission-pin.test.ts,
+      src/cli/tests/effect-import-rules.test.ts,
+      src/cli/tests/eslint-json-adapter.test.ts,
+      src/cli/tests/factory-acceptance.test.ts,
+      src/cli/tests/fail-closed-follow-ups.test.ts,
+      src/cli/tests/file-merge-gxt.test.ts,
+      src/cli/tests/findings-circuit-breaker.test.ts,
+      src/cli/tests/gate-git-env.test.ts, src/cli/tests/gate-log-writer.test.ts,
+      src/cli/tests/generic-spawn-adapter.test.ts,
+      src/cli/tests/git-hooks.test.ts,
+      src/cli/tests/git-output-fail-closed.test.ts,
+      src/cli/tests/git-proof.test.ts, src/cli/tests/hook.test.ts,
+      src/cli/tests/init-profile.test.ts, src/cli/tests/init.test.ts,
+      src/cli/tests/interrogate-gaps.test.ts,
+      src/cli/tests/interrogate-halt.test.ts,
+      src/cli/tests/interrogate-verify-roundtrip.test.ts,
+      src/cli/tests/kernel-exports.test.ts,
+      src/cli/tests/law-files-dual-read.test.ts,
+      src/cli/tests/layer-live-only.test.ts,
+      src/cli/tests/ledger-verify.test.ts, src/cli/tests/mcp-runtime.test.ts,
+      src/cli/tests/mission-changed.test.ts,
+      src/cli/tests/missions/adapter-command-guard.test.ts,
+      src/cli/tests/missions/mission-parser.test.ts,
+      src/cli/tests/missions/mission-path-resolution.test.ts,
+      src/cli/tests/missions/mission-schema.test.ts,
+      src/cli/tests/msn-allocate.test.ts, src/cli/tests/no-sync-io.test.ts,
+      src/cli/tests/npm-ci-fixtures.ts, src/cli/tests/npm-ci-signal.test.ts,
+      src/cli/tests/npm-ci-tar-list.test.ts, src/cli/tests/npm-ci.test.ts,
+      src/cli/tests/perimeter.test.ts, src/cli/tests/planner-identity.test.ts,
+      src/cli/tests/planner-signature.test.ts, src/cli/tests/run-record.test.ts,
+      src/cli/tests/runtime.test.ts, src/cli/tests/substrate-version.test.ts,
+      src/cli/tests/sync-range.test.ts,
+      src/cli/tests/target-architecture.test.ts,
+      src/cli/tests/template-parity.test.ts, src/cli/tests/test-org-fixtures.ts,
+      src/cli/tests/test-shared.ts, src/cli/tests/trace-evidence.test.ts,
+      src/cli/tests/trace-gate.test.ts, src/cli/tests/triage.test.ts,
+      src/cli/tests/tsc-adapter.test.ts,
+      src/cli/tests/upgrade-plan-payload.test.ts, src/cli/tests/upgrade.test.ts,
+      src/cli/tests/verify-break-glass.test.ts, src/cli/tests/verify-bridge.ts,
+      src/cli/tests/verify-changed-paths.test.ts,
+      src/cli/tests/verify-criticality.test.ts,
+      src/cli/tests/verify-dependency-admission.test.ts,
+      src/cli/tests/verify-dependency-policy.test.ts,
+      src/cli/tests/verify-engine.test.ts, src/cli/tests/verify-fix.test.ts,
+      src/cli/tests/verify-format-cli.test.ts,
+      src/cli/tests/verify-interrogation-phase.test.ts,
+      src/cli/tests/verify-json.test.ts,
+      src/cli/tests/verify-org-policy-phase.test.ts,
+      src/cli/tests/verify-pre-push.test.ts,
+      src/cli/tests/verify-repair.test.ts, src/cli/tests/verify-run.test.ts,
+      src/cli/tests/verify-standalone-imports.test.ts,
+      src/cli/tests/verify-standalone-sign.test.ts,
+      src/cli/tests/verify-standalone-tests.test.ts,
+      src/cli/tests/verify-standalone.test.ts, src/cli/tests/verify.test.ts,
+      TARGET_ARCHITECTURE.yaml, test/effect-compat/git.ts. Deleted:
+      packages/core/src/run-bridge.ts; packages/git/src/ bridge-platform.ts and
+      clock-sync.ts; PlatformSyncLive, ProcSyncLive and SyncUnsupported in
+      packages/git/src/ platform.ts, proc-service.ts and services.ts;
+      src/cli/tests/verify-bridge.ts. Changed: the tests that bridged (they
+      await the Effect over PlatformLive),
+      packages/git/src/testing/platform-test.ts (PlatformWith and PlatformFaulty
+      wrap the live process service), the platform contract suite (PlatformLive
+      and CagePlatformLive), packages/core/tests/run-test.test.ts (was
+      run-bridge.test.ts), src/cli/tests/no-sync-io.test.ts (now guards all
+      packages); scripts/arch-net-sum.mjs, scripts/effect-inventory.sh,
+      eslint.config.js (one exemption less), test/effect-compat/git.ts;
+      docs/STYLE.md; a comment in packages/plane/src/ledger-chain.ts;
+      TARGET_ARCHITECTURE.yaml (two owners of OWNER-CHILD-PROCESS less);
+      ADR-0064 (S6.3 bullet, section 4a closed); ARCH_BASELINE.json. Not
+      changed: any command, output, message, code, exit code, golden or the
+      public API."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No command, flag or record is added.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: eea9e24eb26b5e8e3c0b5e3f0f5706b34809ffce02a5c63ade239285a6f55d1e
+declared_paths:
+  - .gitagent/missions/MSN-0490.bridges-deleted.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0490.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - TARGET_ARCHITECTURE.yaml
+  - docs/STYLE.md
+  - eslint.config.js
+  - packages/core/src/run-bridge.ts
+  - packages/core/tests/clock.test.ts
+  - packages/core/tests/run-bridge.test.ts
+  - packages/core/tests/run-test.test.ts
+  - packages/git/src/bridge-platform.ts
+  - packages/git/src/clock-sync.ts
+  - packages/git/src/platform.ts
+  - packages/git/src/proc-service.ts
+  - packages/git/src/services.ts
+  - packages/git/src/testing/platform-test.ts
+  - packages/git/tests/fs-service.test.ts
+  - packages/git/tests/git-service.test.ts
+  - packages/git/tests/platform-contract.test.ts
+  - packages/git/tests/platform.test.ts
+  - packages/git/tests/proc-spawn-scoped.test.ts
+  - packages/plane/src/ledger-chain.ts
+  - scripts/arch-net-sum.mjs
+  - scripts/effect-inventory.sh
+  - src/cli/tests/adapt.test.ts
+  - src/cli/tests/admission/broker-process.test.ts
+  - src/cli/tests/admission/broker-scope.test.ts
+  - src/cli/tests/admission/broker.test.ts
+  - src/cli/tests/admission/descendant-stop.test.ts
+  - src/cli/tests/admission/fixtures.ts
+  - src/cli/tests/admission/host-brokers-lifecycle.test.ts
+  - src/cli/tests/admission/host-brokers-reconcile.test.ts
+  - src/cli/tests/admission/host-brokers.test.ts
+  - src/cli/tests/admission/host-fixtures.ts
+  - src/cli/tests/admission/journal-file.test.ts
+  - src/cli/tests/admission/relay.test.ts
+  - src/cli/tests/arch-structural.test.ts
+  - src/cli/tests/architecture-credential.test.ts
+  - src/cli/tests/architecture-fetch.test.ts
+  - src/cli/tests/architecture-pointer.test.ts
+  - src/cli/tests/atomic-fs.test.ts
+  - src/cli/tests/authority-break-glass.test.ts
+  - src/cli/tests/authority-bypass-note.test.ts
+  - src/cli/tests/authority-draft-token.test.ts
+  - src/cli/tests/authority-hook-shim.test.ts
+  - src/cli/tests/break-glass.test.ts
+  - src/cli/tests/cage-interrupt.test.ts
+  - src/cli/tests/cage-watch-interrupt.test.ts
+  - src/cli/tests/ci-msn-range.test.ts
+  - src/cli/tests/config-namespace.test.ts
+  - src/cli/tests/content-governance-loop.test.ts
+  - src/cli/tests/context-request.test.ts
+  - src/cli/tests/contract-hash.test.ts
+  - src/cli/tests/contract-legislate.test.ts
+  - src/cli/tests/contract-propose.test.ts
+  - src/cli/tests/contract-runtime.test.ts
+  - src/cli/tests/contract-scan.test.ts
+  - src/cli/tests/contract-schema.test.ts
+  - src/cli/tests/contract-verify.test.ts
+  - src/cli/tests/deps-resolve.test.ts
+  - src/cli/tests/doctor-substrate-drift.test.ts
+  - src/cli/tests/domains.test.ts
+  - src/cli/tests/dx-mission-pin.test.ts
+  - src/cli/tests/effect-import-rules.test.ts
+  - src/cli/tests/eslint-json-adapter.test.ts
+  - src/cli/tests/factory-acceptance.test.ts
+  - src/cli/tests/fail-closed-follow-ups.test.ts
+  - src/cli/tests/file-merge-gxt.test.ts
+  - src/cli/tests/findings-circuit-breaker.test.ts
+  - src/cli/tests/gate-git-env.test.ts
+  - src/cli/tests/gate-log-writer.test.ts
+  - src/cli/tests/generic-spawn-adapter.test.ts
+  - src/cli/tests/git-hooks.test.ts
+  - src/cli/tests/git-output-fail-closed.test.ts
+  - src/cli/tests/git-proof.test.ts
+  - src/cli/tests/hook.test.ts
+  - src/cli/tests/init-profile.test.ts
+  - src/cli/tests/init.test.ts
+  - src/cli/tests/interrogate-gaps.test.ts
+  - src/cli/tests/interrogate-halt.test.ts
+  - src/cli/tests/interrogate-verify-roundtrip.test.ts
+  - src/cli/tests/kernel-exports.test.ts
+  - src/cli/tests/law-files-dual-read.test.ts
+  - src/cli/tests/layer-live-only.test.ts
+  - src/cli/tests/ledger-verify.test.ts
+  - src/cli/tests/mcp-runtime.test.ts
+  - src/cli/tests/mission-changed.test.ts
+  - src/cli/tests/missions/adapter-command-guard.test.ts
+  - src/cli/tests/missions/mission-parser.test.ts
+  - src/cli/tests/missions/mission-path-resolution.test.ts
+  - src/cli/tests/missions/mission-schema.test.ts
+  - src/cli/tests/msn-allocate.test.ts
+  - src/cli/tests/no-sync-io.test.ts
+  - src/cli/tests/npm-ci-fixtures.ts
+  - src/cli/tests/npm-ci-signal.test.ts
+  - src/cli/tests/npm-ci-tar-list.test.ts
+  - src/cli/tests/npm-ci.test.ts
+  - src/cli/tests/perimeter.test.ts
+  - src/cli/tests/planner-identity.test.ts
+  - src/cli/tests/planner-signature.test.ts
+  - src/cli/tests/run-record.test.ts
+  - src/cli/tests/runtime.test.ts
+  - src/cli/tests/substrate-version.test.ts
+  - src/cli/tests/sync-range.test.ts
+  - src/cli/tests/target-architecture.test.ts
+  - src/cli/tests/template-parity.test.ts
+  - src/cli/tests/test-org-fixtures.ts
+  - src/cli/tests/test-shared.ts
+  - src/cli/tests/trace-evidence.test.ts
+  - src/cli/tests/trace-gate.test.ts
+  - src/cli/tests/triage.test.ts
+  - src/cli/tests/tsc-adapter.test.ts
+  - src/cli/tests/upgrade-plan-payload.test.ts
+  - src/cli/tests/upgrade.test.ts
+  - src/cli/tests/verify-break-glass.test.ts
+  - src/cli/tests/verify-bridge.ts
+  - src/cli/tests/verify-changed-paths.test.ts
+  - src/cli/tests/verify-criticality.test.ts
+  - src/cli/tests/verify-dependency-admission.test.ts
+  - src/cli/tests/verify-dependency-policy.test.ts
+  - src/cli/tests/verify-engine.test.ts
+  - src/cli/tests/verify-fix.test.ts
+  - src/cli/tests/verify-format-cli.test.ts
+  - src/cli/tests/verify-interrogation-phase.test.ts
+  - src/cli/tests/verify-json.test.ts
+  - src/cli/tests/verify-org-policy-phase.test.ts
+  - src/cli/tests/verify-pre-push.test.ts
+  - src/cli/tests/verify-repair.test.ts
+  - src/cli/tests/verify-run.test.ts
+  - src/cli/tests/verify-standalone-imports.test.ts
+  - src/cli/tests/verify-standalone-sign.test.ts
+  - src/cli/tests/verify-standalone-tests.test.ts
+  - src/cli/tests/verify-standalone.test.ts
+  - src/cli/tests/verify.test.ts
+  - test/effect-compat/git.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0490.bridges-deleted.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0490.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - TARGET_ARCHITECTURE.yaml
+    - docs/STYLE.md
+    - eslint.config.js
+    - packages/core/src/run-bridge.ts
+    - packages/core/tests/clock.test.ts
+    - packages/core/tests/run-bridge.test.ts
+    - packages/core/tests/run-test.test.ts
+    - packages/git/src/bridge-platform.ts
+    - packages/git/src/clock-sync.ts
+    - packages/git/src/platform.ts
+    - packages/git/src/proc-service.ts
+    - packages/git/src/services.ts
+    - packages/git/src/testing/platform-test.ts
+    - packages/git/tests/fs-service.test.ts
+    - packages/git/tests/git-service.test.ts
+    - packages/git/tests/platform-contract.test.ts
+    - packages/git/tests/platform.test.ts
+    - packages/git/tests/proc-spawn-scoped.test.ts
+    - packages/plane/src/ledger-chain.ts
+    - scripts/arch-net-sum.mjs
+    - scripts/effect-inventory.sh
+    - src/cli/tests/adapt.test.ts
+    - src/cli/tests/admission/broker-process.test.ts
+    - src/cli/tests/admission/broker-scope.test.ts
+    - src/cli/tests/admission/broker.test.ts
+    - src/cli/tests/admission/descendant-stop.test.ts
+    - src/cli/tests/admission/fixtures.ts
+    - src/cli/tests/admission/host-brokers-lifecycle.test.ts
+    - src/cli/tests/admission/host-brokers-reconcile.test.ts
+    - src/cli/tests/admission/host-brokers.test.ts
+    - src/cli/tests/admission/host-fixtures.ts
+    - src/cli/tests/admission/journal-file.test.ts
+    - src/cli/tests/admission/relay.test.ts
+    - src/cli/tests/arch-structural.test.ts
+    - src/cli/tests/architecture-credential.test.ts
+    - src/cli/tests/architecture-fetch.test.ts
+    - src/cli/tests/architecture-pointer.test.ts
+    - src/cli/tests/atomic-fs.test.ts
+    - src/cli/tests/authority-break-glass.test.ts
+    - src/cli/tests/authority-bypass-note.test.ts
+    - src/cli/tests/authority-draft-token.test.ts
+    - src/cli/tests/authority-hook-shim.test.ts
+    - src/cli/tests/break-glass.test.ts
+    - src/cli/tests/cage-interrupt.test.ts
+    - src/cli/tests/cage-watch-interrupt.test.ts
+    - src/cli/tests/ci-msn-range.test.ts
+    - src/cli/tests/config-namespace.test.ts
+    - src/cli/tests/content-governance-loop.test.ts
+    - src/cli/tests/context-request.test.ts
+    - src/cli/tests/contract-hash.test.ts
+    - src/cli/tests/contract-legislate.test.ts
+    - src/cli/tests/contract-propose.test.ts
+    - src/cli/tests/contract-runtime.test.ts
+    - src/cli/tests/contract-scan.test.ts
+    - src/cli/tests/contract-schema.test.ts
+    - src/cli/tests/contract-verify.test.ts
+    - src/cli/tests/deps-resolve.test.ts
+    - src/cli/tests/doctor-substrate-drift.test.ts
+    - src/cli/tests/domains.test.ts
+    - src/cli/tests/dx-mission-pin.test.ts
+    - src/cli/tests/effect-import-rules.test.ts
+    - src/cli/tests/eslint-json-adapter.test.ts
+    - src/cli/tests/factory-acceptance.test.ts
+    - src/cli/tests/fail-closed-follow-ups.test.ts
+    - src/cli/tests/file-merge-gxt.test.ts
+    - src/cli/tests/findings-circuit-breaker.test.ts
+    - src/cli/tests/gate-git-env.test.ts
+    - src/cli/tests/gate-log-writer.test.ts
+    - src/cli/tests/generic-spawn-adapter.test.ts
+    - src/cli/tests/git-hooks.test.ts
+    - src/cli/tests/git-output-fail-closed.test.ts
+    - src/cli/tests/git-proof.test.ts
+    - src/cli/tests/hook.test.ts
+    - src/cli/tests/init-profile.test.ts
+    - src/cli/tests/init.test.ts
+    - src/cli/tests/interrogate-gaps.test.ts
+    - src/cli/tests/interrogate-halt.test.ts
+    - src/cli/tests/interrogate-verify-roundtrip.test.ts
+    - src/cli/tests/kernel-exports.test.ts
+    - src/cli/tests/law-files-dual-read.test.ts
+    - src/cli/tests/layer-live-only.test.ts
+    - src/cli/tests/ledger-verify.test.ts
+    - src/cli/tests/mcp-runtime.test.ts
+    - src/cli/tests/mission-changed.test.ts
+    - src/cli/tests/missions/adapter-command-guard.test.ts
+    - src/cli/tests/missions/mission-parser.test.ts
+    - src/cli/tests/missions/mission-path-resolution.test.ts
+    - src/cli/tests/missions/mission-schema.test.ts
+    - src/cli/tests/msn-allocate.test.ts
+    - src/cli/tests/no-sync-io.test.ts
+    - src/cli/tests/npm-ci-fixtures.ts
+    - src/cli/tests/npm-ci-signal.test.ts
+    - src/cli/tests/npm-ci-tar-list.test.ts
+    - src/cli/tests/npm-ci.test.ts
+    - src/cli/tests/perimeter.test.ts
+    - src/cli/tests/planner-identity.test.ts
+    - src/cli/tests/planner-signature.test.ts
+    - src/cli/tests/run-record.test.ts
+    - src/cli/tests/runtime.test.ts
+    - src/cli/tests/substrate-version.test.ts
+    - src/cli/tests/sync-range.test.ts
+    - src/cli/tests/target-architecture.test.ts
+    - src/cli/tests/template-parity.test.ts
+    - src/cli/tests/test-org-fixtures.ts
+    - src/cli/tests/test-shared.ts
+    - src/cli/tests/trace-evidence.test.ts
+    - src/cli/tests/trace-gate.test.ts
+    - src/cli/tests/triage.test.ts
+    - src/cli/tests/tsc-adapter.test.ts
+    - src/cli/tests/upgrade-plan-payload.test.ts
+    - src/cli/tests/upgrade.test.ts
+    - src/cli/tests/verify-break-glass.test.ts
+    - src/cli/tests/verify-bridge.ts
+    - src/cli/tests/verify-changed-paths.test.ts
+    - src/cli/tests/verify-criticality.test.ts
+    - src/cli/tests/verify-dependency-admission.test.ts
+    - src/cli/tests/verify-dependency-policy.test.ts
+    - src/cli/tests/verify-engine.test.ts
+    - src/cli/tests/verify-fix.test.ts
+    - src/cli/tests/verify-format-cli.test.ts
+    - src/cli/tests/verify-interrogation-phase.test.ts
+    - src/cli/tests/verify-json.test.ts
+    - src/cli/tests/verify-org-policy-phase.test.ts
+    - src/cli/tests/verify-pre-push.test.ts
+    - src/cli/tests/verify-repair.test.ts
+    - src/cli/tests/verify-run.test.ts
+    - src/cli/tests/verify-standalone-imports.test.ts
+    - src/cli/tests/verify-standalone-sign.test.ts
+    - src/cli/tests/verify-standalone-tests.test.ts
+    - src/cli/tests/verify-standalone.test.ts
+    - src/cli/tests/verify.test.ts
+    - test/effect-compat/git.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+  allow_dynamic_specifiers: true
+contract_sha256: e1772cbbaf14072dc2d8de25960eacfda030b433cf970522b45749f7aa4ad085
