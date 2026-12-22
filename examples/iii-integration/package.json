@@ -10,11 +10,11 @@
   },
   "dependencies": {
     "@jeger-ai/opengantry": "file:../../",
-    "acorn": "8.19.0",
+    "acorn": "8.19.2",
     "acorn-walk": "8.3.5",
     "ajv": "8.20.0",
-    "iii-sdk": "^0.27.1",
-    "typescript": "^7.0.2",
+    "iii-sdk": "^0.28.0",
+    "typescript": "^7.1.2",
     "yaml": "^2.8.1"
   },
   "overrides": {
