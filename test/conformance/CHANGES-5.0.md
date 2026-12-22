@@ -24,6 +24,7 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `argv.unknown-command.bare-git` | S5.7 (MSN-0481) | exit 1; commander's `error: unknown command 'frobnicate'` lines | exit 2; no line matches the case's pattern (effect/cli: `Unknown subcommand "frobnicate" for "gantry"` on stderr) | as above (I8) |
 | `argv.unknown-subcommand.fresh-init` | S5.7 (MSN-0481) | exit 1; commander's `error: unknown command 'frobnicate'` lines | exit 2; no line matches the case's pattern (effect/cli: `Unknown subcommand "mission frobnicate" for "gantry"`) | as above (I8) |
 | `argv.invalid-value.fresh-init` | S5.7 (MSN-0481) | exit 1; `gantry verify: --format must be text, json, sarif, or junit (got nope)` without a code | exit 2; the same message with `[GXT_INVALID_ARGUMENT]` | a wrong option value is a usage error (I8), as `gantry verify --contract --format` already answers |
+| `harness` | S6.4 | fixtures up to `contract-dependencies` | the fixture `adopter-4.1.0`, a copy of `test/fixtures/adopter-4.1.0`, for two new `upgrade plan` cases | MSN-0491 pins the plan of the 4.1.0 to 5 upgrade (G12); no existing golden changed |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

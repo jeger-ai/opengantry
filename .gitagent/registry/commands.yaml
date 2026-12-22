@@ -6,6 +6,9 @@ note: Every gantry subcommand, public and hidden. src/cli/tests/registry-surface
 bins:
   - name: gantry
     package: "@jeger-ai/opengantry"
+  - name: opengantry
+    package: "@jeger-ai/opengantry"
+    note: alias of gantry, so npx @jeger-ai/opengantry@<version> finds a command to run (MSN-0491)
   - name: gapman
     package: "@jeger-ai/opengantry"
     deprecated: "4.0"

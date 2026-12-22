@@ -190,6 +190,31 @@ test("hook shims: the shim checks the found gantry's version against the pin bef
   }
 });
 
+/** What a refusal says to run (MSN-0491): a range for a release, the exact version of a prerelease. */
+const ADVICE: [installed: string, pin: string, install: string, upgrade: string | null][] = [
+  ["4.1.0", "5.0.0", "npm install -g @jeger-ai/opengantry@5", null],
+  ["4.1.0", "5.0.0-next.1", "npm install -g @jeger-ai/opengantry@5.0.0-next.1", null],
+  ["5.0.1", "5.2.0", "npm install -g @jeger-ai/opengantry@5", null],
+  ["6.1.0", "5.2.0", "npm install -g @jeger-ai/opengantry@5", "npx -y @jeger-ai/opengantry@6 upgrade plan --stage"],
+  ["10.0.0-rc.1", "9.2.0", "npm install -g @jeger-ai/opengantry@9", "npx -y @jeger-ai/opengantry@10.0.0-rc.1 upgrade plan --stage"],
+];
+
+test("hook pin: a refusal names the install, and for a later major the upgrade; the shim and the CLI say the same", async () => {
+  for (const [installed, pin, install, upgrade] of ADVICE) {
+    const { dest } = repo();
+    writePin(dest, pin);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "og-hook-advice-"));
+    stub(path.join(outside, "bin"), path.join(outside, "calls.log"), installed);
+    const shim = runShim(dest, "pre-commit", `${path.join(outside, "bin")}${path.delimiter}${toolsPath()}`).stderr;
+    const verdict = await runTest(hookPinVerdict(pinnedRepo(pin), installed), PlatformLive);
+    assert.ok(!verdict.ok);
+    for (const text of [shim.trimEnd(), verdict.message]) {
+      const advice = text.slice(text.indexOf("install: "));
+      assert.equal(advice, `install: ${install}${upgrade === null ? "" : `; or upgrade this repository to it: ${upgrade}`}`, `${installed} for pin ${pin}`);
+    }
+  }
+});
+
 test("hook shims: an older gantry that ignores GANTRY_HOOK_REQUIRE_PIN never runs; a missing pin refuses", () => {
   const { dest } = repo();
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), "og-hook-old-"));
