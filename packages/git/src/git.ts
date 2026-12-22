@@ -4,7 +4,8 @@
 import { Effect } from "effect";
 import { CLI_NAME } from "#core/constants.js";
 import { runBridgeSync } from "#core/run-bridge.js";
-import { GantryUserError } from "#core/user-error.js";
+import type { GxtErrorCode } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { bridgePlatform } from "./bridge-platform.js";
 import { GitBroken, GitFailed, GitService, NotARepository } from "./services.js";
 
@@ -62,17 +63,17 @@ export function gitRun(repoRoot: string, args: string[], maxBufferOrOpts: number
 
 /**
  * stdout of a git read that must succeed: a failed or cut-short read throws instead of reading as empty (MSN-0389),
- * as a `GantryUserError` with `code` when one is given.
+ * as the refusal of `code` when one is given.
  */
-export function gitOutput(repoRoot: string, args: string[], opts: { maxBuffer?: number; code?: string } = {}): string {
+export function gitOutput(repoRoot: string, args: string[], opts: { maxBuffer?: number; code?: GxtErrorCode } = {}): string {
   try {
     return git((g) => g.output(repoRoot, args, opts));
   } catch (e) {
-    if (e instanceof GitFailed) throw opts.code ? new GantryUserError(opts.code, e.message, undefined, 2) : new Error(e.message);
+    if (e instanceof GitFailed) throw opts.code ? refusal(opts.code, e.message, { exitCode: 2 }) : new Error(e.message);
     if (e instanceof GitBroken) {
       // As a failed read: the broken reason stands where git's first stderr line would.
       const message = `${CLI_NAME}: git ${args.join(" ")} failed: ${e.message.trim().split("\n")[0] || "exit null"}`;
-      throw opts.code ? new GantryUserError(opts.code, message, undefined, 2) : new Error(message);
+      throw opts.code ? refusal(opts.code, message, { exitCode: 2 }) : new Error(message);
     }
     throw e;
   }

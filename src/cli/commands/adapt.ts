@@ -2,7 +2,8 @@ import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import fs from "node:fs";
 import path from "node:path";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { adaptPlan } from "#verify/plan-adapters.js";
 import { emitCliJson, runUserCommand } from "../output/command-boundary.js";
 
@@ -23,7 +24,7 @@ export function runAdaptCommand(plan: string, opts: AdaptCliOptions): void {
     try {
       text = fs.readFileSync(plan, "utf8");
     } catch (err) {
-      throw new GantryUserError("GXT_ADAPT_PLAN_INVALID", `adapt: cannot read plan ${plan}: ${err instanceof Error ? err.message : String(err)}`, undefined, 2);
+      throw refusal(GXT_ERROR.ADAPT_PLAN_INVALID, `adapt: cannot read plan ${plan}: ${err instanceof Error ? err.message : String(err)}`, { exitCode: 2 });
     }
     const adapted = runBridgeSync(adaptPlan(text, { from: opts.from, source: plan, step: opts.step ?? null, allowNew: opts.allowNew, checks: opts.check }), bridgePlatform());
     const cageFlags = adapted.cageAllowOnly.flatMap((g) => ["--allow-only", g]);

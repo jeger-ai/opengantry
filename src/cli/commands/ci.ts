@@ -5,7 +5,8 @@ import { EXIT_CODE } from "#core/exit-codes.js";
 import { CLI_NAME } from "#core/constants.js";
 import { logError, logInfo, setExitCode } from "../output/cli-io.js";
 import { runUserCommand, runUserCommandAsync } from "../output/command-boundary.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { checkMsnRange, checkUpgradeTmp, missionsForRange, resolveSha, type CiCheckResult } from "#missions/ci-checks.js";
 import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange } from "#missions/trusted-automation.js";
 import { runVerifyCore } from "../flows/verify-run.js";
@@ -20,12 +21,12 @@ function resolveRange(root: string, options: CiRangeOptions): { baseSha: string;
   const baseRef = options.base?.trim() || process.env.BASE_SHA?.trim() || "";
   const headRef = options.head?.trim() || process.env.HEAD_SHA?.trim() || "HEAD";
   if (!baseRef) {
-    throw new GantryUserError("INVALID_ARGUMENT", `${CLI_NAME} ci: --base <ref> is required (or BASE_SHA in the environment)`, "gantry ci <check> --base origin/main --head HEAD", 2);
+    throw refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} ci: --base <ref> is required (or BASE_SHA in the environment)`, { hint: "gantry ci <check> --base origin/main --head HEAD", exitCode: 2 });
   }
   const baseSha = runBridgeSync(resolveSha(root, baseRef), bridgePlatform());
   const headSha = runBridgeSync(resolveSha(root, headRef), bridgePlatform());
-  if (!baseSha) throw new GantryUserError("INVALID_ARGUMENT", `${CLI_NAME} ci: invalid base ref: ${baseRef}`, undefined, 2);
-  if (!headSha) throw new GantryUserError("INVALID_ARGUMENT", `${CLI_NAME} ci: invalid head ref: ${headRef}`, undefined, 2);
+  if (!baseSha) throw refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} ci: invalid base ref: ${baseRef}`, { exitCode: 2 });
+  if (!headSha) throw refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} ci: invalid head ref: ${headRef}`, { exitCode: 2 });
   return { baseSha, headSha };
 }
 

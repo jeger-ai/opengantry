@@ -19,7 +19,7 @@ export class ProcBroken extends Data.TaggedError("ProcBroken")<{
 export class SyncUnsupported extends Data.TaggedError("SyncUnsupported")<{ readonly operation: string }> {}
 /** git did not run to an exit code (the `broken` run of gitRunBytes, MSN-0389). */
 export class GitBroken extends Data.TaggedError("GitBroken")<{ readonly args: ReadonlyArray<string>; readonly message: string }> {}
-/** A git read that must succeed did not; `code` is the GantryUserError code gitOutput was given (exit 2), if any. */
+/** A git read that must succeed did not; `code` is the refusal code gitOutput was given (exit 2), if any. */
 export class GitFailed extends Data.TaggedError("GitFailed")<{
   readonly args: ReadonlyArray<string>;
   readonly message: string;

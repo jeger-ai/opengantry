@@ -1,5 +1,5 @@
 // MSN-0414 (#400 S1.3): how tests run Effects. A ported test keeps its inputs and expected values and switches from a
-// sync call or `assert.throws(GantryUserError)` to `await runTest(effect)` or `await expectRefusal(effect, code)`.
+// sync call or `assert.throws(isRefusal)` to `await runTest(effect)` or `await expectRefusal(effect, code)`.
 // Test-only: S1.4 keeps packages/*/src/testing/ out of the tarballs (A1.10).
 import { Cause, Effect, Exit, Layer } from "effect";
 import type { GxtErrorCode } from "../error-codes.js";

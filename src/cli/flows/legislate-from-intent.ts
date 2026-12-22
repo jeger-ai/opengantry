@@ -4,7 +4,8 @@ import fs from "node:fs";
 import { approveContractPrompt } from "./approve-prompt.js";
 import { normalizeContract, parseContractYaml } from "#missions/contract/contract-hash.js";
 import { proposeContract } from "#missions/contract/propose.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { logInfo } from "../output/cli-io.js";
 import { resolveSkillKeyForLegislation, runLegislate, type LegislateOptions, type LegislateResult } from "./legislate.js";
 import { loadWorkspace } from "#missions/workspace.js";
@@ -30,7 +31,7 @@ export async function runLegislateFromIntent(options: FromIntentOptions): Promis
     skillKey: options.skillKey,
   });
   if (!resolved.ok) {
-    throw new GantryUserError("INVALID_ARGUMENT", `legislate: ${resolved.reason}`, undefined, 2);
+    throw refusal(GXT_ERROR.INVALID_ARGUMENT, `legislate: ${resolved.reason}`, { exitCode: 2 });
   }
 
   const proposed = runBridgeSync(proposeContract({

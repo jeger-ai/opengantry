@@ -2,7 +2,8 @@ import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { logInfo } from "../output/cli-io.js";
 import { runUserCommand } from "../output/command-boundary.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { clearActiveMissionPin, pinActiveMission, readActiveMissionPin } from "#missions/mission/resolution.js";
 import { loadWorkspace } from "#missions/workspace.js";
 
@@ -18,11 +19,10 @@ export function runPin(options: PinOptions): void {
     if (!missionArg) {
       const pinned = runBridgeSync(readActiveMissionPin(root), bridgePlatform());
       if (!pinned) {
-        throw new GantryUserError(
-          "MISSION_REQUIRED",
+        throw refusal(
+          GXT_ERROR.INVALID_ARGUMENT,
           "gantry mission pin: no active mission pinned",
-          "gantry mission pin .gitagent/missions/<file>.yaml",
-          1,
+          { hint: "gantry mission pin .gitagent/missions/<file>.yaml", exitCode: 1 },
         );
       }
       logInfo(pinned);
@@ -38,11 +38,10 @@ export function runUnpin(): void {
   runUserCommand({ json: false }, () => {
     const { root } = loadWorkspace();
     if (!runBridgeSync(clearActiveMissionPin(root), bridgePlatform())) {
-      throw new GantryUserError(
-        "MISSION_REQUIRED",
+      throw refusal(
+        GXT_ERROR.INVALID_ARGUMENT,
         "gantry mission unpin: no active mission pinned",
-        undefined,
-        1,
+        { exitCode: 1 },
       );
     }
     logInfo("gantry mission unpin: cleared active mission pin");

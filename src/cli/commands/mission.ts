@@ -3,7 +3,8 @@ import { bridgePlatform } from "#git/bridge-platform.js";
 import { CLI_NAME } from "#core/constants.js";
 import { logInfo, logWarn } from "../output/cli-io.js";
 import { runUserCommand } from "../output/command-boundary.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { discoverChangedMissions } from "#missions/mission-changed.js";
 import { assertMissionGatePresent, parseMissionFile } from "#missions/mission/parser.js";
 import { loadWorkspace } from "#missions/workspace.js";
@@ -50,14 +51,14 @@ export function runMissionChanged(options: MissionChangedOptions = {}): void {
       }
       case "contamination": {
         const listed = result.uniqueMsns.map((id) => `    [${id}]`).join("\n");
-        throw new GantryUserError(
-          "INVALID_ARGUMENT",
+        throw refusal(
+          GXT_ERROR.INVALID_ARGUMENT,
           `${CLI_NAME} mission changed FAILED: mission contamination detected\n  This PR contains commits from multiple missions:\n${listed}\n  OpenGantry requires strict blast-radius isolation. Rebase this branch onto the integration branch (e.g. origin/main).`,
         );
       }
       case "purity_mismatch": {
-        throw new GantryUserError(
-          "INVALID_ARGUMENT",
+        throw refusal(
+          GXT_ERROR.INVALID_ARGUMENT,
           `${CLI_NAME} mission changed FAILED: no changed mission file matches commit MSN tag [${result.purityMsn}]`,
         );
       }

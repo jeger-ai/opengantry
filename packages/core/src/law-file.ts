@@ -13,7 +13,7 @@ import {
 import { GXT_ERROR } from "./error-codes.js";
 import { EXIT_CODE } from "./exit-codes.js";
 import { parseStrictYaml } from "./strict-yaml.js";
-import { GantryUserError } from "./user-error.js";
+import { refusal } from "./refusal.js";
 
 /**
  * The law files humans write, during their ADR-0047 §4 migration: the YAML form is read first, the 3.x JSON form
@@ -84,11 +84,10 @@ export function selectLawFileSource(file: LawFile, yaml: string | null, json: st
     const a = canonicalJson(parseLawFileDocument({ rel: file.yaml, kind: "yaml", text: yaml }));
     const b = canonicalJson(parseLawFileDocument({ rel: file.json, kind: "json", text: json }));
     if (a !== b) {
-      throw new GantryUserError(
+      throw refusal(
         GXT_ERROR.LAW_FILE_AMBIGUOUS,
         `${file.yaml} and ${file.json} both exist and differ; keep one`,
-        `gantry migrate ${file.id} writes the YAML form from the JSON form and removes the JSON form`,
-        EXIT_CODE.USAGE,
+        { hint: `gantry migrate ${file.id} writes the YAML form from the JSON form and removes the JSON form`, exitCode: EXIT_CODE.USAGE },
       );
     }
   }

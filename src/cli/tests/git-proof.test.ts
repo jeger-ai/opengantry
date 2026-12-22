@@ -33,7 +33,7 @@ test("git-proof: MISSION_MISSING_MSN", () => {
   assert.throws(
     () => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()),
     (e: unknown) => {
-      assert.ok(isRefusal(e), "a git-proof refusal (MSN-0460: no longer a thrown GantryUserError)");
+      assert.ok(isRefusal(e), "a git-proof refusal (MSN-0460)");
       assert.match(String(e.message), /MISSION_MISSING_MSN/);
       assert.ok(e.hint?.includes("example.verify.yaml"));
       return true;

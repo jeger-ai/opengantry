@@ -4,10 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { Effect } from "effect";
 import { LAW_FILES, lawFileToYaml, readLawFile, selectLawFileSource, type LawFileId, type LawFileSource } from "#core/law-file.js";
-import type { RefusalOf } from "#core/refusal.js";
+import { isRefusal, type RefusalOf } from "#core/refusal.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { isGantryUserError } from "#core/user-error.js";
 import { bridgePlatform } from "./bridge-platform.js";
 import { type FsError, FsService } from "./services.js";
 
@@ -56,7 +55,7 @@ export function readLawFileAtEffect(root: string, id: LawFileId): Effect.Effect<
         return Effect.succeed(selectLawFileSource(file, yaml, json));
       } catch (e) {
         // A parse error of a form is a defect here as it was a plain Error in 4.x; the ambiguity is the refusal.
-        return isGantryUserError(e) ? Effect.fail(e as RefusalOf<typeof GXT_ERROR.LAW_FILE_AMBIGUOUS>) : Effect.die(e);
+        return isRefusal(e) ? Effect.fail(e as RefusalOf<typeof GXT_ERROR.LAW_FILE_AMBIGUOUS>) : Effect.die(e);
       }
     }),
   );

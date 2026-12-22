@@ -9,7 +9,7 @@ import os from "node:os";
 
 import { resolveMissionArg } from "../flows/mission-arg.js";
 import { pinMissionFile, readActiveMissionPin } from "#missions/mission/resolution.js";
-import { GantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
 
 function setupRepo(): { root: string; missionRel: string } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "og-dx-"));
@@ -49,7 +49,7 @@ test("resolveMissionArg: MISSION_REQUIRED when unset", () => {
   const { root } = setupRepo();
   assert.throws(
     () => resolveMissionArg(root),
-    (e: unknown) => e instanceof GantryUserError && e.gxtCode === GXT_ERROR.INVALID_ARGUMENT,
+    (e: unknown) => isRefusal(e) && e.gxtCode === GXT_ERROR.INVALID_ARGUMENT,
   );
 });
 

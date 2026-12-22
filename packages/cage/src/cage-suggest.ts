@@ -4,11 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { toPosixRel } from "#core/posix-path.js";
 import { runBridgeSync } from "#core/run-bridge.js";
-import type { Refusal } from "#core/refusal.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import type { GitService } from "#git/services.js";
 import { GANTRY_STATE_HOME_REL, SECRET_ANYWHERE_PATTERNS, SECRET_HOME_PATTERNS } from "#core/secret-paths.js";
-import { GantryUserError } from "#core/user-error.js";
 import { CAGE_CONFIG_FILE, normalizeCageRelPath, type CageProtectEntry } from "./cage-config.js";
 import { CAGE_SCAN_SKIP_DIRS, buildCagePlanEffect, cageGit, classifyCagePath, type CagePlan, type CagePlanIo } from "./cage-rules.js";
 
@@ -170,7 +170,7 @@ export function writeCageSetupFile(file: string, text: string, force: boolean, s
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "EEXIST") {
       const code = step === "policy" ? "GXT_CAGE_POLICY_EXISTS" : "GXT_CAGE_SUGGEST_EXISTS";
-      throw new GantryUserError(code, `cage ${step}: ${path.basename(file)} already exists`, "Re-run with --force to replace it.", 2);
+      throw refusal(code, `cage ${step}: ${path.basename(file)} already exists`, { hint: "Re-run with --force to replace it.", exitCode: 2 });
     }
     throw err;
   }
@@ -180,7 +180,7 @@ export function writeCageSetupFile(file: string, text: string, force: boolean, s
 /** Inside a cage session the wrapped agent must not author cage rules or its own sandbox, not even as a proposal. */
 export function assertOutsideCageSession(env: NodeJS.ProcessEnv = process.env, step: "suggest" | "policy" = "suggest"): void {
   const code = step === "policy" ? "GXT_CAGE_POLICY_IN_SESSION" : "GXT_CAGE_SUGGEST_IN_SESSION";
-  if (env[CAGE_SESSION_ENV]) throw new GantryUserError(code, `cage ${step}: refused inside a cage session; run it yourself, outside gantry cage`, undefined, 2);
+  if (env[CAGE_SESSION_ENV]) throw refusal(code, `cage ${step}: refused inside a cage session; run it yourself, outside gantry cage`, { exitCode: 2 });
 }
 
 /** A literal last segment may name a directory, and Claude Code documents a tree as `dir/**`: deny both forms. */
@@ -278,7 +278,7 @@ function linkedGitDirJournal(givenRoot: string): Effect.Effect<[string, string][
  */
 export function cageAgentPolicyEffect(givenRoot: string, agent: string | undefined, forbiddenPaths: readonly string[] = [], env: NodeJS.ProcessEnv = process.env, opts: { strictNetwork?: boolean } = {}): Effect.Effect<string, Refusal, CagePlanIo> {
   return Effect.gen(function* () {
-    const invalid = (what: string, hint?: string): GantryUserError => new GantryUserError("GXT_CAGE_POLICY_INVALID", `cage policy: ${what}`, hint, 2);
+    const invalid = (what: string, hint?: string): Refusal => refusal(GXT_ERROR.CAGE_POLICY_INVALID, `cage policy: ${what}`, { hint, exitCode: 2 });
     if (agent !== "claude-code") return yield* Effect.fail(invalid(agent ? `unknown agent ${agent}` : "--agent is required", "Supported agents: claude-code."));
     const bad = forbiddenPaths.find((p) => normalizeCageRelPath(p) === null);
     if (bad !== undefined) return yield* Effect.fail(invalid(`contract forbidden path ${JSON.stringify(bad)} is not root-relative`));

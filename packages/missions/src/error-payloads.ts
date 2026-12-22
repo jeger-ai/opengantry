@@ -3,7 +3,8 @@ import { type FsError, FsService } from "#git/services.js";
 import path from "node:path";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { REL_AGENT_ERROR_FILE } from "#core/constants.js";
-import { errorMessage, isGantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
+import { errorMessage } from "#core/user-error.js";
 import type { ContractImportViolation } from "#core/contract-types.js";
 import type { ForbiddenViolation } from "./forbidden-scan.js";
 import type { RuntimeExecResult } from "./runtime-exec.js";
@@ -19,7 +20,7 @@ interface UserFacingErrorJson {
 
 export function userFacingErrorToJson(thrown: unknown): UserFacingErrorJson {
   const e = thrown;
-  if (isGantryUserError(e)) {
+  if (isRefusal(e)) {
     return {
       error_code: e.gxtCode,
       message: e.message,

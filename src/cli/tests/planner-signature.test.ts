@@ -59,7 +59,7 @@ test("git-proof: planner_signature require fails unsigned stamp", () => {
     assert.throws(
       () => runBridgeSync(assertPlannerMissionProof(dest, missionAbs), bridgePlatform()),
       (e: unknown) => {
-        assert.ok(isRefusal(e), "a git-proof refusal (MSN-0460: no longer a thrown GantryUserError)");
+        assert.ok(isRefusal(e), "a git-proof refusal (MSN-0460)");
         assert.match(String(e.message), /PLANNER_STAMP_UNSIGNED/);
         assert.equal(e.gxtCode, GXT_ERROR.PLANNER_STAMP_UNSIGNED);
         return true;

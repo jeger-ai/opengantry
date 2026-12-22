@@ -8,7 +8,6 @@ import { GXT_ERROR, type GxtErrorCode } from "../src/error-codes.js";
 import { EXIT_CODE } from "../src/exit-codes.js";
 import { isRefusal, MissionRefusal, refusal, REFUSAL_FAMILY } from "../src/refusal.js";
 import { expectRefusal, runTest } from "../src/testing/run-test.js";
-import { GantryUserError } from "../src/user-error.js";
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const CODES = Object.values(GXT_ERROR) as GxtErrorCode[];
@@ -27,45 +26,12 @@ test("every GXT_* code has a refusal family, and each refusal carries its code, 
   }
 });
 
-test("a refusal without options exits FAILURE and has no hint, as GantryUserError does", () => {
+test("a refusal without options exits FAILURE and has no hint, also when the hint is undefined", () => {
   const r = refusal(GXT_ERROR.MISSION_UNSTAMPED, "unstamped");
   assert.ok(r instanceof MissionRefusal);
   assert.equal(r.exitCode, EXIT_CODE.FAILURE);
-  assert.equal(new GantryUserError("MISSION_MISSING_MSN", "x").exitCode, r.exitCode);
   assert.equal("hint" in r, false);
-});
-
-test("new GantryUserError builds the refusal with the GXT code, message, hint and exit code of every code and exit (A1.6, S3.8b)", () => {
-  // Raw codes map through gxtCodeFromGantryUserError: a git-proof code, a mapped user code and an unmapped one.
-  const raw: Array<[string, GxtErrorCode]> = [
-    ...CODES.map((c): [string, GxtErrorCode] => [c, c]),
-    ["NO_MSN_COMMITS", GXT_ERROR.MISSION_UNSTAMPED],
-    ["MISSION_NOT_FOUND", GXT_ERROR.PARSE_ERROR],
-    ["SOMETHING_UNMAPPED", GXT_ERROR.VERIFY_FAILED],
-  ];
-  for (const [code, gxt] of raw) {
-    for (const exit of [EXIT_CODE.FAILURE, EXIT_CODE.USAGE, 3]) {
-      const r = new GantryUserError(code, `m ${code}`, exit === 3 ? undefined : "h", exit);
-      assert.ok(isRefusal(r), code);
-      assert.ok(r instanceof GantryUserError, code);
-      assert.equal(r.gxtCode, gxt, code);
-      assert.equal(r.exitCode, exit, code);
-      assert.equal(r.message, `m ${code}`);
-      assert.equal(r.hint, exit === 3 ? undefined : "h");
-      assert.equal(r._tag, REFUSAL_FAMILY[gxt]);
-    }
-  }
-});
-
-test("new GantryUserError names a thrown GXT code that has no family instead of failing obscurely", () => {
-  // The cage codes have families since S3.8b (MSN-0466).
-  assert.equal(new GantryUserError("GXT_CAGE_POLICY_INVALID", "x", undefined, 2)._tag, "LawRefusal");
-  assert.throws(() => new GantryUserError("GXT_toString", "x"), /GXT_toString has no refusal family/);
-});
-
-test("instanceof GantryUserError is isRefusal", () => {
-  assert.ok(refusal(GXT_ERROR.PARSE_ERROR, "x") instanceof GantryUserError);
-  assert.equal(new Error("x") instanceof GantryUserError, false);
+  assert.equal("hint" in refusal(GXT_ERROR.MISSION_UNSTAMPED, "unstamped", { hint: undefined, exitCode: EXIT_CODE.USAGE }), false);
 });
 
 test("isRefusal is false for a plain Error, another tagged error and a look-alike object", () => {

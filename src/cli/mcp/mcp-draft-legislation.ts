@@ -16,7 +16,7 @@ import { loadWorkspace } from "#missions/workspace.js";
 import { normalizeContract } from "#missions/contract/contract-hash.js";
 import { resolveEffectiveScope } from "#missions/contract/effective-scope.js";
 import { formatContractBlock } from "#missions/contract/format.js";
-import { isGantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
 import type { MissionContract } from "#core/contract-types.js";
 
 function buildDraftChatMessage(input: DraftLegislationInput, manifestSkillDesc?: string): string {
@@ -118,7 +118,7 @@ export function handleDraftLegislation(
     } catch (e) {
       return mcpError(
         "CONTRACT_SCOPE_ESCAPE",
-        isGantryUserError(e) ? e.message : e instanceof Error ? e.message : String(e),
+        isRefusal(e) ? e.message : e instanceof Error ? e.message : String(e),
         true,
       );
     }

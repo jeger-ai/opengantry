@@ -4,7 +4,8 @@
 // commander read it. Docs, templates and our tools keep their syntax.
 
 import { EXIT_CODE } from "#core/exit-codes.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 
 interface ArgvForms {
   readonly optionalValue: ReadonlySet<string>;
@@ -78,7 +79,7 @@ function cageWords(words: readonly string[], prog: string, subcommands: Readonly
     if (word === "--") break;
     if (!word.startsWith("-")) {
       if (subcommands.has(word)) return [...own, word, ...inherited, ...words.slice(i + 1)];
-      throw new GantryUserError("INVALID_ARGUMENT", `${prog}: put the command after --: ${prog} ${[...words.slice(0, i), "--", ...words.slice(i)].join(" ")}`, undefined, EXIT_CODE.USAGE);
+      throw refusal(GXT_ERROR.INVALID_ARGUMENT, `${prog}: put the command after --: ${prog} ${[...words.slice(0, i), "--", ...words.slice(i)].join(" ")}`, { exitCode: EXIT_CODE.USAGE });
     }
     const [name] = word.split("=", 1) as [string];
     const to = CAGE_INHERITED.has(name) ? inherited : own;

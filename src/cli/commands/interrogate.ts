@@ -2,7 +2,8 @@ import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { logInfo, setExitCode, writeStdout } from "../output/cli-io.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { runUserCommand } from "../output/command-boundary.js";
 import type { InterrogationRow } from "#core/interrogation.js";
 import { runInterrogate } from "#missions/interrogate/run.js";
@@ -25,7 +26,7 @@ function loadAnswersFile(path: string): InterrogationRow[] {
   const raw = fs.readFileSync(path, "utf8");
   const parsed = JSON.parse(raw) as unknown;
   if (!Array.isArray(parsed)) {
-    throw new GantryUserError("INVALID_ARGUMENT", "interrogation answers file must be a JSON array", undefined, 2);
+    throw refusal(GXT_ERROR.INVALID_ARGUMENT, "interrogation answers file must be a JSON array", { exitCode: 2 });
   }
   return parsed as InterrogationRow[];
 }
@@ -35,7 +36,7 @@ export function runInterrogateCommand(options: InterrogateCliOptions): void {
     const { root, manifest } = loadWorkspace();
     const intent = options.intent.trim();
     if (!intent) {
-      throw new GantryUserError("INVALID_ARGUMENT", "interrogate: intent is required", undefined, 2);
+      throw refusal(GXT_ERROR.INVALID_ARGUMENT, "interrogate: intent is required", { exitCode: 2 });
     }
     const skillKey = options.skillKey?.trim() || "gantry";
     const gate = resolveLegislateGateOptions({

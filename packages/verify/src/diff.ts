@@ -1,5 +1,5 @@
 // MSN-0448 (#400 S3.2a): the change since the base over GitService and FsService. A failed git read refuses with
-// GXT_VERIFY_GIT_FAILED (exit 2), as the thrown GantryUserError did.
+// GXT_VERIFY_GIT_FAILED (exit 2).
 import path from "node:path";
 import { Effect } from "effect";
 import { CLI_NAME } from "#core/constants.js";

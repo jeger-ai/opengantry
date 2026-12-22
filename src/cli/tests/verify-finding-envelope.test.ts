@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import { initFailurePayload, payloadExportFindings, verifyFailure } from "#missions/mission-verify/payload.js";
 import type { GateFailure, VerifyPhaseFailure } from "#missions/mission-verify/failure.js";
 import { sarifLog } from "#verify/export.js";
-import { GantryUserError } from "#core/user-error.js";
+import { refusal } from "#core/refusal.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import type { ParsedMission } from "#core/mission-types.js";
 import { VERIFY_ENVELOPE_SCHEMA_VERSION } from "#missions/mission-verify/finding.js";
@@ -151,7 +151,7 @@ describe("verify failure envelope", () => {
   }
 
   it("emits init finding", () => {
-    const payload = initFailurePayload(new GantryUserError("PARSE", "bad mission"));
+    const payload = initFailurePayload(refusal(GXT_ERROR.VERIFY_FAILED, "bad mission"));
     assert.equal(payload.phase, "init");
     assert.equal(payload.findings[0]!.failed_gate, "init");
   });

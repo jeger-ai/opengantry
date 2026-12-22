@@ -87,7 +87,7 @@ function initRepo(prefix: string): string {
 }
 
 const isGitError = (err: unknown) => /git .*failed|injected failure/.test((err as Error).message);
-// A ported verify function refuses (gxtCode); an unported one throws a GantryUserError (code) (MSN-0448).
+// A verify function refuses (gxtCode).
 const withCode = (code: string) => (err: unknown) => ((err as { code?: string }).code ?? (err as { gxtCode?: string }).gxtCode) === code && isGitError(err);
 
 // --- 1. gantry deps check --since ---------------------------------------------------------------------------------

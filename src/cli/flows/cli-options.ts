@@ -2,7 +2,9 @@
 import fs from "node:fs";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import type { InterrogationRow } from "#core/interrogation.js";
-import { GantryUserError, isGantryUserError, errorMessage } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { isRefusal, refusal } from "#core/refusal.js";
+import { errorMessage } from "#core/user-error.js";
 import { logError, readStdinIfEmpty, setExitCode } from "../output/cli-io.js";
 import { currentReporter } from "../output/reporter.js";
 import { runLegislate } from "./legislate.js";
@@ -33,7 +35,7 @@ function parseVerifyExportFormat(raw?: string): VerifyOptions["format"] {
   const v = raw.trim().toLowerCase();
   if (v === "text") return undefined;
   if (v === "json" || v === "sarif" || v === "junit") return v;
-  throw new GantryUserError("INVALID_ARGUMENT", `gantry verify: --format must be text, json, sarif, or junit (got ${raw})`, undefined, EXIT_CODE.USAGE);
+  throw refusal(GXT_ERROR.INVALID_ARGUMENT, `gantry verify: --format must be text, json, sarif, or junit (got ${raw})`, { exitCode: EXIT_CODE.USAGE });
 }
 
 export function verifyOptionsFromCli(opts: VerifyCliOptions): VerifyOptions {
@@ -69,7 +71,7 @@ export async function runLegislateCli(intentParts: string[], options: LegislateC
     if (!result.ok) setExitCode(result.exitCode);
   } catch (thrown) {
     const e = thrown;
-    logError(isGantryUserError(e) ? e.message : errorMessage(e));
-    setExitCode(isGantryUserError(e) ? e.exitCode : 2);
+    logError(isRefusal(e) ? e.message : errorMessage(e));
+    setExitCode(isRefusal(e) ? e.exitCode : 2);
   }
 }

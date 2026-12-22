@@ -43,7 +43,7 @@ test("GitService: a read cut by ENOBUFS with status 0 is GitBroken, never a shor
 });
 
 test("GitService.output: the cut read is a failure with the caller's code; blobAt's listing likewise", () => {
-  const out = failure(exitOf(Effect.flatMap(Effect.service(GitService), (g) => g.output(repo, ["ls-files"], { code: "PROBE" }))));
+  const out = failure(exitOf(Effect.flatMap(Effect.service(GitService), (g) => g.output(repo, ["ls-files"], { code: "GXT_VERIFY_GIT_FAILED" }))));
   assert.ok(out?._tag === "Some" && ["GitBroken", "GitFailed"].includes((out.value as { _tag: string })._tag));
   const unrelated = exitOf(Effect.flatMap(Effect.service(GitService), (g) => g.output(repo, ["rev-parse", "HEAD"])));
   assert.ok(Exit.isSuccess(unrelated) && /^[0-9a-f]{40}\n$/.test(unrelated.value));
@@ -54,7 +54,7 @@ test("the bridges: gitRun, gitOutput and gitBlobAt answer the cut read as 4.x di
   const r = gitRun(repo, ["ls-files", "--cached"]);
   assert.deepEqual([r.ok, r.stdout, r.status], [false, "", null]);
   assert.match(r.stderr, /ENOBUFS/);
-  assert.throws(() => gitOutput(repo, ["ls-files"], { code: "PROBE" }), (e: unknown) => (e as { gxtCode?: string }).gxtCode === "GXT_VERIFY_FAILED" && (e as { exitCode?: number }).exitCode === 2 && /git ls-files failed: spawnSync git ENOBUFS/.test((e as Error).message));
+  assert.throws(() => gitOutput(repo, ["ls-files"], { code: "GXT_VERIFY_GIT_FAILED" }), (e: unknown) => (e as { gxtCode?: string }).gxtCode === "GXT_VERIFY_GIT_FAILED" && (e as { exitCode?: number }).exitCode === 2 && /git ls-files failed: spawnSync git ENOBUFS/.test((e as Error).message));
   assert.throws(() => gitOutput(repo, ["ls-files"]), (e: unknown) => e instanceof Error && !("code" in e) && /failed: spawnSync git ENOBUFS/.test(e.message));
   const blob = gitBlobAt(repo, "HEAD", "f1.txt");
   assert.equal(blob.ok, false, "a cut ls-tree listing is never 'absent'");

@@ -70,4 +70,3 @@ export {
   type SigstoreBundle,
   type KeylessCheck,
 } from "#verify/keyless.js";
-export { GantryUserError } from "#core/user-error.js";
