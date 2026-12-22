@@ -74,22 +74,26 @@
 @jeger-ai/opengantry-verify verifyResultSarif function (result: VerifyContractResult, cliVersion: string) => Record<string, unknown>
 @jeger-ai/opengantry-verify writeVerifyBaseline function (opts?: VerifyContractOptions) => Effect.Effect<VerifyBaselineReport, VerifyRefusal, VerifyEnv>
 @jeger-ai/opengantry/kernel EvaluateScopeInput interface { manifest: Manifest; mission: ParsedMission; repoRelPath: string }
-@jeger-ai/opengantry/kernel GateExecAdapter type (ctx: GateExecContext) => Effect.Effect<GateExecutionResult, GateExecError, never>
+@jeger-ai/opengantry/kernel FsError type NotFound | TransientIo | FsFailed
+@jeger-ai/opengantry/kernel GateExecAdapter type (command: string, ctx: GateExecContext) => Effect.Effect<GateExecutionResult, GateExecError, ProcService | FsService>
 @jeger-ai/opengantry/kernel GateExecContext interface { cwd: string; gateLogPath: string; repoRoot?: string | undefined; successSubstring: string | null }
-@jeger-ai/opengantry/kernel GateExecError type …
+@jeger-ai/opengantry/kernel GateExecError type FsError | ProcBroken
 @jeger-ai/opengantry/kernel GateExecutionResult interface { adapter_id: string; exitCode: number | null; findings: VerifyFinding[] }
-@jeger-ai/opengantry/kernel KernelEnv type …
-@jeger-ai/opengantry/kernel KernelLive const Layer.Layer<KernelEnv, never, never>
+@jeger-ai/opengantry/kernel KernelEnv type FsService | import("#git/services.js").GitService | import("#git/services.js").ProcService
+@jeger-ai/opengantry/kernel KernelLive const Layer.Layer<MissionVerifyEnv, never, never>
 @jeger-ai/opengantry/kernel Manifest interface { path_risks: Record<string, string>; perimeter_protected?: string[] | undefined; risk_keywords: string[]; schema_version: string; skills: Record<string, SkillEntry> }
 @jeger-ai/opengantry/kernel ParsedMission interface { contract: MissionContract | null; contractSha256: string | null; declaredPaths: string[]; dependsOn: MissionDependencySpec[]; gate: GateSpec | null; interrogation: InterrogationRow[]; interrogationSha256: string | null; msnId: string | null; rawPath: string; skillKey: string | null; traceRows: TraceRow[]; virtualCapture: boolean }
+@jeger-ai/opengantry/kernel Refusal type MissionRefusal | GateRefusal | TraceRefusal | LawRefusal | InputRefusal | PolicyRefusal | DependencyRefusal | ScopeRefusal | UpgradeRefusal
 @jeger-ai/opengantry/kernel ScopeEvaluationKind type "allowed" | "forbidden_zone" | "outside_tmvc"
 @jeger-ai/opengantry/kernel ScopeEvaluationResult interface { kind: ScopeEvaluationKind; message?: string | undefined; ok: boolean; repo_rel_path: string; skill_key: string }
 @jeger-ai/opengantry/kernel VerifyMissionInput interface { missionRelPath: string; options?: VerifyOptions | undefined; repoRoot: string }
-@jeger-ai/opengantry/kernel VerifyOptions interface { audience?: OutputAudience | undefined; auditCommit?: boolean | undefined; baseRef?: string | undefined; breakGlass?: boolean | undefined; breakGlassCommit?: string | undefined; breakGlassReason?: string | undefined; changedMissions?: boolean | undefined; ci?: boolean | undefined; cwd?: string | undefined; executorLog?: string | undefined; exportPath?: string | undefined; fix?: boolean | undefined; fixNonInteractive?: boolean | undefined; format?: "json" | "sarif" | "junit" | undefined; fuzzyTrace?: boolean | undefined; gateExecAdapter?: import("../kernel.js").GateExecAdapter | undefined; json?: boolean | undefined; jsonOut?: string | undefined; mission?: string | undefined; prePush?: boolean | undefined; record?: boolean | undefined; requireInterrogation?: boolean | undefined; scanDepth?: number | undefined; sign?: string | boolean | undefined; skipStaleEvidence?: boolean | undefined; strictTrace?: boolean | undefined }
+@jeger-ai/opengantry/kernel VerifyOptions interface { audience?: OutputAudience | undefined; auditCommit?: boolean | undefined; baseRef?: string | undefined; breakGlass?: boolean | undefined; breakGlassCommit?: string | undefined; breakGlassReason?: string | undefined; changedMissions?: boolean | undefined; ci?: boolean | undefined; cwd?: string | undefined; executorLog?: string | undefined; exportPath?: string | undefined; fix?: boolean | undefined; fixNonInteractive?: boolean | undefined; format?: "json" | "sarif" | "junit" | undefined; fuzzyTrace?: boolean | undefined; gateExecAdapter?: import("../kernel.js").GateExecAdapter | undefined; json?: boolean | undefined; mission?: string | undefined; prePush?: boolean | undefined; record?: boolean | undefined; requireInterrogation?: boolean | undefined; scanDepth?: number | undefined; sign?: string | boolean | undefined; skipStaleEvidence?: boolean | undefined; strictTrace?: boolean | undefined }
 @jeger-ai/opengantry/kernel VerifyResultPayload type VerifyPassedPayload | VerifyFailedPayload
-@jeger-ai/opengantry/kernel buildVerifyResultPayload function (root: string, manifest: Manifest, mission: ParsedMission, options: VerifyEvaluation) => Effect.Effect<VerifyResultPayload, MissionRefusal, KernelEnv>
+@jeger-ai/opengantry/kernel buildVerifyResultPayload function (root: string, manifest: Manifest, mission: ParsedMission, options: VerifyEvaluation) => Effect.Effect<VerifyResultPayload, never, MissionVerifyEnv>
 @jeger-ai/opengantry/kernel evaluateFunctionScope function (manifest: Manifest, mission: ParsedMission, functionId: string) => ScopeEvaluationResult
 @jeger-ai/opengantry/kernel evaluateScope function (input: EvaluateScopeInput) => ScopeEvaluationResult
 @jeger-ai/opengantry/kernel isPromoteClassFunctionId function (functionId: string) => boolean
-@jeger-ai/opengantry/kernel loadGovernanceBundle function (repoRoot: string, missionRelPath: string) => Effect.Effect<{ manifest: Manifest; mission: ParsedMission; }, MissionRefusal, KernelEnv>
-@jeger-ai/opengantry/kernel verifyMission function (input: VerifyMissionInput) => Effect.Effect<VerifyResultPayload, MissionRefusal, KernelEnv>
+@jeger-ai/opengantry/kernel isRefusal function (u: unknown) => u is Refusal
+@jeger-ai/opengantry/kernel loadGovernanceBundle function (repoRoot: string, missionRelPath: string) => Effect.Effect<{ manifest: Manifest; mission: ParsedMission; }, Refusal | FsError, FsService>
+@jeger-ai/opengantry/kernel reexport effect@4.2.1
+@jeger-ai/opengantry/kernel verifyMission function (input: VerifyMissionInput) => Effect.Effect<VerifyResultPayload, Refusal | FsError, KernelEnv>

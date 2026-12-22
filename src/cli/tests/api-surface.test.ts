@@ -59,10 +59,10 @@ test("the distance is the symmetric difference, and --expect fails above 0", () 
   assert.match(bad.stderr, /- @jeger-ai\/opengantry\/kernel c /);
 });
 
-test("A1.11, A2.13: today's surface is api-surface.4x.txt but for verifyInput (an Effect Schema since S2.8), VerifyInput (test evidence since S2.8c) and the verify engine on Effect (S3.2a), as api-surface.5.0.txt lists them, contentDigestAt on Effect (S3.2b), the contract, keyless, adapt and factory functions on Effect (S3.2c), the kernel's buildVerifyResultPayload on Effect (S3.3a), and the kernel's gate adapter on Effect (S3.3b), and without GantryUserError (S6.1)", () => {
+test("A1.11, A2.13: today's surface is api-surface.4x.txt but for verifyInput (an Effect Schema since S2.8), VerifyInput (test evidence since S2.8c) and the verify engine on Effect (S3.2a), as api-surface.5.0.txt lists them, contentDigestAt on Effect (S3.2b), the contract, keyless, adapt and factory functions on Effect (S3.2c), the kernel's buildVerifyResultPayload on Effect (S3.3a), and the kernel's gate adapter on Effect (S3.3b), without GantryUserError (S6.1), and the kernel on Effect (S6.2); it is api-surface.5.0.txt exactly (A6.1, A6.3)", () => {
   const r = run("--expect", "api-surface.4x.txt");
   assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 55 \(41 only now, 14 only in the file\)/);
+  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 65 \(48 only now, 17 only in the file\)/);
   assert.match(r.stderr, /- @jeger-ai\/opengantry-verify GantryUserError class typeof GantryUserError/);
   assert.doesNotMatch(r.stderr, /\+ @jeger-ai\/opengantry-verify GantryUserError/);
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry\/kernel GateExecAdapter type \(command: string, ctx: GateExecContext\) => Effect\.Effect<GateExecutionResult, GateExecError, ProcService \| FsService>/);
@@ -75,20 +75,19 @@ test("A1.11, A2.13: today's surface is api-surface.4x.txt but for verifyInput (a
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify VerifyInput type \{[^\n]*testGates\?: string\[\]/);
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify verifyInput const Schema\.Struct</);
   assert.match(r.stderr, /- @jeger-ai\/opengantry-verify verifyInput const z\.ZodObject</);
-  const target = run("--expect", "api-surface.5.0.txt");
-  // A6.1 (MSN-0482): the verify package is at its 5.0 rows; what is left is the kernel's (S6.2).
-  assert.doesNotMatch(target.stderr, /@jeger-ai\/opengantry-verify /);
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify runVerifyContract function \(opts\?: VerifyContractOptions\) => Effect\.Effect<VerifyContractResult, VerifyRefusal, VerifyEnv>/);
-  assert.match(target.stdout, /distance to api-surface\.5\.0\.txt: [1-9]\d* /);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry\/kernel verifyMission function \(input: VerifyMissionInput\) => Effect\.Effect<VerifyResultPayload, Refusal \| FsError, KernelEnv>/);
+  const target = run("--expect", "api-surface.5.0.txt");
+  assert.equal(target.status, 0, target.stderr);
 });
 
-test("api-surface.5.0.txt follows §5: the S1.3 refusal families, isRefusal, the service tags and one runtime line; no GantryUserError", () => {
+test("api-surface.5.0.txt follows §5: the S1.3 refusal families, isRefusal, the service tags and one runtime line per library; no GantryUserError", () => {
   const target = surfaceFile("api-surface.5.0.txt");
   assert.deepEqual(target, [...new Set(target)].sort());
   const verify = (rest: string) => target.some((l) => l.startsWith(`@jeger-ai/opengantry-verify ${rest}`));
   for (const family of new Set(Object.values(REFUSAL_FAMILY))) assert.ok(verify(`${family} class `), family);
   for (const name of ["isRefusal function", "Refusal type", "VerifyLive const", "VerifyEnv type", "GitService class", "FsService class", "ProcService class", "SigstoreApi class", "SigstoreLive const"]) assert.ok(verify(name), name);
-  assert.equal(target.filter((l) => / reexport effect@/.test(l)).length, 1);
+  assert.equal(target.filter((l) => / reexport effect@/.test(l)).length, 2);
   assert.equal(verify("GantryUserError "), false);
   assert.ok(target.every((l) => !/Promise</.test(l)), "no public export returns a Promise in 5.0");
   assert.ok(target.some((l) => l.startsWith("@jeger-ai/opengantry/kernel KernelLive const")));

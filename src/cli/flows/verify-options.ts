@@ -11,8 +11,6 @@ export interface VerifyOptions extends VerifyEvaluation {
   audience?: OutputAudience;
   /** Emit a single structured JSON document on stdout (no human logs). */
   json?: boolean;
-  /** Write structured JSON payload to a file (pipe-safe; used by kernel sync shim). */
-  jsonOut?: string;
   /** Structured export format (json default when --json). */
   format?: "json" | "sarif" | "junit";
   /** Verify every mission file changed vs base ref on current branch. */

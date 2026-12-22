@@ -15,8 +15,6 @@ import * as prompts from "./prompts.js";
 import type { VerifyPhaseFailure } from "#missions/mission-verify/failure.js";
 import { junitXml, sarifLog } from "#verify/export.js";
 import { uriIsDirectory } from "../report/sarif-uri.js";
-import fs from "node:fs";
-import path from "node:path";
 import {
   buildVerifyResultPayloadFromPhaseResult,
   buildBreakGlassPayload,
@@ -60,14 +58,13 @@ export function resolveVerifySink(options: {
   breakGlass?: boolean;
   format?: VerifyOptions["format"];
   json?: boolean;
-  jsonOut?: string;
   fix?: boolean;
   fixNonInteractive?: boolean;
 }): VerifySink {
   if (options.breakGlass === true) {
-    return options.json || options.format || options.jsonOut?.trim() ? "break_glass_json" : "break_glass_human";
+    return options.json || options.format ? "break_glass_json" : "break_glass_human";
   }
-  if (resolveVerifyExportFormat(options) || options.jsonOut?.trim()) return "json";
+  if (resolveVerifyExportFormat(options)) return "json";
   if (options.fix === true) {
     return options.fixNonInteractive ? "fix_noninteractive" : "fix_interactive";
   }
@@ -110,8 +107,8 @@ export function presentBreakGlassHuman(ctx: VerifyPresentContext): VerifyPresent
 }
 
 /**
- * Structured verify document (JSON, SARIF or JUnit) on stdout, or the file --json-out names. Diagnostics stay on
- * stderr while document stdout is active. JUnit has a case per phase when the phases ran (`result`).
+ * Structured verify document (JSON, SARIF or JUnit) on stdout. Diagnostics stay on stderr while
+ * document stdout is active. JUnit has a case per phase when the phases ran (`result`).
  */
 export function emitVerifyDocument(
   payload: VerifyResultPayload,
@@ -125,12 +122,6 @@ export function emitVerifyDocument(
     format === "junit"
       ? junitXml("gantry-verify", "gantry.verify", payloadJUnitCases(payload, result))
       : JSON.stringify(format === "sarif" ? sarifLog(CLI_VERSION, payloadExportFindings(payload, isDirectory)) : payload, null, 2);
-  const jsonOut = options.jsonOut?.trim();
-  if (jsonOut) {
-    fs.mkdirSync(path.dirname(jsonOut), { recursive: true });
-    fs.writeFileSync(jsonOut, `${doc}\n`, "utf8");
-    return;
-  }
   reporter.document(doc);
 }
 

@@ -23,7 +23,6 @@ const missionFlags = {
   fix: bool("fix", "Interactive remediation on failure (human output only; cannot combine with --json)"),
   nonInteractive: bool("non-interactive", "With --fix: print structured hints without prompts"),
   json: bool("json", "Emit structured JSON (alias for --format json). Incompatible with --fix."),
-  jsonOut: optionalString("json-out", "Write structured JSON payload to file (pipe-safe; no stdout JSON)"),
   format: optionalString("format", "Export format: text (default) | json | sarif | junit"),
   scanDepth: optionalString("scan-depth", "Max commits to scan for Planner [MSN-XXXX] stamp (default: 200, env: GANTRY_MSN_SCAN_DEPTH)"),
   export: optionalString("export", "After a pass with a run record, write the export envelope 2.0 over the record"),
