@@ -13,13 +13,13 @@ Layered layout for [`src/cli/`](../src/cli/). Agents locate this file via [`.git
 | Layer | Paths | Responsibility |
 |-------|--------|----------------|
 | **core** (package) | `packages/core/src/**` | pure domain: the path law (`PathLaw`, `judgePath`, `tightenPathLaw`), the import discipline (`Law`, `evaluateImportSite`, `ArchLaw`, `evaluateLayerImport`), the import scanner and specifier classifier, the run record and trusted-automation evaluators, the mission, contract and config types, the zod schemas, canonical JSON, exit and error codes | `zod`, `yaml`, `effect` (ADR-0064) |
-| **git** (package) | `packages/git/src/**` | the single git adapter (`gitRun`, staged index); imports core only |
+| **git** (package) | `packages/git/src/**` | the single git adapter (`GitService`, staged index) and the file and process services; imports core only |
 | **cage** (package) | `packages/cage/src/**` | the cage runtime: check, watch, session, suggest, push guard; imports core and git only |
 | **plane** (package) | `packages/plane/src/**` | the org plane: policy pointer, bundle and floor, ledger chain and append, cross-repository dependency checks, the export envelope; imports core and git only; identity, config and logging come in as parameters |
 | **CLI delivery** | `src/cli/index.ts`, `src/cli/effect-cli/**`, `src/cli/commands/**` | argv, stdin, exit codes, human output |
 | **Application** | `*orchestrator*.ts`, `commands/*` orchestration | compose domain steps into use-cases |
 | **Domain** | `mission-*.ts`, `trace.ts`, `triage-logic.ts`, `git-proof.ts`, `gate.ts`, `manifest.ts`, … | policy and pure rules |
-| **Infrastructure** | `git-repo.ts`, `git.ts`, `runtime-exec-process.ts` | git, subprocess, FS |
+| **Infrastructure** | `git-service.ts`, `proc-service.ts`, `fs-service.ts`, `runtime-exec-process.ts` | git, subprocess, FS |
 | **Governance surface** | `.githooks/`, `scripts/`, `.github/workflows/` | shell out to `gantry`; no duplicated policy |
 
 ```mermaid
@@ -72,4 +72,4 @@ OpenGantry contributors use the **full GXT stack** — see [`docs/DEVELOPMENT.md
 - `npm run validate` (build, tests, doctor, changed-code, MSN subjects)
 - Mission + Planner `[MSN-…]` commit when GXT or CLI behavior changes
 - `gantry verify --mission …` with matching `EXECUTOR_LOG.md` trace
-- No new duplicate git spawn helpers (use `gitRun` from [`git/git.ts`](../packages/git/src/git.ts))
+- No new git spawn helpers: git runs through `GitService` ([`git-service.ts`](../packages/git/src/git-service.ts))

@@ -2,8 +2,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Effect } from "effect";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { ProcService } from "#git/services.js";
 import type { ProbeHost } from "#core/admission-canary.js";
 import type { AdmissionPlatform } from "#core/schemas/admission-schema.js";
@@ -111,15 +109,11 @@ export const collectHostFactsEffect = (envPath = process.env.PATH ?? ""): Effect
     };
   });
 
-export function collectHostFacts(envPath = process.env.PATH ?? ""): ProbeHost {
-  return runBridgeSync(collectHostFactsEffect(envPath), bridgePlatform());
-}
-
 export const APPARMOR_HINT =
   "Ubuntu restricts unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns=1) and its stock bwrap profile strips capabilities from processes inside bwrap; see docs/guides/admission-probe.md for the one-time privileged setup. gantry changes no system setting.";
 
 /** What the full sandbox mechanism needs on this host; problems name each missing piece. */
-export function sandboxPrerequisite(host: ProbeHost = collectHostFacts()): SandboxPrerequisite {
+export function sandboxPrerequisite(host: ProbeHost): SandboxPrerequisite {
   const problems: string[] = [];
   if (process.platform !== "linux") problems.push(`${process.platform}: the probe runs the Linux bubblewrap sandbox only (owner decision Q8)`);
   else {

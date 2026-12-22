@@ -1,3 +1,4 @@
+import { getRepoRoot, gitOutput } from "./test-git.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
@@ -7,7 +8,6 @@ import os from "node:os";
 import path from "node:path";
 import { execSync, spawnSync } from "node:child_process";
 import { GIT_CONFIG_ALLOWED_SIGNERS, REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
-import { getRepoRoot, gitConfigGet } from "#git/git.js";
 import { discoverChangedMissions } from "#missions/mission-changed.js";
 import { ensurePlannerAllowedSignersFile } from "#missions/planner-signature.js";
 import { gitCommit, gitInitCommit, writeManifest } from "./test-fixtures.js";
@@ -124,5 +124,5 @@ test("ensurePlannerAllowedSignersFile: sets gpg.ssh.allowedSignersFile when pub 
   assert.equal(set.present, true);
   assert.equal(set.configured, true);
   assert.equal(set.path, REL_PLANNER_SIGNING_PUB);
-  assert.equal(gitConfigGet(dest, GIT_CONFIG_ALLOWED_SIGNERS), REL_PLANNER_SIGNING_PUB);
+  assert.equal(gitOutput(dest, ["config", "--get", GIT_CONFIG_ALLOWED_SIGNERS]).trim(), REL_PLANNER_SIGNING_PUB);
 });

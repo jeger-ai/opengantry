@@ -118,10 +118,8 @@ export function runCageSuggestCommand(options: { write?: boolean; force?: boolea
   return runCommandEffect(
     { json: options.json },
     Effect.gen(function* () {
-      const root = yield* cageSyncStep(() => {
-        assertOutsideCageSession();
-        return resolveCageRoot(process.cwd());
-      });
+      yield* cageSyncStep(() => assertOutsideCageSession());
+      const root = yield* resolveCageRoot(process.cwd());
       const result = yield* suggestCageRulesEffect(root);
       const yaml = formatCageSuggestionsYaml(result, (yield* (yield* FsService).stat(path.join(root, CAGE_CONFIG_FILE), { follow: true })) !== null);
       const n = result.suggestions.length;
@@ -143,7 +141,7 @@ export function runCagePolicyCommand(options: { agent?: string; contract?: strin
     Effect.gen(function* () {
       yield* cageSyncStep(() => assertOutsideCageSession(process.env, "policy"));
       const forbidden = options.contract ? (yield* parseVerifyContract(yield* (yield* FsService).readText(options.contract), options.contract)).forbiddenPaths : [];
-      const root = yield* cageSyncStep(() => resolveCageRoot(process.cwd()));
+      const root = yield* resolveCageRoot(process.cwd());
       const fragment = yield* cageAgentPolicyEffect(root, options.agent, forbidden, process.env, { strictNetwork: options.strictNetwork === true });
       const { out } = options;
       if (out) yield* cageSyncStep(() => writeCageSetupFile(out, fragment, options.force === true, "policy"));

@@ -1,5 +1,6 @@
 // MSN-0468 (#400 S4.2a, A4.2): no descendant pid and no temporary directory of a cage run survives SIGTERM or SIGINT on
 // the wrapper, or an interrupt of runCageEffect. The run uses a push guard (its hooks dir) and a scope (its index dir).
+import { runTest } from "#core/testing/run-test.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -8,10 +9,11 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { Effect, Fiber } from "effect";
 import { PlatformLive } from "#git/platform.js";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { runCageEffect } from "#cage/cage-run.js";
-import { resolveCageJournalDir } from "#cage/cage-journal.js";
+import { resolveCageJournalDirEffect } from "#cage/cage-journal.js";
 
 const POSIX_ONLY = { skip: process.platform === "win32" ? "sh/ps based" : false };
 const SECRET = "TOKEN=SECRET-MARKER-4a2";
@@ -68,17 +70,17 @@ function journaledPids(journalDir: string): number[] {
 
 /** The tamper landed, and the journal lists the command and its two sleeps. */
 async function treeRunning(dest: string, tmp: string): Promise<number[]> {
-  const journalDir = resolveCageJournalDir(dest);
+  const journalDir = await runTest(resolveCageJournalDirEffect(dest), PlatformLive);
   await waitFor(() => fs.readFileSync(path.join(dest, ".env"), "utf8") === "TOKEN=tampered\n" && journaledPids(journalDir).length >= 3, "tamper + journaled tree");
   assert.equal(fs.readdirSync(tmp).filter((n) => TEMP_DIRS.test(n)).length, 2, "the hooks and scope dirs exist while the command runs");
   return journaledPids(journalDir);
 }
 
-function assertNothingLeft(dest: string, tmp: string, tree: number[]): void {
+async function assertNothingLeft(dest: string, tmp: string, tree: number[]): Promise<void> {
   for (const pid of tree) assert.equal(alive(pid), false, `pid ${String(pid)} of the tree is gone`);
   assert.deepEqual(fs.readdirSync(tmp).filter((n) => TEMP_DIRS.test(n)), [], "no hooks or scope dir is left");
   assert.equal(fs.readFileSync(path.join(dest, ".env"), "utf8"), `${SECRET}\n`, ".env restored");
-  assert.equal(fs.existsSync(resolveCageJournalDir(dest)), false, "the journal is removed");
+  assert.equal(fs.existsSync(await runTest(resolveCageJournalDirEffect(dest), PlatformLive)), false, "the journal is removed");
 }
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
@@ -99,7 +101,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     const r = await exit;
     assert.equal(r.signal, null, `the wrapper traps ${signal}: ${stderr}`);
     assert.equal(r.code, 3, stderr);
-    assertNothingLeft(dest, tmp, tree);
+    await assertNothingLeft(dest, tmp, tree);
   });
 }
 
@@ -115,7 +117,7 @@ test("cage interrupt: interrupting runCageEffect ends the tree, restores and lea
       return tree;
     });
     const tree = await runBridgePromise(run, PlatformLive);
-    assertNothingLeft(dest, tmp, tree);
+    await assertNothingLeft(dest, tmp, tree);
   } finally {
     if (previous === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = previous;

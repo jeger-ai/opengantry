@@ -1,6 +1,6 @@
 // MSN-0451 (#400 S3.3a): buildVerifyResultPayload runs the Effect engine; the builders stay pure.
 import { Cause, Effect, Exit } from "effect";
-import type { FsService, GitService } from "#git/services.js";
+import type { FsService, GitService, ProcService } from "#git/services.js";
 import { runBreakGlassAuditFlow } from "../break-glass.js";
 import { toPosixRel } from "#core/posix-path.js";
 import type { Manifest } from "#core/manifest.js";
@@ -210,7 +210,7 @@ export function buildBreakGlassPayload(
   root: string,
   mission: ParsedMission,
   options: VerifyEvaluation,
-): Effect.Effect<VerifyResultPayload, never, GitService | FsService> {
+): Effect.Effect<VerifyResultPayload, never, GitService | FsService | ProcService> {
   return Effect.map(runBreakGlassAuditFlow(root, mission, options), (outcome) =>
     outcome.kind === "fail"
       ? initFailurePayload(outcome.error)

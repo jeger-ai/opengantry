@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { gitChildEnv } from "#git/git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { loadVerifyContract, mergeRepositoryLaw, parseVerifyContract, parseVerifyYaml } from "#verify/contract.js";
 
 const SECTION = [

@@ -59,4 +59,4 @@ Runtime dependencies: `effect` (for the types) and `sigstore` (loaded only for k
 
 Docs: [Verify a change without missions](https://opengantry.ai/docs/guides/verify-contract/) · contract design [ADR-0051](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0051-standalone-verify-contract.md) · keyless signatures [ADR-0055](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0055-keyless-verify-signatures.md).
 
-License: Apache-2.0. The bundle inlines `yaml` (ISC); its license is kept at the end of each bundle file.
+License: Apache-2.0. The bundle inlines `yaml` (ISC); its license is kept at the end of the bundle file that holds it.

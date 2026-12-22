@@ -1,3 +1,4 @@
+import { PlatformLive } from "#git/platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -6,22 +7,22 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
-import { runCageCheck } from "#cage/cage-check.js";
+import { runCageCheckEffect } from "#cage/cage-check.js";
 import { APPROVAL_SIGNATURE_NAMESPACE, approvalSignedMessage, parseDependencyApproval, sshSignatureSignedData } from "#core/dependency-approval.js";
 import { parseNpmLockfile, type NpmGraph } from "#core/dependency-graph.js";
 import { dependencyPolicyRevision } from "#core/dependency-policy.js";
-import { gitChildEnv } from "#git/git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { setBridgePlatformForTests } from "#git/bridge-platform.js";
 import { PlatformSyncWith } from "#git/testing/platform-test.js";
 import { checkMsnRange } from "#missions/ci-checks.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { discoverChangedMissions } from "#missions/mission-changed.js";
 import { discoverChangedMissionFiles } from "#missions/mission-verify/engine.js";
 import { evaluateTrustedAutomationCommit } from "#missions/trusted-automation.js";
 import { verifyLedgerChain } from "#plane/ledger-chain.js";
 import { runTest } from "#core/testing/run-test.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
-import { verifyBridge } from "#verify/live.js";
+import { verifyBridge } from "./verify-bridge.js";
 import { parseVerifyYaml } from "#verify/contract.js";
 import { runVerifyContract, type VerifyContractResult } from "#verify/run.js";
 import { runVerifyCheck } from "#verify/checks.js";
@@ -245,16 +246,16 @@ test("verify --contract: a failed read of the base verify.yaml is an error, not 
 
 // --- cage check rules at base ------------------------------------------------------------------------------------
 
-test("cage check: a failed read of the base manifest is an error, not a manifest without zones (MSN-0389)", () => {
+test("cage check: a failed read of the base manifest is an error, not a manifest without zones (MSN-0389)", async () => {
   const dest = tmp("og-trunc-cage-");
   git(dest, "init", "-q", "-b", "main");
   writeManifest(dest, { app: { trust_threshold: "Tier-2", tmvc_roots: ["src/"], forbidden_zones: ["infra/"] } });
   const base = commit(dest, { "infra/main.tf": "# infra\n", "README.md": "r\n" }, "base");
   commit(dest, { "infra/main.tf": "# changed\n" }, "edit a forbidden zone");
-  assert.equal(runCageCheck({ cwd: dest, base }).status, "violations");
+  assert.equal((await runTest(runCageCheckEffect({ cwd: dest, base }), bridgePlatform())).status, "violations");
 
   inject(has(".gitagent/foreman/MANIFEST.json"), "fail");
-  assert.throws(() => runCageCheck({ cwd: dest, base }), gitFailed("GXT_CAGE_CHECK_RULES_INVALID"));
+  await assert.rejects(async () => runTest(runCageCheckEffect({ cwd: dest, base }), bridgePlatform()), gitFailed("GXT_CAGE_CHECK_RULES_INVALID"));
 });
 
 // --- CI checks, trusted automation, mission discovery -------------------------------------------------------------
@@ -266,27 +267,27 @@ function appRepo(prefix: string): { dest: string; base: string } {
   return { dest, base: commit(dest, { "src/a.ts": "export const a = 1;\n" }, "base") };
 }
 
-test("ci msn-range: a failed commit listing fails the check instead of finding no commits (MSN-0389)", () => {
+test("ci msn-range: a failed commit listing fails the check instead of finding no commits (MSN-0389)", async () => {
   const { dest, base } = appRepo("og-trunc-msn-");
   const head = commit(dest, { "src/a.ts": "export const a = 2;\n" }, "feat: no mission");
-  assert.equal(runBridgeSync(checkMsnRange(dest, loadManifest(dest), base, head), bridgePlatform()).ok, false);
+  assert.equal(runBridgeSync(checkMsnRange(dest, await runTest(loadManifestEffect(dest), PlatformLive), base, head), bridgePlatform()).ok, false);
 
   inject(has("rev-list"), "fail");
-  assert.throws(() => runBridgeSync(checkMsnRange(dest, loadManifest(dest), base, head), bridgePlatform()), mentionsGit);
+  await assert.rejects(async () => runBridgeSync(checkMsnRange(dest, await runTest(loadManifestEffect(dest), PlatformLive), base, head), bridgePlatform()), mentionsGit);
 });
 
-test("trusted automation: a failed numstat is an error, not zero changed lines (MSN-0389)", () => {
+test("trusted automation: a failed numstat is an error, not zero changed lines (MSN-0389)", async () => {
   const BOT = "223556219+Copilot@users.noreply.github.com";
   const { dest } = appRepo("og-trunc-ta-");
   const rules = { trusted_automation: { rules: [{ id: "autofix", allowed_actors: [BOT], allowed_paths: ["src/**"], allowed_structural_changes: ["bounded_content"], max_net_loc: 5 }] } };
   commit(dest, { ".gitagent/config.json": JSON.stringify(rules) }, "policy");
   const head = commit(dest, { "src/a.ts": `export const a = 2;\n${"// padding\n".repeat(30)}` }, "fix: oversized autofix", BOT);
-  const honest = runBridgeSync(evaluateTrustedAutomationCommit(dest, loadManifest(dest), head), bridgePlatform());
+  const honest = runBridgeSync(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), head), bridgePlatform());
   assert.equal(honest.eligible, false);
   assert.match(honest.reason, /net_loc/);
 
   inject(has("--numstat"), "fail");
-  assert.throws(() => runBridgeSync(evaluateTrustedAutomationCommit(dest, loadManifest(dest), head), bridgePlatform()), mentionsGit);
+  await assert.rejects(async () => runBridgeSync(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), head), bridgePlatform()), mentionsGit);
 });
 
 test("mission discovery: a failed diff or log is an error, not 'no missions changed' (MSN-0389)", () => {

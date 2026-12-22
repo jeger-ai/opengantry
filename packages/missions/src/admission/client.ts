@@ -7,7 +7,6 @@ import fs from "node:fs";
 import type { Duplex } from "node:stream";
 import { Effect } from "effect";
 import { admissionDigest } from "#core/admission.js";
-import { runBridgePromise } from "#core/run-bridge.js";
 import { BrokerSocketLive } from "#git/broker-socket-live.js";
 import { BrokerSocket } from "#git/services.js";
 import type { RequestTemplate } from "./broker.js";
@@ -27,22 +26,21 @@ export function buildAdmissionRequest(template: RequestTemplate, resourceIdentit
 }
 
 /** Send one message (one JSON line) and read the one-line answer. */
-export function sendBrokerMessage(socketPath: string, message: unknown, timeoutMs = 30_000): Promise<unknown> {
-  return sendBrokerRaw(socketPath, `${JSON.stringify(message)}\n`, timeoutMs).then((text) => JSON.parse(text) as unknown);
-}
+export const sendBrokerMessage = (socketPath: string, message: unknown, timeoutMs = 30_000): Effect.Effect<unknown, Error> =>
+  Effect.map(sendBrokerRaw(socketPath, `${JSON.stringify(message)}\n`, timeoutMs), (text) => JSON.parse(text) as unknown);
 
 /**
  * Send raw bytes (tests send malformed and oversized input) and return the raw answer. The connection is scoped (S2.6):
- * it is destroyed when the exchange ends, answered, failed or timed out. A connect failure rejects with SocketFailed,
- * whose message is node's.
+ * it is destroyed when the exchange ends, answered, failed, timed out or interrupted. A connect failure fails with
+ * SocketFailed, whose message is node's.
  */
-export function sendBrokerRaw(socketPath: string, payload: string | Buffer, timeoutMs = 30_000): Promise<string> {
+export function sendBrokerRaw(socketPath: string, payload: string | Buffer, timeoutMs = 30_000): Effect.Effect<string, Error> {
   const exchangeScoped = Effect.gen(function* () {
     const socket = yield* (yield* BrokerSocket).connect(socketPath);
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broker that does not answer fails with its own error, as the timer did
     return yield* Effect.timeoutOrElse(exchange(socket, payload), { duration: timeoutMs, orElse: () => Effect.fail(new Error("broker did not answer in time")) });
   });
-  return runBridgePromise(Effect.scoped(exchangeScoped), BrokerSocketLive);
+  return Effect.provide(Effect.scoped(exchangeScoped), BrokerSocketLive);
 }
 
 /** Write the payload, then read until the broker closes the connection. */

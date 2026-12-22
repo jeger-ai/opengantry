@@ -4,8 +4,6 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { parseManifestSource, type Manifest } from "#core/manifest.js";
 import { refusal, type Refusal } from "#core/refusal.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { readLawFileAtEffect } from "#git/repo-text.js";
 import type { FsError, FsService } from "#git/services.js";
 
@@ -26,13 +24,4 @@ export function loadManifestEffect(root: string): Effect.Effect<Manifest, FsErro
     }
     return yield* Effect.sync(() => parseManifestSource(source));
   });
-}
-
-/** The sync forms stay for unported callers until S5/S6 (owner decision, MSN-0461). */
-export function manifestExists(root: string): boolean {
-  return runBridgeSync(manifestExistsEffect(root), bridgePlatform());
-}
-
-export function loadManifest(root: string): Manifest {
-  return runBridgeSync(loadManifestEffect(root), bridgePlatform());
 }

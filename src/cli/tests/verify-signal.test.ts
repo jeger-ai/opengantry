@@ -7,7 +7,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { gitInitCommit, writeMiniGantryMission, writeMiniGantryRepo } from "./test-fixtures.js";
 import { PLANNER_EMAIL } from "./test-shared.js";
 

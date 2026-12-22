@@ -12,7 +12,7 @@ import { expectRefusal, runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
 import type { PolicyConfigFloor } from "#plane/policy-types.js";
 import { REL_POLICY_POINTER_JSON } from "#core/constants.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { gitInitCommit } from "./test-fixtures.js";
 import { PLANNER_EMAIL } from "./test-shared.js";
 import { sampleOrgPolicyYaml } from "./test-org-fixtures.js";

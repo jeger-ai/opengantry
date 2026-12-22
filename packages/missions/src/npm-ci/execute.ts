@@ -1,7 +1,6 @@
 import { admissionDigest } from "#core/admission.js";
 import path from "node:path";
 import { Effect, Semaphore } from "effect";
-import { runBridgePromise } from "#core/run-bridge.js";
 import { PlatformLive } from "#git/platform.js";
 import { FsFailed, type FsError, FsService, type GitService, ProcBroken, ProcService } from "#git/services.js";
 import { parseNpmLockfile, type NpmGraph, type NpmGraphNode } from "#core/dependency-graph.js";
@@ -322,5 +321,5 @@ function brokerInstall(base: string, resource: unknown) {
 if (import.meta.main) {
   const [base, identity] = process.argv.slice(2);
   if (!base || !identity) throw new Error("missing broker input");
-  process.stdout.write(JSON.stringify(await runBridgePromise(brokerInstall(base, JSON.parse(identity)), PlatformLive)));
+  process.stdout.write(JSON.stringify(await Effect.runPromise(Effect.provide(brokerInstall(base, JSON.parse(identity)), PlatformLive))));
 }

@@ -1,3 +1,4 @@
+import { runTest } from "#core/testing/run-test.js";
 import { Effect } from "effect";
 import { PlatformLive } from "#git/platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
@@ -18,8 +19,8 @@ import path from "node:path";
 import { buildAdmissionRequest } from "#missions/admission/client.js";
 import { GitHubActionsOidcCredentialProvider, GitHubAppCredentialProvider, isHostCredentialRefusal, SecretToken } from "#missions/admission/host-credentials.js";
 import { canonicalRemoteUrl, branchMatches, hostConfigSchema } from "#missions/admission/host-config.js";
-import { BrokerSetupError, loadHostBrokers, startBroker } from "#missions/admission/serve.js";
-import { CONTRACT_DIGEST, journalTrail, openBroker, template } from "./fixtures.js";
+import { BrokerSetupError, loadHostBrokers } from "#missions/admission/serve.js";
+import { CONTRACT_DIGEST, journalTrail, openBroker, template, runningBroker } from "./fixtures.js";
 import {
   CANONICAL_REMOTE,
   FakeGitHub,
@@ -678,16 +679,16 @@ test("the host configuration loads at start; a key with loose permissions refuse
   const pem = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs1", format: "pem" }).toString();
   fs.writeFileSync(path.join(stateRoot, "github-app.pem"), pem, { mode: 0o644 });
   fs.chmodSync(path.join(stateRoot, "github-app.pem"), 0o644);
-  assert.throws(() => loadHostBrokers(file, stateRoot), (e: unknown) => e instanceof BrokerSetupError && e.code === "config" && /0600/.test(e.message));
+  await assert.rejects(async () => runTest(loadHostBrokers(file, stateRoot), PlatformLive), (e: unknown) => e instanceof BrokerSetupError && e.code === "config" && /0600/.test(e.message));
   fs.chmodSync(path.join(stateRoot, "github-app.pem"), 0o600);
-  const ctx = loadHostBrokers(file, stateRoot);
+  const ctx = await runTest(loadHostBrokers(file, stateRoot), PlatformLive);
   assert.equal(ctx.credentials.kind, "github-app");
   assert.equal(ctx.config.github.repository, REPOSITORY);
   fs.chmodSync(file, 0o666);
-  assert.throws(() => loadHostBrokers(file, stateRoot), (e: unknown) => e instanceof BrokerSetupError && e.code === "config");
+  await assert.rejects(async () => runTest(loadHostBrokers(file, stateRoot), PlatformLive), (e: unknown) => e instanceof BrokerSetupError && e.code === "config");
   fs.chmodSync(file, 0o600);
   fs.writeFileSync(file, `${JSON.stringify({ schema: "opengantry.admission-host.v1", github: { ...hostConfig().github, apiBaseUrl: "http://api.example.com" } })}\n`);
-  assert.throws(() => loadHostBrokers(file, stateRoot), (e: unknown) => e instanceof BrokerSetupError && /https/.test(e.message));
+  await assert.rejects(async () => runTest(loadHostBrokers(file, stateRoot), PlatformLive), (e: unknown) => e instanceof BrokerSetupError && /https/.test(e.message));
 });
 
 test("remote URLs canonicalize to one form; credentials, other schemes and plain http off loopback are refused", () => {
@@ -724,9 +725,9 @@ function serveOptions(root: string, outside: string) {
 
 /** startBroker must refuse with a config error matching `re`; a broker that starts anyway is closed, then the test fails. */
 async function assertServeRefused(opts: ReturnType<typeof serveOptions>, re: RegExp): Promise<void> {
-  let started: Awaited<ReturnType<typeof startBroker>>;
+  let started: Awaited<ReturnType<typeof runningBroker>>;
   try {
-    started = await startBroker(opts);
+    started = await runningBroker(opts);
   } catch (e) {
     assert.ok(e instanceof BrokerSetupError && e.code === "config" && re.test(e.message), String(e));
     return;
@@ -746,7 +747,7 @@ function linkedWorktree(): { main: HostRepo; linked: string } {
 test("serve: the git dir is resolved without git and must belong to the work tree; a rewritten .git file refuses the broker", async () => {
   const { main, linked } = linkedWorktree();
   // A normal linked worktree starts, pinned to its own worktree entry.
-  const ok = await startBroker(serveOptions(linked, main.outside));
+  const ok = await runningBroker(serveOptions(linked, main.outside));
   try {
     assert.equal(ok.plan.gitDir, path.join(main.root, ".git", "worktrees", "wt"));
   } finally {
@@ -769,7 +770,7 @@ test("serve: the git dir is resolved without git and must belong to the work tre
   fs.symlinkSync(path.join(main.root, ".git", "worktrees", "wt"), dotGit);
   await assertServeRefused(serveOptions(linked, main.outside), /neither a directory nor a regular file/);
   // A plain (non-linked) repository still starts on its own .git directory.
-  const plain = await startBroker(serveOptions(main.root, main.outside));
+  const plain = await runningBroker(serveOptions(main.root, main.outside));
   try {
     assert.equal(plain.plan.gitDir, path.join(main.root, ".git"));
   } finally {

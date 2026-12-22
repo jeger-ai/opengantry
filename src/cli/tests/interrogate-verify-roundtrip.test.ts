@@ -10,10 +10,10 @@ import path from "node:path";
 import { execSync } from "node:child_process";
 import { runLegislate } from "../flows/legislate.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { stableFindingId } from "#core/interrogation.js";
 import { runInterrogate } from "#missions/interrogate/run.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { parseMissionFile } from "#missions/mission/parser.js";
 import { evaluateInterrogationPhase } from "#missions/mission-verify/interrogation.js";
 import { copyMissionSchema } from "./test-fixtures.js";
@@ -38,7 +38,7 @@ function scaffoldGantryLegislateRepo(): string {
 }
 
 async function legislateWithEchoOkAnswer(dest: string, msnId: string): Promise<string> {
-  const manifest = loadManifest(dest);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   const gate = "echo OK";
   const halt = runBridgeSync(runInterrogate({
     root: dest,
@@ -108,7 +108,7 @@ test("interrogation tamper: verify fails GXT_INTERROGATION_MISMATCH when answer 
       "utf8",
     );
     const mission = runBridgeSync(parseMissionFile(dest, missionRel), bridgePlatform());
-    const manifest = loadManifest(dest);
+    const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
     const outcome = runBridgeSync(evaluateInterrogationPhase({
       root: dest,
       manifest,

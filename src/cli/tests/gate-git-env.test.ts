@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { GIT_REPO_LOCATION_ENV, gitChildEnv, withoutGitRepoEnv } from "#git/git.js";
+import { GIT_REPO_LOCATION_ENV, gitChildEnv, withoutGitRepoEnv } from "#git/git-env.js";
 import { runGate } from "#missions/gate.js";
 import { spawnGateStreaming } from "#missions/gate-adapters/spawn-stream-core.js";
 

@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { FsService, GitService } from "#git/services.js";
+import type { FsService, GitService, ProcService } from "#git/services.js";
 import type { VerifyPhaseResult, VerifyPhaseSuccess } from "#missions/mission-verify/engine.js";
 import { CLI_VERSION } from "../version.gen.js";
 import type { ResolvedMissionArg } from "./mission-arg.js";
@@ -81,7 +81,7 @@ export type VerifyRun =
   | { ok: true; result: VerifyPhaseSuccess }
   | { ok: false; result: VerifyPhaseFailure; failure: VerifyFailure; persisted: VerifyFailedPayload };
 
-export function presentBreakGlassJson(ctx: VerifyPresentContext): Effect.Effect<VerifyPresentResult, never, GitService | FsService> {
+export function presentBreakGlassJson(ctx: VerifyPresentContext): Effect.Effect<VerifyPresentResult, never, GitService | FsService | ProcService> {
   return Effect.gen(function* () {
     const payload = yield* buildBreakGlassPayload(ctx.root, ctx.mission, ctx.options);
     yield* emitVerifyDocument(payload, ctx.options, ctx.reporter, { root: ctx.root });
@@ -89,7 +89,7 @@ export function presentBreakGlassJson(ctx: VerifyPresentContext): Effect.Effect<
   });
 }
 
-export function presentBreakGlassHuman(ctx: VerifyPresentContext): Effect.Effect<VerifyPresentResult, never, GitService | FsService> {
+export function presentBreakGlassHuman(ctx: VerifyPresentContext): Effect.Effect<VerifyPresentResult, never, GitService | FsService | ProcService> {
   return Effect.gen(function* () {
     const reporter = ctx.reporter;
     const outcome = yield* runBreakGlassAuditFlow(ctx.root, ctx.mission, ctx.options);

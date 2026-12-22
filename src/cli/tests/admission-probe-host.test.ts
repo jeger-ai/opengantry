@@ -4,17 +4,20 @@
  * reason, never passed. Where the bwrap nested user namespace is refused (Ubuntu's AppArmor restriction), the probe
  * must refuse in policy mode; the diagnostic run then exercises every canary for real and must prove nothing.
  */
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { CANARY_TECHNIQUES, type BrokerVerdict, type FamilyVerdict, type ProbeRecord } from "#core/admission-canary.js";
 import { checkCapabilityReport } from "#core/admission-capabilities.js";
 import type { AdmissionCapabilityReport } from "#core/schemas/admission-schema.js";
-import { collectHostFacts } from "#cage/sandbox-probe/host.js";
+import { collectHostFactsEffect } from "#cage/sandbox-probe/host.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
 const onPath = (cmd: string): boolean => (process.env.PATH ?? "").split(path.delimiter).some((d) => d !== "" && fs.existsSync(path.join(d, cmd)));
@@ -33,7 +36,7 @@ function skipReason(): string | null {
 }
 
 const SKIP = skipReason();
-const host = SKIP === null ? collectHostFacts() : null;
+const host = SKIP === null ? await runTest(collectHostFactsEffect(), PlatformLive) : null;
 const opts = { skip: SKIP ?? false, timeout: 600_000 };
 
 interface ProbeJson {

@@ -1,5 +1,8 @@
 // MSN-0470 (#400 S4.3a, A4.3): no temporary directory of a cage watch survives SIGTERM or SIGINT on the watch process,
 // or an interrupt of runCageWatchEffect; the pending change is restored and the journal removed, as Ctrl-C does.
+import { EFFECT_IMPORTS } from "./test-shared.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -9,10 +12,11 @@ import { EventEmitter } from "node:events";
 import { spawn, spawnSync } from "node:child_process";
 import { Effect, Fiber } from "effect";
 import { CagePlatformLive } from "#git/platform.js";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { runCageWatchEffect } from "#cage/cage-watch-run.js";
-import { resolveCageJournalDir } from "#cage/cage-journal.js";
+import { resolveCageJournalDirEffect } from "#cage/cage-journal.js";
 
 const POSIX_ONLY = { skip: process.platform === "win32" ? "signal based" : false };
 const SECRET = "TOKEN=SECRET-MARKER-7c1";
@@ -39,10 +43,10 @@ function fixture(prefix: string): { dest: string; tmp: string } {
   return { dest, tmp };
 }
 
-function assertNothingLeft(dest: string, tmp: string): void {
+async function assertNothingLeft(dest: string, tmp: string): Promise<void> {
   assert.deepEqual(fs.readdirSync(tmp).filter((n) => SCOPE_DIR.test(n)), [], "no scope dir is left");
   assert.equal(fs.readFileSync(path.join(dest, ".env"), "utf8"), `${SECRET}\n`, ".env restored");
-  assert.equal(fs.existsSync(resolveCageJournalDir(dest)), false, "the journal is removed");
+  assert.equal(fs.existsSync(await runTest(resolveCageJournalDirEffect(dest), PlatformLive)), false, "the journal is removed");
 }
 
 /** A fake raw-mode terminal; the watch tampers `.env` once it starts and reports the prompt through `onPrompt`. */
@@ -62,13 +66,14 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     const script = `
       import { EventEmitter } from "node:events";
       import fs from "node:fs";
-      import { runCageWatch } from ${JSON.stringify(mod)};
+      ${EFFECT_IMPORTS}
+      import { runCageWatchEffect } from ${JSON.stringify(mod)};
       const input = Object.assign(new EventEmitter(), { isTTY: true, setRawMode() {}, resume() {}, pause() {} });
-      const report = await runCageWatch({ cwd: ${JSON.stringify(dest)}, input, allowOnly: ["src"], watchIntervalMs: 30, notify: false, bell() {},
+      const report = await runTest(runCageWatchEffect({ cwd: ${JSON.stringify(dest)}, input, allowOnly: ["src"], watchIntervalMs: 30, notify: false, bell() {},
         say(line) {
           if (line.includes("watching")) fs.writeFileSync(".env", "TOKEN=tampered\\n");
           if (line.includes(".env changed")) process.stdout.write("PROMPTED\\n");
-        } });
+        } }), CagePlatformLive);
       process.stdout.write(JSON.stringify({ trapped: report.trapped_signal, outcomes: report.decisions.map((d) => d.outcome) }) + "\\n");`;
     const child = spawn(process.execPath, ["--input-type=module", "-e", script], { cwd: dest, env: { ...gitChildEnv(), TMPDIR: tmp }, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
@@ -86,7 +91,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     assert.equal(await exit, 0, stderr);
     const report = JSON.parse(stdout.trim().split("\n").at(-1)!) as { trapped: string; outcomes: string[] };
     assert.deepEqual(report, { trapped: signal, outcomes: ["rejected"] });
-    assertNothingLeft(dest, tmp);
+    await assertNothingLeft(dest, tmp);
   });
 }
 
@@ -103,7 +108,7 @@ test("cage watch interrupt: interrupting runCageWatchEffect restores, removes th
       yield* Fiber.interrupt(fiber);
     });
     await runBridgePromise(run, CagePlatformLive);
-    assertNothingLeft(dest, tmp);
+    await assertNothingLeft(dest, tmp);
   } finally {
     if (previous === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = previous;

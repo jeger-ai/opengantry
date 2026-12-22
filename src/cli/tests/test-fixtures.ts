@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { execSync, spawnSync } from "node:child_process";
-import { gitChildEnv } from "#git/git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import type { InterrogationRow } from "#core/interrogation.js";
 import { interrogationSha256, stableFindingId } from "#core/interrogation.js";
 import type { ParsedMission } from "#core/mission-types.js";

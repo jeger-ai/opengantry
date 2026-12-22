@@ -9,7 +9,7 @@ import path from "node:path";
 import { after, afterEach, test } from "node:test";
 import { Cause, Effect, Exit } from "effect";
 import { setBridgePlatformForTests } from "../src/bridge-platform.js";
-import { gitBlobAt, gitOutput, gitRun } from "../src/git.js";
+import { PlatformSyncLive } from "../src/platform.js";
 import { GitService } from "../src/services.js";
 import { PlatformSyncWith } from "../src/testing/platform-test.js";
 
@@ -49,15 +49,8 @@ test("GitService.output: the cut read is a failure with the caller's code; blobA
   assert.ok(Exit.isSuccess(unrelated) && /^[0-9a-f]{40}\n$/.test(unrelated.value));
 });
 
-test("the bridges: gitRun, gitOutput and gitBlobAt answer the cut read as 4.x did", () => {
-  setBridgePlatformForTests(cutLsFiles);
-  const r = gitRun(repo, ["ls-files", "--cached"]);
-  assert.deepEqual([r.ok, r.stdout, r.status], [false, "", null]);
-  assert.match(r.stderr, /ENOBUFS/);
-  assert.throws(() => gitOutput(repo, ["ls-files"], { code: "GXT_VERIFY_GIT_FAILED" }), (e: unknown) => (e as { gxtCode?: string }).gxtCode === "GXT_VERIFY_GIT_FAILED" && (e as { exitCode?: number }).exitCode === 2 && /git ls-files failed: spawnSync git ENOBUFS/.test((e as Error).message));
-  assert.throws(() => gitOutput(repo, ["ls-files"]), (e: unknown) => e instanceof Error && !("code" in e) && /failed: spawnSync git ENOBUFS/.test(e.message));
-  const blob = gitBlobAt(repo, "HEAD", "f1.txt");
-  assert.equal(blob.ok, false, "a cut ls-tree listing is never 'absent'");
-  setBridgePlatformForTests(null);
-  assert.deepEqual(gitBlobAt(repo, "HEAD", "f1.txt"), { ok: true, text: "x\n" });
+test("GitService.blobAt: a cut listing is never absent; the whole one gives the text", () => {
+  const blob = Effect.flatMap(Effect.service(GitService), (g) => g.blobAt(repo, "HEAD", "f1.txt"));
+  assert.ok(Exit.isFailure(exitOf(blob)));
+  assert.equal(Effect.runSync(Effect.provide(blob, PlatformSyncLive)), "x\n");
 });

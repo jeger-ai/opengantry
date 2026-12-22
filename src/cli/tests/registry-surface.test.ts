@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { gantryCommand } from "../effect-cli/root.js";
 import { listGxtTools } from "../mcp/mcp-tools-register.js";
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 
 // The packages promise `engines.node`; a runtime dependency that needs a later Node breaks that promise for every
 // install on an earlier supported version (EBADENGINE warnings, or a failed install under engine-strict). MSN-0352:

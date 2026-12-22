@@ -1,18 +1,22 @@
+import { runTest } from "#core/testing/run-test.js";
+import { CagePlatformLive } from "#git/platform.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
-import { runCage } from "#cage/cage-run.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
+import { runCageEffect } from "#cage/cage-run.js";
 import { loadCageConfig } from "#cage/cage-config.js";
 import {
   CAGE_SESSION_ENV,
   CAGE_SUGGESTED_FILE,
   assertOutsideCageSession,
   formatCageSuggestionsYaml,
-  suggestCageRules,
+  suggestCageRulesEffect,
 } from "#cage/cage-suggest.js";
 import { listGxtTools } from "../mcp/mcp-tools-register.js";
 import { normalizeArgv } from "../effect-cli/argv.js";
@@ -111,15 +115,15 @@ test("cage suggest: a gantry cage subcommand; cage -- suggest and the standalone
   assert.ok(fs.existsSync(path.join(dest, "wrapped-ran.txt")), "gantry-cage -- suggest runs the command named suggest");
 });
 
-test("cage suggest: static anchors with reasons, sorted, skipping covered paths and build trees; parses as .cage.yaml (MSN-0240 DoD 2)", () => {
+test("cage suggest: static anchors with reasons, sorted, skipping covered paths and build trees; parses as .cage.yaml (MSN-0240 DoD 2)", async () => {
   const dest = makeAnchoredRepo("og-cage-suggest-heur-");
-  const result = suggestCageRules(dest);
+  const result = await runTest(suggestCageRulesEffect(dest), PlatformLive);
   assert.deepEqual(result.suggestions.map((s) => [s.kind, s.value, s.category]), EXPECTED);
   for (const s of result.suggestions) {
     assert.equal(s.mode, "revert");
     assert.ok(s.reason.length > 0, s.value);
   }
-  assert.deepEqual(suggestCageRules(dest), result, "deterministic");
+  assert.deepEqual(await runTest(suggestCageRulesEffect(dest), PlatformLive), result, "deterministic");
 
   const yaml = formatCageSuggestionsYaml(result, false);
   const check = fs.mkdtempSync(path.join(os.tmpdir(), "og-cage-suggest-parse-"));
@@ -128,7 +132,7 @@ test("cage suggest: static anchors with reasons, sorted, skipping covered paths 
   assert.deepEqual(loaded.entries, result.suggestions.map((s) => ({ kind: s.kind, value: s.value, mode: s.mode })));
 
   fs.writeFileSync(path.join(dest, ".cage.yaml"), 'protect:\n  - path: deploy/k8s\n  - glob: "**/*.pem"\n');
-  const covered = suggestCageRules(dest);
+  const covered = await runTest(suggestCageRulesEffect(dest), PlatformLive);
   const values = covered.suggestions.map((s) => s.value);
   assert.ok(!values.includes("deploy/k8s") && !values.includes("**/*.pem"), "existing .cage.yaml entries are not proposed again");
   assert.equal(covered.already_covered, 2);
@@ -159,7 +163,7 @@ test("cage suggest: proposal only; --write creates .cage.yaml.suggested, never .
   assert.equal(parsed.written, null);
 
   fs.writeFileSync(suggested, "relax: [everything]\n");
-  const report = await runCage({ cwd: dest, watch: false, command: [process.execPath, "-e", ""] });
+  const report = await runTest(runCageEffect({ cwd: dest, watch: false, command: [process.execPath, "-e", ""] }), CagePlatformLive);
   assert.deepEqual(report.cage_config, { present: false, entries: 0, committed: null }, "cage never loads the proposal");
   assert.equal(report.status, "ok");
 });
@@ -179,7 +183,7 @@ test("cage suggest: cage marks its session and suggest refuses to run inside it 
     const r = spawnSync(process.execPath, [${JSON.stringify(CLI)}, "cage", "suggest", "--write"], { encoding: "utf8" });
     fs.writeFileSync("probe-suggest.txt", String(r.status) + "\\n" + r.stderr);
   `;
-  await runCage({ cwd: dest, watch: false, command: [process.execPath, "-e", script] });
+  await runTest(runCageEffect({ cwd: dest, watch: false, command: [process.execPath, "-e", script] }), CagePlatformLive);
   assert.equal(fs.readFileSync(path.join(dest, "probe-env.txt"), "utf8"), "1");
   const [status, ...stderr] = fs.readFileSync(path.join(dest, "probe-suggest.txt"), "utf8").split("\n");
   assert.equal(status, "2");
@@ -219,13 +223,13 @@ test("cage: warns when .cage.yaml is untracked or uncommitted; the report says c
   assert.ok(!r.stderr.includes(warning), "no warning outside git");
 });
 
-test("cage suggest: proposes committed git hook config unless it is the active hooks path (MSN-0242 DoD 1, DoD 2)", () => {
+test("cage suggest: proposes committed git hook config unless it is the active hooks path (MSN-0242 DoD 1, DoD 2)", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-cage-suggest-hooks-"));
   git(dest, ["init", "-q"]);
   for (const rel of [".githooks/pre-push", ".husky/pre-commit", ".pre-commit-config.yaml", "lefthook.yml", "tools/lefthook.yaml", ".lefthook.yml"]) {
     touch(dest, rel);
   }
-  const result = suggestCageRules(dest);
+  const result = await runTest(suggestCageRulesEffect(dest), PlatformLive);
   assert.deepEqual(
     result.suggestions.map((s) => [s.kind, s.value, s.category]),
     [
@@ -241,7 +245,7 @@ test("cage suggest: proposes committed git hook config unless it is the active h
   assert.equal(result.already_covered, 0);
 
   git(dest, ["config", "core.hooksPath", ".githooks"]);
-  const active = suggestCageRules(dest);
+  const active = await runTest(suggestCageRulesEffect(dest), PlatformLive);
   assert.ok(!active.suggestions.some((s) => s.value === ".githooks"), "the active hooks path is already git_control");
   assert.equal(active.already_covered, 1);
   assert.equal(active.suggestions.length, 5);

@@ -13,7 +13,7 @@ import type { OrgPolicyFail } from "#plane/policy-resolve.js";
 import { loadPolicyPointer, resolveOrgPolicy } from "#plane/policy-resolve.js";
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { writeOrgPolicyRepo } from "./test-org-fixtures.js";
 import { REL_POLICY_POINTER_JSON } from "#core/constants.js";
 

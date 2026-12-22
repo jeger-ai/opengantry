@@ -1,3 +1,4 @@
+import { getRepoRoot, gitRun } from "./test-git.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -6,7 +7,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { getRepoRoot, gitRun } from "#git/git.js";
 import { checkMissionDependency } from "#plane/deps-resolve.js";
 import { depsRefForRepo } from "#plane/deps-slug.js";
 import { buildLedgerEntry, genesisPrevHash, type ReceiptLedgerPayload } from "#plane/ledger-entry.js";

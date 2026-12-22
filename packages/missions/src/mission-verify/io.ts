@@ -1,7 +1,5 @@
 // MSN-0451 (#400 S3.3a): the services mission verify runs over. MSN-0464 (#400 S3.7d) removed the `unported` adapter.
-import { Effect, Layer } from "effect";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { ProcLive } from "#git/platform.js";
+import { Effect } from "effect";
 import type { Refusal } from "#core/refusal.js";
 import { type FsError, FsService, GitService, type ProcBroken, type ProcService } from "#git/services.js";
 
@@ -31,12 +29,4 @@ export function present(p: string): Effect.Effect<boolean, FsError, FsService> {
 /** The errno code of a file error (as `err.code` read in 4.x), else its message. */
 export function errnoOf(e: { message: string }): string {
   return /^(E[A-Z]+)\b/.exec(e.message)?.[1] ?? e.message;
-}
-
-/**
- * The layer an unported caller runs the verify engine over (MSN-0452): the bridge platform (a test may swap it, for git
- * faults) with the asynchronous ProcService, which the gate's spawnScoped needs. Run it with runBridgePromise.
- */
-export function missionVerifyBridge(): Layer.Layer<MissionVerifyEnv> {
-  return Layer.merge(bridgePlatform(), ProcLive);
 }

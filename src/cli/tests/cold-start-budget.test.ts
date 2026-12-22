@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 
 /**
  * MSN-0413 (#400 S1.2b, A1.5): the owner-signed budgets of ADR-0064 are enforced. scripts/size-budget-check.mjs runs in

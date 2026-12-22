@@ -6,6 +6,7 @@ import { build } from "esbuild";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { appendYamlLicense } from "./yaml-license.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
@@ -21,7 +22,8 @@ for (const required of [join(repoRoot, "src", "cli", "version.gen.ts"), join(rep
 // dist/ is rebuilt from scratch: the package publishes all of it, so nothing from an older layout may survive.
 rmSync(dist, { recursive: true, force: true });
 
-await build({
+const built = await build({
+  metafile: true,
   entryPoints: { cli: join(repoRoot, "src", "cli", "verify-bin.ts"), index: join(repoRoot, "src", "cli", "verify-lib.ts") },
   outdir: dist,
   bundle: true,
@@ -39,22 +41,16 @@ await build({
   keepNames: true,
   legalComments: "eof",
   logLevel: "warning",
-  // yaml (ISC) carries no legal comment of its own, so its
-  // license travels in a footer.
-  footer: {
-    js: [
-      `/*! Inlined: yaml, ISC license.\n${readFileSync(join(repoRoot, "node_modules", "yaml", "LICENSE"), "utf8").trim()}\n*/`,
-    ].join("\n"),
-  },
   banner: {
     js: [
       "// @jeger-ai/opengantry-verify — bundled from github.com/jeger-ai/opengantry src/cli and packages/ (Apache-2.0).",
-      "// Inlined third-party modules keep their license notices at the end of this file.",
+      "// An inlined third-party module keeps its license notice at the end of the file that holds it.",
       "import { createRequire as __verifyCreateRequire } from 'node:module';",
       "const require = __verifyCreateRequire(import.meta.url);",
     ].join("\n"),
   },
 });
+appendYamlLicense(built.metafile, process.cwd(), repoRoot);
 chmodSync(join(dist, "cli.js"), 0o755);
 
 // Types: the entry's declarations as dist/index.d.ts, and the package declarations it reaches under dist/types/,

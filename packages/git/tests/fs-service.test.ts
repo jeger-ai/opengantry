@@ -4,24 +4,23 @@
 // - A2.4: after an interrupt, nothing is left: no temp directory, no lock file, no temp file.
 // Also the S2.2 ports: receipt-signing keeps its temp files in one scoped 0700 directory, and repo-text reads a path
 // under a file as absent, as existsSync did.
+import { runTest } from "#core/testing/run-test.js";
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { after, afterEach, describe, test } from "node:test";
+import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { Cause, Effect, Exit, Fiber, type Layer } from "effect";
-import { setBridgePlatformForTests } from "../src/bridge-platform.js";
 import { PlatformLive, PlatformSyncLive } from "../src/platform.js";
-import { verifySignatureWithAllowedSigners } from "../src/receipt-signing.js";
-import { workingTreeReader } from "../src/repo-text.js";
+import { verifySignatureWithAllowedSignersEffect } from "../src/receipt-signing.js";
+import { readLawFileAtEffect } from "../src/repo-text.js";
 import { FsService, type Platform } from "../src/services.js";
 import { PlatformSyncWith } from "../src/testing/platform-test.js";
 
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "gantry-fs-service-")));
 after(() => rmSync(tmp, { recursive: true, force: true }));
-afterEach(() => setBridgePlatformForTests(null));
 
 const FS_SERVICE_JS = fileURLToPath(new URL("../src/fs-service.js", import.meta.url));
 const PLATFORM_JS = fileURLToPath(new URL("../src/platform.js", import.meta.url));
@@ -156,77 +155,68 @@ test("A2.4 on PlatformLive: a writeAtomic interrupted in flight leaves the targe
   assert.deepEqual(tempFiles(dir), []);
 });
 
-test("receipt-signing: the signature file sits in a 0700 scoped directory that is gone afterwards", () => {
+test("receipt-signing: the signature file sits in a 0700 scoped directory that is gone afterwards", async () => {
   const seen: string[] = [];
-  setBridgePlatformForTests(
-    PlatformSyncWith((command: string, args: string[], options: SpawnSyncOptions) => {
-      const sig = args[args.indexOf("-s") + 1] ?? "";
-      if (command === "ssh-keygen" && args.includes("find-principals")) {
-        seen.push(sig);
-        assert.equal(readFileSync(sig, "base64"), Buffer.from("sig").toString("base64"));
-        assert.equal(statSync(path.dirname(sig)).mode & 0o777, 0o700);
-        return { pid: 0, output: [], stdout: "", stderr: "", status: 1, signal: null };
-      }
-      return spawnSync(command, args, options);
-    }),
-  );
-  const v = verifySignatureWithAllowedSigners("m", { kind: "ssh", signature_b64: Buffer.from("sig").toString("base64") }, path.join(tmp, "signers"));
+  const faulty = PlatformSyncWith((command: string, args: string[], options: SpawnSyncOptions) => {
+    const sig = args[args.indexOf("-s") + 1] ?? "";
+    if (command === "ssh-keygen" && args.includes("find-principals")) {
+      seen.push(sig);
+      assert.equal(readFileSync(sig, "base64"), Buffer.from("sig").toString("base64"));
+      assert.equal(statSync(path.dirname(sig)).mode & 0o777, 0o700);
+      return { pid: 0, output: [], stdout: "", stderr: "", status: 1, signal: null };
+    }
+    return spawnSync(command, args, options);
+  });
+  const v = await runTest(verifySignatureWithAllowedSignersEffect("m", { kind: "ssh", signature_b64: Buffer.from("sig").toString("base64") }, path.join(tmp, "signers")), faulty);
   assert.deepEqual(v, { status: "bad", principal: null });
   assert.equal(seen.length, 1);
   assert.ok(path.basename(path.dirname(seen[0] ?? "")).startsWith("gxt-receipt-verify-"));
   assert.ok(!existsSync(path.dirname(seen[0] ?? "")), "the directory is removed");
 });
 
-test("receipt-signing: a run that cannot start is 'bad', as a failed spawnSync was, and leaves nothing", () => {
+test("receipt-signing: a run that cannot start is 'bad', as a failed spawnSync was, and leaves nothing", async () => {
   let dir = "";
-  setBridgePlatformForTests(
-    PlatformSyncWith((command: string, args: string[]) => {
-      dir = path.dirname(args[args.indexOf("-s") + 1] ?? "");
-      const error = Object.assign(new Error(`spawnSync ${command} ENOENT`), { code: "ENOENT" });
-      return { pid: 0, output: [], stdout: "", stderr: "", status: null, signal: null, error };
-    }),
-  );
-  assert.deepEqual(verifySignatureWithAllowedSigners("m", { kind: "ssh", signature_b64: "c2ln" }, path.join(tmp, "signers")), { status: "bad", principal: null });
+  const faulty = PlatformSyncWith((command: string, args: string[]) => {
+    dir = path.dirname(args[args.indexOf("-s") + 1] ?? "");
+    const error = Object.assign(new Error(`spawnSync ${command} ENOENT`), { code: "ENOENT" });
+    return { pid: 0, output: [], stdout: "", stderr: "", status: null, signal: null, error };
+  });
+  assert.deepEqual(await runTest(verifySignatureWithAllowedSignersEffect("m", { kind: "ssh", signature_b64: "c2ln" }, path.join(tmp, "signers")), faulty), { status: "bad", principal: null });
   assert.ok(dir !== "" && !existsSync(dir));
 });
 
-test("receipt-signing: a verify run that breaks fails that principal only; the next one is tried, as in 4.x", () => {
+test("receipt-signing: a verify run that breaks fails that principal only; the next one is tried, as in 4.x", async () => {
   const verified: string[] = [];
-  setBridgePlatformForTests(
-    PlatformSyncWith((command: string, args: string[]) => {
-      const done = (status: number | null, stdout = "", signal: NodeJS.Signals | null = null) => ({ pid: 0, output: [], stdout, stderr: "", status, signal });
-      if (args.includes("find-principals")) return done(0, "first@x\nsecond@x\n");
-      const principal = args[args.indexOf("-I") + 1] ?? "";
-      verified.push(principal);
-      return principal === "first@x" ? done(null, "", "SIGKILL") : done(0);
-    }),
-  );
-  assert.deepEqual(verifySignatureWithAllowedSigners("m", { kind: "ssh", signature_b64: "c2ln" }, path.join(tmp, "signers")), { status: "good", principal: "second@x" });
+  const faulty = PlatformSyncWith((command: string, args: string[]) => {
+    const done = (status: number | null, stdout = "", signal: NodeJS.Signals | null = null) => ({ pid: 0, output: [], stdout, stderr: "", status, signal });
+    if (args.includes("find-principals")) return done(0, "first@x\nsecond@x\n");
+    const principal = args[args.indexOf("-I") + 1] ?? "";
+    verified.push(principal);
+    return principal === "first@x" ? done(null, "", "SIGKILL") : done(0);
+  });
+  assert.deepEqual(await runTest(verifySignatureWithAllowedSignersEffect("m", { kind: "ssh", signature_b64: "c2ln" }, path.join(tmp, "signers")), faulty), { status: "good", principal: "second@x" });
   assert.deepEqual(verified, ["first@x", "second@x"]);
 });
 
-test("repo-text: workingTreeReader reads a file, and a path existsSync cannot see as null", () => {
+test("repo-text: a law file that is not there reads as absent; one that cannot be read fails (MSN-0489)", async () => {
+  const read = (root: string) => runTest(readLawFileAtEffect(root, "config"), PlatformLive);
   const root = dirIn("repo-text");
-  writeFileSync(path.join(root, "a.yaml"), "a: 1\n");
-  const read = workingTreeReader(root);
-  assert.equal(read("a.yaml"), "a: 1\n");
-  assert.equal(read("missing.yaml"), null);
-  assert.equal(read("a.yaml/child"), null);
-  symlinkSync("loop", path.join(root, "loop"));
-  assert.equal(read("loop/x"), null);
-  // A directory that exists but is read: that throws, as readFileSync did.
-  mkdirSync(path.join(root, "dir.yaml"));
-  assert.throws(() => read("dir.yaml"), /EISDIR/);
+  assert.equal(await read(root), null, "no .gitagent");
+  writeFileSync(path.join(root, ".gitagent"), "a file, not a directory");
+  assert.equal(await read(root), null, "a path under a file");
+  rmSync(path.join(root, ".gitagent"));
+  mkdirSync(path.join(root, ".gitagent", "config.yaml"), { recursive: true });
+  await assert.rejects(read(root), /EISDIR/);
 });
 
-test("repo-text: a path in an unsearchable directory is absent, as existsSync gave", { skip: process.getuid?.() === 0 ? "root can search any directory" : false }, () => {
+test("repo-text: a law file in an unsearchable directory fails, it is not absent (MSN-0489)", { skip: process.getuid?.() === 0 ? "root can search any directory" : false }, async () => {
   const root = dirIn("repo-text-locked");
-  mkdirSync(path.join(root, "locked"));
-  writeFileSync(path.join(root, "locked", "f.yaml"), "x");
-  chmodSync(path.join(root, "locked"), 0o000);
+  mkdirSync(path.join(root, ".gitagent"));
+  writeFileSync(path.join(root, ".gitagent", "config.yaml"), "{}\n");
+  chmodSync(path.join(root, ".gitagent"), 0o000);
   try {
-    assert.equal(workingTreeReader(root)("locked/f.yaml"), null);
+    await assert.rejects(runTest(readLawFileAtEffect(root, "config"), PlatformLive), /EACCES/);
   } finally {
-    chmodSync(path.join(root, "locked"), 0o700);
+    chmodSync(path.join(root, ".gitagent"), 0o700);
   }
 });

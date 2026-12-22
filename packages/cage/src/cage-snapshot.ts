@@ -6,8 +6,6 @@ import path from "node:path";
 import { toPosixRel } from "#core/posix-path.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { type FileInfo, type FsError, FsService } from "#git/services.js";
 import { cageReadsNoFollow, pinnedCageDirectory, pinnedCageParent } from "./cage-write-path.js";
 import { judgePath } from "#core/path-law.js";
@@ -369,11 +367,3 @@ export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapsho
 }
 
 // The sync forms stay for the tests.
-
-export function takeCageSnapshot(plan: CagePlan, opts: CageSnapshotOptions): CageSnapshot {
-  return runBridgeSync(takeCageSnapshotEffect(plan, opts), bridgePlatform());
-}
-
-export function diffCageSnapshots(before: CageSnapshot, after: CageSnapshot): CageChange[] {
-  return runBridgeSync(diffCageSnapshotsEffect(before, after), bridgePlatform());
-}

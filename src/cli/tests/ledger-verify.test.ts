@@ -1,3 +1,4 @@
+import { getRepoRoot, gitOutput, gitRun } from "./test-git.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
@@ -13,7 +14,6 @@ import { isRefusal } from "#core/refusal.js";
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
 import type { Platform } from "#git/services.js";
-import { getRepoRoot, gitRevParse, gitRun } from "#git/git.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import {
   buildLedgerEntry,
@@ -91,7 +91,7 @@ test("ledger-verify: an unreadable repository or non-commit ledger tip is an err
 
 test("ledger-tip resolves a ref created between the commit and existence lookups", { skip: process.platform === "win32" }, async () => {
   const root = freshRepo();
-  const expected = gitRevParse(root, "HEAD");
+  const expected = gitOutput(root, ["rev-parse", "HEAD"]).trim();
   assert.ok(expected);
   const bin = path.join(root, "bin");
   fs.mkdirSync(bin);
@@ -149,7 +149,7 @@ test("ledger-verify: mismatched prev_entry_hash fails", async () => {
 test("ledger-verify: rewritten ref to a non-entry commit fails", async () => {
   const dest = freshRepo();
   appendLedgerFixture(dest, { msn_id: "MSN-0100" });
-  const head = gitRevParse(dest, "HEAD");
+  const head = gitOutput(dest, ["rev-parse", "HEAD"]).trim();
   assert.ok(head);
   gitRun(dest, ["update-ref", LEDGER_REF, head]);
   const report = await run(verifyLedgerChain(dest));

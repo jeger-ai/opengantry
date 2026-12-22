@@ -17,7 +17,7 @@ import type { Manifest } from "#core/manifest.js";
 import { DEFAULT_PERIMETER_PROTECTED, perimeterLaw } from "#missions/scope-law.js";
 import { gitCommit, gitInitCommit } from "./test-fixtures.js";
 import { writeOrgPolicyRepo } from "./test-org-fixtures.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { REL_PLANNER_SIGNING_PUB, REL_POLICY_POINTER_JSON } from "#core/constants.js";
 
 const manifest: Manifest = {

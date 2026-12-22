@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { readGuard } from "#cage/read-guard.js";
 
 const CAGE_BIN = path.join(getRepoRoot(), "dist", "cli", "cage-bin.js");

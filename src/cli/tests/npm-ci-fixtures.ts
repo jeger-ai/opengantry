@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { parseNpmLockfile } from "#core/dependency-graph.js";
 import { nodeTarProblem } from "#core/dependency-tarball.js";
-import { gitChildEnv } from "#git/git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import type { Effect } from "effect";
 import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";

@@ -2,10 +2,8 @@ import { Effect } from "effect";
 import { REL_MANIFEST_JSON, REL_MANIFEST_YAML } from "#core/constants.js";
 import { LAW_FILES, selectLawFileSource } from "#core/law-file.js";
 import { parseManifestSource } from "#core/manifest.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 import type { GxtErrorCode } from "#core/error-codes.js";
 import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { GitService } from "#git/services.js";
 import { CAGE_CONFIG_FILE, EMPTY_CAGE_CONFIG, parseCageConfigText, type CageConfig } from "./cage-config.js";
 import { changedPathsInRangeEffect } from "./cage-push-guard.js";
@@ -192,11 +190,6 @@ export function runCageCheckEffect(opts: CageCheckOptions): Effect.Effect<CageCh
       limits: CAGE_CHECK_LIMITS,
     } satisfies CageCheckReport;
   });
-}
-
-/** {@link runCageCheckEffect} for the CLI; a refusal throws as before. */
-export function runCageCheck(opts: CageCheckOptions): CageCheckReport {
-  return runBridgeSync(runCageCheckEffect(opts), bridgePlatform());
 }
 
 /** Human summary for stderr. */

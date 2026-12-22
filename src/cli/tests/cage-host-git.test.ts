@@ -1,3 +1,4 @@
+import { gitOutput } from "./test-git.js";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -8,7 +9,6 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { CageReport } from "#cage/cage-report.js";
-import { gitOutput } from "#git/git.js";
 
 const cli = fileURLToPath(new URL("../index.js", import.meta.url));
 const bwrap = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-all"];

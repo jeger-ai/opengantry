@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { admissionDigest } from "#core/admission.js";
-import { gitChildEnv } from "#git/git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { AdmissionBroker, type BrokerResponse } from "#missions/admission/broker.js";
 import { buildAdmissionRequest } from "#missions/admission/client.js";
 import { pullRequestObjectId, type HostBrokerContext } from "#missions/admission/host-dispatch.js";

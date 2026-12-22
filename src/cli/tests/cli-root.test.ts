@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { CLI_VERSION } from "../version.gen.js";
 import { cageBinArgv, normalizeArgv } from "../effect-cli/argv.js";
 

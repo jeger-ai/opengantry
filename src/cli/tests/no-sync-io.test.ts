@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 
 const FORBIDDEN: [string, RegExp][] = [
   ["node:fs or node:child_process", /from "node:(fs|fs\/promises|child_process)"/],

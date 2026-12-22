@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { handleVerify } from "../mcp/mcp-runtime.js";
 import { clearRemediationSnapshot } from "#missions/mission-verify/remediation-pipeline.js";

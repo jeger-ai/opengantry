@@ -1,13 +1,16 @@
+import { runTest } from "#core/testing/run-test.js";
+import { CagePlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { EventEmitter } from "node:events";
-import { runCage } from "#cage/cage-run.js";
-import { runCageWatch } from "#cage/cage-watch-run.js";
+import { runCageEffect } from "#cage/cage-run.js";
+import { runCageWatchEffect } from "#cage/cage-watch-run.js";
 import { CAGE_CONTEST_LIMIT } from "#cage/cage-watch.js";
 import { CAGE_LIMITS, CAGE_WATCH_LIMITS, CAGE_WATCH_LIMITS_SUMMARY, formatCageReport } from "#cage/cage-report.js";
 
@@ -35,7 +38,7 @@ function read(dest: string, rel: string): string {
 
 test("cage watch: protected writes are restored during the session; lockfiles are left alone (DoD 1)", async () => {
   const dest = makeRepo("og-cage-live-");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     watchIntervalMs: FAST,
     bell: () => {},
@@ -46,7 +49,7 @@ test("cage watch: protected writes are restored during the session; lockfiles ar
       fs.writeFileSync("probe-env.txt", fs.readFileSync(".env", "utf8"));
       fs.writeFileSync("probe-lock.txt", fs.readFileSync("package-lock.json", "utf8"));
     `),
-  });
+  }), CagePlatformLive);
   assert.equal(read(dest, "probe-env.txt"), `${SECRET}\n`, ".env was restored while the command was still running");
   assert.equal(read(dest, "probe-lock.txt"), "{\"a\":1}\n", "lockfile change is not reverted live");
   assert.equal(report.watch.enabled, true);
@@ -60,7 +63,7 @@ test("cage watch: protected writes are restored during the session; lockfiles ar
 
 test("cage watch: with the halt off (contest limit 0) a path rewritten after 3 live restores is contested and restored once at exit (DoD 2, MSN-0244 DoD 2)", async () => {
   const dest = makeRepo("og-cage-contest-");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     watchIntervalMs: FAST,
     contestLimit: 0,
@@ -69,7 +72,7 @@ test("cage watch: with the halt off (contest limit 0) a path rewritten after 3 l
       for (let i = 0; i < 6; i++) { fs.writeFileSync(".env", "TOKEN=agent-" + i + "\\n"); sleep(300); }
       fs.writeFileSync("probe-env.txt", fs.readFileSync(".env", "utf8"));
     `),
-  });
+  }), CagePlatformLive);
   assert.equal(report.watch.live_restores, CAGE_CONTEST_LIMIT);
   assert.deepEqual(report.watch.contested, [".env"]);
   assert.equal(read(dest, "probe-env.txt"), "TOKEN=agent-5\n", "no live restore once contested");
@@ -88,7 +91,7 @@ const REWRITE_LOOP = `
 
 test("cage halt: a path rewritten past the contest limit is restored and the command is terminated with exit 4 (MSN-0244 DoD 3, DoD 4)", async () => {
   const dest = makeRepo("og-cage-halt-");
-  const report = await runCage({ cwd: dest, watchIntervalMs: FAST, haltGraceMs: 200, bell: () => {}, command: nodeScript(REWRITE_LOOP) });
+  const report = await runTest(runCageEffect({ cwd: dest, watchIntervalMs: FAST, haltGraceMs: 200, bell: () => {}, command: nodeScript(REWRITE_LOOP) }), CagePlatformLive);
   assert.equal(report.status, "halted");
   assert.equal(report.exit_code, 4);
   assert.deepEqual(report.watch.halt, { path: ".env", rule: "secrets", live_restores: CAGE_CONTEST_LIMIT });
@@ -126,14 +129,14 @@ test("cage halt: terminates the whole process tree, SIGKILL after the grace peri
       "",
     ].join("\n"),
   );
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     watchIntervalMs: FAST,
     contestLimit: 1,
     haltGraceMs: 200,
     bell: () => {},
     command: ["sh", "-c", `${JSON.stringify(process.execPath)} grandchild.js; echo after > probe-after.txt`],
-  });
+  }), CagePlatformLive);
   assert.equal(report.status, "halted");
   assert.equal(report.watch.halt?.live_restores, 1);
   const pid = Number(read(dest, "probe-pid.txt"));
@@ -146,20 +149,20 @@ test("cage halt: terminates the whole process tree, SIGKILL after the grace peri
 test("cage halt: limit comes from --contest-limit, then .cage.yaml contest_limit, then the default; the CLI exits 4 (MSN-0244 DoD 2, DoD 4)", async () => {
   const fromYaml = makeRepo("og-cage-halt-yaml-");
   fs.writeFileSync(path.join(fromYaml, ".cage.yaml"), "contest_limit: 1\n");
-  const yamlReport = await runCage({ cwd: fromYaml, watchIntervalMs: FAST, haltGraceMs: 200, bell: () => {}, command: nodeScript(REWRITE_LOOP) });
+  const yamlReport = await runTest(runCageEffect({ cwd: fromYaml, watchIntervalMs: FAST, haltGraceMs: 200, bell: () => {}, command: nodeScript(REWRITE_LOOP) }), CagePlatformLive);
   assert.equal(yamlReport.status, "halted");
   assert.equal(yamlReport.watch.contest_limit, 1);
   assert.equal(yamlReport.watch.halt?.live_restores, 1);
 
   const flagWins = makeRepo("og-cage-halt-flag-");
   fs.writeFileSync(path.join(flagWins, ".cage.yaml"), "contest_limit: 1\n");
-  const flagReport = await runCage({
+  const flagReport = await runTest(runCageEffect({
     cwd: flagWins,
     watchIntervalMs: FAST,
     contestLimit: 0,
     bell: () => {},
     command: nodeScript(`for (let i = 0; i < 6; i++) { fs.writeFileSync(".env", "TOKEN=agent-" + i + "\\n"); sleep(300); }`),
-  });
+  }), CagePlatformLive);
   assert.equal(flagReport.status, "violations_reverted", "--contest-limit 0 turns the halt off even when .cage.yaml sets one");
   assert.equal(flagReport.watch.halt, null);
   assert.deepEqual(flagReport.watch.contested, [".env"]);
@@ -182,14 +185,14 @@ test("cage halt: limit comes from --contest-limit, then .cage.yaml contest_limit
 test("cage halt: never fires for --allow-override paths or in --report-only runs (MSN-0244 DoD 5)", async () => {
   const loop = nodeScript(`for (let i = 0; i < 6; i++) { fs.writeFileSync(".env", "TOKEN=agent-" + i + "\\n"); sleep(100); }\nfs.writeFileSync("probe-finished.txt", "1");`);
   const over = makeRepo("og-cage-halt-override-");
-  const overReport = await runCage({ cwd: over, watchIntervalMs: FAST, contestLimit: 1, allowOverride: [".env"], bell: () => {}, command: loop });
+  const overReport = await runTest(runCageEffect({ cwd: over, watchIntervalMs: FAST, contestLimit: 1, allowOverride: [".env"], bell: () => {}, command: loop }), CagePlatformLive);
   assert.equal(overReport.status, "ok");
   assert.equal(overReport.watch.halt, null);
   assert.equal(overReport.watch.live_restores, 0);
   assert.ok(fs.existsSync(path.join(over, "probe-finished.txt")), "the command ran to completion");
 
   const ro = makeRepo("og-cage-halt-reportonly-");
-  const roReport = await runCage({ cwd: ro, watchIntervalMs: FAST, contestLimit: 1, reportOnly: true, bell: () => {}, command: loop });
+  const roReport = await runTest(runCageEffect({ cwd: ro, watchIntervalMs: FAST, contestLimit: 1, reportOnly: true, bell: () => {}, command: loop }), CagePlatformLive);
   assert.equal(roReport.watch.enabled, false);
   assert.equal(roReport.watch.halt, null);
   assert.equal(roReport.exit_code, 3);
@@ -220,14 +223,14 @@ test("cage CLI watch: one start line naming the session log, only bells while ru
 });
 
 test("cage watch limits: watch-mode report states live-restore limits (DoD 3)", async () => {
-  const report = await runCage({ cwd: makeRepo("og-cage-wlimits-"), command: nodeScript(""), bell: () => {} });
+  const report = await runTest(runCageEffect({ cwd: makeRepo("og-cage-wlimits-"), command: nodeScript(""), bell: () => {} }), CagePlatformLive);
   assert.deepEqual(report.limits, CAGE_WATCH_LIMITS);
   assert.ok(formatCageReport(report).includes(`cage: exit 0; limits: ${CAGE_WATCH_LIMITS_SUMMARY}`));
 });
 
 test("cage --no-watch: no live restore; restored only at exit with after-exit limits (DoD 4)", async () => {
   const dest = makeRepo("og-cage-nowatch-");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     watch: false,
     watchIntervalMs: FAST,
@@ -236,7 +239,7 @@ test("cage --no-watch: no live restore; restored only at exit with after-exit li
       sleep(400);
       fs.writeFileSync("probe-env.txt", fs.readFileSync(".env", "utf8"));
     `),
-  });
+  }), CagePlatformLive);
   assert.equal(read(dest, "probe-env.txt"), "TOKEN=agent\n");
   assert.equal(report.watch.enabled, false);
   assert.equal(report.watch.live_restores, 0);
@@ -278,7 +281,7 @@ test("cage push guard: refuses pushes of protected paths, chains the repo's own 
     `echo evil >> .github/workflows/ci.yml && ${g} commit -qam evil && git push -q origin HEAD:main; echo $? > probe-push-ci`,
     `git push -q origin HEAD:refs/heads/evil-branch; echo $? > probe-push-new`,
   ].join("\n");
-  const report = await runCage({ cwd: dest, watch: false, command: ["sh", "-c", script] });
+  const report = await runTest(runCageEffect({ cwd: dest, watch: false, command: ["sh", "-c", script] }), CagePlatformLive);
 
   assert.equal(read(dest, "probe-push-ok").trim(), "0", "unprotected push goes through");
   assert.notEqual(read(dest, "probe-push-ci").trim(), "0", "push of a CI change is refused");
@@ -316,7 +319,7 @@ test("cage push guard: checks the session plan, so .cage.yaml paths and globs ar
     `printf 'protect: []\\n' > .cage.yaml`,
     branch("after", "infra/later.tf"),
   ].join("\n");
-  const report = await runCage({ cwd: dest, watch: false, allowOverride: ["infra/ok"], command: ["sh", "-c", script] });
+  const report = await runTest(runCageEffect({ cwd: dest, watch: false, allowOverride: ["infra/ok"], command: ["sh", "-c", script] }), CagePlatformLive);
 
   assert.equal(read(dest, "probe-override").trim(), "0", "overridden path is pushed");
   assert.notEqual(read(dest, "probe-pem").trim(), "0", "glob-protected path is refused");
@@ -331,7 +334,7 @@ test("cage push guard: checks the session plan, so .cage.yaml paths and globs ar
 test("cage watch dependency freeze: a frozen lockfile is restored live while the command runs (MSN-0275 DoD 3, 5)", async () => {
   const dest = makeRepo("og-cage-live-deps-");
   fs.writeFileSync(path.join(dest, "package.json"), "{\"name\":\"fixture\"}\n");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     lockDeps: true,
     watchIntervalMs: FAST,
@@ -343,7 +346,7 @@ test("cage watch dependency freeze: a frozen lockfile is restored live while the
       fs.writeFileSync("probe-lock.txt", fs.readFileSync("package-lock.json", "utf8"));
       fs.writeFileSync("probe-manifest.txt", fs.readFileSync("package.json", "utf8"));
     `),
-  });
+  }), CagePlatformLive);
   assert.equal(read(dest, "probe-lock.txt"), "{}\n", "lockfile restored while the command was still running");
   assert.equal(read(dest, "probe-manifest.txt"), "{\"name\":\"fixture\"}\n");
   assert.ok(report.watch.live_restores >= 2);
@@ -381,7 +384,7 @@ test("gantry cage watch --lock-deps: a frozen lockfile change is prompted; rejec
   fs.writeFileSync(path.join(dest, "go.mod"), "module fixture\n");
   const tty = new FakeTty();
   const said: string[] = [];
-  const done = runCageWatch({ cwd: dest, input: tty, lockDeps: true, decisionTimeoutS: 1, watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined });
+  const done = runTest(runCageWatchEffect({ cwd: dest, input: tty, lockDeps: true, decisionTimeoutS: 1, watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined }), CagePlatformLive);
   await waitFor(() => said.length > 0);
   assert.ok(said[0]?.includes("(dependencies frozen)"), said[0]);
   fs.writeFileSync(path.join(dest, "package-lock.json"), "{\"typosquat\":1}\n");
@@ -407,7 +410,7 @@ test("cage dependency freeze: manifests under vendor/ are install output and sta
   fs.writeFileSync(path.join(dest, "composer.json"), "{\"require\":{}}\n");
   fs.mkdirSync(path.join(dest, "vendor", "rust", "serde"), { recursive: true });
   fs.writeFileSync(path.join(dest, "vendor", "rust", "serde", "Cargo.toml"), "[package]\n");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     lockDeps: true,
     watchIntervalMs: FAST,
@@ -419,7 +422,7 @@ test("cage dependency freeze: manifests under vendor/ are install output and sta
       fs.writeFileSync("composer.json", "{\\"require\\":{\\"evil/pkg\\":\\"*\\"}}\\n");
       sleep(300);
     `),
-  });
+  }), CagePlatformLive);
   assert.deepEqual(report.changes.map((c) => [c.path, c.rule, c.outcome]), [["composer.json", "dependency_manifest", "reverted"]]);
   assert.equal(read(dest, "vendor/acme/pkg/composer.json"), "{}\n", "vendored install output kept");
   assert.equal(read(dest, "vendor/rust/serde/Cargo.toml"), "[package]\nversion = \"2\"\n");

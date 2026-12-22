@@ -117,6 +117,16 @@ test("bundle: only sigstore (lazily) and Node built-ins are imported at runtime"
   assert.ok(!files.some((f) => fs.readFileSync(path.join(pkgDir, "dist", f), "utf8").includes('from"#')), "no #core/#git/#verify specifier survives bundling");
 });
 
+test("bundle: the yaml licence stands once, in the file that holds yaml (MSN-0489)", () => {
+  const dist = path.join(pkgDir, "dist");
+  const files = fs.readdirSync(dist, { recursive: true }).filter((f) => f.endsWith(".js")).map((f) => [f, fs.readFileSync(path.join(dist, f), "utf8")]);
+  const holding = (text) => files.filter(([, body]) => body.includes(text)).map(([f]) => f);
+  const licence = fs.readFileSync(path.join(repoRoot, "node_modules", "yaml", "LICENSE"), "utf8").trim();
+  assert.equal(holding(licence).length, 1);
+  // A message only yaml's composer has.
+  assert.deepEqual(holding("Nested mappings are not allowed in compact mappings"), holding(licence));
+});
+
 test("npm pack ships dist and README; dist holds the bin, the library, its chunks and declarations only", () => {
   const dry = JSON.parse(execFileSync(npm, ["pack", "--dry-run", "--json"], { cwd: pkgDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))[0];
   const files = dry.files.map((f) => f.path);

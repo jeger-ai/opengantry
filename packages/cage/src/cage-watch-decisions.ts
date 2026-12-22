@@ -4,8 +4,6 @@ import { Effect } from "effect";
 import crypto from "node:crypto";
 import path from "node:path";
 import type { Refusal } from "#core/refusal.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { FsFailed, type FsError } from "#git/services.js";
 import type { CageJournal } from "./cage-journal.js";
 import type { CageScopeIo } from "./cage-scope.js";
@@ -157,21 +155,6 @@ export class CageDecisionEngine {
         contested: [...this.contested.values()].sort(),
       };
     });
-  }
-
-  /** {@link tickEffect} for the tests. */
-  tick(): void {
-    runBridgeSync(this.tickEffect(), bridgePlatform());
-  }
-
-  /** {@link answerEffect} for the tests. */
-  answer(key: string): void {
-    runBridgeSync(this.answerEffect(key), bridgePlatform());
-  }
-
-  /** {@link stopEffect} for the tests. */
-  stop(): CageDecisionSummary {
-    return runBridgeSync(this.stopEffect(), bridgePlatform());
   }
 
   private currentChanges(): CageDecisionStep<CageChange[]> {

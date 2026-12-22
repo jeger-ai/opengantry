@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "../test-git.js";
 import { assertMissionGatePresent, parseMissionFile, extractMsnIdFromMissionPath } from "#missions/mission/parser.js";
 import { isMarkdownTableSeparatorRow, parseMarkdownMission } from "#missions/mission/formatter.js";
 

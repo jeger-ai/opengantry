@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { handleProposeContract } from "../mcp/mcp-propose-contract.js";
 import { callGxtTool, listGxtTools } from "../mcp/mcp-tools-register.js";
 import { writeMiniGantryRepo, gitInitCommit } from "./test-fixtures.js";

@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { handleDoctor, type DoctorMcpResult } from "../mcp/mcp-doctor.js";
 import type { McpFailure } from "../mcp/mcp-governance-shared.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { writeMiniGantryRepo, gitInitCommit } from "./test-fixtures.js";
 import { PLANNER_EMAIL } from "./test-shared.js";
 

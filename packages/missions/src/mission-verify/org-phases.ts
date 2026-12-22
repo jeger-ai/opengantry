@@ -21,8 +21,8 @@ type DependenciesPhaseOutcome =
   | { kind: "ok" }
   | { kind: "fail"; failure: CodedFailure<"dependencies"> };
 
-function policyFailure(input: PhaseContext, code: GxtErrorCode, message: string): CodedFailure<"policy"> {
-  return {
+const policyFailure = (input: PhaseContext, code: GxtErrorCode, message: string) =>
+  Effect.map(lawFileRelAt(input.root, "policy-pointer"), (offending_file): CodedFailure<"policy"> => ({
     ok: false,
     phase: "policy",
     message: code === GXT_ERROR.POLICY_FLOOR_VIOLATION ? `${code}: ${message}` : message,
@@ -31,12 +31,11 @@ function policyFailure(input: PhaseContext, code: GxtErrorCode, message: string)
     code,
     findings: [
       verifyFinding("policy", message, {
-        offending_file: lawFileRelAt(input.root, "policy-pointer"),
+        offending_file,
         rule_id: code,
       }),
     ],
-  };
-}
+  }));
 
 export function evaluatePolicyPhase(
   input: PhaseContext,
@@ -45,7 +44,7 @@ export function evaluatePolicyPhase(
   return Effect.gen(function* () {
     const resolved = yield* resolve(input.root);
     if (!resolved.ok) {
-      return { kind: "fail", failure: policyFailure(input, resolved.code, resolved.message) } as const;
+      return { kind: "fail", failure: yield* policyFailure(input, resolved.code, resolved.message) } as const;
     }
     if (!resolved.present || !resolved.bundle) return { kind: "ok" } as const;
     const bundle = resolved.bundle;
@@ -53,7 +52,7 @@ export function evaluatePolicyPhase(
     if (violations.length > 0) {
       return {
         kind: "fail",
-        failure: policyFailure(input, GXT_ERROR.POLICY_FLOOR_VIOLATION, violations[0]!),
+        failure: yield* policyFailure(input, GXT_ERROR.POLICY_FLOOR_VIOLATION, violations[0]!),
       } as const;
     }
     return { kind: "ok" } as const;

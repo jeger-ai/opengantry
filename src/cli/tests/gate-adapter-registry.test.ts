@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 import { GATE_EXEC_ADAPTERS, resolveGateExecAdapter } from "#missions/gate-adapters/registry.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { GATE_ADAPTER_IDS, isGateAdapterId } from "#core/gate-adapter.js";
 
 describe("resolveGateExecAdapter", () => {

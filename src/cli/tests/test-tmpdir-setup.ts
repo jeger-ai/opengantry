@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { GIT_REPO_LOCATION_ENV } from "#git/git.js";
+import { GIT_REPO_LOCATION_ENV } from "#git/git-env.js";
 
 for (const key of GIT_REPO_LOCATION_ENV) delete process.env[key];
 // A developer's GANTRY_HOOK_LOCAL_BUILD=1 (docs/DEVELOPMENT.md) must not steer the hook shims fixtures run (MSN-0381).

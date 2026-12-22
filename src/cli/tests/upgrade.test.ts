@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execSync } from "node:child_process";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { runInit } from "../commands/init.js";
 import { runUpgradePlan } from "#missions/upgrade/upgrade-plan.js";
 import { loadIntegrationCompat } from "#missions/integration-compat.js";

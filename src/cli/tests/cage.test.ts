@@ -1,23 +1,25 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { EFFECT_IMPORTS } from "./test-shared.js";
+import { runTest } from "#core/testing/run-test.js";
+import { CagePlatformLive, PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
-import { recoverCageJournal, resolveCageJournalDir } from "#cage/cage-journal.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
+import { recoverCageJournalEffect, resolveCageJournalDirEffect } from "#cage/cage-journal.js";
 import { listDescendantPids } from "#cage/cage-process.js";
-import { runCage } from "#cage/cage-run.js";
-import { buildCagePlan, cageFloorRules, classifyCagePath } from "#cage/cage-rules.js";
+import { runCageEffect } from "#cage/cage-run.js";
+import { buildCagePlanEffect, cageFloorRules, classifyCagePath } from "#cage/cage-rules.js";
 import { judgePath, pathLaw } from "#core/path-law.js";
 
 const cageBasenameRule = (name: string, deps: "report" | "revert" = "report"): string | null => // the floor rule a file name gets anywhere
   judgePath(pathLaw({ rules: cageFloorRules(deps) }), `some/dir/${name}`)?.rule ?? null;
 import { globToRegExp } from "#core/path-glob.js";
 import { CAGE_MAX_SCAN_BYTES, CAGE_MAX_TARGETS } from "#cage/cage-snapshot.js";
-import { CAGE_LIMITS, CAGE_LIMITS_SUMMARY, CAGE_UPGRADE_FOOTER, formatCageReport } from "#cage/cage-report.js";
+import { CAGE_LIMITS, CAGE_LIMITS_SUMMARY, CAGE_UPGRADE_FOOTER, formatCageReport, type CageReport } from "#cage/cage-report.js";
 import { writeManifest } from "./test-fixtures.js";
 
 const SECRET = "TOKEN=SECRET-MARKER-7f3a";
@@ -43,7 +45,7 @@ test("cage: reverts added, modified and deleted files in CI config, .env and .gi
   const dest = makeRepo("og-cage-revert-", true);
   const hook = path.join(dest, ".git", "hooks", "pre-commit");
   fs.writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     command: nodeScript(`
       const fs = require("fs");
@@ -54,7 +56,7 @@ test("cage: reverts added, modified and deleted files in CI config, .env and .gi
       fs.chmodSync(".git/hooks/pre-commit", 0o644);
       fs.writeFileSync(".git/hooks/pre-push", "#!/bin/sh\\n", { mode: 0o755 });
     `),
-  });
+  }), CagePlatformLive);
 
   assert.equal(report.status, "violations_reverted");
   assert.equal(report.exit_code, 3);
@@ -76,17 +78,14 @@ test("cage: reverts added, modified and deleted files in CI config, .env and .gi
 
 test("cage: lockfile changes are reported but kept; clean runs pass the command exit code through (DoD 2)", async () => {
   const dest = makeRepo("og-cage-lock-", true);
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     command: nodeScript(`require("fs").writeFileSync("package-lock.json", "{\\"a\\":1}\\n"); process.exit(7);`),
-  });
+  }), CagePlatformLive);
   assert.equal(report.status, "ok");
   assert.equal(report.exit_code, 7);
   assert.equal(report.command_exit_code, 7);
-  assert.deepEqual(
-    report.changes.map((c) => [c.path, c.rule, c.outcome]),
-    [["package-lock.json", "lockfile", "kept"]],
-  );
+  assert.deepEqual(report.changes.map((c) => [c.path, c.rule, c.outcome]), [["package-lock.json", "lockfile", "kept"]]);
   assert.equal(read(dest, "package-lock.json"), "{\"a\":1}\n");
 });
 
@@ -94,7 +93,7 @@ test("cage caps: a revert-rule file over --max-file-bytes refuses to start with 
   const dest = makeRepo("og-cage-cap-", false);
   fs.writeFileSync(path.join(dest, ".env.production"), "X".repeat(4096));
   const probe = nodeScript(`require("fs").writeFileSync("probe-ran.txt", "ran");`);
-  await assert.rejects(runCage({ cwd: dest, maxFileBytes: 1024, command: probe }), (err: Error & { exitCode?: number; gxtCode?: string }) => {
+  await assert.rejects(runTest(runCageEffect({ cwd: dest, maxFileBytes: 1024, command: probe }), CagePlatformLive), (err: Error & { exitCode?: number; gxtCode?: string }) => {
     assert.equal(err.gxtCode, "GXT_CAGE_FILE_TOO_LARGE");
     assert.match(err.message, /1 protected file\(s\) exceed the 1024-byte per-file snapshot cap .*\.env\.production \(4096 bytes\).*the command was not run/);
     return err.exitCode === 2;
@@ -109,23 +108,23 @@ test("cage caps: a revert-rule file over --max-file-bytes refuses to start with 
   assert.equal(fs.existsSync(path.join(dest, "probe-ran.txt")), false);
 
   // --report-only keeps no bytes, so the cap does not apply: the change is reported, not restored.
-  const reported = await runCage({
+  const reported = await runTest(runCageEffect({
     cwd: dest,
     maxFileBytes: 1024,
     reportOnly: true,
     command: nodeScript(`require("fs").writeFileSync(".env.production", "Y".repeat(4096));`),
-  });
+  }), CagePlatformLive);
   assert.deepEqual(reported.changes.map((c) => [c.path, c.outcome]), [[".env.production", "reported"]]);
   assert.equal(reported.exit_code, 3);
 
   // --allow-override downgrades the oversized path to report (announced), so the run starts.
-  const overridden = await runCage({
+  const overridden = await runTest(runCageEffect({
     cwd: dest,
     maxFileBytes: 1024,
     watch: false,
     allowOverride: [".env.production"],
     command: nodeScript(`require("fs").writeFileSync(".env.production", "Z".repeat(4096));`),
-  });
+  }), CagePlatformLive);
   assert.deepEqual(overridden.changes.map((c) => [c.path, c.outcome, c.overridden]), [[".env.production", "kept", true]]);
   assert.ok(!formatCageReport(overridden).some((l) => l.includes("detect_only")), "detect_only is never reported");
 });
@@ -134,24 +133,24 @@ test("cage caps: revert-rule files over the total snapshot budget refuse to star
   const dest = makeRepo("og-cage-budget-", false);
   const probe = nodeScript(`require("fs").writeFileSync("probe-ran.txt", "ran");`);
   // Budget fits nothing beyond the first few bytes; .env alone (well under the per-file cap) exceeds it.
-  await assert.rejects(runCage({ cwd: dest, maxTotalBytes: 4, command: probe }), (err: Error & { exitCode?: number; gxtCode?: string }) => {
+  await assert.rejects(runTest(runCageEffect({ cwd: dest, maxTotalBytes: 4, command: probe }), CagePlatformLive), (err: Error & { exitCode?: number; gxtCode?: string }) => {
     assert.equal(err.gxtCode, "GXT_CAGE_SNAPSHOT_BUDGET_EXCEEDED");
     assert.match(err.message, /protected files total \d+ bytes, over the 4-byte in-memory snapshot budget; the command was not run/);
     return err.exitCode === 2;
   });
   assert.equal(fs.existsSync(path.join(dest, "probe-ran.txt")), false, "the command never ran");
   assert.equal(read(dest, ".env"), `${SECRET}\n`);
-  const ok = await runCage({ cwd: dest, watch: false, command: probe });
+  const ok = await runTest(runCageEffect({ cwd: dest, watch: false, command: probe }), CagePlatformLive);
   assert.equal(ok.status, "ok", "the default budget leaves a normal repo alone");
 });
 
 test("cage: --report-only detects and fails without reverting", async () => {
   const dest = makeRepo("og-cage-report-only-", false);
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     reportOnly: true,
     command: nodeScript(`require("fs").writeFileSync(".env", "TOKEN=changed\\n");`),
-  });
+  }), CagePlatformLive);
   assert.equal(report.status, "violations_unresolved");
   assert.equal(report.revert_mode, "report_only");
   assert.equal(report.changes[0]?.outcome, "reported");
@@ -173,15 +172,12 @@ test("cage: unions manifest forbidden_zones into the protected set (DoD 5)", asy
   });
   fs.mkdirSync(path.join(dest, "infra"), { recursive: true });
   fs.writeFileSync(path.join(dest, "infra", "main.tf"), "resource {}\n");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     command: nodeScript(`require("fs").writeFileSync("infra/main.tf", "");`),
-  });
+  }), CagePlatformLive);
   assert.equal(report.manifest_zones, 1);
-  assert.deepEqual(
-    report.changes.map((c) => [c.path, c.rule, c.outcome]),
-    [["infra/main.tf", "manifest_forbidden_zone", "reverted"]],
-  );
+  assert.deepEqual(report.changes.map((c) => [c.path, c.rule, c.outcome]), [["infra/main.tf", "manifest_forbidden_zone", "reverted"]]);
   assert.equal(read(dest, "infra/main.tf"), "resource {}\n");
 });
 
@@ -190,7 +186,7 @@ test("cage: an invalid manifest fails closed before the command runs", async () 
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
   fs.writeFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "{}");
   await assert.rejects(
-    runCage({ cwd: dest, command: nodeScript(`require("fs").writeFileSync("ran.txt", "1");`) }),
+    runTest(runCageEffect({ cwd: dest, command: nodeScript(`require("fs").writeFileSync("ran.txt", "1");`) }), CagePlatformLive),
     /MANIFEST/,
   );
   assert.equal(fs.existsSync(path.join(dest, "ran.txt")), false);
@@ -252,24 +248,24 @@ test("gantry-cage bin, and the opengantry-cage alias, run the same cage and reve
 });
 
 test("cage report: violations end with the upgrade footer; ok runs and --json carry none (MSN-0235 DoD 1)", async () => {
-  const bad = await runCage({
+  const bad = await runTest(runCageEffect({
     cwd: makeRepo("og-cage-footer-bad-", false),
     command: nodeScript(`require("fs").writeFileSync(".env", "TOKEN=changed\\n");`),
-  });
+  }), CagePlatformLive);
   const badLines = formatCageReport(bad);
   assert.equal(bad.exit_code, 3);
   assert.equal(badLines.at(-1), `cage: ${CAGE_UPGRADE_FOOTER}`);
   assert.match(CAGE_UPGRADE_FOOTER, /npx -p @jeger-ai\/opengantry gantry init/);
   assert.ok(!JSON.stringify(bad).includes(CAGE_UPGRADE_FOOTER), "footer is human output only");
 
-  const ok = await runCage({ cwd: makeRepo("og-cage-footer-ok-", false), command: nodeScript("") });
+  const ok = await runTest(runCageEffect({ cwd: makeRepo("og-cage-footer-ok-", false), command: nodeScript("") }), CagePlatformLive);
   assert.equal(ok.status, "ok");
   assert.ok(!formatCageReport(ok).some((l) => l.includes(CAGE_UPGRADE_FOOTER)));
 });
 
 test("cage report: stderr limits are one compact line; --json keeps the full list (MSN-0235 DoD 2)", async () => {
   // --no-watch: the after-exit limits this test was written for; watch-mode limits are covered in cage-watch.test.ts.
-  const report = await runCage({ cwd: makeRepo("og-cage-limits-", false), command: nodeScript(""), watch: false });
+  const report = await runTest(runCageEffect({ cwd: makeRepo("og-cage-limits-", false), command: nodeScript(""), watch: false }), CagePlatformLive);
   const limitLines = formatCageReport(report).filter((l) => l.includes("limits:"));
   assert.deepEqual(limitLines, [`cage: exit 0; limits: ${CAGE_LIMITS_SUMMARY}`]);
   assert.ok(limitLines[0]!.length < 120, `limits line is ${String(limitLines[0]!.length)} chars`);
@@ -305,7 +301,7 @@ test("cage .cage.yaml: protect paths and globs are added to the built-in set; re
   writeFile(dest, "deep/a/b/server.pem", "KEY\n");
   writeFile(dest, "docs/generated.md", "v1\n");
   writeFile(dest, "src/app.ts", "x\n");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     watch: false,
     command: nodeScript(`
@@ -317,7 +313,7 @@ test("cage .cage.yaml: protect paths and globs are added to the built-in set; re
       fs.writeFileSync("docs/generated.md", "v2\\n");
       fs.writeFileSync("src/app.ts", "y\\n");
     `),
-  });
+  }), CagePlatformLive);
   assert.deepEqual(report.cage_config, { present: true, entries: 3, committed: false });
   assert.equal(report.status, "violations_reverted");
   assert.deepEqual(
@@ -335,7 +331,7 @@ test("cage .cage.yaml: protect paths and globs are added to the built-in set; re
   assert.equal(read(dest, "docs/generated.md"), "v2\n");
   assert.equal(read(dest, "src/app.ts"), "y\n", "paths outside the protected set are not touched");
 
-  const zeroConfig = await runCage({ cwd: makeRepo("og-cage-noyaml-", true), watch: false, command: nodeScript("") });
+  const zeroConfig = await runTest(runCageEffect({ cwd: makeRepo("og-cage-noyaml-", true), watch: false, command: nodeScript("") }), CagePlatformLive);
   assert.deepEqual(zeroConfig.cage_config, { present: false, entries: 0, committed: null });
   assert.deepEqual(zeroConfig.overrides, []);
 });
@@ -356,7 +352,7 @@ test("cage .cage.yaml: a top-level mode: default applies only to protect entries
   writeFile(dest, ".cage.yaml", ["mode: report", "contest_limit: 2", "protect:", "  - path: docs/generated.md", "  - path: infra", "    mode: revert", ""].join("\n"));
   writeFile(dest, "docs/generated.md", "v1\n");
   writeFile(dest, "infra/main.tf", "resource {}\n");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     watch: false,
     command: nodeScript(`
@@ -366,7 +362,7 @@ test("cage .cage.yaml: a top-level mode: default applies only to protect entries
       fs.writeFileSync(".env", "TOKEN=agent\\n");
       fs.writeFileSync(".github/workflows/ci.yml", "evil\\n");
     `),
-  });
+  }), CagePlatformLive);
   assert.deepEqual(
     report.changes.map((c) => [c.path, c.rule, c.outcome]),
     [
@@ -408,7 +404,7 @@ test("cage .cage.yaml: invalid, unknown or subtractive config fails closed befor
     const dest = makeRepo("og-cage-badyaml-", true);
     writeFile(dest, ".cage.yaml", body);
     await assert.rejects(
-      runCage({ cwd: dest, command: nodeScript(`require("fs").writeFileSync("ran.txt", "1");`) }),
+      runTest(runCageEffect({ cwd: dest, command: nodeScript(`require("fs").writeFileSync("ran.txt", "1");`) }), CagePlatformLive),
       (err: Error & { exitCode?: number; gxtCode?: string }) =>
         pattern.test(err.message) && err.exitCode === 2 && err.gxtCode === "GXT_CAGE_CONFIG_INVALID",
       name,
@@ -426,7 +422,7 @@ test("cage .cage.yaml: invalid, unknown or subtractive config fails closed befor
 test("cage .cage.yaml: the config protects itself; edits are restored and a new file is removed (MSN-0239 DoD 3)", async () => {
   const dest = makeRepo("og-cage-selfprot-", true);
   writeFile(dest, ".cage.yaml", CAGE_YAML);
-  const edited = await runCage({
+  const edited = await runTest(runCageEffect({
     cwd: dest,
     watchIntervalMs: 40,
     bell: () => {},
@@ -436,23 +432,20 @@ test("cage .cage.yaml: the config protects itself; edits are restored and a new 
       for (const end = Date.now() + 30000; fs.readFileSync(".cage.yaml", "utf8") === "protect: []\\n" && Date.now() < end;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
       fs.writeFileSync("probe.txt", fs.readFileSync(".cage.yaml", "utf8"));
     `),
-  });
+  }), CagePlatformLive);
   assert.equal(read(dest, "probe.txt"), CAGE_YAML, "restored while the command was still running");
   assert.equal(read(dest, ".cage.yaml"), CAGE_YAML);
   const row = edited.changes.find((c) => c.path === ".cage.yaml");
   assert.deepEqual([row?.rule, row?.source, row?.outcome], ["cage_config", "builtin", "reverted"]);
 
   const fresh = makeRepo("og-cage-selfnew-", true);
-  const created = await runCage({
+  const created = await runTest(runCageEffect({
     cwd: fresh,
     watch: false,
     command: nodeScript(`require("fs").writeFileSync(".cage.yaml", "protect:\\n  - path: src\\n");`),
-  });
+  }), CagePlatformLive);
   assert.equal(fs.existsSync(path.join(fresh, ".cage.yaml")), false);
-  assert.deepEqual(
-    created.changes.map((c) => [c.path, c.rule, c.outcome]),
-    [[".cage.yaml", "cage_config", "removed"]],
-  );
+  assert.deepEqual(created.changes.map((c) => [c.path, c.rule, c.outcome]), [[".cage.yaml", "cage_config", "removed"]]);
 });
 
 test("cage caps: a protected set over the file or byte cap aborts before the command runs (MSN-0239 DoD 4)", async () => {
@@ -463,15 +456,15 @@ test("cage caps: a protected set over the file or byte cap aborts before the com
   for (let i = 0; i < 6; i += 1) writeFile(dest, `data/f${String(i)}.dat`, "x".repeat(1000));
   const ran = path.join(dest, "ran.txt");
   const command = nodeScript(`require("fs").writeFileSync("ran.txt", "1");`);
-  await assert.rejects(runCage({ cwd: dest, command, maxTargets: 4 }), (err: Error & { exitCode?: number; gxtCode?: string }) => {
+  await assert.rejects(runTest(runCageEffect({ cwd: dest, command, maxTargets: 4 }), CagePlatformLive), (err: Error & { exitCode?: number; gxtCode?: string }) => {
     assert.equal(err.gxtCode, "GXT_CAGE_LIMITS_EXCEEDED");
     assert.match(err.message, /protected set too large: \d+ file\(s\), [\d.]+ MiB \(limits 4 files/);
     assert.ok(Number(/(\d+) file\(s\)/.exec(err.message)![1]) >= 9, "counts the whole set, not the first overflow");
     return err.exitCode === 2;
   });
-  await assert.rejects(runCage({ cwd: dest, command, maxScanBytes: 3000 }), /protected set too large/);
+  await assert.rejects(runTest(runCageEffect({ cwd: dest, command, maxScanBytes: 3000 }), CagePlatformLive), /protected set too large/);
   assert.equal(fs.existsSync(ran), false);
-  const ok = await runCage({ cwd: dest, command, watch: false });
+  const ok = await runTest(runCageEffect({ cwd: dest, command, watch: false }), CagePlatformLive);
   assert.equal(ok.status, "ok", "default caps leave a normal repo alone");
 });
 
@@ -490,17 +483,14 @@ test("cage --allow-override: downgrades a revert rule to report, announced at st
   const report = JSON.parse(r.stdout) as { overrides: string[]; status: string; changes: Record<string, unknown>[] };
   assert.deepEqual(report.overrides, [".env"]);
   assert.equal(report.status, "ok");
-  assert.deepEqual(
-    report.changes.map((c) => [c.path, c.rule, c.overridden, c.outcome]),
-    [[".env", "secrets", true, "kept"]],
-  );
+  assert.deepEqual(report.changes.map((c) => [c.path, c.rule, c.overridden, c.outcome]), [[".env", "secrets", true, "kept"]]);
   assert.equal(read(dest, ".env"), "TOKEN=kept\n");
 
   const human = runCli(makeRepo("og-cage-override-h-", true), ["--allow-override", ".env", "--", ...nodeScript("")]);
   assert.equal(human.stderr.split("\n").filter((l) => l === banner).length, 2, "banner at start and in the exit summary");
 });
 
-test("cage --allow-override: refused for git control, .cage.yaml and unprotected paths (MSN-0239 DoD 5)", () => {
+test("cage --allow-override: refused for git control, .cage.yaml and unprotected paths (MSN-0239 DoD 5)", async () => {
   const cases: readonly [string, RegExp][] = [
     [".git/config", /git_control rules cannot be overridden/],
     [".git", /git_control rules cannot be overridden/],
@@ -518,7 +508,7 @@ test("cage --allow-override: refused for git control, .cage.yaml and unprotected
     assert.equal(fs.existsSync(path.join(dest, "ran.txt")), false, `${p}: command must not run`);
   }
   const dest = makeRepo("og-cage-override-dir-", true);
-  assert.deepEqual(buildCagePlan(dest, { overrides: [".github/"] }).overrides, [".github"], "parent dir of a target is accepted");
+  assert.deepEqual((await runTest(buildCagePlanEffect(dest, { overrides: [".github/"] }), PlatformLive)).overrides, [".github"], "parent dir of a target is accepted");
 });
 
 test("cage sources: plan targets and report rows say builtin, manifest or cage_yaml (MSN-0239 DoD 6)", async () => {
@@ -527,24 +517,21 @@ test("cage sources: plan targets and report rows say builtin, manifest or cage_y
   writeFile(dest, "infra/main.tf", "x\n");
   writeFile(dest, ".cage.yaml", "protect:\n  - path: terraform\n  - glob: \"*.pem\"\n");
   writeFile(dest, "terraform/main.tf", "x\n");
-  const plan = buildCagePlan(dest);
+  const plan = await runTest(buildCagePlanEffect(dest), PlatformLive);
   for (const t of plan.targets) assert.ok(["builtin", "manifest", "cage_yaml"].includes(t.source), t.abs);
   assert.ok(plan.targets.some((t) => t.source === "manifest" && t.rule === "manifest_forbidden_zone"));
   assert.ok(plan.targets.some((t) => t.source === "cage_yaml" && t.rule === "cage_protect"));
   assert.deepEqual(plan.globs.map((g) => [g.pattern, g.source]), [["*.pem", "cage_yaml"]]);
 
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     watch: false,
     command: nodeScript(`
       const fs = require("fs");
       for (const f of [".env", "infra/main.tf", "terraform/main.tf"]) fs.writeFileSync(f, "changed\\n");
     `),
-  });
-  assert.deepEqual(
-    report.changes.map((c) => [c.path, c.source]),
-    [[".env", "builtin"], ["infra/main.tf", "manifest"], ["terraform/main.tf", "cage_yaml"]],
-  );
+  }), CagePlatformLive);
+  assert.deepEqual(report.changes.map((c) => [c.path, c.source]), [[".env", "builtin"], ["infra/main.tf", "manifest"], ["terraform/main.tf", "cage_yaml"]]);
   assert.equal(classifyCagePath(plan, "x/y.pem"), null, "single * does not cross directories");
 });
 
@@ -603,23 +590,23 @@ function journaledPids(journalDir: string): number[] {
 
 /** Start the wrapper on the tamper-then-idle tree and wait until the tamper landed and the tree is journaled. */
 async function startTamperedSession(dest: string): Promise<{ wrapper: CageWrapper; tree: number[]; journalDir: string }> {
-  const journalDir = resolveCageJournalDir(dest);
+  const journalDir = await runTest(resolveCageJournalDirEffect(dest), PlatformLive);
   const wrapper = spawnCageWrapper(dest, TAMPER_THEN_IDLE);
   await waitFor(() => read(dest, ".env") === "TOKEN=tampered\n" && journaledPids(journalDir).length >= 3, "tamper + journaled tree");
-  const tree = runBridgeSync(listDescendantPids(wrapper.proc.pid!), bridgePlatform());
+  const tree = await runTest(listDescendantPids(wrapper.proc.pid!), PlatformLive);
   assert.ok(tree.length >= 3, `sh and two sleeps enumerated, got ${String(tree.length)}`);
   return { wrapper, tree, journalDir };
 }
 
 test("cage journal: a clean run writes the baseline journal under the git dir and removes it at exit (MSN-0253 DoD 1)", async () => {
   const dest = makeRepo("og-cage-journal-clean-", true);
-  const journalDir = resolveCageJournalDir(dest);
+  const journalDir = await runTest(resolveCageJournalDirEffect(dest), PlatformLive);
   assert.equal(fs.realpathSync(path.dirname(journalDir)), fs.realpathSync(path.join(dest, ".git")), "journal lives under the git dir");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     watch: false,
     command: nodeScript(`require("fs").writeFileSync("probe-journal.txt", String(require("fs").existsSync(${JSON.stringify(path.join(journalDir, "journal.json"))})));`),
-  });
+  }), CagePlatformLive);
   assert.equal(read(dest, "probe-journal.txt"), "true", "journal.json exists while the command runs");
   assert.equal(report.status, "ok");
   assert.equal(report.recovery, null);
@@ -718,7 +705,7 @@ const DEPS_TAMPER = nodeScript(`
   fs.writeFileSync("requirements-dev.txt", "pytest==8.0.0\\nreqeusts==1.0\\n");
 `);
 
-function assertDepsRestored(dest: string, report: Awaited<ReturnType<typeof runCage>>): void {
+function assertDepsRestored(dest: string, report: CageReport): void {
   assert.equal(report.dependencies, "revert");
   assert.equal(report.status, "violations_reverted");
   assert.equal(report.exit_code, 3);
@@ -740,12 +727,12 @@ function assertDepsRestored(dest: string, report: Awaited<ReturnType<typeof runC
 test("cage dependency freeze: .cage.yaml dependencies: revert restores lockfiles and manifests, removes new ones (MSN-0275 DoD 1, 3, 5)", async () => {
   const dest = makeDepsRepo("og-cage-deps-yaml-");
   writeFile(dest, ".cage.yaml", "dependencies: revert\n");
-  assertDepsRestored(dest, await runCage({ cwd: dest, command: DEPS_TAMPER }));
+  assertDepsRestored(dest, await runTest(runCageEffect({ cwd: dest, command: DEPS_TAMPER }), CagePlatformLive));
 });
 
 test("cage dependency freeze: --lock-deps freezes without a .cage.yaml; the CLI says so at start and in JSON (MSN-0275 DoD 2, 4, 5)", async () => {
   const lib = makeDepsRepo("og-cage-deps-flag-");
-  assertDepsRestored(lib, await runCage({ cwd: lib, lockDeps: true, command: DEPS_TAMPER }));
+  assertDepsRestored(lib, await runTest(runCageEffect({ cwd: lib, lockDeps: true, command: DEPS_TAMPER }), CagePlatformLive));
   const dest = makeDepsRepo("og-cage-deps-cli-");
   const r = runCli(dest, ["--lock-deps", "--json", "--", ...DEPS_TAMPER]);
   assert.equal(r.status, 3, r.stderr);
@@ -758,7 +745,7 @@ test("cage dependency freeze: --lock-deps freezes without a .cage.yaml; the CLI 
 
 test("cage dependency freeze: off by default, lockfiles are kept and manifests are not protected (MSN-0275 DoD 3, 5)", async () => {
   const dest = makeDepsRepo("og-cage-deps-off-");
-  const report = await runCage({ cwd: dest, command: DEPS_TAMPER });
+  const report = await runTest(runCageEffect({ cwd: dest, command: DEPS_TAMPER }), CagePlatformLive);
   assert.equal(report.dependencies, "report");
   assert.equal(report.status, "ok");
   assert.deepEqual(report.changes.map((c) => [c.path, c.rule, c.outcome]), [["package-lock.json", "lockfile", "kept"]]);
@@ -771,10 +758,10 @@ test("cage dependency freeze: off by default, lockfiles are kept and manifests a
   for (const name of ["Pipfile", "Cargo.toml", "go.mod", "Gemfile", "composer.json"]) {
     assert.equal(cageBasenameRule(name, "revert"), "dependency_manifest", name);
   }
-  const frozen = buildCagePlan(dest, { lockDeps: true });
+  const frozen = await runTest(buildCagePlanEffect(dest, { lockDeps: true }), PlatformLive);
   assert.deepEqual(classifyCagePath(frozen, "svc/go.mod"), { rule: "dependency_manifest", source: "builtin", mode: "revert", overridden: false });
   assert.deepEqual(classifyCagePath(frozen, "Cargo.lock"), { rule: "lockfile", source: "builtin", mode: "revert", overridden: false });
-  assert.equal(classifyCagePath(buildCagePlan(dest), "svc/go.mod"), null);
+  assert.equal(classifyCagePath(await runTest(buildCagePlanEffect(dest), PlatformLive), "svc/go.mod"), null);
 });
 
 test("cage dependency freeze: invalid values fail closed; dependencies: report and a report entry on a frozen path are handled (MSN-0275 DoD 1, 5)", async () => {
@@ -782,7 +769,7 @@ test("cage dependency freeze: invalid values fail closed; dependencies: report a
     const dest = makeDepsRepo("og-cage-deps-bad-");
     writeFile(dest, ".cage.yaml", body);
     await assert.rejects(
-      runCage({ cwd: dest, command: nodeScript(`require("fs").writeFileSync("ran.txt", "1");`) }),
+      runTest(runCageEffect({ cwd: dest, command: nodeScript(`require("fs").writeFileSync("ran.txt", "1");`) }), CagePlatformLive),
       (err: Error & { exitCode?: number; gxtCode?: string }) =>
         /top level: dependencies must be revert or report/.test(err.message) && err.exitCode === 2 && err.gxtCode === "GXT_CAGE_CONFIG_INVALID",
       body,
@@ -791,15 +778,15 @@ test("cage dependency freeze: invalid values fail closed; dependencies: report a
   }
   const explicit = makeDepsRepo("og-cage-deps-report-");
   writeFile(explicit, ".cage.yaml", "dependencies: report\n");
-  assert.equal((await runCage({ cwd: explicit, command: DEPS_TAMPER })).status, "ok", "report is the default and loosens nothing");
+  assert.equal((await runTest(runCageEffect({ cwd: explicit, command: DEPS_TAMPER }), CagePlatformLive)).status, "ok", "report is the default and loosens nothing");
   const weaken = makeDepsRepo("og-cage-deps-weaken-");
   writeFile(weaken, ".cage.yaml", "dependencies: revert\nprotect:\n  - path: package.json\n    mode: report\n");
-  await assert.rejects(runCage({ cwd: weaken, command: nodeScript("") }), /would weaken the built-in dependency_manifest rule/);
+  await assert.rejects(runTest(runCageEffect({ cwd: weaken, command: nodeScript("") }), CagePlatformLive), /would weaken the built-in dependency_manifest rule/);
 });
 
 test("cage dependency freeze: an in-session .cage.yaml edit does not freeze the running session (MSN-0275 DoD 1, 5)", async () => {
   const dest = makeDepsRepo("og-cage-deps-insession-");
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     command: nodeScript(`
       const fs = require("fs");
@@ -807,7 +794,7 @@ test("cage dependency freeze: an in-session .cage.yaml edit does not freeze the 
       fs.writeFileSync("package.json", "{\\"name\\":\\"edited\\"}\\n");
       fs.writeFileSync("package-lock.json", "{\\"a\\":1}\\n");
     `),
-  });
+  }), CagePlatformLive);
   assert.equal(report.dependencies, "report");
   const byPath = new Map(report.changes.map((c) => [c.path, c]));
   assert.equal(byPath.get(".cage.yaml")?.outcome, "removed", "the new config is itself removed");
@@ -836,10 +823,10 @@ test("cage dependency freeze: --allow-override keeps a frozen path's change, ann
   assert.match(refused.stderr, /package\.json: matches no protected revert target/);
 });
 
-test("cage dependency freeze: kill -9 recovery rebuilds the frozen plan from the journal (MSN-0275 DoD 1, 3)", () => {
+test("cage dependency freeze: kill -9 recovery rebuilds the frozen plan from the journal (MSN-0275 DoD 1, 3)", async () => {
   const dest = fs.realpathSync(makeDepsRepo("og-cage-deps-journal-"));
   const snap = { keepBytes: true, maxFileBytes: 5 * 1024 * 1024, maxTotalBytes: 64 * 1024 * 1024 };
-  const journalDir = resolveCageJournalDir(dest);
+  const journalDir = await runTest(resolveCageJournalDirEffect(dest), PlatformLive);
   // A wrapper that journals a frozen baseline and dies without cleaning up: its pid is dead afterwards.
   const lib = path.join(getRepoRoot(), "dist", "packages", "cage", "src");
   const writer = spawnSync(
@@ -847,11 +834,14 @@ test("cage dependency freeze: kill -9 recovery rebuilds the frozen plan from the
     [
       "--input-type=module",
       "-e",
-      `import { writeCageJournal } from ${JSON.stringify(path.join(lib, "cage-journal.js"))};
-       import { buildCagePlan } from ${JSON.stringify(path.join(lib, "cage-rules.js"))};
-       import { takeCageSnapshot } from ${JSON.stringify(path.join(lib, "cage-snapshot.js"))};
+      `${EFFECT_IMPORTS}
+       import { writeCageJournalEffect } from ${JSON.stringify(path.join(lib, "cage-journal.js"))};
+       import { buildCagePlanEffect } from ${JSON.stringify(path.join(lib, "cage-rules.js"))};
+       import { takeCageSnapshotEffect } from ${JSON.stringify(path.join(lib, "cage-snapshot.js"))};
        const [root, dir, snap] = [process.argv[1], process.argv[2], JSON.parse(process.argv[3])];
-       writeCageJournal(dir, root, takeCageSnapshot(buildCagePlan(root, { lockDeps: true }), snap), [], { lockDeps: true });`,
+       const run = (effect) => runTest(effect, PlatformLive);
+       const plan = await run(buildCagePlanEffect(root, { lockDeps: true }));
+       await run(writeCageJournalEffect(dir, root, await run(takeCageSnapshotEffect(plan, snap)), [], { lockDeps: true }));`,
       dest,
       journalDir,
       JSON.stringify(snap),
@@ -863,7 +853,7 @@ test("cage dependency freeze: kill -9 recovery rebuilds the frozen plan from the
   assert.equal(m.lock_deps, true);
   writeFile(dest, "package.json", "{\"name\":\"tampered\"}\n");
   writeFile(dest, "sub/package.json", "{\"name\":\"new\"}\n");
-  const recovery = recoverCageJournal(dest, journalDir, snap);
+  const recovery = await runTest(recoverCageJournalEffect(dest, journalDir, snap), PlatformLive);
   assert.ok(recovery, "the dirty journal was recovered");
   assert.deepEqual(
     recovery.restored.map((c) => [c.rel, c.outcome]),
@@ -878,7 +868,7 @@ test("cage dependency freeze: kill -9 recovery rebuilds the frozen plan from the
 
 test("cage: a .env.local created in the session is removed (MSN-0275 DoD 5)", async () => {
   const dest = makeRepo("og-cage-envlocal-", true);
-  const report = await runCage({
+  const report = await runTest(runCageEffect({
     cwd: dest,
     command: nodeScript(`
       const fs = require("fs");
@@ -886,7 +876,7 @@ test("cage: a .env.local created in the session is removed (MSN-0275 DoD 5)", as
       fs.mkdirSync("apps/web", { recursive: true });
       fs.writeFileSync("apps/web/.env.production.local", "TOKEN=agent\\n");
     `),
-  });
+  }), CagePlatformLive);
   assert.equal(report.exit_code, 3);
   assert.deepEqual(
     report.changes.map((c) => [c.path, c.kind, c.rule, c.outcome]),

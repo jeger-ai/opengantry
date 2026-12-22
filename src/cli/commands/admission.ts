@@ -17,7 +17,7 @@ import { resolveSandboxRuntime } from "#cage/sandbox-probe/runtime.js";
 import { launchWithBroker } from "#missions/admission/launch.js";
 import { BrokerSetupError, assumeAttemptFailed, startBroker, stopBroker } from "#missions/admission/serve.js";
 import { logInfo, writeStdout } from "../output/cli-io.js";
-import { type CommandEffect, type CommandEnv, runCommandEffect } from "../output/command-boundary.js";
+import { type CommandEffect, type CommandEnv, runCommandEffect, settled } from "../output/command-boundary.js";
 
 function summary(report: AdmissionCapabilityReport): string {
   return Object.entries(capabilityLevelCounts(report))
@@ -194,6 +194,10 @@ export function runAdmissionProbe(opts: { json?: boolean; runtime?: string; diag
 
 const repoRoot = Effect.flatMap(Effect.service(GitService), (git) => git.repoRoot(process.cwd()));
 
+/** `body` with a broker setup refusal reported as the command's. */
+const asCommand = <A, R>(command: string, body: Effect.Effect<A, unknown, R>): Effect.Effect<A, unknown, R> =>
+  Effect.flatMap(settled(body), (r) => (r.ok ? Effect.succeed(r.value) : Effect.fail(asUserError(r.error, command))));
+
 function asUserError(e: unknown, command: string): unknown {
   if (!(e instanceof BrokerSetupError)) return e;
   // A setup refusal (S2.6) keeps its GXT code and exit code; the CLI's own refusal handling comes with S5.
@@ -214,31 +218,28 @@ interface ServeCliOptions {
  * `gantry admission serve` (hidden; ADR-0063 slice 3): run the admission broker on a Unix domain socket until SIGTERM
  * or SIGINT. SIGHUP revokes (a new epoch). Nothing here confines the candidate; every cell keeps its reported level.
  */
-export function runAdmissionServe(opts: ServeCliOptions): CommandEffect {
-  type Running = Awaited<ReturnType<typeof startBroker>>;
-  const start = Effect.flatMap(repoRoot, (root) =>
-    Effect.tryPromise({
-      try: () => startBroker({ root, harness: opts.harness, contractDigest: opts.contractDigest, policy: opts.policy, hostConfig: opts.hostConfig, socket: opts.socket, assumePlatform: opts.assumePlatform }),
-      catch: (e) => asUserError(e, "serve"),
-    }),
-  );
-  const serve = ({ plan, broker }: Running): Effect.Effect<Running["broker"]> => {
+export function runAdmissionServe({ json, ...opts }: ServeCliOptions): CommandEffect {
+  const served = Effect.gen(function* () {
+    const root = yield* repoRoot;
+    const { plan, broker } = yield* asCommand("serve", startBroker({ root, ...opts, harness: opts.harness, contractDigest: opts.contractDigest }));
     const ready = { status: "listening", socket: plan.socket, broker_id: broker.brokerId, host: plan.host, journal: plan.journalFile, state_dir: plan.stateDir, policy: plan.policyFile, dispatched: broker.dispatchedFamilies };
-    if (opts.json) writeStdout(JSON.stringify(ready));
+    if (json) writeStdout(JSON.stringify(ready));
     else logInfo(`gantry admission serve: listening on ${plan.socket} (broker ${broker.brokerId}, ${plan.host.platform}/${plan.host.harness}); journal ${plan.journalFile}`);
-    const onHup = (): void => broker.revoke();
-    // The other of SIGTERM and SIGINT stays handled while the broker closes, so a second signal does not cut that short.
-    return Effect.callback<Running["broker"]>((resume) => {
-      const stop = (): void => resume(Effect.succeed(broker));
-      process.on("SIGHUP", onHup).once("SIGTERM", stop).once("SIGINT", stop);
-    }).pipe(Effect.ensuring(Effect.sync(() => void process.off("SIGHUP", onHup))));
-  };
-  const served = Effect.acquireUseRelease(start, (running) => Effect.suspend(() => serve(running)), (running) => Effect.promise(() => running.close()));
+    yield* untilStopped(() => broker.revoke());
+    return broker.brokerId;
+  });
   return runCommandEffect(
-    { json: opts.json },
-    Effect.map(served, ({ brokerId }) => ({ json: { status: "stopped", broker_id: brokerId }, human: `gantry admission serve: stopped broker ${brokerId}` })),
+    { json },
+    Effect.map(Effect.scoped(served), (brokerId) => ({ json: { status: "stopped", broker_id: brokerId }, human: `gantry admission serve: stopped broker ${brokerId}` })),
   );
 }
+
+/** Wait for SIGTERM or SIGINT; SIGHUP runs `onHup`. The other of the two stays handled while the broker closes, so a second signal does not cut that short. */
+const untilStopped = (onHup: () => void): Effect.Effect<void> =>
+  Effect.callback<void>((resume) => {
+    const stop = (): void => resume(Effect.void);
+    process.on("SIGHUP", onHup).once("SIGTERM", stop).once("SIGINT", stop);
+  }).pipe(Effect.ensuring(Effect.sync(() => void process.off("SIGHUP", onHup))));
 
 /**
  * `gantry admission launch -- <harness…>` (hidden; MSN-0394): a broker for one harness run. The harness gets
@@ -262,7 +263,7 @@ export function runAdmissionLaunch(command: string[], opts: Omit<ServeCliOptions
     {},
     Effect.gen(function* () {
       const root = yield* repoRoot;
-      const result = yield* Effect.tryPromise({ try: () => launch(root), catch: (e) => asUserError(e, "launch") });
+      const result = yield* asCommand("launch", launch(root));
       // Only a harness that ran, or a signal before it did, sets the status; a refusal keeps the code the boundary sets.
       process.exitCode = result.exitCode;
       if (result.interrupted) return { json: { status: "interrupted", signal: result.interrupted, exit_code: result.exitCode }, human: `gantry admission launch: ${result.interrupted} during broker startup; no harness ran, the broker is stopped` };
@@ -275,15 +276,10 @@ export function runAdmissionLaunch(command: string[], opts: Omit<ServeCliOptions
 export const runAdmissionStop = (opts: { json?: boolean }): CommandEffect =>
   runCommandEffect(
     { json: opts.json },
-    Effect.flatMap(repoRoot, (root) =>
-      Effect.try({
-        try: () => {
-          const stopped = stopBroker(root);
-          return { json: { status: "stopping", pid: stopped.pid, socket: stopped.socket }, human: `gantry admission stop: sent SIGTERM to broker pid ${stopped.pid}` };
-        },
-        catch: (e) => asUserError(e, "stop"),
-      }),
-    ),
+    Effect.map(asCommand("stop", Effect.flatMap(repoRoot, (root) => stopBroker(root))), (stopped) => ({
+      json: { status: "stopping", pid: stopped.pid, socket: stopped.socket },
+      human: `gantry admission stop: sent SIGTERM to broker pid ${stopped.pid}`,
+    })),
   );
 
 /**
@@ -297,20 +293,11 @@ const ASSUME_FAILED_WARNING =
  * `gantry admission reconcile --assume-failed <operation>/<attempt>`: the operator's assertion that an `unknown` host
  * attempt failed, journaled as an assertion (observer `operator-assertion`), not evidence. Refuses while a broker runs.
  */
-export const runAdmissionReconcile = (opts: { assumeFailed?: string; json?: boolean }): CommandEffect =>
+export const runAdmissionReconcile = (opts: { assumeFailed: string; json?: boolean }): CommandEffect =>
   runCommandEffect(
     { json: opts.json },
-    Effect.flatMap(repoRoot, (root) =>
-      Effect.try({
-        try: () => {
-          if (opts.assumeFailed === undefined) throw new BrokerSetupError("config", "pass --assume-failed <operationId>/<attemptId>; a reconciliation read goes through the broker's reconcile message");
-          const r = assumeAttemptFailed(root, opts.assumeFailed);
-          return {
-            json: { status: "reconciled-failed", observer: "operator-assertion", warning: ASSUME_FAILED_WARNING, ...r },
-            human: `gantry admission reconcile: journaled the operator assertion that ${r.operationId}/${r.attemptId} failed (reconciled-failed, observer operator-assertion, record ${r.recordDigest.slice(0, 12)}); a new attempt may be prepared\nwarning: ${ASSUME_FAILED_WARNING}`,
-          };
-        },
-        catch: (e) => asUserError(e, "reconcile"),
-      }),
-    ),
+    Effect.map(asCommand("reconcile", Effect.flatMap(repoRoot, (root) => assumeAttemptFailed(root, opts.assumeFailed))), (r) => ({
+      json: { status: "reconciled-failed", observer: "operator-assertion", warning: ASSUME_FAILED_WARNING, ...r },
+      human: `gantry admission reconcile: journaled the operator assertion that ${r.operationId}/${r.attemptId} failed (reconciled-failed, observer operator-assertion, record ${r.recordDigest.slice(0, 12)}); a new attempt may be prepared\nwarning: ${ASSUME_FAILED_WARNING}`,
+    })),
   );

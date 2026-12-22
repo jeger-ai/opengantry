@@ -4,8 +4,6 @@ import net from "node:net";
 import path from "node:path";
 import { Cause, Effect, Option, type Scope, Stream } from "effect";
 import { canonicalJson } from "#core/canonical-json.js";
-import { runBridgePromise } from "#core/run-bridge.js";
-import { CagePlatformLive } from "#git/platform.js";
 import { FsService, type FsError, type GitService, ProcService } from "#git/services.js";
 import { fdClosingSpawn } from "#core/close-fds.js";
 import { CANARY_TECHNIQUES, PROBE_SCHEMA, type CanaryOutcome, type ProbeHost, type ProbeRecord } from "#core/admission-canary.js";
@@ -409,11 +407,6 @@ export function runSandboxProbeEffect(opts: ProbeOptions): Effect.Effect<ProbeRe
       return probeRecord(opts, control, controls, canaries, stray);
     }),
   );
-}
-
-/** The probe on this process's platform; the Promise rejects with the original error. */
-export function runSandboxProbe(opts: ProbeOptions): Promise<ProbeRecord> {
-  return runBridgePromise(runSandboxProbeEffect(opts), CagePlatformLive);
 }
 
 function probeRecord(opts: ProbeOptions, control: Control, { proxy, socks, proxyHost }: Controls, canaries: CanaryOutcome[], stray: number): ProbeRecord {

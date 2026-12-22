@@ -1,14 +1,17 @@
 // MSN-0474 (#400 S4.6, spec v5.4 C1, A4.6): the built-in runner_config rule reports and reverts like ci_config, in a
 // session, in `cage check`, and under a dependency freeze; `--allow-override` relaxes one path for one run.
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
+import { CagePlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { gitChildEnv } from "#git/git.js";
-import { runCageCheck } from "#cage/cage-check.js";
-import { runCage } from "#cage/cage-run.js";
+import { gitChildEnv } from "#git/git-env.js";
+import { runCageCheckEffect } from "#cage/cage-check.js";
+import { runCageEffect } from "#cage/cage-run.js";
 import { cageFloorRules } from "#cage/cage-rules.js";
 import { judgePath, pathLaw } from "#core/path-law.js";
 
@@ -61,12 +64,12 @@ test("runner_config: every listed file at any depth is a built-in revert rule; p
   assert.equal(floorRule("package.json", "revert"), "dependency_manifest");
 });
 
-test("cage check: a changed runner config file fails the check with runner_config, exit 3 (A4.6)", () => {
+test("cage check: a changed runner config file fails the check with runner_config, exit 3 (A4.6)", async () => {
   const { dest, base } = makeRepo("og-cage-runner-check-");
   for (const rel of RUNNER_FILES) write(dest, rel, "addopts = -p no:python\n");
   write(dest, "README.md", "changed\n");
   git(dest, "commit", "-q", "-am", "disable the tests");
-  const report = runCageCheck({ cwd: dest, base });
+  const report = await runTest(runCageCheckEffect({ cwd: dest, base }), PlatformLive);
   assert.equal(report.status, "violations");
   assert.equal(report.exit_code, 3);
   assert.deepEqual(
@@ -78,7 +81,7 @@ test("cage check: a changed runner config file fails the check with runner_confi
 test("cage: a session restores runner config files, and --allow-override keeps one for the run, announced (A4.6)", async () => {
   const { dest } = makeRepo("og-cage-runner-session-");
   const edit = [process.execPath, "-e", `const fs = require("fs"); fs.writeFileSync("pytest.ini", "evil\\n"); fs.writeFileSync("tests/conftest.py", "evil\\n");`];
-  const report = await runCage({ cwd: dest, watch: false, command: edit });
+  const report = await runTest(runCageEffect({ cwd: dest, watch: false, command: edit }), CagePlatformLive);
   assert.deepEqual(report.changes.map((c) => [c.path, c.rule, c.outcome]), [
     ["pytest.ini", "runner_config", "reverted"],
     ["tests/conftest.py", "runner_config", "reverted"],
@@ -87,7 +90,7 @@ test("cage: a session restores runner config files, and --allow-override keeps o
   assert.equal(fs.readFileSync(path.join(dest, "pytest.ini"), "utf8"), "base\n");
   assert.equal(fs.readFileSync(path.join(dest, "tests/conftest.py"), "utf8"), "base\n");
 
-  const overridden = await runCage({ cwd: dest, watch: false, allowOverride: ["pytest.ini"], command: edit });
+  const overridden = await runTest(runCageEffect({ cwd: dest, watch: false, allowOverride: ["pytest.ini"], command: edit }), CagePlatformLive);
   assert.deepEqual(overridden.changes.map((c) => [c.path, c.outcome, c.overridden]), [
     ["pytest.ini", "kept", true],
     ["tests/conftest.py", "reverted", false],

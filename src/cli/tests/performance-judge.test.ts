@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 
 const repoRoot = getRepoRoot();
 const stub = path.join(repoRoot, "examples/performance-judge/perf-judge-stub.mjs");

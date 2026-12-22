@@ -3,7 +3,7 @@ import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import {
   INTEGRATION_IDE_KEYS,
   loadIntegrationCompat,

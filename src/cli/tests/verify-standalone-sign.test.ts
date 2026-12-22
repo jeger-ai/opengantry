@@ -1,4 +1,4 @@
-import { verifyBridge } from "#verify/live.js";
+import { verifyBridge } from "./verify-bridge.js";
 import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
 import { SigstoreTest } from "#verify/testing/sigstore-test.js";
 import test from "node:test";
@@ -7,7 +7,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { checkKeylessSignature, GITHUB_ACTIONS_ISSUER, signVerifyResultKeyless, type SigstoreCalls, type SigstoreBundle } from "#verify/keyless.js";
 import { checkVerifyResult, runVerifyContract } from "#verify/run.js";
 

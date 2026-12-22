@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { createInterface } from "node:readline";
 import { buildAdmissionRequest, sendBrokerMessage } from "#missions/admission/client.js";
 import { CONTRACT_DIGEST, digestOf, template, writePolicy } from "./admission/fixtures.js";
@@ -12,7 +14,7 @@ import { spawn, spawnSync } from "node:child_process";
 import type { DependencyInstallReceipt } from "#core/dependency-install.js";
 import { dependencyInstallProblem } from "#core/schemas/dependency-install-schema.js";
 import { nodeTarProblem } from "#core/dependency-tarball.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { executeNpmCi } from "#missions/npm-ci/execute.js";
 import { fetchTarball } from "#missions/npm-ci/fetch.js";
 import { isolatedNpm, resolveNpm } from "#missions/npm-ci/npm.js";
@@ -573,9 +575,9 @@ test("dependency-only broker publishes the admitted tree and journals refusals a
   const plan = sync(planNpmCi({ root: dir, dir: ".", base, auditUnconfinedScripts: false })).plan!;
   const resource = { ecosystem: "npm", graphDigest: plan.admission.lockfiles[0]!.head_graph, artifactSetDigest: digestOf(plan.fetches), permittedScriptsDigest: digestOf([]) };
   async function dispatch(identity: typeof resource) {
-    const prepared = await sendBrokerMessage(socket, { type: "prepare", kind: "dependency.materialize" }) as Parameters<typeof template>[0];
+    const prepared = await runTest(sendBrokerMessage(socket, { type: "prepare", kind: "dependency.materialize" }), PlatformLive) as Parameters<typeof template>[0];
     const request = buildAdmissionRequest(template(prepared), identity, null);
-    const reply = await sendBrokerMessage(socket, { type: "dispatch", request, args: null }, 30_000) as typeof prepared;
+    const reply = await runTest(sendBrokerMessage(socket, { type: "dispatch", request, args: null }, 30_000), PlatformLive) as typeof prepared;
     const record = JSON.parse(fs.readFileSync(ready.journal, "utf8").trimEnd().split("\n").at(-1)!);
     assert.equal(record.receipt.provenance.evidenceDigest, digestOf(reply.result), JSON.stringify(reply));
     return reply;

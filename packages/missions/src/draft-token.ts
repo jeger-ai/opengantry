@@ -7,8 +7,6 @@ import { GANTRY_STATE_HOME_REL } from "#core/secret-paths.js";
 import { fromPosix } from "#core/posix-path.js";
 import { CLI_NAME } from "#core/constants.js";
 import { canonicalJson } from "#core/canonical-json.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import type { GitService } from "#git/services.js";
 import { DEFAULT_GATE_ADAPTER, isGateAdapterId, type GateAdapterId } from "#core/gate-adapter.js";
 import { type MissionContract } from "#core/contract-types.js";
@@ -319,11 +317,6 @@ export function createDraftTokenEffect(root: string, input: DraftTokenInput): Ef
   });
 }
 
-/** {@link createDraftTokenEffect} for callers not on Effect yet (S5.9). */
-export function createDraftToken(root: string, input: DraftTokenInput): CreatedDraftToken {
-  return runBridgeSync(createDraftTokenEffect(root, input), bridgePlatform());
-}
-
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 
 function assertDraftPayloadShape(payload: DraftLegislationPayload): void {
@@ -432,9 +425,4 @@ export function verifyDraftTokenEffect(root: string, draftToken: string, options
       }),
     ),
   );
-}
-
-/** {@link verifyDraftTokenEffect} for callers not on Effect yet (S5.9). */
-export function verifyDraftToken(root: string, draftToken: string, options?: { consume?: boolean }): DraftLegislationPayload {
-  return runBridgeSync(verifyDraftTokenEffect(root, draftToken, options), bridgePlatform());
 }

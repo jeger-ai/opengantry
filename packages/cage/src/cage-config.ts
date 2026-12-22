@@ -1,7 +1,5 @@
 import { Effect } from "effect";
 import { withCageReadFile } from "./cage-write-path.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { GitService, type ProcService } from "#git/services.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
@@ -213,9 +211,3 @@ export function cageConfigCommittedEffect(root: string): Effect.Effect<boolean |
     return status?.ok ? status.stdout.trim() === "" : null;
   });
 }
-
-/** {@link cageConfigCommittedEffect} on this process's platform. */
-export function cageConfigCommitted(root: string): boolean | null {
-  return runBridgeSync(cageConfigCommittedEffect(root), bridgePlatform());
-}
-

@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
@@ -7,8 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import { formatContractBlock } from "#missions/contract/format.js";
 import { proposeContract } from "#missions/contract/propose.js";
-import { getRepoRoot } from "#git/git.js";
-import { loadManifest } from "#missions/manifest.js";
+import { getRepoRoot } from "./test-git.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { copyMissionSchema, writeManifest } from "./test-fixtures.js";
 
 function fixtureRepo(): string {
@@ -45,11 +47,11 @@ function fixtureRepo(): string {
   return dest;
 }
 
-test("proposer: same input yields identical contract and rationale (sorted)", () => {
+test("proposer: same input yields identical contract and rationale (sorted)", async () => {
   const dest = fixtureRepo();
   const input = {
     root: dest,
-    manifest: loadManifest(dest),
+    manifest: await runTest(loadManifestEffect(dest), PlatformLive),
     intent: "tighten src/billing/ cage",
     skillKey: "ui",
     paths: ["src/billing/"],
@@ -68,11 +70,11 @@ test("proposer: same input yields identical contract and rationale (sorted)", ()
   assert.deepEqual([...a.rationale], [...a.rationale].sort((x, y) => a.rationale.indexOf(x) - a.rationale.indexOf(y)));
 });
 
-test("proposer: path outside skill roots is dropped (subset narrowing)", () => {
+test("proposer: path outside skill roots is dropped (subset narrowing)", async () => {
   const dest = fixtureRepo();
   const proposed = runBridgeSync(proposeContract({
     root: dest,
-    manifest: loadManifest(dest),
+    manifest: await runTest(loadManifestEffect(dest), PlatformLive),
     intent: "touch infra/ and src/billing/",
     skillKey: "ui",
     paths: ["infra/", "src/billing/"],

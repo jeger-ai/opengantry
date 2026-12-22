@@ -6,7 +6,7 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { writeRuntimeExecRepo } from "./test-fixtures.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
