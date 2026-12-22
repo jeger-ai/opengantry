@@ -267,6 +267,7 @@ npm deprecate @jeger-ai/opengantry-verify@0.0.0-bootstrap.0 "placeholder for the
 
 On npmjs.com the trusted publisher form allows only `npm stage publish` unless **Allow npm publish** is checked; `npm-publish.yml` runs `npm publish`, so check it (dist-tags are not needed: the publish moves `latest`).
 - **Once releases publish from CI:** set both packages to disallow tokens on npmjs.com and delete any `NPM_TOKEN` repository secret.
+- **Before the tag:** run `npm run validate -- origin/<branch>` on the merge commit, with the branch that carries it (`main`, or `release/*` for a prerelease). The publish job runs the same command first, and it checks more than the pull request does.
 - **Partial release:** if one package published and the other failed, do not re-run the tag run (it uses the workflow file at the tagged commit) and never move the tag. Fix the cause, then start a run with the tag from the branch that carries it: `main`, or the `release/*` branch of a prerelease. It refuses unless the tag matches `package.json` and everything that gets published on that branch is identical to the tag; the package already on npm is skipped. Provenance for that run names the branch commit it used.
 
 ```bash
