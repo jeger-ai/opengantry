@@ -11,7 +11,7 @@
     "schema_version": 1,
     "status": "planned",
     "from_version": "4.1.0",
-    "to_version": "5.0.0-next.1",
+    "to_version": "5.0.0-next.2",
     "mission_rel": ".gitagent/missions/MSN-9000.upgrade-<SEMVER>",
     "suggested_human_action": "git add .gitagent/missions/MSN-9000.upgrade-<SEMVER>\ngit commit -m \"[MSN-9000] approve substrate upgrade to <SEMVER>\"",
     "planned_writes": [

@@ -27,6 +27,9 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `harness` | S6.4 | fixtures up to `contract-dependencies` | the fixture `adopter-4.1.0`, a copy of `test/fixtures/adopter-4.1.0`, for two new `upgrade plan` cases | MSN-0491 pins the plan of the 4.1.0 to 5 upgrade (G12); no existing golden changed |
 | `upgrade-plan.adopter-4.1.0` | S6.5 | exit 0, 10 planned writes, `gxt-validate.yml` unchanged | exit 0, 11 planned writes, `gxt-validate.yml` among them | MSN-0492: the workflow template installs `@^5` |
 | `upgrade-plan-stage.adopter-4.1.0` | S6.5 | exit 0, 10 staged files | exit 0, 11 staged files, `gxt-validate.yml` among them | MSN-0492: the workflow template installs `@^5` |
+| `upgrade-plan.fresh-init` | 5.0.0-next.2 release | exit 0, `from_version` and `to_version` `5.0.0-next.1` | exit 0, both `5.0.0-next.2` | MSN-0495 sets the prerelease version; nothing else changes |
+| `upgrade-plan.adopter-4.1.0` | 5.0.0-next.2 release | exit 0, `to_version` `5.0.0-next.1` | exit 0, `5.0.0-next.2` | MSN-0495 sets the prerelease version; nothing else changes |
+| `verify.sarif.mission-pass` | 5.0.0-next.2 release | exit 0, the SARIF tool `version` `5.0.0-next.1` | exit 0, `5.0.0-next.2` | MSN-0495 sets the prerelease version; nothing else changes |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

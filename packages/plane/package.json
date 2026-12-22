@@ -1,6 +1,6 @@
 {
   "name": "@jeger-ai/opengantry-plane",
-  "version": "5.0.0-next.1",
+  "version": "5.0.0-next.2",
   "private": true,
   "description": "OpenGantry org plane (ADR-0052 A1): policy floor, ledger, cross-repo dependencies, the export envelope. Depends on core and git.",
   "type": "module",
