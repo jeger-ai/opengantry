@@ -4,6 +4,7 @@ import type { Io } from "./contract-io.js";
 import { loadPolicyBundleQuiet } from "./effective-scope.js";
 import { normalizeContract, normalizeContractPath } from "./contract-hash.js";
 import type { MissionContract } from "#core/contract-types.js";
+import { isPathRiskGlob } from "../tmvc-path.js";
 import { existingHintedPaths } from "./intent-path-tokens.js";
 import { proposeGate, type ProposedGate } from "./propose-gate.js";
 import { proposeImports } from "./propose-imports.js";
@@ -54,7 +55,8 @@ function proposeForbidden(
   const policyAdd = (policy?.manifest_constraints?.forbidden_zones_add ?? []).map(normalizeContractPath);
   const tier3: string[] = [];
   for (const [prefix, tier] of Object.entries(manifest.path_risks)) {
-    if (tier !== "Tier-3") continue;
+    // A glob raises the tier of a mission; it does not forbid the files (MSN-0492).
+    if (tier !== "Tier-3" || isPathRiskGlob(prefix)) continue;
     const norm = normalizeContractPath(prefix);
     const covered = proposedRoots.some((r) => isPathUnderRoot(norm, r) || isPathUnderRoot(r, norm));
     if (!covered) tier3.push(norm);

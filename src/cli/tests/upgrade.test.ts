@@ -179,3 +179,15 @@ trace_rows: []
     (e: unknown) => e instanceof Error && /GXT_MISSION_SCHEMA_INVALID/.test(e.message),
   );
 });
+
+test("runUpgradePlan: gxt-attest-ingest.yml is kept current where the repository has it; init and other repositories never get it (MSN-0492)", async () => {
+  const attest = ".github/workflows/gxt-attest-ingest.yml";
+  const dest = await seedUpgradeRepo();
+  assert.equal(fs.existsSync(path.join(dest, attest)), false, "init does not write it");
+  const plan = async () => (await runTest(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE, dryRun: true }), PlatformLive)).planned_writes ?? [];
+  assert.ok(!(await plan()).includes(attest), "upgrade does not add it");
+  fs.writeFileSync(path.join(dest, attest), fs.readFileSync(path.join(templatesRoot, attest), "utf8").replace("@^5", "@^4"));
+  assert.ok((await plan()).includes(attest), "an outdated copy is replaced");
+  fs.copyFileSync(path.join(templatesRoot, attest), path.join(dest, attest));
+  assert.ok(!(await plan()).includes(attest), "a current one stays");
+});

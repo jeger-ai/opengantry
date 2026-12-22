@@ -70,12 +70,12 @@ The hooks run the `gantry` installed on your `PATH` outside the repository, neve
 
 ## Upgrade the substrate
 
-Upgrades use only the installed package; nothing is fetched. Within a major version (here 4), update the global install first. A newer version of the same major satisfies the hooks' pin, so the commit in step 3 passes them:
+Upgrades use only the installed package; nothing is fetched. Within a major version (here 5), update the global install first. A newer version of the same major satisfies the hooks' pin, so the commit in step 3 passes them:
 
 1. Preview the file changes. This writes nothing:
 
    ```bash
-   npm install -g @jeger-ai/opengantry@4
+   npm install -g @jeger-ai/opengantry@5
    gantry upgrade plan --json
    ```
 

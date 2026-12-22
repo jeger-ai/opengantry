@@ -23,20 +23,31 @@ skills:
     trust_threshold: Tier-3
     tmvc_roots: []
     forbidden_zones: []
-# A path prefix and the tier any mission touching it needs; triage escalates to the higher tier.
+# A path prefix, or a glob when the key contains `*`, and the tier any mission touching it needs; triage escalates to the
+# higher tier.
 path_risks:
   src/cli/: Tier-2
   .gitagent/: Tier-3
   src/core/: Tier-3
   src/auth/: Tier-3
   src/db/schema/: Tier-3
+  # Test-runner config can switch tests off without touching a test file.
+  "**/pytest.ini": Tier-3
+  "**/tox.ini": Tier-3
+  "**/setup.cfg": Tier-3
+  "**/pyproject.toml": Tier-3
+  "**/conftest.py": Tier-3
+  "**/vitest.config.*": Tier-3
+  "**/vitest.workspace.*": Tier-3
+  "**/jest.config.*": Tier-3
+  "**/.mocharc.*": Tier-3
 # Words in an intent that escalate triage.
 risk_keywords: [refactor, migrate, delete, security, schema]
 # Globs only a Planner [MSN-…] commit may change (gantry perimeter).
 perimeter_protected:
   - "**/.gxt-skill.yaml"
   - .gitagent/foreman/MANIFEST.yaml
-  - .gitagent/foreman/MANIFEST.yaml
+  - .gitagent/foreman/MANIFEST.json
   - .gitagent/foreman/POLICY.pointer.yaml
   - .gitagent/foreman/POLICY.pointer.json
   - .gitagent/planner/RULES.md

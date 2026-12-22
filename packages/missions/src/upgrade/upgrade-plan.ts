@@ -23,6 +23,7 @@ import {
   buildUpgradeFileChanges,
   groupUpgradeChangesByCategory,
   inferInitProfileFromRepo,
+  presentOptInAssets,
   upgradeEligibleAssets,
 } from "./upgrade-plan-catalog.js";
 import {
@@ -80,7 +81,7 @@ export function runUpgradePlan(options: RunUpgradePlanOptions): Effect.Effect<Up
     if (versionGate) return versionGate;
 
     const profile = yield* inferInitProfileFromRepo(repoRoot, templatesRoot);
-    const assets = upgradeEligibleAssets(yield* resolveAssetsFromProfile(profile, compat, templatesRoot));
+    const assets = upgradeEligibleAssets([...(yield* resolveAssetsFromProfile(profile, compat, templatesRoot)), ...(yield* presentOptInAssets(repoRoot, templatesRoot))]);
     const plan = yield* planInitAssets(assets, templatesRoot, repoRoot, true);
     if (!plan.ok) {
       const missing = plan.missingTemplate ? ` (missing template for ${plan.missingTemplate.targetPath} at ${plan.missingTemplate.templateAbs})` : "";

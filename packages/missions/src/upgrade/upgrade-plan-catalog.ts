@@ -8,7 +8,7 @@ import {
   loadIntegrationCompat,
   type IntegrationCompatManifest,
 } from "../integration-compat.js";
-import type { InitAssetSpec } from "../init/init-asset-catalog.js";
+import { type InitAssetSpec, loadInitAssetCatalog } from "../init/init-asset-catalog.js";
 import { defaultInitProfile, type InitProfile } from "../init/init-profile.js";
 import { toPosixRel } from "#core/posix-path.js";
 import type { PlannedWrite } from "../init/init-plan.js";
@@ -23,6 +23,13 @@ type Io<A> = Effect.Effect<A, FsError, FsService>;
 
 function pathExists(repoRoot: string, rel: string): Io<boolean> {
   return Effect.flatMap(Effect.service(FsService), (fsys) => Effect.map(fsys.stat(path.join(repoRoot, rel.split("/").join(path.sep)), { follow: true }), (k) => k !== null));
+}
+
+/** The opt-in assets this repository has: init never writes them, upgrade keeps them current (MSN-0492). */
+export function presentOptInAssets(repoRoot: string, templatesRoot: string): Effect.Effect<InitAssetSpec[], FsError | Refusal, FsService> {
+  return Effect.flatMap(loadInitAssetCatalog(templatesRoot), (all) =>
+    Effect.filter(all.filter((a) => a.tags.includes("opt-in")), (a) => pathExists(repoRoot, a.targetPath)),
+  );
 }
 
 function detectIntegrationPresent(

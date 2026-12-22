@@ -27,6 +27,7 @@
     { "targetPath": ".githooks/post-checkout", "mode": "managed_strict", "executable": true, "tags": ["hooks"] },
     { "targetPath": ".githooks/pre-commit", "mode": "managed_strict", "executable": true, "tags": ["hooks"] },
     { "targetPath": ".githooks/pre-push", "mode": "managed_strict", "executable": true, "tags": ["hooks"] },
+    { "targetPath": ".github/workflows/gxt-attest-ingest.yml", "mode": "managed_strict", "tags": ["opt-in"] },
     { "targetPath": ".github/workflows/gxt-validate.yml", "mode": "managed_strict", "tags": ["ci"] },
     { "targetPath": ".junie/guidelines.md", "templatePath": "integrations/junie/.junie/guidelines.md", "mode": "scaffold_only", "tags": ["junie"] },
     { "targetPath": ".openhands/microagents/gxt.md", "templatePath": "integrations/openhands/.openhands/microagents/gxt.md", "mode": "scaffold_only", "tags": ["openhands"] },

@@ -107,3 +107,13 @@ test("formatContractBlock: compact Scope/Forbidden/Gate/Imports snapshot", () =>
     ].join("\n"),
   );
 });
+
+test("proposeContract: a Tier-3 glob in path_risks raises tiers but adds no forbidden zone (MSN-0492)", async () => {
+  const root = fixtureRepo();
+  const manifest = await runTest(loadManifestEffect(root), PlatformLive);
+  const propose = (path_risks: Record<string, string>) => runTest(proposeContract({ root, manifest: { ...manifest, path_risks }, skillKey: "ui", intent: "adjust billing" }), PlatformLive);
+  const plain = await propose(manifest.path_risks);
+  const withGlobs = await propose({ ...manifest.path_risks, "**/conftest.py": "Tier-3" });
+  assert.ok(plain.contract.forbidden_zones!.some((z) => z.startsWith("infra")), "a Tier-3 prefix is still a zone");
+  assert.deepEqual(withGlobs, plain);
+});

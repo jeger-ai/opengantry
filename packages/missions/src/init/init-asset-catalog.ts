@@ -24,6 +24,8 @@ type InitAssetTag =
   | "skill-specimen"
   | "hooks"
   | "ci"
+  /** Never part of an init profile; `gantry upgrade` keeps it current where the repository has it. */
+  | "opt-in"
   | "runtime"
   | "cursor"
   | "claude-code"
