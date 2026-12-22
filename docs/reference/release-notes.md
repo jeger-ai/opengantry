@@ -9,9 +9,9 @@ order: 6
 
 Install the latest release with `npm install -g @jeger-ai/opengantry`, or pin a version listed here. Upgrade steps and behaviour changes for each version are in [`CHANGELOG.md`](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).
 
-## 5.0.0-next.2 (prerelease)
+## 5.0.0-next.3 (prerelease)
 
-Install with `npm install -g @jeger-ai/opengantry@next`; the `latest` tag stays on 4.1.1. Coming from 4.x, read [Upgrade from 4.x to 5](../guides/upgrade-5.md).
+Install with `npm install -g @jeger-ai/opengantry@next`; the `latest` tag stays on 4.1.1. Coming from 4.x, read [Upgrade from 4.x to 5](../guides/upgrade-5.md). 5.0.0-next.2 was tagged but never published.
 
 - **Breaking, command line:** `gantry cage` and `gantry-cage` need `--` before the command (`gantry cage -- npm test`). Every usage error exits 2. Unused flags of `verify`, `runtime exec` and `init` are gone, and `--help` has a new layout.
 - **Breaking, libraries:** `verifyMission` and `loadGovernanceBundle` from `@jeger-ai/opengantry/kernel` return Effects, and `isRefusal(e)` replaces `e instanceof GantryUserError` in `@jeger-ai/opengantry-verify`.

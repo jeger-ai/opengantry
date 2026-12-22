@@ -30,6 +30,9 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `upgrade-plan.fresh-init` | 5.0.0-next.2 release | exit 0, `from_version` and `to_version` `5.0.0-next.1` | exit 0, both `5.0.0-next.2` | MSN-0495 sets the prerelease version; nothing else changes |
 | `upgrade-plan.adopter-4.1.0` | 5.0.0-next.2 release | exit 0, `to_version` `5.0.0-next.1` | exit 0, `5.0.0-next.2` | MSN-0495 sets the prerelease version; nothing else changes |
 | `verify.sarif.mission-pass` | 5.0.0-next.2 release | exit 0, the SARIF tool `version` `5.0.0-next.1` | exit 0, `5.0.0-next.2` | MSN-0495 sets the prerelease version; nothing else changes |
+| `upgrade-plan.fresh-init` | 5.0.0-next.3 release | exit 0, `from_version` and `to_version` `5.0.0-next.2` | exit 0, both `5.0.0-next.3` | MSN-0496 sets the prerelease version; nothing else changes |
+| `upgrade-plan.adopter-4.1.0` | 5.0.0-next.3 release | exit 0, `to_version` `5.0.0-next.2` | exit 0, `5.0.0-next.3` | MSN-0496 sets the prerelease version; nothing else changes |
+| `verify.sarif.mission-pass` | 5.0.0-next.3 release | exit 0, the SARIF tool `version` `5.0.0-next.2` | exit 0, `5.0.0-next.3` | MSN-0496 sets the prerelease version; nothing else changes |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

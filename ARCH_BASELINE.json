@@ -1,6 +1,6 @@
 {
   "schema": "opengantry.arch-baseline.v1",
-  "commit": "38ab34fea637ad2ef09a9708f2695fe762587558",
+  "commit": "a3db84efd0d30a40c5793358e5fd0726ebfd753a",
   "file_ceiling_lines": 800,
   "layers": {
     "core": {

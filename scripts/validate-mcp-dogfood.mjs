@@ -2,11 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 // The tools run through callGxtTool, the decode-and-dispatch path the MCP server's tools/call uses (MSN-0441, L4).
+import { Effect } from "effect";
+import { PlatformLive } from "../dist/packages/git/src/platform.js";
 import { callGxtTool } from "../dist/cli/mcp/mcp-tools-register.js";
 
 /** One tool call, as an MCP client makes it; its JSON result, or an error for an isError result. */
 async function tool(name, args) {
-  const r = await callGxtTool(name, args);
+  const r = await Effect.runPromise(Effect.provide(callGxtTool(name, args), PlatformLive));
   if (r.isError) throw new Error(`${name}: ${r.content[0].text}`);
   return JSON.parse(r.content[0].text);
 }
