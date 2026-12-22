@@ -1,4 +1,4 @@
-import { Data } from "effect";
+import { Cause, Clock, Data, Effect, Exit } from "effect";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -7,10 +7,13 @@ import { GANTRY_STATE_HOME_REL } from "#core/secret-paths.js";
 import { fromPosix } from "#core/posix-path.js";
 import { CLI_NAME } from "#core/constants.js";
 import { canonicalJson } from "#core/canonical-json.js";
-import { gitRun } from "#git/git.js";
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
+import type { GitService } from "#git/services.js";
 import { DEFAULT_GATE_ADAPTER, isGateAdapterId, type GateAdapterId } from "#core/gate-adapter.js";
 import { type MissionContract } from "#core/contract-types.js";
 import { contractSha256, normalizeContract } from "./contract/contract-hash.js";
+import { gitOk } from "./mission-verify/io.js";
 
 const DRAFT_TOKEN_TTL_SECONDS_DEFAULT = 600;
 const DRAFT_TOKEN_TTL_SECONDS_MIN = 120;
@@ -75,13 +78,29 @@ function base64UrlEncode(buf: Buffer): string {
 function base64UrlDecode(raw: string): Buffer {
   return Buffer.from(raw, "base64url");
 }
-function computeRepoFingerprint(root: string): string {
+
+/** The epoch seconds a token is stamped with and judged at (Clock, MSN-0484). */
+const nowSeconds: Effect.Effect<number> = Effect.map(Clock.currentTimeMillis, (ms) => Math.floor(ms / 1000));
+
+/** A synchronous step whose DraftTokenRefused is a failure; anything else it throws stays the error it is, as a defect. */
+const step = <A>(f: () => A): Effect.Effect<A, DraftTokenRefused> =>
+  Effect.suspend(() => {
+    try {
+      return Effect.succeed(f());
+    } catch (err) {
+      return err instanceof DraftTokenRefused ? Effect.fail(err) : Effect.die(err);
+    }
+  });
+
+function computeRepoFingerprint(root: string): Effect.Effect<string, never, GitService> {
   const absRoot = path.resolve(root);
-  const head = gitRun(absRoot, ["rev-parse", "HEAD"]);
-  const toplevel = gitRun(absRoot, ["rev-parse", "--show-toplevel"]);
-  const headHash = head.ok ? head.stdout.trim() : "no-head";
-  const top = toplevel.ok ? path.resolve(toplevel.stdout.trim()) : absRoot;
-  return crypto.createHash("sha256").update(`${top}\0${headHash}`).digest("hex");
+  return Effect.gen(function* () {
+    const head = yield* gitOk(absRoot, ["rev-parse", "HEAD"]);
+    const toplevel = yield* gitOk(absRoot, ["rev-parse", "--show-toplevel"]);
+    const headHash = head.ok ? head.stdout.trim() : "no-head";
+    const top = toplevel.ok ? path.resolve(toplevel.stdout.trim()) : absRoot;
+    return crypto.createHash("sha256").update(`${top}\0${headHash}`).digest("hex");
+  });
 }
 
 /** Per-user state: the HMAC key and the consumed draft ids, in one file outside every repository (MSN-0381). */
@@ -146,7 +165,6 @@ const readOwner = (file: string): string | null => {
     throw err;
   }
 };
-const sleep = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const lockUnclear = (): DraftTokenRefused => stateError("lock ownership is unclear (the lock file was removed or replaced while held); retry", true);
 
 /**
@@ -154,19 +172,26 @@ const lockUnclear = (): DraftTokenRefused => stateError("lock ownership is uncle
  * no portable OS file lock, so any takeover lets a paused holder resume and write over its successor. The consumer is
  * human-paced, so an existing lock waits briefly and then refuses; a crashed process's lock is removed by the operator.
  */
-function acquireLock(lock: string, owner: string): void {
-  for (const deadline = Date.now() + LOCK_WAIT_MS; ; sleep(25)) {
+function acquireLock(lock: string, owner: string, sleep: Effect.Effect<void>): Effect.Effect<void, DraftTokenRefused> {
+  const tryCreate = Effect.sync(() => {
     try {
       fs.writeFileSync(lock, owner, { flag: "wx", mode: 0o600 });
-      return;
+      return true;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      return false;
     }
-    if (Date.now() > deadline) {
-      const message = `${CLI_NAME} draft token state: locked: ${lock} exists. Another gantry process holds it, or one crashed holding it; delete it only if no gantry process is running.`;
-      throw tokenRefused("TOKEN_STATE_LOCKED", message, true);
+  });
+  return Effect.gen(function* () {
+    const deadline = (yield* Clock.currentTimeMillis) + LOCK_WAIT_MS;
+    while (!(yield* tryCreate)) {
+      if ((yield* Clock.currentTimeMillis) > deadline) {
+        const message = `${CLI_NAME} draft token state: locked: ${lock} exists. Another gantry process holds it, or one crashed holding it; delete it only if no gantry process is running.`;
+        return yield* tokenRefused("TOKEN_STATE_LOCKED", message, true);
+      }
+      yield* sleep;
     }
-  }
+  });
 }
 
 /** Remove the lock only while it still holds this owner; a lock someone else holds is left in place. */
@@ -194,42 +219,50 @@ function writeDurably(file: string, tmp: string, text: string): void {
 /**
  * Read-modify-write under an owned lock file, then an atomic rename. While the lock exists nobody else gets past
  * acquireLock and only its owner removes it, so no two calls ever hold it at once: no lost consume, no second key.
+ * Interruptible only while it waits for the lock and in `fn`; a lock once taken is always given back.
  */
-function withState<T>(root: string, fn: (state: DraftTokenState | null, write: (next: DraftTokenState) => void) => T): T {
-  assertNoLegacyKey(root);
-  const file = statePath(root);
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const lock = `${file}.lock`;
-  const token = crypto.randomUUID();
-  const owner = `${JSON.stringify({ token, pid: process.pid })}\n`;
-  acquireLock(lock, owner);
-  let result: T;
-  try {
-    result = fn(readState(file), (next) => {
-      // Defence in depth: a lock removed by hand while held means another call may be in; write nothing.
-      if (readOwner(lock) !== owner) throw lockUnclear();
-      writeDurably(file, `${file}.${token}.tmp`, `${JSON.stringify(next)}\n`);
-    });
-  } catch (err) {
-    try {
-      releaseLock(lock, owner);
-    } catch (releaseErr) {
-      // Never mask the original error: attach the release failure and report it.
-      if (err instanceof Error) Object.assign(err, { lockReleaseError: releaseErr });
-      process.stderr.write(`${CLI_NAME} draft token state: lock release failed: ${String(releaseErr)}\n`);
-    }
-    throw err;
-  }
-  releaseLock(lock, owner);
-  return result;
+function withState<T, R>(root: string, fn: (state: DraftTokenState | null, write: (next: DraftTokenState) => Effect.Effect<void, DraftTokenRefused>) => Effect.Effect<T, DraftTokenRefused, R>): Effect.Effect<T, DraftTokenRefused, R> {
+  return Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      const file = yield* step(() => {
+        assertNoLegacyKey(root);
+        const state = statePath(root);
+        fs.mkdirSync(path.dirname(state), { recursive: true, mode: 0o700 });
+        return state;
+      });
+      const lock = `${file}.lock`;
+      const token = crypto.randomUUID();
+      const owner = `${JSON.stringify({ token, pid: process.pid })}\n`;
+      yield* acquireLock(lock, owner, restore(Effect.sleep(25)));
+      const write = (next: DraftTokenState): Effect.Effect<void, DraftTokenRefused> =>
+        step(() => {
+          // Defence in depth: a lock removed by hand while held means another call may be in; write nothing.
+          if (readOwner(lock) !== owner) throw lockUnclear();
+          writeDurably(file, `${file}.${token}.tmp`, `${JSON.stringify(next)}\n`);
+        });
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the lock is released first, then the exit is given back as it was
+      const exit = yield* Effect.exit(restore(Effect.flatMap(step(() => readState(file)), (state) => fn(state, write))));
+      if (Exit.isSuccess(exit)) return yield* Effect.as(step(() => releaseLock(lock, owner)), exit.value);
+      yield* Effect.sync(() => {
+        try {
+          releaseLock(lock, owner);
+        } catch (releaseErr) {
+          // Never mask the original error: attach the release failure and report it.
+          const err = Cause.squash(exit.cause);
+          if (err instanceof Error) Object.assign(err, { lockReleaseError: releaseErr });
+          process.stderr.write(`${CLI_NAME} draft token state: lock release failed: ${String(releaseErr)}\n`);
+        }
+      });
+      return yield* Effect.failCause(exit.cause);
+    }),
+  );
 }
 
-function ensureDraftTokenKey(root: string): Buffer {
+function ensureDraftTokenKey(root: string): Effect.Effect<Buffer, DraftTokenRefused> {
   return withState(root, (state, write) => {
-    if (state) return base64UrlDecode(state.key);
+    if (state) return Effect.succeed(base64UrlDecode(state.key));
     const key = crypto.randomBytes(32);
-    write({ v: 1, key: base64UrlEncode(key), used: [] });
-    return key;
+    return Effect.as(write({ v: 1, key: base64UrlEncode(key), used: [] }), key);
   });
 }
 
@@ -238,52 +271,57 @@ function signPayload(payload: DraftLegislationPayload, key: Buffer): string {
   return base64UrlEncode(crypto.createHmac("sha256", key).update(body, "utf8").digest());
 }
 
-export function createDraftToken(
-  root: string,
-  input: Omit<DraftLegislationPayload, "v" | "draft_id" | "iat" | "exp" | "repo_fingerprint"> & {
-    ttlSeconds?: number;
-  },
-): { draft_token: string; payload: DraftLegislationPayload; expires_at: string } {
-  const ttlRaw = input.ttlSeconds ?? DRAFT_TOKEN_TTL_SECONDS_DEFAULT;
-  const ttl = Math.min(
-    DRAFT_TOKEN_TTL_SECONDS_MAX,
-    Math.max(DRAFT_TOKEN_TTL_SECONDS_MIN, ttlRaw),
-  );
-  const now = Math.floor(Date.now() / 1000);
-  const contract = input.contract ? normalizeContract(input.contract) : undefined;
-  const payload: DraftLegislationPayload = {
-    v: 3,
-    draft_id: crypto.randomUUID(),
-    iat: now,
-    exp: now + ttl,
-    repo_fingerprint: computeRepoFingerprint(root),
-    title: input.title.trim(),
-    msn_id: input.msn_id.trim(),
-    skill_key: input.skill_key.trim(),
-    gate_command: input.gate_command.trim(),
-    interrogation: input.interrogation,
-    interrogation_sha256: input.interrogation_sha256,
-    declared_paths: input.declared_paths,
-  };
-  if (input.gate_success_substring?.trim()) {
-    payload.gate_success_substring = input.gate_success_substring.trim();
-  }
-  if (input.gate_adapter !== undefined && input.gate_adapter !== DEFAULT_GATE_ADAPTER) {
-    payload.gate_adapter = input.gate_adapter;
-  }
-  if (contract) {
-    payload.contract = contract;
-    payload.contract_sha256 = contractSha256(contract);
-  }
+type DraftTokenInput = Omit<DraftLegislationPayload, "v" | "draft_id" | "iat" | "exp" | "repo_fingerprint"> & { ttlSeconds?: number };
+type CreatedDraftToken = { draft_token: string; payload: DraftLegislationPayload; expires_at: string };
 
-  const key = ensureDraftTokenKey(root);
-  const encoded = base64UrlEncode(Buffer.from(canonicalJson(payload), "utf8"));
-  const signature = signPayload(payload, key);
-  return {
-    draft_token: `${encoded}.${signature}`,
-    payload,
-    expires_at: new Date(payload.exp * 1000).toISOString(),
-  };
+export function createDraftTokenEffect(root: string, input: DraftTokenInput): Effect.Effect<CreatedDraftToken, DraftTokenRefused, GitService> {
+  return Effect.gen(function* () {
+    const ttlRaw = input.ttlSeconds ?? DRAFT_TOKEN_TTL_SECONDS_DEFAULT;
+    const ttl = Math.min(
+      DRAFT_TOKEN_TTL_SECONDS_MAX,
+      Math.max(DRAFT_TOKEN_TTL_SECONDS_MIN, ttlRaw),
+    );
+    const now = yield* nowSeconds;
+    const contract = input.contract ? normalizeContract(input.contract) : undefined;
+    const payload: DraftLegislationPayload = {
+      v: 3,
+      draft_id: crypto.randomUUID(),
+      iat: now,
+      exp: now + ttl,
+      repo_fingerprint: yield* computeRepoFingerprint(root),
+      title: input.title.trim(),
+      msn_id: input.msn_id.trim(),
+      skill_key: input.skill_key.trim(),
+      gate_command: input.gate_command.trim(),
+      interrogation: input.interrogation,
+      interrogation_sha256: input.interrogation_sha256,
+      declared_paths: input.declared_paths,
+    };
+    if (input.gate_success_substring?.trim()) {
+      payload.gate_success_substring = input.gate_success_substring.trim();
+    }
+    if (input.gate_adapter !== undefined && input.gate_adapter !== DEFAULT_GATE_ADAPTER) {
+      payload.gate_adapter = input.gate_adapter;
+    }
+    if (contract) {
+      payload.contract = contract;
+      payload.contract_sha256 = contractSha256(contract);
+    }
+
+    const key = yield* ensureDraftTokenKey(root);
+    const encoded = base64UrlEncode(Buffer.from(canonicalJson(payload), "utf8"));
+    const signature = signPayload(payload, key);
+    return {
+      draft_token: `${encoded}.${signature}`,
+      payload,
+      expires_at: new Date(payload.exp * 1000).toISOString(),
+    };
+  });
+}
+
+/** {@link createDraftTokenEffect} for callers not on Effect yet (S5.9). */
+export function createDraftToken(root: string, input: DraftTokenInput): CreatedDraftToken {
+  return runBridgeSync(createDraftTokenEffect(root, input), bridgePlatform());
 }
 
 const SHA256_HEX = /^[a-f0-9]{64}$/;
@@ -324,7 +362,8 @@ function assertDraftPayloadShape(payload: DraftLegislationPayload): void {
   }
 }
 
-export function verifyDraftToken(root: string, draftToken: string, options?: { consume?: boolean }): DraftLegislationPayload {
+/** The payload and signature of a token as written; its shape is checked, its signature is not. */
+function parseDraftToken(draftToken: string): { payload: DraftLegislationPayload; signature: string } {
   const parts = draftToken.trim().split(".");
   if (parts.length !== 2 || !parts[0] || !parts[1]) {
     throw tokenRefused("TOKEN_MALFORMED", `${CLI_NAME} draft token malformed`, true);
@@ -349,41 +388,53 @@ export function verifyDraftToken(root: string, draftToken: string, options?: { c
   }
 
   assertDraftPayloadShape(payload);
+  return { payload, signature: parts[1] };
+}
 
-  return withState(root, (state, write) => {
-    if (!state) {
-      throw tokenRefused("TOKEN_KEY_MISSING", `${CLI_NAME} draft token key missing in ~/${GANTRY_STATE_HOME_REL}; re-run gxt_draft_legislation`, false);
-    }
-    const expectedSig = signPayload(payload, base64UrlDecode(state.key));
-    const expectedBuf = Buffer.from(expectedSig, "utf8");
-    const providedBuf = Buffer.from(parts[1]!, "utf8");
-    if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
-      throw tokenRefused("TOKEN_SIGNATURE_INVALID", `${CLI_NAME} draft token signature invalid`, true);
-    }
+export function verifyDraftTokenEffect(root: string, draftToken: string, options?: { consume?: boolean }): Effect.Effect<DraftLegislationPayload, DraftTokenRefused, GitService> {
+  return Effect.flatMap(step(() => parseDraftToken(draftToken)), ({ payload, signature }) =>
+    withState(root, (state, write) =>
+      Effect.gen(function* () {
+        if (!state) {
+          return yield* tokenRefused("TOKEN_KEY_MISSING", `${CLI_NAME} draft token key missing in ~/${GANTRY_STATE_HOME_REL}; re-run gxt_draft_legislation`, false);
+        }
+        const expectedSig = signPayload(payload, base64UrlDecode(state.key));
+        const expectedBuf = Buffer.from(expectedSig, "utf8");
+        const providedBuf = Buffer.from(signature, "utf8");
+        if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+          return yield* tokenRefused("TOKEN_SIGNATURE_INVALID", `${CLI_NAME} draft token signature invalid`, true);
+        }
 
-    const now = Math.floor(Date.now() / 1000);
-    if (payload.exp < now) {
-      throw tokenRefused("TOKEN_EXPIRED", `${CLI_NAME} draft token expired; re-run gxt_draft_legislation`, true);
-    }
+        const now = yield* nowSeconds;
+        if (payload.exp < now) {
+          return yield* tokenRefused("TOKEN_EXPIRED", `${CLI_NAME} draft token expired; re-run gxt_draft_legislation`, true);
+        }
 
-    const fingerprint = computeRepoFingerprint(root);
-    if (payload.repo_fingerprint !== fingerprint) {
-      throw tokenRefused(
-        "TOKEN_REPO_MISMATCH",
-        `${CLI_NAME} draft token was issued for a different repository state`,
-        true,
-      );
-    }
+        const fingerprint = yield* computeRepoFingerprint(root);
+        if (payload.repo_fingerprint !== fingerprint) {
+          return yield* tokenRefused(
+            "TOKEN_REPO_MISMATCH",
+            `${CLI_NAME} draft token was issued for a different repository state`,
+            true,
+          );
+        }
 
-    if (state.used.some((u) => u.id === payload.draft_id)) {
-      throw tokenRefused("TOKEN_REPLAYED", `${CLI_NAME} draft token already executed`, true);
-    }
+        if (state.used.some((u) => u.id === payload.draft_id)) {
+          return yield* tokenRefused("TOKEN_REPLAYED", `${CLI_NAME} draft token already executed`, true);
+        }
 
-    if (options?.consume !== false) {
-      // An expired id can never verify again, so only expired entries are dropped.
-      const used = [...state.used.filter((u) => u.exp >= now), { id: payload.draft_id, exp: payload.exp }];
-      write({ ...state, used });
-    }
-    return payload;
-  });
+        if (options?.consume !== false) {
+          // An expired id can never verify again, so only expired entries are dropped.
+          const used = [...state.used.filter((u) => u.exp >= now), { id: payload.draft_id, exp: payload.exp }];
+          yield* write({ ...state, used });
+        }
+        return payload;
+      }),
+    ),
+  );
+}
+
+/** {@link verifyDraftTokenEffect} for callers not on Effect yet (S5.9). */
+export function verifyDraftToken(root: string, draftToken: string, options?: { consume?: boolean }): DraftLegislationPayload {
+  return runBridgeSync(verifyDraftTokenEffect(root, draftToken, options), bridgePlatform());
 }

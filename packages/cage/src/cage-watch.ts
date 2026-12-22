@@ -4,6 +4,7 @@ import { Cause, Effect, Fiber, type Scope } from "effect";
 import crypto from "node:crypto";
 import os from "node:os";
 import path from "node:path";
+import { nowIso } from "#core/clock.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { FsService, type FsError } from "#git/services.js";
@@ -47,7 +48,7 @@ export function openCageSessionLogEffect(dir = os.tmpdir()): Effect.Effect<CageS
   const file = path.join(dir, `gantry-cage-${String(process.pid)}-${crypto.randomBytes(4).toString("hex")}.log`);
   return Effect.as(appendLine(file, ""), {
     path: file,
-    append: (event) => appendLine(file, `${JSON.stringify({ at: new Date().toISOString(), ...event })}\n`),
+    append: (event) => Effect.flatMap(nowIso, (at) => appendLine(file, `${JSON.stringify({ at, ...event })}\n`)),
   });
 }
 

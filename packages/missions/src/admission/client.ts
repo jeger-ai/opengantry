@@ -39,30 +39,20 @@ export function sendBrokerMessage(socketPath: string, message: unknown, timeoutM
 export function sendBrokerRaw(socketPath: string, payload: string | Buffer, timeoutMs = 30_000): Promise<string> {
   const exchangeScoped = Effect.gen(function* () {
     const socket = yield* (yield* BrokerSocket).connect(socketPath);
-    return yield* Effect.promise(() => exchange(socket, payload, timeoutMs));
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broker that does not answer fails with its own error, as the timer did
+    return yield* Effect.timeoutOrElse(exchange(socket, payload), { duration: timeoutMs, orElse: () => Effect.fail(new Error("broker did not answer in time")) });
   });
   return runBridgePromise(Effect.scoped(exchangeScoped), BrokerSocketLive);
 }
 
 /** Write the payload, then read until the broker closes the connection. */
-function exchange(sock: Duplex, payload: string | Buffer, timeoutMs: number): Promise<string> {
-  return new Promise((resolve, reject) => {
+function exchange(sock: Duplex, payload: string | Buffer): Effect.Effect<string, Error> {
+  return Effect.callback((resume) => {
     const chunks: Buffer[] = [];
-    const timer = setTimeout(() => {
-      sock.destroy();
-      reject(new Error("broker did not answer in time"));
-    }, timeoutMs);
     sock.on("data", (c: Buffer) => chunks.push(c));
-    sock.on("error", (err) => {
-      // The broker may close early on an oversized message after answering; keep what arrived.
-      if (chunks.length > 0) return;
-      clearTimeout(timer);
-      reject(err);
-    });
-    sock.on("close", () => {
-      clearTimeout(timer);
-      resolve(Buffer.concat(chunks).toString("utf8"));
-    });
+    // The broker may close early on an oversized message after answering; keep what arrived.
+    sock.on("error", (err) => chunks.length > 0 || resume(Effect.fail(err)));
+    sock.on("close", () => resume(Effect.sync(() => Buffer.concat(chunks).toString("utf8"))));
     sock.end(payload);
   });
 }

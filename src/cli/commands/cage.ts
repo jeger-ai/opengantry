@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { nowIso } from "#core/clock.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
@@ -96,7 +98,7 @@ export async function runCageGuardPrePush(options: { root: string; plan?: string
   console.error("gantry cage: revert those commits, or push outside the cage session.");
   const logPath = process.env[CAGE_SESSION_LOG_ENV];
   if (logPath && fs.existsSync(logPath)) {
-    const event = { at: new Date().toISOString(), event: "push_refused", paths: violations };
+    const event = { at: Effect.runSync(nowIso), event: "push_refused", paths: violations };
     fs.appendFileSync(logPath, `${JSON.stringify(event)}\n`);
   }
   setExitCode(EXIT_CODE.FAILURE);

@@ -22,7 +22,8 @@ row "async spawn calls"   '\b(spawn|execFile|fork)\('
 row "sync fs read/write"  '\b(readFileSync|writeFileSync)\('
 row "git helper calls"    '\bgit(Run|RunBytes|Output|BlobAt)\('
 row "Error subclasses"    'class \w+ extends \w*Error\b'
-row "Date.now/setTimeout" '\b(Date\.now|setTimeout)\('
+# The sandbox canaries are scripts for a plain node inside the sandbox, where effect does not exist (MSN-0484).
+printf '%-30s calls=%-4s files=%s\n' "Date.now/setTimeout" "$(hits '\b(Date\.now|setTimeout)\(' | grep -v '/sandbox-probe/canaries\.ts:' | wc -l)" "$(files '\b(Date\.now|setTimeout)\(' | grep -v '/sandbox-probe/canaries\.ts$' | wc -l)"
 importers "zod importers"                  "zod(/mini)?"
 importers "commander importers"            "commander"
 importers "effect importers"               "effect(/[^\"']*)?"

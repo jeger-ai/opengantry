@@ -115,7 +115,7 @@ export function readPolicyFile(file: string, previousKey: string | null): Policy
 }
 
 /** A malformed message gets a deny decision computed over what arrived (digest of the input), never a crash. */
-export function malformed(detail: string, host: BrokerHost, input: unknown = null): BrokerResponse {
-  const decision = decide(input, null, null, undefined, { decidedAt: new Date().toISOString(), host });
+export function malformed(detail: string, host: BrokerHost, decidedAt: string, input: unknown = null): BrokerResponse {
+  const decision = decide(input, null, null, undefined, { decidedAt, host });
   return reply("error", { ok: false, decision, state: "denied", refusal: "request_malformed", receipts: [], result: null, detail });
 }

@@ -740,12 +740,12 @@ export class AdmissionBroker {
 
   private handleMessage(message: unknown): Effect.Effect<BrokerResponse, never, ProcService | FsService> {
     const m = message as { type?: unknown; request?: unknown; args?: unknown } | null;
-    if (typeof m !== "object" || m === null || Array.isArray(m)) return Effect.succeed(malformed("the message is not a JSON object", this.cfg.host, message));
+    if (typeof m !== "object" || m === null || Array.isArray(m)) return Effect.succeed(malformed("the message is not a JSON object", this.cfg.host, this.clock().wall, message));
     if (this.journal.denialBudgetExhausted) return Effect.succeed(denialBudgetResponse());
     if (m.type === "prepare") return Effect.sync(() => this.prepare(m as { kind?: unknown; operationId?: unknown }));
     if (m.type === "capabilities") return Effect.sync(() => this.capabilityView());
     if (m.type === "reconcile") return this.reconcile(m.request, m.args);
-    if (m.type !== "dispatch") return Effect.succeed(malformed("unknown message type", this.cfg.host, message));
+    if (m.type !== "dispatch") return Effect.succeed(malformed("unknown message type", this.cfg.host, this.clock().wall, message));
     return Effect.flatMap(this.authorize(m.request, m.args), (auth) => (auth.kind === "final" ? Effect.succeed(auth.response) : this.dispatch(auth.pendingId)));
   }
 }
