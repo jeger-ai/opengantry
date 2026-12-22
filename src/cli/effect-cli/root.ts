@@ -1,6 +1,7 @@
 // MSN-0475 (#400 S5.1): the root `gantry` command on `effect/cli`, with the groups ported so far (S5.1: doctor and
-// planner, the pattern; S5.2: hook, ci, perimeter, mission; S5.3: verify, adapt, contract, legislate, interrogate; S5.4: runtime, context-request, init, upgrade, migrate). The router (../router.ts) sends only these here; commander
-// runs the others until S5.7.
+// planner, the pattern; S5.2: hook, ci, perimeter, mission; S5.3: verify, adapt, contract, legislate, interrogate; S5.4: runtime, context-request, init, upgrade, migrate;
+// S5.5: arch, policy, ledger, deps, npm, mcp, admission, cage-guard, read-guard). The router (../router.ts) sends only
+// these here; commander runs the cage subtree (S5.6) and the root help until S5.7.
 // Kept global flags (ADR-0064): --help and --version, plus our --audience. --wizard, --completions and --log-level are
 // not built in. --version prints the bare semver (I1). A usage error is presented on stderr only, so stdout stays
 // clean for --json readers, and exits 2 (exit.ts).
@@ -20,6 +21,10 @@ import { verifyCommand } from "./verify.js";
 import { normalizeArgv } from "./argv.js";
 import { contextRequestCommand, runtimeCommand } from "./runtime.js";
 import { initCommand, migrateCommand, upgradeCommand } from "./init.js";
+import { archCommand } from "./arch.js";
+import { depsCommand, ledgerCommand, mcpCommand, npmCommand, policyCommand } from "./org.js";
+import { admissionCommand } from "./admission.js";
+import { cageGuardCommand, readGuardCommand } from "./guards.js";
 
 const doctor = Command.make("doctor", { json: json("Emit structured report") }, (o) =>
   handle(o.json, async () => {
@@ -40,7 +45,7 @@ const planner = Command.make("planner").pipe(Command.withDescription("Repo-local
 
 export const gantryCommand = Command.make(CLI_NAME).pipe(
   Command.withDescription("OpenGantry GXT CLI"),
-  Command.withSubcommands([doctor, planner, hookCommand, ciCommand, perimeterCommand, missionCommand, verifyCommand, adaptCommand, contractCommand, legislateCommand, interrogateCommand, runtimeCommand, contextRequestCommand, initCommand, upgradeCommand, migrateCommand]),
+  Command.withSubcommands([doctor, planner, hookCommand, ciCommand, perimeterCommand, missionCommand, verifyCommand, adaptCommand, contractCommand, legislateCommand, interrogateCommand, runtimeCommand, contextRequestCommand, initCommand, upgradeCommand, migrateCommand, archCommand, policyCommand, ledgerCommand, depsCommand, npmCommand, mcpCommand, admissionCommand, cageGuardCommand, readGuardCommand]),
   Command.withGlobalFlags([Audience]),
 );
 

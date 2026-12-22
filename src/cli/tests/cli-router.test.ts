@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { getRepoRoot } from "#git/git.js";
 import { CLI_VERSION } from "../version.gen.js";
 import { cliRoute } from "../router.js";
@@ -31,10 +31,12 @@ test("router: the ported commands and a bare --version go to effect/cli; everyth
     ["verify", "--mission", "m.yaml"], ["verify", "--contract"], ["adapt", "plan.md", "--from", "lights-on"], ["contract", "check"], ["legislate", "x", "--msn", "MSN-0001"], ["interrogate", "x"],
     // MSN-0478 (S5.4): runtime, context-request, init, upgrade and migrate.
     ["runtime", "exec", "--mission", "m", "--", "node"], ["runtime", "env"], ["context-request", "--reason", "r"], ["init", "--yes"], ["upgrade", "plan"], ["migrate", "manifest"],
+    // MSN-0479 (S5.5): arch (with the nested cred group), policy, ledger, deps, npm, mcp, admission and the guards.
+    ["arch", "check", "a.ts"], ["arch", "cred", "set", "--slot", "s"], ["policy", "status"], ["ledger", "export"], ["deps", "check"], ["npm", "ci", "--base", "x"], ["mcp", "serve"], ["admission", "serve"], ["cage-guard", "pre-push"], ["read-guard"],
   ];
   for (const args of effect) assert.equal(cliRoute(args), "effect", args.join(" "));
   // An unknown or missing subcommand keeps commander's argv error until S5.7 (argv.unknown-subcommand golden).
-  for (const args of [[], ["arch", "check"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "frobnicate"], ["mission"], ["hook", "--help"], ["planner", "nope"], ["ledger", "show"]]) {
+  for (const args of [[], ["cage", "check"], ["arch", "cred"], ["arch", "cred", "nope"], ["arch", "nope"], ["admission", "--help"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "frobnicate"], ["mission"], ["hook", "--help"], ["planner", "nope"], ["ledger", "show"]]) {
     assert.equal(cliRoute(args), "commander", args.join(" ") || "(no arguments)");
   }
 });
@@ -122,4 +124,25 @@ test("runtime exec and init: the F20 flags with no caller are gone (exit 2) (MSN
     assert.equal(r.status, 2, args.join(" "));
     assert.match(r.stderr, /Unrecognized flag/, args.join(" "));
   }
+});
+
+test("runMain and ownSignals: a signal that comes while the program blocks the event loop still ends the process (MSN-0479)", async () => {
+  // As `mcp serve` does while it loads: block, then end (or take the signals back) with the process still alive.
+  const script = (program: string): string => `
+    import { Effect, Runtime } from "effect";
+    import { ownSignals, runMain } from ${JSON.stringify(path.join(ROOT, "dist", "packages", "git", "src", "cli-platform.js"))};
+    const block = Effect.sync(() => { setInterval(() => {}, 1000); process.stdout.write("blocking\\n"); const end = Date.now() + 1500; while (Date.now() < end); });
+    runMain(${program}, { disableErrorReporting: true, teardown: Runtime.defaultTeardown });`;
+  const ending = (program: string, signal: NodeJS.Signals): Promise<NodeJS.Signals | "alive" | null> =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, ["--input-type=module", "-e", script(program)], { cwd: ROOT, stdio: ["ignore", "pipe", "inherit"] });
+      let timer: NodeJS.Timeout | undefined;
+      child.stdout.once("data", () => {
+        child.kill(signal);
+        timer = setTimeout(() => (resolve("alive"), child.kill("SIGKILL")), 10_000);
+      });
+      child.once("exit", (_code, sig) => (clearTimeout(timer), resolve(sig)));
+    });
+  const runs = ["block", "Effect.andThen(block, Effect.andThen(ownSignals, Effect.never))"].flatMap((p) => (["SIGINT", "SIGTERM"] as const).map((s) => [p, s] as const));
+  assert.deepEqual(await Promise.all(runs.map(([p, s]) => ending(p, s))), runs.map(([, s]) => s));
 });

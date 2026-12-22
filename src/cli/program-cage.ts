@@ -139,8 +139,10 @@ export function configureCageCommand(cmd: Command, opts: { subcommands?: boolean
 
 export function registerCageCommands(program: Command): void {
   configureCageCommand(program.command("cage"), { subcommands: true });
-  registerCageGuardCommand(program);
-  registerReadGuardCommand(program);
+  // gantry runs these two on effect/cli (MSN-0479); the entries keep commander's help until S5.7. gantry-cage registers
+  // the working forms below until S5.6.
+  program.command("cage-guard", { hidden: true }).description("Internal: checks run by the cage session git hooks").command("pre-push").description("Refuse a push whose outgoing commits change protected paths");
+  program.command("read-guard").description("Agent hook (Claude Code PreToolUse, Cursor beforeReadFile/beforeShellExecution): refuse tool calls that would read secret files");
 }
 
 export function registerCageGuardCommand(program: Command): void {

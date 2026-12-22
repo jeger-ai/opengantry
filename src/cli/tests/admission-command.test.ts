@@ -35,7 +35,7 @@ test("admission capabilities prints a summary line and one line per cell; the gr
 test("admission probe is a hidden subcommand with --runtime, --diagnostic and --json (MSN-0391)", () => {
   const r = gantry(["admission", "probe", "--help"]);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /--runtime <path>/);
+  assert.match(r.stdout, /--runtime\b/);
   assert.match(r.stdout, /--diagnostic/);
   assert.match(r.stdout, /never proves a cell/);
   assert.match(r.stdout, /--strict-network/, "probes the --strict-network policy (MSN-0395)");

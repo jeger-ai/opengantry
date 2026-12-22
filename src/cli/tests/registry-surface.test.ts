@@ -59,12 +59,20 @@ const sorted = (m: Map<string, boolean>): [string, boolean][] => [...m.entries()
 
 interface EffectCommandNode {
   readonly name: string;
+  readonly unlisted: boolean;
   readonly subcommands: ReadonlyArray<{ readonly commands: ReadonlyArray<EffectCommandNode> }>;
 }
 
-/** Every effect/cli path under the root (MSN-0475). */
-function walkEffect(cmd: EffectCommandNode, prefix: string[] = []): string[] {
-  return cmd.subcommands.flatMap((g) => g.commands).flatMap((sub) => [[...prefix, sub.name].join(" "), ...walkEffect(sub, [...prefix, sub.name])]);
+/** Every effect/cli path under the root with its hidden flag (MSN-0475); a subcommand of an unlisted group is hidden too. */
+function walkEffect(cmd: EffectCommandNode, prefix: string[] = [], parentHidden = false): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  for (const sub of cmd.subcommands.flatMap((g) => g.commands)) {
+    const p = [...prefix, sub.name];
+    const hidden = parentHidden || sub.unlisted;
+    out.set(p.join(" "), hidden);
+    for (const [k, v] of walkEffect(sub, p, hidden)) out.set(k, v);
+  }
+  return out;
 }
 
 test("the Commander tree is exactly the commands registry, hidden flags included", () => {
@@ -79,10 +87,10 @@ test("the Commander tree is exactly the commands registry, hidden flags included
 
 test("the effect/cli tree is the registry's entries for the routed groups, and commander keeps help stubs for them (MSN-0475)", () => {
   const entries = registry<CommandEntry>("commands.yaml");
-  const routed = [...expectedTree(entries).keys()].filter((p) => EFFECT_CLI_GROUPS.has(p.split(" ")[0]!));
-  assert.deepEqual(walkEffect(gantryCommand as unknown as EffectCommandNode).sort(), routed.sort());
+  const routed = new Map([...expectedTree(entries)].filter(([p]) => EFFECT_CLI_GROUPS.has(p.split(" ")[0]!)));
+  assert.deepEqual(sorted(walkEffect(gantryCommand as unknown as EffectCommandNode)), sorted(routed));
   const commander = walk(buildProgram());
-  for (const p of routed) assert.ok(commander.has(p), `commander lists ${p} in the root help until S5.7`);
+  for (const p of routed.keys()) assert.ok(commander.has(p), `commander lists ${p} in the root help until S5.7`);
 });
 
 test("the MCP registration is exactly the tools registry, and every fronted subcommand is registered", () => {
