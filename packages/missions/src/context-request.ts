@@ -1,6 +1,6 @@
 import path from "node:path";
 import { Effect } from "effect";
-import { type FsError, FsService } from "#git/services.js";
+import { type FsError, FsService, type GitService } from "#git/services.js";
 import { toPosixRel } from "#core/posix-path.js";
 import { EXECUTOR_LOG_FILENAME } from "#core/constants.js";
 import { gitStagePath } from "#git/git-staged.js";
@@ -66,12 +66,8 @@ export function stageExecutorLogIfRequested(
   repoRoot: string,
   executorLogPath: string,
   stage: boolean,
-): Effect.Effect<{ staged: boolean; repoRel: string; stderr: string }> {
+): Effect.Effect<{ staged: boolean; repoRel: string; stderr: string }, never, GitService> {
   const repoRel = executorLogRepoRelative(repoRoot, executorLogPath);
   if (!stage) return Effect.succeed({ staged: false, repoRel, stderr: "" });
-  // gitStagePath is the git package's staged-path helper; it runs inside this Effect.
-  return Effect.sync(() => {
-    const r = gitStagePath(repoRoot, repoRel);
-    return { staged: r.ok, repoRel, stderr: r.stderr };
-  });
+  return Effect.map(gitStagePath(repoRoot, repoRel), (r) => ({ staged: r.ok, repoRel, stderr: r.stderr }));
 }

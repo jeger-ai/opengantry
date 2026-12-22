@@ -11,15 +11,15 @@ export type Cancel = typeof CANCEL;
 
 export const isCancel = (value: unknown): value is Cancel => value === CANCEL;
 
-async function ask<A>(prompt: Prompt.Prompt<A>): Promise<A | Cancel> {
-  return Effect.runPromise(
-    Prompt.run(prompt).pipe(
-      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a quit prompt is the user's cancel, answered as CANCEL
-      Effect.catchTag("QuitError", () => Effect.succeed<A | Cancel>(CANCEL)),
-      Effect.provide(CliPromptLive),
-    ),
+/** A prompt as the flows yield it (MSN-0486): it runs over its own terminal layer and never fails. */
+export type Asked<A> = Effect.Effect<A | Cancel>;
+
+const ask = <A>(prompt: Prompt.Prompt<A>): Asked<A> =>
+  Prompt.run(prompt).pipe(
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a quit prompt is the user's cancel, answered as CANCEL
+    Effect.catchTag("QuitError", () => Effect.succeed<A | Cancel>(CANCEL)),
+    Effect.provide(CliPromptLive),
   );
-}
 
 export interface Choice<T> {
   readonly value: T;
@@ -27,15 +27,15 @@ export interface Choice<T> {
   readonly hint?: string;
 }
 
-export function confirm(o: { message: string; initialValue?: boolean }): Promise<boolean | Cancel> {
+export function confirm(o: { message: string; initialValue?: boolean }): Asked<boolean> {
   return ask(Prompt.Confirm({ message: o.message, initial: o.initialValue ?? true }));
 }
 
-export function select<T>(o: { message: string; options: readonly Choice<T>[]; initialValue?: T }): Promise<T | Cancel> {
+export function select<T>(o: { message: string; options: readonly Choice<T>[]; initialValue?: T }): Asked<T> {
   return ask(Prompt.Select({ message: o.message, choices: o.options.map((c) => ({ title: c.label, value: c.value, selected: c.value === o.initialValue, ...(c.hint ? { description: c.hint } : {}) })) }));
 }
 
-export function multiselect<T>(o: { message: string; options: readonly Choice<T>[]; initialValues?: readonly T[]; required?: boolean }): Promise<T[] | Cancel> {
+export function multiselect<T>(o: { message: string; options: readonly Choice<T>[]; initialValues?: readonly T[]; required?: boolean }): Asked<T[]> {
   const chosen = new Set(o.initialValues ?? []);
   return ask(
     Prompt.MultiSelect({
@@ -46,7 +46,7 @@ export function multiselect<T>(o: { message: string; options: readonly Choice<T>
   );
 }
 
-export function text(o: { message: string; initialValue?: string; placeholder?: string; validate?: (value: string) => string | undefined }): Promise<string | Cancel> {
+export function text(o: { message: string; initialValue?: string; placeholder?: string; validate?: (value: string) => string | undefined }): Asked<string> {
   const validate = o.validate;
   return ask(
     Prompt.String({

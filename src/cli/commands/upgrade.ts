@@ -1,11 +1,9 @@
-import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { PlatformLive } from "#git/platform.js";
+import { Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { logError, logInfo, logWarn, reportMerged, setExitCode } from "../output/cli-io.js";
 import { CLI_NAME } from "#core/constants.js";
 import { REL_UPGRADE_TMP, type UpgradePlanResult } from "#missions/upgrade/upgrade-plan-types.js";
-import { emitCliJson, reportCommandError, resolveRepoRootAtBoundary, runUserCommandAsync } from "../output/command-boundary.js";
+import { type CommandEffect, emitCliJson, reportCommandError, reportedBy, repoRootAtBoundary, runCommandEffect } from "../output/command-boundary.js";
 import { resolveTemplateRootFromModule } from "../init/templates-root.js";
 import { NPM_PACKAGE_NAME } from "../version.gen.js";
 import { runUpgradeApply } from "#missions/upgrade/upgrade-apply.js";
@@ -21,56 +19,52 @@ export interface UpgradeOptions {
   cwd?: string;
 }
 
-export async function runUpgrade(options: UpgradeOptions = {}): Promise<void> {
-  const repoRoot = resolveRepoRootAtBoundary(options.cwd);
-  if (repoRoot === null) return;
+export const runUpgrade = (options: UpgradeOptions = {}): CommandEffect =>
+  runCommandEffect(
+    { json: options.json, exitCode: EXIT_CODE.USAGE },
+    Effect.gen(function* () {
+      const repoRoot = yield* repoRootAtBoundary(options.cwd);
+      if (repoRoot === null) return;
+      const templatesRoot = yield* reportedBy(resolveTemplateRootFromModule, reportCommandError);
+      if (templatesRoot === null) return;
 
-  let templatesRoot: string;
-  try {
-    templatesRoot = resolveTemplateRootFromModule();
-  } catch (e) {
-    reportCommandError(e);
-    return;
-  }
-
-  await runUserCommandAsync({ json: options.json, exitCode: EXIT_CODE.USAGE }, async () => {
-    if (options.apply) {
-      const result = await runBridgePromise(runUpgradeApply({ repoRoot, mission: options.mission, templatesRoot }), PlatformLive);
-      if (options.json) {
-        emitCliJson(result);
-      } else {
-        for (const w of result.warnings ?? []) logWarn(w);
-        if (result.status === "applied") logInfo(result.message);
-        reportMerged(result.merged);
+      if (options.apply) {
+        const result = yield* runUpgradeApply({ repoRoot, mission: options.mission, templatesRoot });
+        if (options.json) {
+          emitCliJson(result);
+        } else {
+          for (const w of result.warnings ?? []) logWarn(w);
+          if (result.status === "applied") logInfo(result.message);
+          reportMerged(result.merged);
+        }
+        if (result.status === "blocked") setExitCode(EXIT_CODE.USAGE);
+        return;
       }
-      if (result.status === "blocked") setExitCode(EXIT_CODE.USAGE);
-      return;
-    }
 
-    const result = runBridgeSync(runUpgradePlan({
-      repoRoot,
-      templatesRoot,
-      packageName: NPM_PACKAGE_NAME,
-      msn: options.msn,
-      dryRun: options.dryRun,
-    }), bridgePlatform());
+      const result = yield* runUpgradePlan({
+        repoRoot,
+        templatesRoot,
+        packageName: NPM_PACKAGE_NAME,
+        msn: options.msn,
+        dryRun: options.dryRun,
+      });
 
-    if (options.json) {
-      emitCliJson(runBridgeSync(toStableUpgradePlanPayloadV1(result), bridgePlatform()));
-    } else if (result.status === "planned") {
-      printUpgradePlanSummary(result, options.dryRun === true);
-    }
+      if (options.json) {
+        emitCliJson(yield* toStableUpgradePlanPayloadV1(result));
+      } else if (result.status === "planned") {
+        printUpgradePlanSummary(result, options.dryRun === true);
+      }
 
-    if (result.status === "downgrade_blocked") {
-      logError(result.message ?? "downgrade blocked");
-      setExitCode(EXIT_CODE.USAGE);
-    } else if (result.status === "already_current") {
-      logInfo(result.message ?? "already current");
-    } else if (result.status === "no_changes") {
-      logInfo(result.message ?? "no changes");
-    }
-  });
-}
+      if (result.status === "downgrade_blocked") {
+        logError(result.message ?? "downgrade blocked");
+        setExitCode(EXIT_CODE.USAGE);
+      } else if (result.status === "already_current") {
+        logInfo(result.message ?? "already current");
+      } else if (result.status === "no_changes") {
+        logInfo(result.message ?? "no changes");
+      }
+    }),
+  );
 
 /** The human report of a staged or dry-run plan. */
 function printUpgradePlanSummary(result: UpgradePlanResult, dryRun: boolean): void {

@@ -3,7 +3,7 @@
 import { Argument, Command } from "effect/cli";
 import { CLI_NAME } from "#core/constants.js";
 import { currentReporter } from "../output/reporter.js";
-import { Audience, handle, json, run } from "./command.js";
+import { Audience, json, run } from "./command.js";
 import { ciCommand, perimeterCommand } from "./ci.js";
 import { hookCommand } from "./hook.js";
 import { missionCommand } from "./mission.js";
@@ -18,10 +18,7 @@ import { cageCommand } from "./cage.js";
 import { cageGuardCommand, readGuardCommand } from "./guards.js";
 
 const doctor = Command.make("doctor", { json: json("Emit structured report") }, (o) =>
-  handle(o.json, async () => {
-    const { runDoctor } = await import("../commands/doctor.js");
-    runDoctor({ json: o.json, audience: currentReporter().audience });
-  }),
+  run(o.json, async () => (await import("../commands/doctor.js")).runDoctor({ json: o.json, audience: currentReporter().audience })),
 ).pipe(Command.withDescription("Active GXT readiness check (warnings do not fail exit)"));
 
 const plannerShow = Command.make("show", { json: json("Emit structured JSON") }, (o) =>

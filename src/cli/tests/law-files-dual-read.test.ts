@@ -63,7 +63,7 @@ test("every loader reads the 3.x JSON form and doctor names its migrate verb; th
   assert.equal(sync(loadArchitecturePointer(legacy)).kind, "file");
   assert.equal(lawFileRelAt(legacy, "architecture-pointer"), LAW_FILES["architecture-pointer"].json);
   assert.equal((await runTest(loadPolicyPointer(legacy), PlatformLive)).kind, "scaffold");
-  const warned = runLawFileFormDoctorChecks(legacy).map((l) => l.message.split("run gantry migrate ")[1]?.split(" ")[0]);
+  const warned = (await runTest(runLawFileFormDoctorChecks(legacy), PlatformLive)).map((l) => l.message.split("run gantry migrate ")[1]?.split(" ")[0]);
   assert.deepEqual(warned, ["manifest", "config", "architecture-pointer", "policy-pointer"]);
 
   const current = repo({});
@@ -78,7 +78,7 @@ test("every loader reads the 3.x JSON form and doctor names its migrate verb; th
   assert.deepEqual(sync(loadArchitecturePointer(current)), pointer);
   assert.equal((await runTest(loadPolicyPointer(current), PlatformLive)).kind, "scaffold");
   assert.equal(lawFileRelAt(current, "policy-pointer"), LAW_FILES["policy-pointer"].yaml);
-  assert.deepEqual(runLawFileFormDoctorChecks(current), []);
+  assert.deepEqual(await runTest(runLawFileFormDoctorChecks(current), PlatformLive), []);
 });
 
 test("absent files: the loaders name the YAML form; both forms present and different fail closed everywhere", async () => {

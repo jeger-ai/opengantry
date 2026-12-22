@@ -16,7 +16,7 @@ import { upgradeEligibleAssets } from "#missions/upgrade/upgrade-plan-catalog.js
 import { resolveAssetsFromProfile } from "#missions/init/init-asset-catalog.js";
 import { defaultInitProfile } from "#missions/init/init-profile.js";
 import { copyMissionSchema, gitInitCommit } from "./test-fixtures.js";
-import { withPlannerEnvAsync, PLANNER_EMAIL } from "./test-shared.js";
+import { withPlannerEnvAsync, PLANNER_EMAIL, runCommand } from "./test-shared.js";
 import { runUpgradeApply, type UpgradeApplyResult } from "#missions/upgrade/upgrade-apply.js";
 
 const ogRoot = getRepoRoot();
@@ -29,7 +29,7 @@ async function seedUpgradeRepo(): Promise<string> {
   const prev = process.cwd();
   process.chdir(dest);
   try {
-    await runInit({ force: true, yes: true });
+    await runCommand(runInit({ force: true, yes: true }));
   } finally {
     process.chdir(prev);
   }

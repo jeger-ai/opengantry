@@ -11,6 +11,7 @@ import { getRepoRoot } from "#git/git.js";
 import { loadManifest } from "#missions/manifest.js";
 import { checkSkillManifestSync } from "#missions/skill-sync.js";
 import { runInit } from "../commands/init.js";
+import { runCommand } from "./test-shared.js";
 
 test("skill sync: manifest keys match skills/*.md", () => {
   const root = getRepoRoot();
@@ -32,7 +33,7 @@ test("init: preserves mutable files and fails on managed conflicts", async () =>
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    await runInit();
+    await runCommand(runInit());
     assert.equal(process.exitCode, 2);
     assert.match(
       fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
@@ -61,7 +62,7 @@ test("init --force: overwrites only managed files", async () => {
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    await runInit({ force: true });
+    await runCommand(runInit({ force: true }));
     assert.equal(process.exitCode, undefined);
     assert.match(
       fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),

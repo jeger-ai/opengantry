@@ -63,12 +63,12 @@ test("policy diff: the org bundle's expected_digests must match the working tree
   assert.match(envelope.message, /policy digest manifest_sha256: drift \(expected 0{64}, actual [a-f0-9]{64}\)/);
 });
 
-test("doctor: a local config that still sets receipt_signature warns that it was removed and is ignored (ADR-0061)", () => {
+test("doctor: a local config that still sets receipt_signature warns that it was removed and is ignored (ADR-0061)", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-doctor-receipt-tier-"));
   writeMiniGantryRepo(dest, getRepoRoot());
   gitInitCommit(dest, "chore: init", PLANNER_EMAIL);
-  const removed = (): boolean => collectDoctorReport(dest, loadManifest(dest)).lines.some((l) => l.level === "warn" && /receipt_signature was removed in 4\.0/.test(l.message));
-  assert.equal(removed(), false);
+  const removed = async (): Promise<boolean> => (await runTest(collectDoctorReport(dest, loadManifest(dest)), PlatformLive)).lines.some((l) => l.level === "warn" && /receipt_signature was removed in 4\.0/.test(l.message));
+  assert.equal(await removed(), false);
   fs.writeFileSync(path.join(dest, ".gitagent", "config.yaml"), "receipt_signature: require\n", "utf8");
-  assert.equal(removed(), true);
+  assert.equal(await removed(), true);
 });

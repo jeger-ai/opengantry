@@ -4,7 +4,7 @@
 import path from "node:path";
 import { Command, Flag } from "effect/cli";
 import { LAW_FILES, type LawFileId } from "#core/law-file.js";
-import { bool, handle, json, optionalString, run } from "./command.js";
+import { bool, json, optionalString, run } from "./command.js";
 
 /** `--name` / `--no-name`, undefined when neither is given (commander's paired options). */
 const tri = (name: string, description: string) =>
@@ -22,7 +22,7 @@ export const initCommand = Command.make(
     ci: tri("ci", "Install CI workflow (--no-ci: skip it)"),
     tutorial: bool("tutorial", "After init, run guided first mission graph (Planner stamp + verify walkthrough)"),
   },
-  (o) => handle(false, async () => (await import("../commands/init.js")).runInit(Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)))),
+  (o) => run(false, async () => (await import("../commands/init.js")).runInit(Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)))),
 ).pipe(Command.withDescription("Bootstrap OpenGantry substrate assets into current git repository"));
 
 const upgrade = () => import("../commands/upgrade.js");
@@ -34,13 +34,13 @@ const plan = Command.make(
     msn: optionalString("msn", "Mission id for the upgrade mission (default: next MSN in 9000-9099 band)"),
     stage: bool("stage", "Stage managed files under .gitagent/.upgrade-tmp/ and write the upgrade mission YAML"),
   },
-  (o) => handle(o.json, async () => (await upgrade()).runUpgrade({ json: o.json, msn: o.msn, dryRun: !o.stage })),
+  (o) => run(o.json, async () => (await upgrade()).runUpgrade({ json: o.json, msn: o.msn, dryRun: !o.stage })),
 ).pipe(Command.withDescription("Preview upgrade file changes; with --stage, write the staging dir and draft the upgrade mission"));
 
 const apply = Command.make(
   "apply",
   { json: json("Emit structured JSON"), mission: optionalString("mission", "Signed upgrade mission YAML (required unless pinned)") },
-  (o) => handle(o.json, async () => (await upgrade()).runUpgrade({ ...o, apply: true })),
+  (o) => run(o.json, async () => (await upgrade()).runUpgrade({ ...o, apply: true })),
 ).pipe(Command.withDescription("Apply a Teacher-signed upgrade mission after hash verification"));
 
 export const upgradeCommand = Command.make("upgrade").pipe(

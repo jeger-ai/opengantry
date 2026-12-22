@@ -66,19 +66,19 @@ const missionFlag = optionalString("mission", "Mission path; defaults to pinned 
 const contractCheck = Command.make(
   "check",
   { mission: missionFlag, file: many("file", "Restrict the import scan to these repo-relative files"), json: json("Emit result as JSON on stdout") },
-  (o) => handle(o.json, async () => (await contracts()).runContractCheck({ mission: o.mission, json: o.json, files: o.file.length > 0 ? [...o.file] : undefined })),
+  (o) => run(o.json, async () => (await contracts()).runContractCheck({ mission: o.mission, json: o.json, files: o.file.length > 0 ? [...o.file] : undefined })),
 ).pipe(Command.withDescription("Resolve the effective cage for a mission and scan import sites against it (read-only)"));
 
 const contractPropose = Command.make(
   "propose",
   { intent: words("intent", "Planner intent summary"), skillKey: optionalString("skill-key", "Manifest skill_key"), path: many("path", "Declared paths for TMVC hints"), json: json("Emit result as JSON on stdout") },
   (o) =>
-    handle(o.json, async () =>
+    run(o.json, async () =>
       (await contracts()).runContractPropose({ intent: o.intent.join(" ").trim(), skillKey: o.skillKey, paths: o.path.length > 0 ? [...o.path] : undefined, json: o.json }),
     ),
 ).pipe(Command.withDescription("Deterministically propose a mission contract from intent + repo (mission YAML is not written)"));
 
-const contractShow = Command.make("show", { mission: missionFlag, json: json("Emit result as JSON on stdout") }, (o) => handle(o.json, async () => (await contracts()).runContractShow(o))).pipe(
+const contractShow = Command.make("show", { mission: missionFlag, json: json("Emit result as JSON on stdout") }, (o) => run(o.json, async () => (await contracts()).runContractShow(o))).pipe(
   Command.withDescription("Print the sealed contract block for a mission"),
 );
 
