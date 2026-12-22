@@ -22,6 +22,7 @@ import { runContextRequest } from "../commands/context-request.js";
 import { runTmvcGuard } from "../commands/tmvc-guard.js";
 import { loadManifest } from "#missions/manifest.js";
 import { copyMissionSchema, writeManifest } from "./test-fixtures.js";
+import { runCommand } from "./test-shared.js";
 
 function initGitRepo(dest: string): void {
   execSync("git init", { cwd: dest, stdio: "pipe" });
@@ -112,14 +113,14 @@ test("staged-tmvc-guard: governance files never violate", () => {
   execSync("git add EXECUTOR_LOG.md README.md", { cwd: dest, stdio: "pipe" });
 
   const manifest = loadManifest(dest);
-  const result = evaluateStagedTmvcGuard({
+  const result = runBridgeSync(evaluateStagedTmvcGuard({
     repoRoot: dest,
     manifest,
     skillKey: "gantry",
-  });
+  }), bridgePlatform());
   assert.equal(result.violations.length, 1);
   assert.equal(result.violations[0]!.path, "README.md");
-  assert.equal(gitStagedNameOnly(dest).length, 2);
+  assert.equal(runBridgeSync(gitStagedNameOnly(dest), bridgePlatform()).length, 2);
 });
 
 test("staged-tmvc-guard: advisory formatting", () => {
@@ -136,7 +137,7 @@ test("staged-tmvc-guard: advisory formatting", () => {
   assert.match(lines.join("\n"), /Unstage or revert those paths/);
 });
 
-test("runTmvcGuard: advisory exits 0 with stderr warnings", () => {
+test("runTmvcGuard: advisory exits 0 with stderr warnings", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-guard-cli-"));
   initGitRepo(dest);
@@ -153,7 +154,7 @@ test("runTmvcGuard: advisory exits 0 with stderr warnings", () => {
   process.chdir(dest);
   process.exitCode = undefined;
   try {
-    runTmvcGuard({ mission: ".gitagent/missions/wave3.yaml" });
+    await runCommand(runTmvcGuard({ mission: ".gitagent/missions/wave3.yaml" }));
     assert.equal(process.exitCode, undefined);
     const errText = chunks.join("\n");
     assert.match(errText, /tmvc guard/);
@@ -164,7 +165,7 @@ test("runTmvcGuard: advisory exits 0 with stderr warnings", () => {
   }
 });
 
-test("runTmvcGuard: strict mode blocks", () => {
+test("runTmvcGuard: strict mode blocks", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-guard-strict-"));
   initGitRepo(dest);
@@ -176,7 +177,7 @@ test("runTmvcGuard: strict mode blocks", () => {
   process.chdir(dest);
   process.exitCode = undefined;
   try {
-    runTmvcGuard({ mission: ".gitagent/missions/wave3.yaml", strict: true });
+    await runCommand(runTmvcGuard({ mission: ".gitagent/missions/wave3.yaml", strict: true }));
     assert.equal(process.exitCode, 1);
   } finally {
     process.chdir(prevCwd);

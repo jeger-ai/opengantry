@@ -11,7 +11,7 @@ import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
 import { loadManifest } from "#missions/manifest.js";
 import { gitInitCommit, writeMiniGantryRepo } from "./test-fixtures.js";
-import { captureConsole, PLANNER_EMAIL } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, runCommand } from "./test-shared.js";
 import { writeOrgPolicyRepo } from "./test-org-fixtures.js";
 
 test("doctor and policy digest sources never clone or fetch", () => {
@@ -42,7 +42,7 @@ async function policyDiff(expectedManifestSha: (dest: string) => string | Promis
   process.chdir(dest);
   process.exitCode = undefined;
   try {
-    const { output } = captureConsole(() => runPolicyDiff({ json: true }));
+    const { output } = await captureConsoleAsync(() => runCommand(runPolicyDiff({ json: true })));
     return { status: Number(process.exitCode ?? 0), stdout: output.stdout };
   } finally {
     process.chdir(prevCwd);

@@ -130,12 +130,12 @@ test("staged tmvc guard: uses contract-narrowed scope when provided", () => {
   execSync("git init -q && git add -A", { cwd: dest, stdio: "pipe" });
   const manifest = loadManifest(dest);
   const resolved = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL), bridgePlatform());
-  const withScope = evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope });
+  const withScope = runBridgeSync(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope }), bridgePlatform());
   const kinds = new Map(withScope.violations.map((v) => [v.path, v.classification]));
   assert.equal(kinds.get("src/other/out.ts"), "outside_tmvc");
   assert.equal(kinds.get("src/db/x.ts"), "forbidden_zone");
   assert.equal(kinds.has("src/ui/ok.ts"), false);
-  const skillOnly = evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui" });
+  const skillOnly = runBridgeSync(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui" }), bridgePlatform());
   assert.equal(skillOnly.violations.some((v) => v.path === "src/other/out.ts"), false);
 });
 
@@ -149,14 +149,14 @@ test("staged tmvc guard: a skill without roots judges the contract roots it prin
   execSync("git init -q && git add -A", { cwd: dest, stdio: "pipe" });
   const manifest = loadManifest(dest);
   const resolved = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL), bridgePlatform());
-  const guard = evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope });
+  const guard = runBridgeSync(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope }), bridgePlatform());
   assert.deepEqual(guard.tmvcRoots, ["docs/CHANGELOG.md", "src/ui/"]);
   const kinds = new Map(guard.violations.map((v) => [v.path, v.classification]));
   assert.equal(kinds.has("docs/CHANGELOG.md"), false);
   assert.equal(kinds.has("src/ui/ok.ts"), false);
   assert.equal(kinds.get("src/other/out.ts"), "outside_tmvc");
   // Without a mission an empty skill area still denies every path.
-  const skillOnly = evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui" });
+  const skillOnly = runBridgeSync(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui" }), bridgePlatform());
   assert.equal(new Map(skillOnly.violations.map((v) => [v.path, v.classification])).get("docs/CHANGELOG.md"), "outside_tmvc");
 });
 

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import type { GitService } from "#git/services.js";
 import { normalizeRepoRelativePath } from "#core/posix-path.js";
 import { forbiddenZonesForSkill, tmvcRootsForSkill } from "./tmvc-path.js";
 import { classifyScopePath, skillScopeLaw, type TmvcPathClassification } from "./scope-law.js";
@@ -41,9 +43,9 @@ function toViolation(
 }
 
 /** Evaluate staged index paths against mission TMVC roots (path metadata only). */
-export function evaluateStagedTmvcGuard(options: StagedTmvcGuardOptions): StagedTmvcGuardResult {
+export function evaluateStagedTmvcGuard(options: StagedTmvcGuardOptions): Effect.Effect<StagedTmvcGuardResult, never, GitService> {
   if (options.noMission === true) {
-    return {
+    return Effect.succeed({
       ok: true,
       skipped: true,
       skipReason: "no pinned mission",
@@ -51,7 +53,7 @@ export function evaluateStagedTmvcGuard(options: StagedTmvcGuardOptions): Staged
       stagedPaths: [],
       tmvcRoots: [],
       forbiddenZones: [],
-    };
+    });
   }
 
   const tmvcRoots = options.scope ? [...options.scope.tmvcRoots] : tmvcRootsForSkill(options.manifest, options.skillKey);
@@ -59,20 +61,11 @@ export function evaluateStagedTmvcGuard(options: StagedTmvcGuardOptions): Staged
     ? [...options.scope.forbiddenZones]
     : forbiddenZonesForSkill(options.manifest, options.skillKey);
   const law = options.scope?.law ?? skillScopeLaw(options.manifest, options.skillKey);
-  const stagedPaths = gitStagedNameOnly(options.repoRoot).map(normalizeRepoRelativePath);
-
-  const violations = stagedPaths
-    .map((p) => toViolation(p, classifyScopePath(law, p)))
-    .filter((v): v is StagedTmvcViolation => v !== null);
-
-  return {
-    ok: violations.length === 0,
-    skipped: false,
-    violations,
-    stagedPaths,
-    tmvcRoots,
-    forbiddenZones,
-  };
+  return Effect.map(gitStagedNameOnly(options.repoRoot), (staged) => {
+    const stagedPaths = staged.map(normalizeRepoRelativePath);
+    const violations = stagedPaths.map((p) => toViolation(p, classifyScopePath(law, p))).filter((v): v is StagedTmvcViolation => v !== null);
+    return { ok: violations.length === 0, skipped: false, violations, stagedPaths, tmvcRoots, forbiddenZones };
+  });
 }
 
 export function formatStagedTmvcAdvisory(result: StagedTmvcGuardResult): string[] {

@@ -20,7 +20,7 @@ import { evaluateDependenciesPhase } from "#missions/mission-verify/org-phases.j
 import type { ParsedMission } from "#core/mission-types.js";
 import { runDepsCheck } from "../commands/deps.js";
 import { copyMissionSchema, gitCommit, gitInitCommit, writeManifest } from "./test-fixtures.js";
-import { PLANNER_EMAIL } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, runCommand } from "./test-shared.js";
 import { appendLedgerFixture, PRODUCER_REPO_ID, writeLedgerEnabledConfig } from "./test-org-fixtures.js";
 
 /** A ported plane Effect over the async platform (MSN-0447: inputs and expected values as in 4.x). */
@@ -208,20 +208,6 @@ test("deps-resolve: a passing dependency check writes no ledger entry (ADR-0061)
   assert.equal((await runTest(verifyLedgerChain(consumer), PlatformLive)).count, 0);
 });
 
-function captureStdout<T>(fn: () => T): { result: T; stdout: string } {
-  const chunks: string[] = [];
-  const orig = process.stdout.write.bind(process.stdout);
-  process.stdout.write = ((chunk: string | Uint8Array) => {
-    chunks.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
-    return true;
-  }) as typeof process.stdout.write;
-  try {
-    return { result: fn(), stdout: chunks.join("") };
-  } finally {
-    process.stdout.write = orig;
-  }
-}
-
 function stageReleaseMission(root: string): void {
   copyMissionSchema(path.join(getRepoRoot(), ".gitagent", "planner"), path.join(root, ".gitagent", "planner"));
   writeManifest(root, {
@@ -246,37 +232,37 @@ depends_on:
   assert.equal(added.ok, true, added.stderr);
 }
 
-function depsCheckSince(root: string): { status: string; results: { code: string }[]; exitCode: number | string | undefined } {
+async function depsCheckSince(root: string): Promise<{ status: string; results: { code: string }[]; exitCode: number | string | undefined }> {
   const prevCwd = process.cwd();
   const prevExit = process.exitCode;
   process.exitCode = undefined;
   process.chdir(root);
   try {
-    const { stdout } = captureStdout(() => runDepsCheck({ since: "HEAD", json: true }));
-    return { ...(JSON.parse(stdout) as { status: string; results: { code: string }[] }), exitCode: process.exitCode };
+    const { output } = await captureConsoleAsync(() => runCommand(runDepsCheck({ since: "HEAD", json: true })));
+    return { ...(JSON.parse(output.stdout) as { status: string; results: { code: string }[] }), exitCode: process.exitCode };
   } finally {
     process.chdir(prevCwd);
     process.exitCode = prevExit;
   }
 }
 
-test("deps check --since: failed outcome exits non-zero", () => {
+test("deps check --since: failed outcome exits non-zero", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-release-fail-"));
   fs.writeFileSync(path.join(dest, "README.md"), "x\n", "utf8");
   gitInitCommit(dest, "chore: init", PLANNER_EMAIL);
   stageReleaseMission(dest);
   gitCommit(dest, "[MSN-0204] mission");
-  const body = depsCheckSince(dest);
+  const body = await depsCheckSince(dest);
   assert.equal(body.status, "failed");
   assert.ok(body.results.some((r) => r.code === GXT_ERROR.DEPENDENCY_UNFETCHED));
   assert.equal(body.exitCode, 1);
 });
 
-test("deps check --since: ok outcome", () => {
+test("deps check --since: ok outcome", async () => {
   const { consumer } = satisfiedPair("og-release-ok-");
   stageReleaseMission(consumer);
   gitCommit(consumer, "[MSN-0204] mission");
-  const body = depsCheckSince(consumer);
+  const body = await depsCheckSince(consumer);
   assert.equal(body.status, "ok");
   assert.ok(body.results.every((r) => r.code === "ok"));
   assert.equal(body.exitCode, undefined);

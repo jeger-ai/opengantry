@@ -4,7 +4,7 @@
 import path from "node:path";
 import { Command, Flag } from "effect/cli";
 import { LAW_FILES, type LawFileId } from "#core/law-file.js";
-import { bool, handle, json, optionalString } from "./command.js";
+import { bool, handle, json, optionalString, run } from "./command.js";
 
 /** `--name` / `--no-name`, undefined when neither is given (commander's paired options). */
 const tri = (name: string, description: string) =>
@@ -50,7 +50,7 @@ export const upgradeCommand = Command.make("upgrade").pipe(
 
 const migrateVerb = (id: LawFileId) =>
   Command.make(id, { dryRun: bool("dry-run", "Report what would change; write nothing"), json: json("Machine-readable result on stdout") }, (o) =>
-    handle(o.json, async () => (await import("../commands/migrate.js")).runMigrate(id, o)),
+    run(o.json, async () => (await import("../commands/migrate.js")).runMigrate(id, o)),
   ).pipe(Command.withDescription(`${LAW_FILES[id].json} (3.x) becomes ${path.posix.basename(LAW_FILES[id].yaml)}; the JSON form is removed`));
 
 const [first, ...rest] = (Object.keys(LAW_FILES) as LawFileId[]).map(migrateVerb);

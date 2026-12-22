@@ -67,9 +67,7 @@ export function lawFileRelAt(root: string, id: LawFileId): string {
 }
 
 /** Write the YAML form atomically (a replaced file gets the default mode); returns its absolute path. */
-export function writeLawFileYaml(root: string, id: LawFileId, doc: unknown): string {
+export function writeLawFileYaml(root: string, id: LawFileId, doc: unknown): Effect.Effect<string, FsError, FsService> {
   const abs = repoAbs(root, LAW_FILES[id].yaml);
-  fs.mkdirSync(path.dirname(abs), { recursive: true });
-  withFs((f) => f.writeAtomic(abs, lawFileToYaml(LAW_FILES[id], doc)));
-  return abs;
+  return Effect.flatMap(Effect.service(FsService), (f) => Effect.andThen(f.makeDirectory(path.dirname(abs)), Effect.as(f.writeAtomic(abs, lawFileToYaml(LAW_FILES[id], doc)), abs)));
 }

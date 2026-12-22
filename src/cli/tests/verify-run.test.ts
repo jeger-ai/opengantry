@@ -17,7 +17,7 @@ import {
   writeMiniGantryMission,
   writeMiniGantryRepo,
 } from "./test-fixtures.js";
-import { PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
 import { writeLedgerEnabledConfig } from "./test-org-fixtures.js";
 
 function ledgerKinds(dest: string): string[] {
@@ -129,7 +129,7 @@ test("verify --export: envelope 2.0 over the run record round-trips into ledger 
       assert.equal(Buffer.from(envelope.payload_b64, "base64").toString("utf8"), canonicalJson(record));
       assert.equal(envelope.signature, undefined);
 
-      runLedgerAppend({ fromEnvelope: envelopePath });
+      await runCommand(runLedgerAppend({ fromEnvelope: envelopePath }));
       const entries = runBridgeSync(verifyLedgerChain(dest), PlatformSyncLive).entries;
       const passed = { verify_status: "passed", run_record_sha256: runRecordDigest(record) };
       assert.deepEqual(entries.map((e) => e.entry_kind), ["verify_findings", "receipt", "receipt", "receipt"]);
