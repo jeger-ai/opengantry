@@ -44,6 +44,9 @@ echo "dev-validate-core: assert documentation deterministic metrics"
 echo "dev-validate-core: assert no stale CLI naming drift (implementation paths)"
 ./scripts/assert-no-stale-cli-naming.sh
 
+echo "dev-validate-core: commands and flags in docs, scripts and templates exist (#400 G13)"
+node scripts/cli-callers-check.mjs
+
 echo "dev-validate-core: upgrade-tmp staging guard"
 node dist/cli/index.js ci upgrade-tmp
 

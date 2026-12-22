@@ -80,7 +80,7 @@ gantry contract check                                         # resolve the effe
 gantry contract show                                          # print the sealed contract block
 ```
 
-MCP clients use `gxt_propose_contract`. `gantry contract preflight` can suggest a skill and roots before that; it is advisory ([Experimental features](../reference/experimental.md)).
+MCP clients use `gxt_propose_contract`.
 
 ## Pin and hand off
 

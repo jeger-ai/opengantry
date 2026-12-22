@@ -91,7 +91,7 @@ export const missionSchema = Schema.Struct({
   ).pipe(withDefault("generic" as const)),
   virtual_capture: described(
     Schema.Boolean,
-    "Ignored since 4.0 (ADR-0052 A10 parked the virtual scratch store; see examples/virtual-scratch/). Still accepted, so v3 missions keep validating.",
+    "Ignored since 4.0 (ADR-0052 A10 parked the virtual scratch store; see examples/virtual-scratch/ at the tag v4.1.1). Still accepted, so v3 missions keep validating.",
   ).pipe(withDefault(false)),
   upgrade_payload: Schema.optionalKey(
     Schema.Struct({
