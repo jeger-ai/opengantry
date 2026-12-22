@@ -101,14 +101,14 @@ test("argv: commander's value forms become effect/cli's, per command (MSN-0477, 
 });
 
 test("verify: the F20 flags with no caller are gone (exit 2); the kept ones parse (MSN-0477, owner decision)", () => {
-  for (const flag of [["--require-interrogation"], ["--commit", "HEAD"], ["--cwd", "."]]) {
+  for (const flag of [["--require-interrogation"], ["--commit", "HEAD"], ["--cwd", "."], ["--json-out", "x.json"]]) {
     const r = gantry(["verify", ...flag]);
     assert.equal(r.status, 2, flag[0]);
     assert.match(r.stderr, new RegExp(`Unrecognized flag: ${flag[0]}`));
   }
   const help = gantry(["verify", "--help"]);
   assert.equal(help.status, 0);
-  for (const kept of ["--fuzzy-trace", "--strict-trace", "--scan-depth", "--audit-commit", "--non-interactive", "--worktree", "--quick", "--baseline", "--baseline-file", "--certificate-oidc-issuer", "--json-out", "--contract", "--sign"]) {
+  for (const kept of ["--fuzzy-trace", "--strict-trace", "--scan-depth", "--audit-commit", "--non-interactive", "--worktree", "--quick", "--baseline", "--baseline-file", "--certificate-oidc-issuer", "--contract", "--sign"]) {
     assert.match(help.stdout, new RegExp(`${kept}\\b`), kept);
   }
 });

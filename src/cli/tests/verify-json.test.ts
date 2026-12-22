@@ -233,32 +233,6 @@ test("handleVerify: missing mission uses flat init failure envelope", async () =
   });
 });
 
-test("runVerify --json-out writes parseable JSON to file", async () => {
-  const ogRoot = getRepoRoot();
-  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-json-out-"));
-  writeMiniGantryRepo(dest, ogRoot);
-  gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
-  const out = path.join(dest, "verify-out.json");
-  const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
-    process.chdir(dest);
-    try {
-      process.exitCode = undefined;
-      await runVerify({
-        mission: ".gitagent/missions/m.yaml",
-        executorLog: "EXECUTOR_LOG.md",
-        jsonOut: out,
-      });
-    } finally {
-      process.chdir(prevCwd);
-      process.exitCode = undefined;
-    }
-  });
-  const payload = JSON.parse(fs.readFileSync(out, "utf8")) as Record<string, unknown>;
-  assert.equal(typeof payload.status, "string");
-  assert.ok(payload.status === "passed" || payload.status === "failed");
-});
-
 test("runVerify --json: gate_adapter tsc populates line-level findings with a stable digest", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-json-tsc-adapter-"));
