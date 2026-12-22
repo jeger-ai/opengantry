@@ -1,32 +1,16 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { Effect } from "effect";
+import { settled } from "../output/command-boundary.js";
 import { errorMessage } from "#core/user-error.js";
 import { collectDoctorReport } from "../doctor/doctor-core.js";
 import type { DoctorLine } from "#missions/doctor/doctor-types.js";
-import type { McpRuntimeErrorBody } from "./mcp-runtime.js";
-import { loadWorkspace } from "#missions/workspace.js";
+import { mcpError, type McpTool } from "./mcp-governance-shared.js";
+import { loadWorkspaceEffect } from "#missions/workspace.js";
 
-export type DoctorMcpResult =
-  | { status: "ok" | "fail"; lines: DoctorLine[]; next_step: string | null }
-  | { status: "error"; error: McpRuntimeErrorBody };
+export type DoctorMcpResult = { status: "ok" | "fail"; lines: DoctorLine[]; next_step: string | null };
 
-export function handleDoctor(): DoctorMcpResult {
-  try {
-    const { root, manifest } = loadWorkspace();
-    const report = runBridgeSync(collectDoctorReport(root, manifest), bridgePlatform());
-    return {
-      status: report.hasFail ? "fail" : "ok",
-      lines: report.lines,
-      next_step: report.nextStep,
-    };
-  } catch (e) {
-    return {
-      status: "error",
-      error: {
-        code: "DOCTOR_FAILED",
-        message: errorMessage(e),
-        retryable: true,
-      },
-    };
-  }
+export function handleDoctor(): McpTool<DoctorMcpResult> {
+  const report = Effect.flatMap(loadWorkspaceEffect(), ({ root, manifest }) => collectDoctorReport(root, manifest));
+  return Effect.map(settled(report), (r) =>
+    r.ok ? { status: r.value.hasFail ? "fail" : "ok", lines: r.value.lines, next_step: r.value.nextStep } : mcpError("DOCTOR_FAILED", errorMessage(r.error), true),
+  );
 }

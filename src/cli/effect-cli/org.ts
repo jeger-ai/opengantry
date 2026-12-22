@@ -1,7 +1,7 @@
 // MSN-0479 (#400 S5.5): `gantry policy`, `ledger`, `deps`, `npm ci` and `mcp serve` on effect/cli, with commander's
 // flags and handlers.
 import { Command, Flag } from "effect/cli";
-import { bool, handle, json, optionalString, run } from "./command.js";
+import { bool, json, optionalString, run } from "./command.js";
 
 const asJson = { json: json("JSON") };
 const policy = () => import("../commands/policy.js");
@@ -79,8 +79,8 @@ export const npmCommand = Command.make("npm").pipe(
   Command.withSubcommands([npmCi]),
 );
 
-// The handler returns once the server is connected; the process then lives as long as its stdin, as before.
-const serve = Command.make("serve", {}, () => handle(false, async () => (await import("../commands/mcp-serve.js")).runMcpServe())).pipe(
+// The command runs until the client disconnects (mcp-serve.ts).
+const serve = Command.make("serve", {}, () => run(false, async () => (await import("../commands/mcp-serve.js")).runMcpServe())).pipe(
   Command.withDescription("Start stdio MCP server exposing gxt_* tools"),
 );
 

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { type CommandEnv, settled } from "../output/command-boundary.js";
 import type { AgentErrorPayload } from "#missions/error-payloads.js";
 import type { GateAdapterId } from "#core/gate-adapter.js";
 import type { MissionContract } from "#core/contract-types.js";
@@ -71,24 +73,30 @@ export type LastErrorResult =
   | { status: "found"; payload: AgentErrorPayload }
   | { status: "error"; message: string };
 
-export function mcpError(code: string, message: string, retryable: boolean): { status: "error"; error: McpErrorBody } {
+export function mcpError(code: string, message: string, retryable: boolean): McpFailure {
   return { status: "error", error: { code, message, retryable } };
 }
 
-export function mcpWriteDenied(err: Refusal): { status: "error"; error: McpErrorBody } {
+function mcpWriteDenied(err: Refusal): McpFailure {
   return mcpError(GXT_ERROR.MCP_WRITE_DENIED, err.message, false);
 }
 
-export type GuardedMissionResolution =
-  | { kind: "resolved"; missionAbs: string }
-  | { kind: "denied"; error: { status: "error"; error: McpErrorBody } };
+/** The error result of a tool; the call itself succeeds (isError stays unset). */
+export type McpFailure = { status: "error"; error: McpErrorBody };
 
-export function resolveGuardedMissionAbs(root: string, missionFilePath: string): GuardedMissionResolution {
-  try {
-    assertMcpMissionWritePath(missionFilePath);
-  } catch (err) {
-    if (isMcpWriteDenied(err)) return { kind: "denied", error: mcpWriteDenied(err) };
-    throw err;
-  }
-  return { kind: "resolved", missionAbs: resolveMissionFilePath(root, missionFilePath) };
-}
+/** A tool's handler: its result, or a failure the server returns as an isError result with the failure's message. */
+export type McpTool<A> = Effect.Effect<A | McpFailure, unknown, CommandEnv>;
+
+type GuardedMissionResolution =
+  | { kind: "resolved"; missionAbs: string }
+  | { kind: "denied"; error: McpFailure };
+
+/** The write guard's verdict on `path`: null, or the error result of a denied write. */
+export const deniedWrite = (path: string): Effect.Effect<McpFailure | null, unknown> =>
+  Effect.flatMap(settled(Effect.sync(() => assertMcpMissionWritePath(path))), (r) => {
+    if (r.ok) return Effect.succeed(null);
+    return isMcpWriteDenied(r.error) ? Effect.succeed(mcpWriteDenied(r.error)) : Effect.fail(r.error);
+  });
+
+export const resolveGuardedMissionAbs = (root: string, missionFilePath: string): Effect.Effect<GuardedMissionResolution, unknown> =>
+  Effect.map(deniedWrite(missionFilePath), (error) => (error ? { kind: "denied", error } : { kind: "resolved", missionAbs: resolveMissionFilePath(root, missionFilePath) }));

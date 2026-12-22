@@ -2,6 +2,8 @@
  * Smoke test for mcp-tools-register: all GXT tools register with unique
  * names, descriptions, input schemas, and async handlers (MSN-0441: listGxtTools and callGxtTool).
  */
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -25,7 +27,7 @@ function collectRegisteredTools(): RegisteredTool[] {
     name: t.name,
     description: t.description,
     schema: (t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {},
-    handler: (args: Record<string, unknown>) => callGxtTool(t.name, args),
+    handler: (args: Record<string, unknown>) => runTest(callGxtTool(t.name, args), PlatformLive),
   }));
 }
 
@@ -63,8 +65,8 @@ test("mcp-tools-register: gxt_draft_legislation schema includes contract", () =>
   assert.ok(propose, "gxt_propose_contract must be registered");
 });
 
-test("mcp-tools-register: gxt_propose_contract requires skill_key", () => {
-  const r = handleProposeContract({ intent: "fold scanner" });
+test("mcp-tools-register: gxt_propose_contract requires skill_key", async () => {
+  const r = await runTest(handleProposeContract({ intent: "fold scanner" }), PlatformLive);
   assert.equal(r.status, "error");
   if (r.status === "error") assert.match(r.error.message, /skill_key is required/);
 });

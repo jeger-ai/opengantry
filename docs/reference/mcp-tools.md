@@ -11,6 +11,8 @@ order: 1
 
 `gantry mcp serve` exposes the tools below to Cursor and other MCP clients. In Cursor, start it through `./scripts/mcp-launcher.sh` ([Cursor](../guides/cursor.md)).
 
+The command that `gxt_verify` or `gxt_runtime_exec` runs is stopped when the client cancels the call, when the server gets SIGINT or SIGTERM, and when the client closes stdin. A script that pipes requests in keeps stdin open until these two have answered.
+
 ### Legislation
 
 | Tool | Does |

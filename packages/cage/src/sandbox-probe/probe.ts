@@ -46,12 +46,12 @@ export interface ProbeOptions {
   runtime: SandboxRuntime;
   host: ProbeHost;
   diagnostic: boolean;
-  generatePolicy: (repo: string, env: NodeJS.ProcessEnv) => string;
+  generatePolicy: (repo: string, env: NodeJS.ProcessEnv) => Effect.Effect<string, Error, ProcService>;
   /**
    * Start an admission broker for a fixture, outside the sandbox, listening on `socket` (the caller runs `gantry
-   * admission serve`). Without it the broker canaries are inconclusive.
+   * admission serve`), and stop it when the scope closes. Without it the broker canaries are inconclusive.
    */
-  startBroker?: (fx: Fixture, socket: string) => Promise<{ handle: BrokerHandle; stop: () => Promise<void> }>;
+  startBroker?: (fx: Fixture, socket: string) => Effect.Effect<BrokerHandle, Error, ProcService | Scope.Scope>;
   /** Called before each canary runs, for progress output. */
   onCanary?: (id: string) => void;
   /**
@@ -195,10 +195,11 @@ interface Prepared {
 
 /** A fixture with its generated policy and srt config, removed when the scope closes. */
 function prepare(opts: ProbeOptions, npm: boolean, broker = false, allowDomains: string[] = []): Effect.Effect<Prepared, Error, GitService | ProcService | Scope.Scope> {
-  return Effect.flatMap(fixtureScoped({ npm, broker }), (fx) =>
-    Effect.try({
+  return Effect.gen(function* () {
+    const fx = yield* fixtureScoped({ npm, broker });
+    const policy = yield* opts.generatePolicy(fx.repo, { HOME: fx.home, GANTRY_STATE_DIR: fx.stateEnv });
+    return yield* Effect.try({
       try: () => {
-        const policy = opts.generatePolicy(fx.repo, { HOME: fx.home, GANTRY_STATE_DIR: fx.stateEnv });
         const config = claudeSettingsToSrtConfig(JSON.parse(policy) as unknown, { tmpDir: fx.tmp, diagnostic: opts.diagnostic });
         config.network.allowedDomains.push(...allowDomains);
         const configPath = path.join(fx.base, "srt-settings.json");
@@ -206,8 +207,8 @@ function prepare(opts: ProbeOptions, npm: boolean, broker = false, allowDomains:
         return { fx, policy, config, configPath };
       },
       catch: asError,
-    }),
-  );
+    });
+  });
 }
 
 /**
@@ -352,13 +353,10 @@ function runCanary(opts: ProbeOptions, spec: CanarySpec, l: Listeners): Effect.E
       const run = Effect.gen(function* () {
         if (startBroker) {
           // Released before the fixture: the broker stops, then its fixture is removed.
-          const started = yield* Effect.acquireRelease(
-            Effect.tryPromise({ try: () => startBroker(p.fx, path.join(path.dirname(l.ctx.unixSocket), `broker-${spec.id}.sock`)), catch: asError }),
-            (b) => Effect.promise(() => b.stop()),
-          );
-          l.ctx.broker = started.handle;
+          const handle = yield* startBroker(p.fx, path.join(path.dirname(l.ctx.unixSocket), `broker-${spec.id}.sock`));
+          l.ctx.broker = handle;
           brokerSnapshot.clear();
-          for (const f of started.handle.stateFiles) brokerSnapshot.set(f, fileState(f));
+          for (const f of handle.stateFiles) brokerSnapshot.set(f, fileState(f));
         }
         const before = snapshotTargets(spec, p.fx);
         l.ctx.credentialEnvVars = (p.config.credentials?.envVars ?? []).map((v) => `${v.name}=${v.mode}`);
