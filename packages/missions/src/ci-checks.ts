@@ -10,7 +10,7 @@ import { Effect } from "effect";
 import type { Refusal } from "#core/refusal.js";
 import type { FsError, FsService, GitService } from "#git/services.js";
 import { gitOutput, gitRunOk, trimmedOrNull } from "./git-io.js";
-import { discoverChangedMissions, integrationDefault, ownRange } from "./mission-changed.js";
+import { discoverChangedMissions, integrationDefault, ownRange, releaseProblems } from "./mission-changed.js";
 import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange, manifestMsnEnforcedPrefixes } from "./trusted-automation.js";
 import type { Manifest } from "#core/manifest.js";
 
@@ -132,7 +132,7 @@ function syncMerges(root: string, baseSha: string, headSha: string): Ci<{ pure: 
 }
 
 type RangeVerdict =
-  | { kind: "verify"; missions: string[] }
+  | { kind: "verify"; missions: string[]; release?: string }
   | { kind: "none"; message: string }
   | { kind: "trusted"; message: string }
   | { kind: "fail"; message: string };
@@ -158,12 +158,19 @@ function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha
       return { kind: "none", message: "sync range: every commit not on the default branch is a merge; the commits it brings were verified there (MSN-0432)" } satisfies RangeVerdict;
     }
     if (changed.kind === "contamination") {
-      return { kind: "fail", message: `mission contamination: this range carries commits from ${changed.uniqueMsns.map((m) => `[${m}]`).join(", ")}; rebase onto the integration branch` } satisfies RangeVerdict;
+      return { kind: "fail", message: `mission contamination: this range carries commits from ${changed.uniqueMsns.map((m) => `[${m}]`).join(", ")}; rebase onto the integration branch${releaseProblems(changed.release)}` } satisfies RangeVerdict;
     }
     if (changed.kind === "purity_mismatch") {
       return { kind: "fail", message: `changed mission files do not match the range's MSN [${changed.purityMsn}]: ${changed.missions.join(", ")}` } satisfies RangeVerdict;
     }
-    if (changed.missions.length > 0) return { kind: "verify", missions: changed.missions } satisfies RangeVerdict;
+    if (changed.missions.length > 0) {
+      const { release } = changed;
+      return {
+        kind: "verify",
+        missions: changed.missions,
+        ...(release ? { release: `${release.branch}: ${release.merges} merges, each with one stamped mission and its passing run record; the newest is verified in full` } : {}),
+      } satisfies RangeVerdict;
+    }
     if (!needsMission) return { kind: "none", message: `no changed mission files (${baseSha}...${headSha})` } satisfies RangeVerdict;
     const verdict = yield* evaluateTrustedAutomationRange(root, manifest, baseSha, headSha);
     if (verdict.eligible) return { kind: "trusted", message: `${verdict.reason}\ntrusted automation policy satisfied — mission file not required` } satisfies RangeVerdict;

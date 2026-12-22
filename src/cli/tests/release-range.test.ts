@@ -1,0 +1,144 @@
+// MSN-0494 (#400 S6.8): a release branch merged into the default branch carries many missions. Each merge on its
+// first-parent line is judged alone: one Planner-stamped mission with a passing run record of the code it merged.
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { gitChildEnv } from "#git/git-env.js";
+import { missionsForRange } from "#missions/ci-checks.js";
+import { loadManifestEffect } from "#missions/manifest.js";
+import { discoverChangedMissions } from "#missions/mission-changed.js";
+import { writeManifest } from "./test-fixtures.js";
+import { OTHER_EMAIL, PLANNER_EMAIL, withPlannerEnv } from "./test-shared.js";
+
+function git(dir: string, ...args: string[]): string {
+  const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env: gitChildEnv() });
+  if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+  return r.stdout.trim();
+}
+function write(dir: string, rel: string, text: string): void {
+  fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+  fs.writeFileSync(path.join(dir, rel), text, "utf8");
+}
+function commit(dir: string, subject: string, author = PLANNER_EMAIL): string {
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", subject, `--author=Fixture <${author}>`);
+  return git(dir, "rev-parse", "HEAD");
+}
+const missionRel = (msn: string) => `.gitagent/missions/${msn}.work.yaml`;
+
+interface PullRequest {
+  /** Changes the run record before it is committed; null writes none. */
+  record?: ((r: Record<string, unknown>) => Record<string, unknown>) | null;
+  /** Runs on the mission branch after the record is committed. */
+  after?: (dir: string) => void;
+  /** Runs in the merge before it is committed. */
+  edit?: (dir: string) => void;
+  author?: string;
+}
+
+/** One pull request into release/9.0: mission and work, run record, merge commit. */
+function pullRequest(dir: string, msn: string, pr: PullRequest = {}): void {
+  git(dir, "checkout", "-q", "-b", `pr-${msn}`, "release/9.0");
+  write(dir, missionRel(msn), `msn_id: ${msn}\nskill_key: app\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows: []\n`);
+  write(dir, `src/${msn}.txt`, `${msn}\n`);
+  const head = commit(dir, `[${msn}] work`, pr.author);
+  if (pr.record !== null) {
+    const record = { schema: "opengantry.run-record.v1", kind: "verify", msn_id: msn, mission_path: missionRel(msn), head, tree: git(dir, "rev-parse", `${head}^{tree}`), status: "PASS" };
+    write(dir, `.gitagent/runs/${msn}.json`, `${JSON.stringify((pr.record ?? ((r) => r))(record), null, 2)}\n`);
+    commit(dir, `[${msn}] Run record.`);
+  }
+  pr.after?.(dir);
+  git(dir, "checkout", "-q", "release/9.0");
+  git(dir, "merge", "-q", "--no-ff", "--no-commit", `pr-${msn}`);
+  pr.edit?.(dir);
+  commit(dir, `Merge pull request from pr-${msn}`);
+}
+
+/** main with one commit, release/9.0 cut from it, then what `build` adds; both are the remote's branches afterwards. */
+function releaseRepo(build: (dir: string) => void): { dir: string; judge: () => Promise<{ kind: string; missions?: string[]; message?: string; release?: string }> } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-release-range-"));
+  git(dir, "init", "-q", "-b", "main");
+  for (const [k, v] of [["user.email", PLANNER_EMAIL], ["user.name", "Fixture"], ["commit.gpgsign", "false"]] as const) git(dir, "config", k, v);
+  writeManifest(dir, { app: { trust_threshold: "Tier-2", tmvc_roots: ["src/"], forbidden_zones: [] } });
+  commit(dir, "init");
+  git(dir, "checkout", "-q", "-b", "release/9.0");
+  build(dir);
+  for (const b of ["main", "release/9.0"]) git(dir, "update-ref", `refs/remotes/origin/${b}`, b);
+  const judge = () =>
+    withPlannerEnv(async () => {
+      const manifest = await runTest(loadManifestEffect(dir), PlatformLive);
+      return runTest(missionsForRange(dir, manifest, git(dir, "rev-parse", "main"), git(dir, "rev-parse", "HEAD")), PlatformLive);
+    });
+  return { dir, judge };
+}
+
+/** main moves on with its own mission and is merged into the release branch, as a sync does. */
+function syncMain(dir: string): void {
+  git(dir, "checkout", "-q", "main");
+  write(dir, missionRel("MSN-0009"), "msn_id: MSN-0009\nskill_key: app\ngate_command: echo OK\ntrace_rows: []\n");
+  commit(dir, "[MSN-0009] on main");
+  git(dir, "checkout", "-q", "release/9.0");
+  git(dir, "merge", "-q", "--no-ff", "-m", "Sync main", "main");
+}
+
+test("release range: every merge has one stamped, recorded mission; the newest is verified in full", async () => {
+  const { dir, judge } = releaseRepo((d) => {
+    pullRequest(d, "MSN-0001");
+    syncMain(d);
+    pullRequest(d, "MSN-0002");
+    pullRequest(d, "MSN-0003");
+  });
+  const verdict = await judge();
+  assert.equal(verdict.kind, "verify", JSON.stringify(verdict));
+  assert.deepEqual(verdict.missions, [missionRel("MSN-0003")]);
+  assert.match(verdict.release ?? "", /^origin\/release\/9\.0: 4 merges, /);
+  const changed = await withPlannerEnv(() => runTest(discoverChangedMissions(dir, { baseRef: "main", headRef: "HEAD" }), PlatformLive));
+  assert.ok(changed.kind === "ok");
+  assert.deepEqual([changed.missions, changed.uniqueMsns], [[missionRel("MSN-0003")], ["MSN-0001", "MSN-0002", "MSN-0003"]]);
+});
+
+const BAD: [name: string, build: (dir: string) => void, problem: RegExp][] = [
+  ["a commit without a pull request", (d) => (write(d, "src/direct.txt", "x\n"), void commit(d, "[MSN-0001] direct")), /is on the release branch without a pull request's merge/],
+  ["a merge of two missions", (d) => pullRequest(d, "MSN-0002", { after: (r) => (write(r, "src/other.txt", "x\n"), void commit(r, "[MSN-0005] other")) }), /carries commits of .*\[MSN-0005\]/],
+  ["a commit without a mission in a merge", (d) => pullRequest(d, "MSN-0002", { after: (r) => (write(r, "notes.txt", "x\n"), void commit(r, "notes")) }), /carries commits of no mission, \[MSN-0002\]/],
+  ["no run record", (d) => pullRequest(d, "MSN-0002", { record: null }), /\[MSN-0002\] has no run record/],
+  ["a failed run record", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, status: "FAIL" }) }), /\[MSN-0002\] has no passing run record/],
+  ["another mission's record", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, msn_id: "MSN-0001" }) }), /\[MSN-0002\] has no passing run record/],
+  ["a record of a commit outside the merge", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, head: git(d, "rev-parse", "main") }) }), /names a commit outside its pull request/],
+  ["a record of another tree", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, tree: git(d, "rev-parse", "main^{tree}") }) }), /names another tree than its commit/],
+  ["code changed after the record", (d) => pullRequest(d, "MSN-0002", { after: (r) => (write(r, "src/late.txt", "x\n"), void commit(r, "[MSN-0002] late")) }), /\[MSN-0002\] changed after its run record: src\/late\.txt/],
+  ["a merge edited by hand", (d) => pullRequest(d, "MSN-0002", { edit: (r) => write(r, "src/evil.txt", "x\n") }), /\[MSN-0002\]: the merge was edited by hand/],
+  ["a mission no Planner stamped", (d) => pullRequest(d, "MSN-0002", { author: OTHER_EMAIL }), /MSN-0002\.work\.yaml has no Planner stamp/],
+];
+for (const [name, build, problem] of BAD) {
+  test(`release range: ${name} fails the range`, async () => {
+    const { judge } = releaseRepo((d) => {
+      pullRequest(d, "MSN-0001");
+      build(d);
+      pullRequest(d, "MSN-0003");
+    });
+    const verdict = await judge();
+    assert.equal(verdict.kind, "fail", JSON.stringify(verdict));
+    assert.match(verdict.message ?? "", /mission contamination/);
+    assert.match(verdict.message ?? "", problem);
+  });
+}
+
+test("release range: only the tip of a remote release branch gets the rule; any other branch keeps one mission per range", async () => {
+  const { dir, judge } = releaseRepo((d) => {
+    pullRequest(d, "MSN-0001");
+    pullRequest(d, "MSN-0002");
+  });
+  git(dir, "update-ref", "refs/remotes/origin/release/9.0", "HEAD~1");
+  const behind = await judge();
+  assert.equal(behind.kind, "fail");
+  assert.doesNotMatch(behind.message ?? "", /may carry many missions/, "a local release branch is not the remote's");
+  git(dir, "update-ref", "-d", "refs/remotes/origin/release/9.0");
+  git(dir, "update-ref", "refs/remotes/origin/feature", "HEAD");
+  assert.equal((await judge()).kind, "fail");
+});

@@ -81,6 +81,8 @@ gantry-verify:
 
 `gantry init` adds `.github/workflows/gxt-validate.yml` unless you pass `--no-ci`. On pull requests, commits that touch `.gitagent/`, `EXECUTOR_LOG.md`, the hooks or that workflow need an `[MSN-NNNN]` subject, unless the commit satisfies a [trusted automation](../concepts/enforcement-boundary.md#trusted-automation) rule or carries a valid break-glass note ([Break-glass](../reference/break-glass.md)). Without a trusted automation config the check fails closed.
 
+A pull request carries one mission. The one exception is a release branch: when the head is the tip of a `release/*` branch on the remote and the base is the default branch, the check judges each pull request merged into it on its own. Each must have brought one Planner-stamped mission with a passing run record of exactly the code it merged, without commits after the record or edits in the merge, and nothing may have been pushed to the branch directly. The newest mission is then verified in full. The gates of the older ones do not run again: their run records, which are not signed, stand for them.
+
 Each job installs `@jeger-ai/opengantry@^5` from npm and runs only `gantry` commands: `gantry doctor` and `gantry perimeter --ci` in `manifest`, `gantry ci msn-range` in `msn_commits`, `gantry ci verify-missions` in `mission_verify`. Mission gates run on a fresh checkout with only Node and `gantry` installed, so a gate that needs your project's dependencies installs them itself, for example in a gate script that runs `npm ci` first. The workflow is a managed asset: `gantry upgrade apply` replaces local edits to it.
 
 ## Run record export to a control plane

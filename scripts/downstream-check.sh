@@ -68,9 +68,10 @@ for entry in "${PACKAGES[@]}"; do
   (cd "$ROOT/$dir" && npm pack --dry-run --json --ignore-scripts 2>/dev/null) |
     node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for (const f of JSON.parse(s)[0].files) console.log(f.path)})' |
     while IFS= read -r f; do mkdir -p "$stage/$(dirname "$f")" && cp "$ROOT/$dir/$f" "$stage/$f"; done
-  # The built bins report CLI_VERSION (dist/cli/version.gen.js, and inlined in bundles): it must say the pin too.
-  grep -rlE 'CLI_VERSION ?= ?"[^"]*"' "$stage" --include='*.js' | while IFS= read -r f; do
-    sed -E -i "s/CLI_VERSION ?= ?\"[^\"]*\"/CLI_VERSION = \"$version\"/" "$f"
+  # The built bins report CLI_VERSION, minified in the bundles: this checkout's version as a string literal becomes the pin.
+  own="$(node -p 'require(process.argv[1]).version' "$ROOT/$dir/package.json")"
+  { grep -rlF "\"$own\"" "$stage/dist" --include='*.js' || true; } | while IFS= read -r f; do
+    sed -i "s/\"${own//./\\.}\"/\"$version\"/g" "$f"
   done
   (cd "$stage" && npm version --no-git-tag-version --allow-same-version "$version" >/dev/null && npm pack --silent --ignore-scripts --pack-destination "$TMP/tarballs" >/dev/null)
   PINNED+=("$name $version")
