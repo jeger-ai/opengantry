@@ -6,7 +6,8 @@ import { setExitCode } from "../output/cli-io.js";
 import { emitCliJson, runUserCommandAsync } from "../output/command-boundary.js";
 import { currentReporter } from "../output/reporter.js";
 import { CLI_VERSION } from "../version.gen.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
 import { outputTail, type CheckRun, type VerifyMode } from "#verify/checks.js";
 import { verifyResultJUnit, verifyResultSarif } from "#verify/export.js";
 import { checkKeylessSignature, GITHUB_ACTIONS_ISSUER, keylessLogIndex, SigstoreLive, signVerifyResultKeyless } from "#verify/keyless.js";
@@ -41,8 +42,8 @@ export interface VerifyContractCliOptions {
   mission?: string;
 }
 
-function usage(message: string): GantryUserError {
-  return new GantryUserError("INVALID_ARGUMENT", `gantry verify --contract: ${message}`, undefined, 2);
+function usage(message: string): Refusal {
+  return refusal(GXT_ERROR.INVALID_ARGUMENT, `gantry verify --contract: ${message}`, { exitCode: 2 });
 }
 
 function assertCompatible(o: VerifyContractCliOptions): void {

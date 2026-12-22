@@ -8,9 +8,9 @@ import { parseManifestSource } from "#core/manifest.js";
 import { workingTreeReader } from "#git/repo-text.js";
 import { GitService, type FsService, type ProcService } from "#git/services.js";
 import { runBridgeSync } from "#core/run-bridge.js";
-import { isRefusal, type Refusal } from "#core/refusal.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
-import { GantryUserError } from "#core/user-error.js";
 import type { Manifest } from "#core/manifest.js";
 import { judgePath, pathLaw, type PathEffect, type PathLaw, type PathLawRule } from "#core/path-law.js";
 import { SECRET_ENV_EXCEPT, SECRET_ENV_PATTERNS } from "#core/secret-paths.js";
@@ -301,8 +301,8 @@ export function classifyCagePath(plan: Pick<CagePlan, "law" | "overrides">, rel:
   return { rule: judged.rule as CageRuleId, source: judged.source as CageRuleSource, mode: judged.effect === "deny" ? "revert" : "report", overridden: judged.overridden };
 }
 
-function overrideError(message: string): GantryUserError {
-  return new GantryUserError("GXT_CAGE_OVERRIDE_INVALID", `cage: --allow-override ${message}`, undefined, 2);
+function overrideError(message: string): Refusal {
+  return refusal(GXT_ERROR.CAGE_OVERRIDE_INVALID, `cage: --allow-override ${message}`, { exitCode: 2 });
 }
 
 function overlaps(a: string, b: string): boolean {
@@ -336,11 +336,10 @@ function assertNoBuiltinDowngrade(plan: CagePlan, value: string): void {
   const hit = classifyCagePath(plan, value, { overrides: false });
   // out_of_scope stays revert whatever a report entry says (revert beats report), so it is no downgrade.
   if (hit && hit.mode === "revert" && hit.rule !== "out_of_scope" && hit.source === "builtin") {
-    throw new GantryUserError(
-      "GXT_CAGE_CONFIG_INVALID",
+    throw refusal(
+      GXT_ERROR.CAGE_CONFIG_INVALID,
       `cage: ${CAGE_CONFIG_FILE}: mode: report on ${value} would weaken the built-in ${hit.rule} rule`,
-      "Relax a built-in rule for one run with --allow-override <path>.",
-      2,
+      { hint: "Relax a built-in rule for one run with --allow-override <path>.", exitCode: 2 },
     );
   }
 }

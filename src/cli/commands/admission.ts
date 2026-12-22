@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { admissionCapabilityReport, capabilityLevelCounts } from "#core/admission-capabilities.js";
 import { judgeBroker, judgeProbe, probeDigest, probedCapabilityReport, type ProbeRecord } from "#core/admission-canary.js";
 import type { AdmissionCapabilityReport } from "#core/schemas/admission-schema.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { getRepoRoot } from "#git/git.js";
 import { APPARMOR_HINT, collectHostFacts, sandboxPrerequisite } from "#cage/sandbox-probe/host.js";
 import type { BrokerHandle } from "#cage/sandbox-probe/canaries.js";
@@ -65,7 +66,7 @@ function generatePolicy(repo: string, env: NodeJS.ProcessEnv, strictNetwork: boo
   delete childEnv.GIT_WORK_TREE;
   const args = [cli, "cage", "policy", "--agent", "claude-code", "--contract", "verify.yaml", ...(strictNetwork ? ["--strict-network"] : [])];
   const r = spawnSync(process.execPath, args, { cwd: repo, env: childEnv, encoding: "utf8" });
-  if (r.status !== 0) throw new GantryUserError("GXT_ADMISSION_PROBE_UNAVAILABLE", `admission probe: gantry cage policy failed: ${r.stderr.trim().split("\n")[0] ?? ""}`, undefined, 1);
+  if (r.status !== 0) throw refusal(GXT_ERROR.ADMISSION_PROBE_UNAVAILABLE, `admission probe: gantry cage policy failed: ${r.stderr.trim().split("\n")[0] ?? ""}`, { exitCode: 1 });
   return r.stdout;
 }
 
@@ -135,11 +136,10 @@ async function probeHost(opts: { runtime?: string; diagnostic: boolean; strictNe
   // A diagnostic run needs bwrap and socat but not the nested user namespace: it runs without the seccomp helper.
   const blocking = opts.diagnostic ? prereq.problems.filter((p) => !p.startsWith("a process inside bwrap")) : prereq.problems;
   if (blocking.length > 0) {
-    throw new GantryUserError(
-      "GXT_ADMISSION_PROBE_UNAVAILABLE",
+    throw refusal(
+      GXT_ERROR.ADMISSION_PROBE_UNAVAILABLE,
       `admission probe: the sandbox cannot run on this host, so no cell can be proven: ${blocking.join("; ")}`,
-      `${APPARMOR_HINT} The capability cells stay as the static matrix has them.`,
-      1,
+      { hint: `${APPARMOR_HINT} The capability cells stay as the static matrix has them.`, exitCode: 1 },
     );
   }
   const runtime = resolveSandboxRuntime(opts.runtime);
@@ -198,7 +198,7 @@ export async function runAdmissionProbe(opts: { json?: boolean; runtime?: string
 function asUserError(e: unknown, command: string): unknown {
   if (!(e instanceof BrokerSetupError)) return e;
   // A setup refusal (S2.6) keeps its GXT code and exit code; the CLI's own refusal handling comes with S5.
-  return new GantryUserError(e.gxtCode, `admission ${command}: ${e.message}`, undefined, e.exitCode);
+  return refusal(e.gxtCode, `admission ${command}: ${e.message}`, { exitCode: e.exitCode });
 }
 
 interface ServeCliOptions {

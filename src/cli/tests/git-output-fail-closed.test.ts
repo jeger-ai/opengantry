@@ -94,7 +94,7 @@ function newRepo(prefix: string, files: Record<string, string>): { dest: string;
   return { dest, base: commit(dest, files, "base") };
 }
 
-// A ported verify function refuses (gxtCode); an unported one throws a GantryUserError (code) (MSN-0448).
+// A verify function refuses (gxtCode).
 const gitFailed = (code: string) => (err: unknown) => ((err as { code?: string }).code ?? (err as { gxtCode?: string }).gxtCode) === code;
 const mentionsGit = (err: unknown) => /git .*failed|injected failure|ENOBUFS/.test((err as Error).message);
 

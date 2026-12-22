@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import path from "node:path";
 import { DEFAULT_ACTIVE_MISSION } from "#core/constants.js";
-import { GXT_ERROR, gxtCodeFromGantryUserError } from "#core/error-codes.js";
+import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import { type FsError, FsService } from "#git/services.js";
 import { readGantryEnv } from "../config-namespace.js";
@@ -140,14 +140,14 @@ export function resolvePinnedMission(repoRoot: string, options: MissionResolutio
 /** The mission an upgrade apply runs: the explicit path, else the pin; neither refuses (MSN-0458). */
 export function resolveMissionPathRequired(
   repoRoot: string,
-  options: Omit<MissionResolutionOptions, "profile"> & { errorCode?: string } = {},
+  options: Omit<MissionResolutionOptions, "profile"> = {},
 ): Effect.Effect<string, FsError | Refusal, FsService> {
   return Effect.gen(function* () {
     const explicit = options.explicit?.trim();
     if (explicit) {
       const abs = resolveMissionFilePath(repoRoot, explicit);
       if (yield* pathExists(abs)) return abs;
-      return yield* Effect.fail(refusal(gxtCodeFromGantryUserError(options.errorCode ?? "MISSION_NOT_FOUND"), `gantry: mission not found at ${explicit}`));
+      return yield* Effect.fail(refusal(GXT_ERROR.PARSE_ERROR, `gantry: mission not found at ${explicit}`));
     }
     const rel = yield* resolvePinnedMission(repoRoot, { ...options, profile: "upgrade_apply" });
     if (rel) {

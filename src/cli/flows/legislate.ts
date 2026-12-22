@@ -15,7 +15,8 @@ import { type MissionContract } from "#core/contract-types.js";
 import { type TriageResult } from "#core/mission-types.js";
 import { contractSha256, normalizeContract } from "#missions/contract/contract-hash.js";
 import { loadPolicyBundleQuiet, resolveEffectiveScope } from "#missions/contract/effective-scope.js";
-import { errorMessage, isGantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
+import { errorMessage } from "#core/user-error.js";
 import { loadWorkspace } from "#missions/workspace.js";
 import { findForbiddenZoneHits } from "#missions/legislate/legislate-forbidden-zone.js";
 import { warnLegislatePolicyFloor } from "./legislate-policy-warn.js";
@@ -165,7 +166,7 @@ function resolveInterrogationForLegislate(
       policy: runBridgeSync(loadPolicyBundleQuiet(root), bridgePlatform()),
     }), bridgePlatform()).tmvcRoots;
   } catch (e) {
-    logError(isGantryUserError(e) ? e.message : errorMessage(e));
+    logError(isRefusal(e) ? e.message : errorMessage(e));
     return { ok: false };
   }
   const interrogation = runBridgeSync(runInterrogate({

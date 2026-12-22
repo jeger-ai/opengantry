@@ -6,7 +6,8 @@ import { runUserCommand, runUserCommandAsync, type CommandPresentation } from ".
 import { contractViolationCode, formatContractViolation, scanContractImports } from "#missions/contract/contract-scan.js";
 import type { ContractImportViolation, EffectiveScope } from "#core/contract-types.js";
 import { resolveEffectiveScope, resolveEffectiveScopeForMission } from "#missions/contract/effective-scope.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { parseMissionFile } from "#missions/mission/parser.js";
 import { resolvePinnedMission } from "#missions/mission/resolution.js";
 import { contractSha256, normalizeContract } from "#missions/contract/contract-hash.js";
@@ -54,11 +55,10 @@ export function runContractCheck(options: ContractCheckCliOptions): void {
     const workspace = loadWorkspace();
     const missionRel = options.mission?.trim() || runBridgeSync(resolvePinnedMission(workspace.root), bridgePlatform());
     if (!missionRel) {
-      throw new GantryUserError(
-        "MISSION_REQUIRED",
+      throw refusal(
+        GXT_ERROR.INVALID_ARGUMENT,
         "gantry contract check: pass --mission <path> or pin a mission first",
-        "gantry mission pin .gitagent/missions/<file>.yaml",
-        2,
+        { hint: "gantry mission pin .gitagent/missions/<file>.yaml", exitCode: 2 },
       );
     }
     const mission = runBridgeSync(parseMissionFile(workspace.root, missionRel), bridgePlatform());
@@ -105,7 +105,7 @@ export async function runContractPropose(options: ContractProposeCliOptions): Pr
       skillKey: options.skillKey,
     });
     if (!resolved.ok) {
-      throw new GantryUserError("INVALID_ARGUMENT", `contract propose: ${resolved.reason}`, undefined, 2);
+      throw refusal(GXT_ERROR.INVALID_ARGUMENT, `contract propose: ${resolved.reason}`, { exitCode: 2 });
     }
     const proposed = runBridgeSync(proposeContract({
       root: workspace.root,
@@ -143,7 +143,7 @@ export function runContractShow(options: ContractShowCliOptions): void {
     const workspace = loadWorkspace();
     const missionRel = options.mission?.trim() || runBridgeSync(resolvePinnedMission(workspace.root), bridgePlatform());
     if (!missionRel) {
-      throw new GantryUserError("MISSION_REQUIRED", "gantry contract show: pass --mission <path> or pin a mission first", undefined, 2);
+      throw refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry contract show: pass --mission <path> or pin a mission first", { exitCode: 2 });
     }
     const mission = runBridgeSync(parseMissionFile(workspace.root, missionRel), bridgePlatform());
     const contract = mission.contract ?? {};

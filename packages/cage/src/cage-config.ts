@@ -3,12 +3,12 @@ import { withCageReadFile } from "./cage-write-path.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { GitService, type ProcService } from "#git/services.js";
-import { isRefusal, type Refusal } from "#core/refusal.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { trustedCageGit, hostCageConfigCommitted } from "./cage-host-git.js";
 import fs from "node:fs";
 import path from "node:path";
 import { parseDocument } from "yaml";
-import { GantryUserError } from "#core/user-error.js";
 
 /** Per-project cage config at the cage root. Additive only: it can protect more, never less. */
 export const CAGE_CONFIG_FILE = ".cage.yaml";
@@ -69,16 +69,15 @@ const SUBTRACTIVE_KEYS: ReadonlySet<string> = new Set([
 const ENTRY_KEYS: ReadonlySet<string> = new Set(["path", "glob", "mode"]);
 const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set(["protect", "mode", "contest_limit", "dependencies", "allow_only"]);
 
-function configError(message: string): GantryUserError {
-  return new GantryUserError(
-    "GXT_CAGE_CONFIG_INVALID",
+function configError(message: string): Refusal {
+  return refusal(
+    GXT_ERROR.CAGE_CONFIG_INVALID,
     `cage: ${CAGE_CONFIG_FILE}: ${message}`,
-    `${CAGE_CONFIG_FILE} is additive only (protect: entries). Relax a rule for one run with --allow-override <path>.`,
-    2,
+    { hint: `${CAGE_CONFIG_FILE} is additive only (protect: entries). Relax a rule for one run with --allow-override <path>.`, exitCode: 2 },
   );
 }
 
-function unknownKey(key: string, where: string): GantryUserError {
+function unknownKey(key: string, where: string): Refusal {
   if (SUBTRACTIVE_KEYS.has(key)) {
     return configError(`${where}: "${key}" would remove protection; subtractive keys are not allowed`);
   }

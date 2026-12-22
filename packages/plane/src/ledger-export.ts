@@ -1,5 +1,5 @@
 // MSN-0446 (#400 S3.1a): the ledger and SOC 2 exports and the hub envelope, over FsService and GitService. A bad
-// envelope refuses with GXT_INVALID_ARGUMENT as the thrown GantryUserError did.
+// envelope refuses with GXT_INVALID_ARGUMENT.
 import path from "node:path";
 import { Effect } from "effect";
 import { REL_RUNS_DIR } from "#core/constants.js";

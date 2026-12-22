@@ -3,7 +3,7 @@ import { bridgePlatform } from "#git/bridge-platform.js";
 import { logWarn } from "../output/cli-io.js";
 import fs from "node:fs";
 import { formatRepoRelative } from "#core/posix-path.js";
-import { GantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
 import { assertPlannerMissionProof } from "#missions/git/git-proof.js";
 import {
   mcpError,
@@ -39,7 +39,7 @@ export function handleCheckSignature(
     };
   } catch (thrown) {
     const err = thrown;
-    if (err instanceof GantryUserError) {
+    if (isRefusal(err)) {
       return {
         status: "signature_missing",
         msn_id: "unknown",

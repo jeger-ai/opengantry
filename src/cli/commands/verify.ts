@@ -8,7 +8,8 @@ import type { VerifyOptions } from "../flows/verify-options.js";
 import { resolveDefaultChangedBaseRef } from "#missions/mission-changed.js";
 import { discoverChangedMissionFiles } from "#missions/mission-verify/engine.js";
 import { loadWorkspace } from "#missions/workspace.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { reportUserFacingError } from "../output/errors.js";
 import { runVerifyCore } from "../flows/verify-run.js";
 
@@ -35,36 +36,33 @@ function reportVerifyBoundaryError(e: unknown, options: VerifyOptions, reporter:
 
 function assertVerifyOptionsCompatible(options: VerifyOptions): void {
   if (options.fix === true && structuredVerifyOutput(options)) {
-    throw new GantryUserError(
-      "INVALID_ARGUMENT",
+    throw refusal(
+      GXT_ERROR.INVALID_ARGUMENT,
       "The --fix flag cannot be used with structured output (--json or --format json|sarif|junit). Automated repair is not supported in structured output mode.",
-      undefined,
-      2,
+      { exitCode: 2 },
     );
   }
   if (options.changedMissions === true && options.exportPath?.trim()) {
-    throw new GantryUserError(
-      "INVALID_ARGUMENT",
+    throw refusal(
+      GXT_ERROR.INVALID_ARGUMENT,
       "gantry verify --export cannot be used with --changed-missions (one envelope per mission file).",
-      undefined,
-      2,
+      { exitCode: 2 },
     );
   }
   if (options.breakGlass === true && options.exportPath?.trim()) {
-    throw new GantryUserError("INVALID_ARGUMENT", "gantry verify --export needs a passing verify; --break-glass skips it.", undefined, 2);
+    throw refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry verify --export needs a passing verify; --break-glass skips it.", { exitCode: 2 });
   }
   if (options.sign !== undefined && (options.sign !== true || !options.exportPath?.trim())) {
-    throw new GantryUserError("INVALID_ARGUMENT", "gantry verify --mission: --sign takes no value and signs the --export envelope (keyless is --contract only).", undefined, 2);
+    throw refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry verify --mission: --sign takes no value and signs the --export envelope (keyless is --contract only).", { exitCode: 2 });
   }
   if (options.changedMissions === true && !options.mission) {
     return;
   }
   if (options.changedMissions === true && options.mission) {
-    throw new GantryUserError(
-      "INVALID_ARGUMENT",
+    throw refusal(
+      GXT_ERROR.INVALID_ARGUMENT,
       "Use either --mission or --changed-missions, not both.",
-      undefined,
-      2,
+      { exitCode: 2 },
     );
   }
 }

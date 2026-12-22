@@ -11,7 +11,8 @@ import { writeExportEnvelope } from "#plane/ledger-export.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runRecordDigest, type RunRecord } from "#core/run-record.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { appendLedgerIfEnabled, ledgerFailureLine, type LedgerAppendOutcome } from "#missions/ledger/ledger-append.js";
 import type { LedgerEntryKind } from "#plane/ledger-entry.js";
 import {
@@ -82,7 +83,7 @@ function exportEnvelopeIfRequested(ctx: VerifyPresentContext, run: VerifyRun): u
   }
   try {
     const record = passRunRecord(ctx, run.result);
-    if (!record) return new GantryUserError("INVALID_ARGUMENT", `gantry verify --export needs the mission's committed run record (${runRecordRelPath(run.result.proofMsnId)}); run gantry verify --record and commit it`, undefined, 2);
+    if (!record) return refusal(GXT_ERROR.INVALID_ARGUMENT, `gantry verify --export needs the mission's committed run record (${runRecordRelPath(run.result.proofMsnId)}); run gantry verify --record and commit it`, { exitCode: 2 });
     ctx.reporter.info(`gantry verify --export: wrote ${runBridgeSync(writeExportEnvelope(ctx.root, record, out, ctx.options.sign === true), bridgePlatform())}`);
     return null;
   } catch (e) {

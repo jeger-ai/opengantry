@@ -6,7 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline/promises";
 import YAML from "yaml";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { formatContractBlock } from "#missions/contract/format.js";
 import { normalizeContract, parseContractYaml } from "#missions/contract/contract-hash.js";
 import type { MissionContract } from "#core/contract-types.js";
@@ -36,7 +37,7 @@ function editInEditor(contract: MissionContract): MissionContract {
   try {
     const r = spawnSync(editor, [tmp], { stdio: "inherit" });
     if (r.status !== 0) {
-      throw new GantryUserError("INVALID_ARGUMENT", `editor ${editor} exited ${String(r.status ?? "null")}`, undefined, 2);
+      throw refusal(GXT_ERROR.INVALID_ARGUMENT, `editor ${editor} exited ${String(r.status ?? "null")}`, { exitCode: 2 });
     }
     return parseEditedContract(fs.readFileSync(tmp, "utf8"));
   } finally {
@@ -58,11 +59,10 @@ export async function approveContractPrompt(input: ApproveContractInput): Promis
   const stdin = input.stdin ?? process.stdin;
   const stdout = input.stdout ?? process.stdout;
   if (!stdin.isTTY || !stdout.isTTY) {
-    throw new GantryUserError(
-      "INVALID_ARGUMENT",
+    throw refusal(
+      GXT_ERROR.INVALID_ARGUMENT,
       "gantry legislate --from-intent requires a TTY, or pass --yes / --contract-file",
-      "Re-run in an interactive terminal, or gantry legislate --from-intent --yes …",
-      2,
+      { hint: "Re-run in an interactive terminal, or gantry legislate --from-intent --yes …", exitCode: 2 },
     );
   }
 

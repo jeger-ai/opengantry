@@ -6,11 +6,12 @@ import crypto from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { runBridgeSync } from "#core/run-bridge.js";
-import { isRefusal, type Refusal } from "#core/refusal.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { FsService, GitService, ProcService, type FsError } from "#git/services.js";
 import { trustedCageGit } from "./cage-host-git.js";
-import { errorMessage, GantryUserError } from "#core/user-error.js";
+import { errorMessage } from "#core/user-error.js";
 import { resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect, type CageResolvedChange } from "./cage-revert.js";
 import { pinnedCageParent } from "./cage-write-path.js";
 import { buildCagePlanEffect } from "./cage-rules.js";
@@ -131,12 +132,11 @@ function writeHashed(dir: string, name: string, value: unknown): Effect.Effect<v
   );
 }
 
-function corrupt(dir: string, detail: string): GantryUserError {
-  return new GantryUserError(
-    "GXT_CAGE_JOURNAL_CORRUPT",
+function corrupt(dir: string, detail: string): Refusal {
+  return refusal(
+    GXT_ERROR.CAGE_JOURNAL_CORRUPT,
     `cage: journal at ${dir} is corrupt (${detail}); refusing to start the command (fail closed)`,
-    "Inspect the journal, restore protected files by hand if needed, then remove the directory to continue.",
-    2,
+    { hint: "Inspect the journal, restore protected files by hand if needed, then remove the directory to continue.", exitCode: 2 },
   );
 }
 
@@ -374,12 +374,11 @@ function killOrphans(dir: string): Journaled<number[]> {
   });
 }
 
-function recoveryFailed(dir: string, detail: string): GantryUserError {
-  return new GantryUserError(
-    "GXT_CAGE_RECOVERY_FAILED",
+function recoveryFailed(dir: string, detail: string): Refusal {
+  return refusal(
+    GXT_ERROR.CAGE_RECOVERY_FAILED,
     `cage: could not restore the interrupted session (${detail}). Recovery journal retained at ${dir}.`,
-    "Resolve the filesystem error and retry recovery.",
-    2,
+    { hint: "Resolve the filesystem error and retry recovery.", exitCode: 2 },
   );
 }
 
@@ -409,11 +408,10 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
     const m = yield* readManifest(dir, root);
     if (!m) return null;
     if (yield* isTrackedAlive(m.wrapper)) {
-      return yield* Effect.fail(new GantryUserError(
-        "GXT_CAGE_SESSION_ACTIVE",
+      return yield* Effect.fail(refusal(
+        GXT_ERROR.CAGE_SESSION_ACTIVE,
         `cage: another cage session (pid ${String(m.wrapper.pid)}, started ${m.started_at}) is still running in ${root}; refusing to start a second one`,
-        "Finish or stop the other session first.",
-        2,
+        { hint: "Finish or stop the other session first.", exitCode: 2 },
       ));
     }
     const baseline = yield* loadBaseline(dir, m);

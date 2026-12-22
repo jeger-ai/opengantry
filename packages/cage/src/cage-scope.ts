@@ -2,8 +2,8 @@
 // temporary index is a scoped directory. The trusted raw scan (cage-scope-raw) stays on node:fs (owner decision).
 import { Effect, type Scope } from "effect";
 import path from "node:path";
-import type { Refusal } from "#core/refusal.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR, type GxtErrorCode } from "#core/error-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
 import { FsService, GitService, ProcService, type FsError } from "#git/services.js";
 import { normalizeCageRelPath } from "./cage-config.js";
 import { trustedCageGit } from "./cage-host-git.js";
@@ -34,11 +34,10 @@ export function parseCageScopeFlag(raw: readonly string[] | undefined): string[]
   return raw.map((g) => {
     const value = normalizeCageRelPath(g);
     if (!value) {
-      throw new GantryUserError(
-        "GXT_CAGE_SCOPE_INVALID",
+      throw refusal(
+        GXT_ERROR.CAGE_SCOPE_INVALID,
         `cage: --allow-only ${g}: expected a root-relative glob without ".." or a leading "/"`,
-        undefined,
-        2,
+        { exitCode: 2 },
       );
     }
     return value;
@@ -69,11 +68,11 @@ type TrustedScopeGit = NonNullable<ReturnType<typeof trustedCageGit>>;
 export type CageScopeIo = GitService | ProcService | FsService;
 type ScopeStep<A> = Effect.Effect<A, Refusal | FsError, CageScopeIo>;
 
-function scopeError(code: string, message: string, hint?: string): GantryUserError {
-  return new GantryUserError(code, `cage: ${message}`, hint, 2);
+function scopeError(code: GxtErrorCode, message: string, hint?: string): Refusal {
+  return refusal(code, `cage: ${message}`, { hint, exitCode: 2 });
 }
 
-const gitFailed = (what: string, reason: string): GantryUserError =>
+const gitFailed = (what: string, reason: string): Refusal =>
   scopeError("GXT_CAGE_SCOPE_GIT_FAILED", `scope: ${what} failed: ${reason}`);
 
 /** A git run the scope relies on; a failed or cut-short run (MSN-0389) is a refusal. */

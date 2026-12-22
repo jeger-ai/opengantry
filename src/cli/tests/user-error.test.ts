@@ -1,29 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GantryUserError, isGantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { reportUserFacingError } from "../output/errors.js";
 import { captureConsole } from "./test-shared.js";
 
-test("GantryUserError: isGantryUserError type guard", () => {
-  const err = new GantryUserError("TEST", "test message", "do this");
-  assert.equal(isGantryUserError(err), true);
-  assert.equal(isGantryUserError(new Error("x")), false);
-  assert.equal(err.gxtCode, "GXT_VERIFY_FAILED");
-});
-
-test("GantryUserError: git-proof codes expose stable GXT code", () => {
-  const err = new GantryUserError("NO_MSN_COMMITS", "missing stamp", "commit first");
-  assert.equal(err.gxtCode, "GXT_MISSION_UNSTAMPED");
-});
-
-test("reportUserFacingError: GantryUserError prints Fix hint without stack", () => {
+test("reportUserFacingError: a refusal prints its Fix hint without stack", () => {
   const prevExit = process.exitCode;
   try {
-    const err = new GantryUserError(
-      "MISSION_NO_GATE",
+    const err = refusal(
+      GXT_ERROR.MISSION_UNSTAMPED,
       "gantry verify: MISSION_NO_GATE — no gate",
-      "add gate_command to mission",
-      1,
+      { hint: "add gate_command to mission", exitCode: 1 },
     );
     const { output } = captureConsole(() => {
       process.exitCode = undefined;

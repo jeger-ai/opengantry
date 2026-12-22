@@ -156,7 +156,7 @@ rules:
     applies_to:
       - src/cli/commands/pin.ts
       - src/cli/commands/scan.ts
-    forbid_pattern: "setExitCode\\(e instanceof GantryUserError"
+    forbid_pattern: "setExitCode\\(isRefusal\\("
   - id: RULE-COMMAND-NO-JSON-STRINGIFY
     from_layer: command
     applies_to:
@@ -217,10 +217,6 @@ rules:
     kind: budget
     layer: delivery
   # B2 owner: one concept, one home. A rule without applies_to judges every file under the scan roots that exclude keeps.
-  - id: OWNER-USER-ERROR
-    kind: owner
-    pattern: "class GantryUserError\\b"
-    owners: [packages/core/src/user-error.ts]
   - id: OWNER-PATH-UNDER-ROOT
     kind: owner
     pattern: "function isPathUnderRoot\\("

@@ -9,7 +9,7 @@ import { runUserCommand } from "../output/command-boundary.js";
 import { expectedDigestDrift } from "#plane/digests.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
-import { GantryUserError } from "#core/user-error.js";
+import { refusal } from "#core/refusal.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 
 export function runPolicyPull(opts: { json?: boolean }): void {
@@ -48,7 +48,7 @@ export function runPolicyDiff(opts: { json?: boolean }): void {
     const resolved = runBridgeSync(resolveOrgPolicyOrThrow(root), bridgePlatform());
     const effective = orgPolicySnapshot(resolved);
     const drift = runBridgeSync(expectedDigestDrift(root, effective.bundle?.expected_digests), bridgePlatform());
-    if (drift.length > 0) throw new GantryUserError(GXT_ERROR.POLICY_DRIFT, drift.join("; "), undefined, 1);
+    if (drift.length > 0) throw refusal(GXT_ERROR.POLICY_DRIFT, drift.join("; "), { exitCode: 1 });
     const violations = configFloorViolations(effective.bundle?.config_floor ?? {}, localConfigFloor(root));
     return {
       json: { status: "ok", violations, effective },

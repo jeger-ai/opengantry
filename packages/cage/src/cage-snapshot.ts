@@ -4,9 +4,9 @@ import { Effect } from "effect";
 import crypto from "node:crypto";
 import path from "node:path";
 import { toPosixRel } from "#core/posix-path.js";
-import type { Refusal } from "#core/refusal.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
 import { runBridgeSync } from "#core/run-bridge.js";
-import { GantryUserError } from "#core/user-error.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { type FileInfo, type FsError, FsService } from "#git/services.js";
 import { cageReadsNoFollow, pinnedCageDirectory, pinnedCageParent } from "./cage-write-path.js";
@@ -207,36 +207,33 @@ function captureScanned(abs: string, ctx: CaptureContext, rulesOnly: CagePlan["l
   return captureEntry(abs, ctx);
 }
 
-function limitsError(ctx: CaptureContext): GantryUserError {
+function limitsError(ctx: CaptureContext): Refusal {
   const l = ctx.opts.limits!;
   const mib = (n: number): string => (n / (1024 * 1024)).toFixed(1);
-  return new GantryUserError(
-    "GXT_CAGE_LIMITS_EXCEEDED",
+  return refusal(
+    GXT_ERROR.CAGE_LIMITS_EXCEEDED,
     `cage: protected set too large: ${String(ctx.scanned.files)} file(s), ${mib(ctx.scanned.bytes)} MiB (limits ${String(l.maxTargets)} files, ${mib(l.maxScanBytes)} MiB); the command was not run`,
-    "Narrow broad .cage.yaml or manifest forbidden_zones entries.",
-    2,
+    { hint: "Narrow broad .cage.yaml or manifest forbidden_zones entries.", exitCode: 2 },
   );
 }
 
-function fileTooLargeError(ctx: CaptureContext): GantryUserError {
+function fileTooLargeError(ctx: CaptureContext): Refusal {
   const list = ctx.caps.tooLarge
     .sort((a, b) => a.rel.localeCompare(b.rel))
     .map((f) => `${f.rel} (${String(f.size)} bytes)`)
     .join(", ");
-  return new GantryUserError(
-    "GXT_CAGE_FILE_TOO_LARGE",
+  return refusal(
+    GXT_ERROR.CAGE_FILE_TOO_LARGE,
     `cage: ${String(ctx.caps.tooLarge.length)} protected file(s) exceed the ${String(ctx.opts.maxFileBytes)}-byte per-file snapshot cap and could not be restored: ${list}; the command was not run`,
-    "Raise --max-file-bytes, or pass --allow-override <path> to report that path instead of restoring it (announced in every report).",
-    2,
+    { hint: "Raise --max-file-bytes, or pass --allow-override <path> to report that path instead of restoring it (announced in every report).", exitCode: 2 },
   );
 }
 
-function budgetError(ctx: CaptureContext): GantryUserError {
-  return new GantryUserError(
-    "GXT_CAGE_SNAPSHOT_BUDGET_EXCEEDED",
+function budgetError(ctx: CaptureContext): Refusal {
+  return refusal(
+    GXT_ERROR.CAGE_SNAPSHOT_BUDGET_EXCEEDED,
     `cage: protected files total ${String(ctx.caps.wantedBytes)} bytes, over the ${String(ctx.opts.maxTotalBytes)}-byte in-memory snapshot budget; the command was not run`,
-    "Narrow broad .cage.yaml or manifest forbidden_zones entries, or pass --allow-override <path> for paths that may be reported instead of restored.",
-    2,
+    { hint: "Narrow broad .cage.yaml or manifest forbidden_zones entries, or pass --allow-override <path> for paths that may be reported instead of restored.", exitCode: 2 },
   );
 }
 

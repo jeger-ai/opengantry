@@ -4,7 +4,8 @@ import fs from "node:fs";
 
 import { formatRepoRelative } from "#core/posix-path.js";
 import { currentReporter, type Reporter } from "../output/reporter.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal } from "#core/refusal.js";
 import { resolveMissionFilePath, resolvePinnedMission } from "#missions/mission/resolution.js";
 
 export type MissionSource = "flag" | "pin";
@@ -29,11 +30,10 @@ export function resolveMissionArg(repoRoot: string, explicit?: string): Resolved
   if (trimmed) {
     const abs = resolveMissionFilePath(repoRoot, trimmed);
     if (!fs.existsSync(abs)) {
-      throw new GantryUserError(
-        "MISSION_NOT_FOUND",
+      throw refusal(
+        GXT_ERROR.PARSE_ERROR,
         `gantry: mission not found at ${trimmed}`,
-        MISSION_REQUIRED_HINT,
-        2,
+        { hint: MISSION_REQUIRED_HINT, exitCode: 2 },
       );
     }
     return {
@@ -55,11 +55,10 @@ export function resolveMissionArg(repoRoot: string, explicit?: string): Resolved
     }
   }
 
-  throw new GantryUserError(
-    "MISSION_REQUIRED",
+  throw refusal(
+    GXT_ERROR.INVALID_ARGUMENT,
     "gantry: --mission is required (or pin a mission first)",
-    MISSION_REQUIRED_HINT,
-    2,
+    { hint: MISSION_REQUIRED_HINT, exitCode: 2 },
   );
 }
 

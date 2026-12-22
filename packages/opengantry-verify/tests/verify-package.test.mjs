@@ -31,7 +31,6 @@ const API = [
   "FsService",
   "GATE_SCHEMA",
   "GITHUB_ACTIONS_ISSUER",
-  "GantryUserError",
   "GateRefusal",
   "GitService",
   "InputRefusal",
@@ -157,6 +156,29 @@ test("library: the documented API, and runVerifyContract judges a change in proc
   assert.equal(result.status, "pass");
   assert.match(lib.verifyResultJUnit(result), /<testsuite name="gantry-verify-contract"/);
   await assert.rejects(run({ cwd: dir, base: "no-such-ref" }), (e) => lib.isRefusal(e) && e._tag === "InputRefusal" && e.gxtCode === "GXT_VERIFY_BASE_INVALID" && e.exitCode === 2);
+});
+
+test("library: dist/ alone, without node_modules, runs with only node and git (A6.2: a vendored copy, as a handover gate has it)", () => {
+  const vendored = fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-vendored-"));
+  fs.cpSync(path.join(pkgDir, "dist"), path.join(vendored, "dist"), { recursive: true, filter: (src) => !/[\\/]dist[\\/]types([\\/]|$)/.test(src) });
+  fs.writeFileSync(path.join(vendored, "package.json"), JSON.stringify({ type: "module" }));
+  const { dir, base } = repo({ "app/a.py": "b\n" });
+  fs.writeFileSync(
+    path.join(vendored, "gate.mjs"),
+    `import * as lib from "./dist/index.js";
+const run = (base) => lib.Effect.runPromise(lib.runVerifyContract({ cwd: ${JSON.stringify(dir)}, base }).pipe(lib.Effect.provide(lib.VerifyLive)));
+const refused = await run("no-such-ref").then(() => null, (e) => (lib.isRefusal(e) ? [e._tag, e.gxtCode, e.exitCode] : String(e)));
+console.log(JSON.stringify({ status: (await run(${JSON.stringify(base)})).status, refused }));
+`,
+  );
+  // PATH holds node, git and the shell the contract's check runs in; nothing resolves from this repository.
+  const bin = path.join(vendored, "bin");
+  fs.mkdirSync(bin);
+  const which = (name) => execFileSync("/bin/sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).trim();
+  for (const [name, target] of [["node", process.execPath], ["git", which("git")], ["sh", which("sh")], ["bash", which("bash")]]) fs.symlinkSync(target, path.join(bin, name));
+  const r = spawnSync(process.execPath, ["gate.mjs"], { cwd: vendored, encoding: "utf8", env: { PATH: bin, HOME: vendored } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { status: "pass", refused: ["InputRefusal", "GXT_VERIFY_BASE_INVALID", 2] });
 });
 
 test("types: a consumer type-checks against dist/index.d.ts through the package exports (MSN-0342)", () => {

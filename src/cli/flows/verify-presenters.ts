@@ -8,7 +8,8 @@ import type { ParsedMission } from "#core/mission-types.js";
 import type { VerifyOptions } from "./verify-options.js";
 import { CLI_NAME } from "#core/constants.js";
 import { runBreakGlassAuditFlow } from "#missions/break-glass.js";
-import { errorMessage, isGantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
+import { errorMessage } from "#core/user-error.js";
 import { Reporter } from "../output/reporter.js";
 import * as prompts from "./prompts.js";
 import type { VerifyPhaseFailure } from "#missions/mission-verify/failure.js";
@@ -178,7 +179,7 @@ export function presentHumanInitFailure(
   const reporter = ctx.reporter;
   const error = thrown;
   const payload = persistedInitFailure(ctx, error);
-  if (isGantryUserError(error)) {
+  if (isRefusal(error)) {
     reporter.error(`[${error.gxtCode}] ${error.message}`);
     if (error.hint) reporter.fixHint(error.hint);
     return { ok: false, exitCode: error.exitCode };

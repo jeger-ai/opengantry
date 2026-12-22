@@ -5,7 +5,7 @@
 import { Cause, Exit, Runtime } from "effect";
 import { CliError } from "effect/cli";
 import { EXIT_CODE } from "#core/exit-codes.js";
-import { isGantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
 import { reportUserFacingError } from "./output/errors.js";
 
 /** The exit code of a failed program; reports the failure unless effect/cli already presented it (a usage error). */
@@ -13,7 +13,7 @@ export function failureExitCode(cause: Cause.Cause<unknown>): number {
   const error = Cause.squash(cause);
   if (CliError.isCliError(error)) return EXIT_CODE.USAGE;
   reportUserFacingError(error, EXIT_CODE.FAILURE);
-  return isGantryUserError(error) ? error.exitCode : EXIT_CODE.FAILURE;
+  return isRefusal(error) ? error.exitCode : EXIT_CODE.FAILURE;
 }
 
 /** The teardown for runMain: success keeps the command's exit code; failures map through {@link failureExitCode}. */

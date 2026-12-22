@@ -2,12 +2,12 @@
 // mode, the signal traps, the tick fiber and the desktop notifiers are released on stop, failure and interrupt; an
 // interrupt stops the watch as Ctrl-C does (pending changes restored, journal removed), without a report.
 import { Cause, Deferred, Effect, Exit, FiberSet, Semaphore, type Scope } from "effect";
-import type { Refusal } from "#core/refusal.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
 import { runBridgePromise } from "#core/run-bridge.js";
 import { CagePlatformLive } from "#git/platform.js";
 import { ProcService, type FsError, type FsService, type GitService } from "#git/services.js";
 import { hostCageLock } from "./cage-host-git.js";
-import { GantryUserError } from "#core/user-error.js";
 import { recoverCageJournalEffect, resolveCageJournalDirEffect, writeCageJournalEffect, type CageJournal, type CageRecovery } from "./cage-journal.js";
 import { cageScopeReport, cageStartSuffix } from "./cage-report.js";
 import { buildCagePlanEffect, cageSyncStep, type CagePlan } from "./cage-rules.js";
@@ -112,11 +112,10 @@ export function desktopNotify(alert: CageDecisionAlert): Effect.Effect<void, nev
 function requireTty(input: CageWatchInput): Effect.Effect<void, Refusal> {
   if (input.isTTY && typeof input.setRawMode === "function") return Effect.void;
   return Effect.fail(
-    new GantryUserError(
-      "GXT_CAGE_WATCH_NO_TTY",
+    refusal(
+      GXT_ERROR.CAGE_WATCH_NO_TTY,
       "cage watch: stdin is not a terminal; decisions can only be answered in the terminal that runs the watch",
-      "Start gantry cage watch in its own terminal window. For scripted agent runs use gantry cage -- <cmd>.",
-      2,
+      { hint: "Start gantry cage watch in its own terminal window. For scripted agent runs use gantry cage -- <cmd>.", exitCode: 2 },
     ),
   );
 }

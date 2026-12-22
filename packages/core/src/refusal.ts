@@ -1,5 +1,5 @@
 // MSN-0414 (#400 S1.3, ADR-0064): refusals as Effect errors. A refusal is an expected "no" that carries the fields
-// GantryUserError has today (gxtCode, message, hint?, exitCode). Each GXT_* code belongs to exactly one family; the
+// gxtCode, message, hint? and exitCode. Each GXT_* code belongs to exactly one family; the
 // family is the `_tag`. Consumers switch on `_tag` or `gxtCode`. Defects are bugs, never refusals.
 import { Data } from "effect";
 import { GXT_ERROR, type GxtErrorCode } from "./error-codes.js";
@@ -166,16 +166,11 @@ export type Refusal = InstanceType<Classes[RefusalTag]>;
 /** The refusal class a code belongs to. */
 export type RefusalOf<C extends GxtErrorCode> = InstanceType<Classes[Family[C]]>;
 
-/** Build the refusal for `code`; `exitCode` defaults to EXIT_CODE.FAILURE, as GantryUserError's does. */
+/** Build the refusal for `code`; `exitCode` defaults to EXIT_CODE.FAILURE. */
 export function refusal<C extends GxtErrorCode>(code: C, message: string, opts: { hint?: string; exitCode?: number } = {}): RefusalOf<C> {
   const Class = CLASSES[REFUSAL_FAMILY[code]] as unknown as new (fields: RefusalFields) => RefusalOf<C>;
   const fields: RefusalFields = { gxtCode: code, message, exitCode: opts.exitCode ?? EXIT_CODE.FAILURE };
   return new Class(opts.hint === undefined ? fields : { ...fields, hint: opts.hint });
-}
-
-/** True when `code` is a GXT_ERROR code, and so has a refusal family. */
-export function hasRefusalFamily(code: string): code is GxtErrorCode {
-  return Object.hasOwn(REFUSAL_FAMILY, code);
 }
 
 const CLASS_LIST: ReadonlyArray<Classes[RefusalTag]> = Object.values(CLASSES);

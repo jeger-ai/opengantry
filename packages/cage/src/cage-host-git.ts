@@ -1,8 +1,8 @@
 // MSN-0467 (#400 S4.1, A4.1): the reviewed-config read and the host lock run git and flock through ProcService; the
 // host state itself is still read synchronously by trustedCageGit (owner decision: it ports with its callers).
 import { Effect, type Scope } from "effect";
-import { GantryUserError } from "#core/user-error.js";
-import type { Refusal } from "#core/refusal.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
 import fs from "node:fs";
 import path from "node:path";
 import { ProcService } from "#git/services.js";
@@ -93,8 +93,8 @@ export function hostCageLock(cwd: string): Effect.Effect<void, Refusal, ProcServ
     const status = yield* Effect.orDie(
       Effect.scoped(Effect.flatMap(proc.spawnScoped("/usr/bin/flock", ["--exclusive", "--nonblock", "3"], { stdio: ["ignore", "ignore", "pipe"], fds: [fd], group: false }), (h) => h.exit)),
     );
-    if (status === 1) return yield* Effect.fail(new GantryUserError("GXT_CAGE_SESSION_ACTIVE",
-      "cage: another session holds the host state lock", "Finish the active cage session before retrying.", 2));
+    if (status === 1) return yield* Effect.fail(refusal(GXT_ERROR.CAGE_SESSION_ACTIVE,
+      "cage: another session holds the host state lock", { hint: "Finish the active cage session before retrying.", exitCode: 2 }));
     if (status !== 0) return yield* Effect.die(new Error("cage: cannot acquire exclusive host state lock"));
   });
 }

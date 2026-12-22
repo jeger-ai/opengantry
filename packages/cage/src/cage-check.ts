@@ -3,8 +3,8 @@ import { REL_MANIFEST_JSON, REL_MANIFEST_YAML } from "#core/constants.js";
 import { LAW_FILES, selectLawFileSource } from "#core/law-file.js";
 import { parseManifestSource } from "#core/manifest.js";
 import { runBridgeSync } from "#core/run-bridge.js";
-import type { Refusal } from "#core/refusal.js";
-import { GantryUserError, isGantryUserError } from "#core/user-error.js";
+import type { GxtErrorCode } from "#core/error-codes.js";
+import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { GitService } from "#git/services.js";
 import { CAGE_CONFIG_FILE, EMPTY_CAGE_CONFIG, parseCageConfigText, type CageConfig } from "./cage-config.js";
@@ -75,8 +75,8 @@ export interface CageCheckOptions {
   allowOnly?: readonly string[];
 }
 
-function checkError(code: string, message: string, hint?: string): GantryUserError {
-  return new GantryUserError(code, `cage check: ${message}`, hint, 2);
+function checkError(code: GxtErrorCode, message: string, hint?: string): Refusal {
+  return refusal(code, `cage check: ${message}`, { hint, exitCode: 2 });
 }
 
 function repoRoot(cwd: string): Effect.Effect<string, Refusal, GitService> {
@@ -151,7 +151,7 @@ export function buildCagePlanAtCommit(root: string, rev: string, opts: CagePlanO
     const config = yield* configAt(root, rev);
     return yield* assembleCagePlan(root, { zones, config, configCommitted: true }, opts).pipe(
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the same refusal, naming the commit the rules came from
-      Effect.mapError((err) => (isGantryUserError(err) ? new GantryUserError(err.gxtCode, `${err.message} (at ${rev.slice(0, 12)})`, err.hint, 2) : err)),
+      Effect.mapError((err) => (isRefusal(err) ? refusal(err.gxtCode, `${err.message} (at ${rev.slice(0, 12)})`, { hint: err.hint, exitCode: 2 }) : err)),
     );
   });
 }
