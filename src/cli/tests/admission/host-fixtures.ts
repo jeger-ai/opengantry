@@ -1,6 +1,6 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { Effect } from "effect";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 /**
  * Fixtures for the host broker tests (issue #356, owner decision Q7), all offline: a local bare repository stands in for
  * the GitHub remote, a small HTTP server on 127.0.0.1 stands in for the GitHub REST API (installation-token exchange,
@@ -163,11 +163,11 @@ export interface HostBroker {
 }
 
 /** A broker with host brokers enabled: the bare repo as the transport (file protocol allowed for the test only). */
-export function openHostBroker(repo: HostRepo, policyFile: string, host: Partial<HostBrokerContext> & { credentials: HostCredentialProvider }, privateDir?: string): HostBroker {
-  const journalFile = runBridgeSync(admissionJournalPath(repo.root), bridgePlatform())!;
-  const { journal, records } = runBridgeSync(AdmissionJournalFile.open(journalFile), bridgePlatform());
+export async function openHostBroker(repo: HostRepo, policyFile: string, host: Partial<HostBrokerContext> & { credentials: HostCredentialProvider }, privateDir?: string): Promise<HostBroker> {
+  const journalFile = (await runTest(admissionJournalPath(repo.root), PlatformLive))!;
+  const { journal, records } = await runTest(AdmissionJournalFile.open(journalFile), PlatformLive);
   const dir = privateDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "og-host-private-"));
-  const broker = runBridgeSync(AdmissionBroker.make({
+  const broker = await runTest(AdmissionBroker.make({
     root: repo.root,
     host: HOST,
     policyFile,
@@ -182,7 +182,7 @@ export function openHostBroker(repo: HostRepo, policyFile: string, host: Partial
       git: host.git ?? { binary: repo.shim, transport: () => repo.bare, allowFileTransport: true },
       ...host,
     },
-  }), bridgePlatform());
+  }), PlatformLive);
   return { broker, journal, journalFile, privateDir: dir };
 }
 

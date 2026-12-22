@@ -1,6 +1,6 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { getRepoRoot, gitOutput } from "./test-git.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -24,7 +24,7 @@ function writeMissionYaml(dest: string, msn: string, slug: string): string {
   return rel;
 }
 
-test("discoverChangedMissions: contamination when range has two MSN tags", () => {
+test("discoverChangedMissions: contamination when range has two MSN tags", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-mission-changed-contam-"));
   fs.writeFileSync(path.join(dest, "README.md"), "init\n", "utf8");
   gitInitCommit(dest, "init", PLANNER_EMAIL);
@@ -33,14 +33,14 @@ test("discoverChangedMissions: contamination when range has two MSN tags", () =>
   gitCommit(dest, "[MSN-0022] first", PLANNER_EMAIL);
   fs.writeFileSync(path.join(dest, "b.txt"), "2\n", "utf8");
   gitCommit(dest, "[MSN-0023] second", PLANNER_EMAIL);
-  const result = runBridgeSync(discoverChangedMissions(dest, { baseRef: baseSha }), bridgePlatform());
+  const result = await runTest(discoverChangedMissions(dest, { baseRef: baseSha }), PlatformLive);
   assert.equal(result.kind, "contamination");
   if (result.kind === "contamination") {
     assert.deepEqual(result.uniqueMsns, ["MSN-0022", "MSN-0023"]);
   }
 });
 
-test("discoverChangedMissions: repeated same MSN is ok with empty mission list", () => {
+test("discoverChangedMissions: repeated same MSN is ok with empty mission list", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-mission-changed-same-"));
   fs.writeFileSync(path.join(dest, "README.md"), "init\n", "utf8");
   gitInitCommit(dest, "init", PLANNER_EMAIL);
@@ -49,7 +49,7 @@ test("discoverChangedMissions: repeated same MSN is ok with empty mission list",
   gitCommit(dest, "[MSN-0025] one", PLANNER_EMAIL);
   fs.writeFileSync(path.join(dest, "README.md"), "two\n", "utf8");
   gitCommit(dest, "[MSN-0025] two", PLANNER_EMAIL);
-  const result = runBridgeSync(discoverChangedMissions(dest, { baseRef: baseSha }), bridgePlatform());
+  const result = await runTest(discoverChangedMissions(dest, { baseRef: baseSha }), PlatformLive);
   assert.equal(result.kind, "ok");
   if (result.kind === "ok") {
     assert.equal(result.purityMsn, "MSN-0025");
@@ -57,21 +57,21 @@ test("discoverChangedMissions: repeated same MSN is ok with empty mission list",
   }
 });
 
-test("discoverChangedMissions: purity mismatch when basename does not match commit MSN", () => {
+test("discoverChangedMissions: purity mismatch when basename does not match commit MSN", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-mission-changed-mismatch-"));
   fs.writeFileSync(path.join(dest, "README.md"), "init\n", "utf8");
   gitInitCommit(dest, "init", PLANNER_EMAIL);
   const baseSha = execSync("git rev-parse HEAD", { cwd: dest, encoding: "utf8" }).trim();
   writeMissionYaml(dest, "MSN-0022", "wrong-mission");
   gitCommit(dest, "[MSN-0025] legislate mismatched mission file", PLANNER_EMAIL);
-  const result = runBridgeSync(discoverChangedMissions(dest, { baseRef: baseSha }), bridgePlatform());
+  const result = await runTest(discoverChangedMissions(dest, { baseRef: baseSha }), PlatformLive);
   assert.equal(result.kind, "purity_mismatch");
   if (result.kind === "purity_mismatch") {
     assert.equal(result.purityMsn, "MSN-0025");
   }
 });
 
-test("discoverChangedMissions: release-squash keeps only the purity MSN file", () => {
+test("discoverChangedMissions: release-squash keeps only the purity MSN file", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-mission-changed-squash-"));
   fs.writeFileSync(path.join(dest, "README.md"), "init\n", "utf8");
   gitInitCommit(dest, "init", PLANNER_EMAIL);
@@ -79,7 +79,7 @@ test("discoverChangedMissions: release-squash keeps only the purity MSN file", (
   const keep = writeMissionYaml(dest, "MSN-0027", "keep");
   writeMissionYaml(dest, "MSN-0001", "companion");
   gitCommit(dest, "[MSN-0027] squash with companion mission file", PLANNER_EMAIL);
-  const result = runBridgeSync(discoverChangedMissions(dest, { baseRef: baseSha }), bridgePlatform());
+  const result = await runTest(discoverChangedMissions(dest, { baseRef: baseSha }), PlatformLive);
   assert.equal(result.kind, "ok");
   if (result.kind === "ok") {
     assert.deepEqual(result.missions, [keep]);
@@ -112,15 +112,15 @@ test("gantry mission changed --json: ok payload lists purity-filtered missions",
   assert.equal(payload.purity_msn, "MSN-0028");
 });
 
-test("ensurePlannerAllowedSignersFile: sets gpg.ssh.allowedSignersFile when pub is present", () => {
+test("ensurePlannerAllowedSignersFile: sets gpg.ssh.allowedSignersFile when pub is present", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-allowed-signers-"));
   fs.writeFileSync(path.join(dest, "README.md"), "init\n", "utf8");
   gitInitCommit(dest, "init", PLANNER_EMAIL);
-  const missing = runBridgeSync(ensurePlannerAllowedSignersFile(dest), bridgePlatform());
+  const missing = await runTest(ensurePlannerAllowedSignersFile(dest), PlatformLive);
   assert.equal(missing.present, false);
   fs.mkdirSync(path.join(dest, ".gitagent/foreman"), { recursive: true });
   fs.writeFileSync(path.join(dest, REL_PLANNER_SIGNING_PUB), "planner@test.local ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFake\n", "utf8");
-  const set = runBridgeSync(ensurePlannerAllowedSignersFile(dest), bridgePlatform());
+  const set = await runTest(ensurePlannerAllowedSignersFile(dest), PlatformLive);
   assert.equal(set.present, true);
   assert.equal(set.configured, true);
   assert.equal(set.path, REL_PLANNER_SIGNING_PUB);

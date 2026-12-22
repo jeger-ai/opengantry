@@ -17,14 +17,14 @@ import {
 } from "./test-fixtures.js";
 import { logInfo } from "../output/cli-io.js";
 import { Reporter, resetReporter } from "../output/reporter.js";
-import { PLANNER_EMAIL, asCommand, captureConsoleAsync, withPlannerEnvAsync, runCommand } from "./test-shared.js";
+import { PLANNER_EMAIL, asCommand, captureConsoleAsync, withPlannerEnv, runCommand } from "./test-shared.js";
 
 async function runVerifyFormatInRepo(
   dest: string,
   format: NonNullable<VerifyOptions["format"]>,
 ): Promise<{ stdout: string; stderr: string; exitCode: number | undefined }> {
   const prevCwd = process.cwd();
-  return withPlannerEnvAsync(async () => {
+  return withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
@@ -122,7 +122,7 @@ test("runVerify without --format keeps the human git-proof line", async () => {
   writeMiniGantryRepo(dest, getRepoRoot());
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  const { stdout } = await withPlannerEnvAsync(async () => {
+  const { stdout } = await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       const { output } = await captureConsoleAsync(async () => {

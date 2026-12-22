@@ -1,8 +1,5 @@
 import { runTest } from "#core/testing/run-test.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
-import { runBridgePromise } from "#core/run-bridge.js";
 import { PlatformLive } from "#git/platform.js";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -36,7 +33,7 @@ trace_rows: []
 `;
   fs.writeFileSync(path.join(dest, ".gitagent", "missions", "x.yaml"), missionYaml, "utf8");
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const r = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest }, ".gitagent/missions/x.yaml"), bridgePlatform());
+  const r = await runTest(resolveRuntimeEnv({ root: dest, manifest }, ".gitagent/missions/x.yaml"), PlatformLive);
   assert.equal(r.skill_key, "logic");
   assert.equal(r.msn_id, "MSN-0701");
   assert.match(r.executor_log, /EXECUTOR_LOG\.md$/);
@@ -67,8 +64,8 @@ trace_rows: []
 `;
   fs.writeFileSync(path.join(dest, ".gitagent", "missions", "m.yaml"), missionYaml, "utf8");
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  assert.throws(
-    () => runBridgeSync(resolveRuntimeEnv({ root: dest, manifest }, ".gitagent/missions/m.yaml"), bridgePlatform()),
+  await assert.rejects(
+    async () => runTest(resolveRuntimeEnv({ root: dest, manifest }, ".gitagent/missions/m.yaml"), PlatformLive),
     /manifest has no skill/,
   );
 });
@@ -79,7 +76,7 @@ test("runtime exec: captures stream telemetry and succeeds", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-runtime-exec-ok-"));
   writeRuntimeExecRepo(dest, ogRoot, []);
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const result = await runBridgePromise(runRuntimeExec(
+  const result = await runTest(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
@@ -110,7 +107,7 @@ test("runtime exec: full telemetry mode includes chunk_b64", async () => {
     "utf8",
   );
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const result = await runBridgePromise(runRuntimeExec(
+  const result = await runTest(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
@@ -129,7 +126,7 @@ test("runtime exec: timeout kills long worker", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-runtime-timeout-"));
   writeRuntimeExecRepo(dest, ogRoot, []);
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const result = await runBridgePromise(runRuntimeExec(
+  const result = await runTest(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
@@ -175,7 +172,7 @@ test("runtime exec: forbidden-zone write returns violation code", async () => {
   writeRuntimeExecRepo(dest, ogRoot, ["forbidden/"]);
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   const js = "require('node:fs').writeFileSync('forbidden/pwn.txt','x')";
-  const result = await runBridgePromise(runRuntimeExec(
+  const result = await runTest(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
@@ -205,7 +202,7 @@ test("runtime exec: writes isolated agent error file on forbidden zone", async (
   writeRuntimeExecRepo(dest, ogRoot, ["forbidden/"]);
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   const js = "require('node:fs').writeFileSync('forbidden/pwn.txt','x')";
-  await runBridgePromise(runRuntimeExec(
+  await runTest(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",

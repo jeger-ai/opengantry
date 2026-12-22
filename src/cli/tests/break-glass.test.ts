@@ -1,5 +1,5 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -12,7 +12,7 @@ import { gitInitCommit, writeBypassAnchor } from "./test-fixtures.js";
 
 // MSN-0381: the anchor is read from the trusted base commit, so the fixture commits it (a working-tree anchor in a
 // directory without git history no longer authorizes; see authority-break-glass.test.ts).
-test("isBypassSecretAuthorized: requires env and matching anchor", () => {
+test("isBypassSecretAuthorized: requires env and matching anchor", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-bypass-auth-"));
   const secret = "test-break-glass-secret-value";
   writeBypassAnchor(dest, secret);
@@ -21,11 +21,11 @@ test("isBypassSecretAuthorized: requires env and matching anchor", () => {
   execFileSync("git", ["-C", dest, "branch", "-M", "main"], { env: gitChildEnv(), stdio: "pipe" });
   const prev = process.env[ENV_BYPASS_SECRET];
   delete process.env[ENV_BYPASS_SECRET];
-  assert.equal(runBridgeSync(isBypassSecretAuthorized(dest), bridgePlatform()), false);
+  assert.equal(await runTest(isBypassSecretAuthorized(dest), PlatformLive), false);
   process.env[ENV_BYPASS_SECRET] = "wrong";
-  assert.equal(runBridgeSync(isBypassSecretAuthorized(dest), bridgePlatform()), false);
+  assert.equal(await runTest(isBypassSecretAuthorized(dest), PlatformLive), false);
   process.env[ENV_BYPASS_SECRET] = secret;
-  assert.equal(runBridgeSync(isBypassSecretAuthorized(dest), bridgePlatform()), true);
+  assert.equal(await runTest(isBypassSecretAuthorized(dest), PlatformLive), true);
   if (prev === undefined) delete process.env[ENV_BYPASS_SECRET];
   else process.env[ENV_BYPASS_SECRET] = prev;
 });

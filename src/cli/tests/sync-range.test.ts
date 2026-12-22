@@ -3,8 +3,6 @@
 // hand-resolved files are reported; with no remote-tracking default branch every range is judged as before.
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -92,10 +90,10 @@ function syncRepo(opts: { remote?: boolean; conflict?: boolean } = {}) {
 test("MSN-0432: a sync range passes ci verify-missions and verifies none of main's missions", async () => {
   const { dir, release } = syncRepo();
   const head = git(dir, "rev-parse", "HEAD");
-  const changed = runBridgeSync(discoverChangedMissions(dir, { baseRef: release, headRef: head }), bridgePlatform());
+  const changed = await runTest(discoverChangedMissions(dir, { baseRef: release, headRef: head }), PlatformLive);
   assert.equal(changed.kind, "ok");
   if (changed.kind === "ok") assert.deepEqual(changed.missions, []);
-  const outcome = runBridgeSync(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, head), bridgePlatform());
+  const outcome = await runTest(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, head), PlatformLive);
   assert.equal(outcome.kind, "none");
   if (outcome.kind === "none") {
     assert.match(outcome.message, /^sync range: /);
@@ -105,7 +103,7 @@ test("MSN-0432: a sync range passes ci verify-missions and verifies none of main
 
 test("MSN-0432: a hand-resolved file in the sync merge is named in the report, with git's own conflicts", async () => {
   const { dir, release } = syncRepo({ conflict: true });
-  const outcome = runBridgeSync(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, git(dir, "rev-parse", "HEAD")), bridgePlatform());
+  const outcome = await runTest(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, git(dir, "rev-parse", "HEAD")), PlatformLive);
   assert.equal(outcome.kind, "none");
   assert.match(outcome.report?.[0] ?? "", /differs from git's automatic merge in: src\/shared\.txt; git's merge conflicted in: src\/shared\.txt$/);
 });
@@ -113,7 +111,7 @@ test("MSN-0432: a hand-resolved file in the sync merge is named in the report, w
 test("MSN-0432: a sync range with a commit of its own verifies that mission only", async () => {
   const { dir, release } = syncRepo();
   missionCommit(dir, "MSN-0003", "own.txt");
-  const outcome = runBridgeSync(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, git(dir, "rev-parse", "HEAD")), bridgePlatform());
+  const outcome = await runTest(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, git(dir, "rev-parse", "HEAD")), PlatformLive);
   assert.equal(outcome.kind, "verify");
   if (outcome.kind === "verify") assert.deepEqual(outcome.missions, [missionRel("MSN-0003")]);
   assert.equal(outcome.report?.length, 1);
@@ -134,7 +132,7 @@ test("MSN-0432: a range into main is judged as before, with no merge report, eve
   git(dir, "checkout", "-q", "-b", "feature", "main~1");
   missionCommit(dir, "MSN-0006", "feature.txt");
   git(dir, "merge", "-q", "--no-edit", "main");
-  const outcome = runBridgeSync(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), git(dir, "rev-parse", "origin/main"), git(dir, "rev-parse", "HEAD")), bridgePlatform());
+  const outcome = await runTest(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), git(dir, "rev-parse", "origin/main"), git(dir, "rev-parse", "HEAD")), PlatformLive);
   assert.deepEqual(outcome, { kind: "verify", missions: [missionRel("MSN-0006")] });
 });
 
@@ -142,7 +140,7 @@ test("MSN-0432: a sync merge followed by an untagged commit keeps the merge repo
   const { dir, release } = syncRepo();
   write(dir, "docs/note.md", "note\n");
   commit(dir, "docs: a note");
-  const outcome = runBridgeSync(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, git(dir, "rev-parse", "HEAD")), bridgePlatform());
+  const outcome = await runTest(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, git(dir, "rev-parse", "HEAD")), PlatformLive);
   assert.notEqual(outcome.kind, "verify");
   assert.equal(outcome.report?.length, 1);
   assert.match(outcome.report?.[0] ?? "", /equals git's automatic merge of its parents$/);
@@ -154,14 +152,14 @@ test("MSN-0432: a range into main whose head main has since reached still verifi
   const base = git(dir, "rev-parse", "HEAD");
   const head = missionCommit(dir, "MSN-0006", "later.txt");
   git(dir, "push", "-q", "origin", "main");
-  assert.deepEqual(runBridgeSync(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), base, head), bridgePlatform()), { kind: "verify", missions: [missionRel("MSN-0006")] });
+  assert.deepEqual(await runTest(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), base, head), PlatformLive), { kind: "verify", missions: [missionRel("MSN-0006")] });
 });
 
 test("MSN-0432: two missions of the branch's own in one range are still contamination", async () => {
   const { dir, release } = syncRepo();
   missionCommit(dir, "MSN-0003", "own.txt");
   missionCommit(dir, "MSN-0004", "own2.txt");
-  const outcome = runBridgeSync(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, git(dir, "rev-parse", "HEAD")), bridgePlatform());
+  const outcome = await runTest(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, git(dir, "rev-parse", "HEAD")), PlatformLive);
   assert.equal(outcome.kind, "fail");
   if (outcome.kind === "fail") assert.match(outcome.message, /contamination: .*\[MSN-0003\], \[MSN-0004\]/);
 });
@@ -170,23 +168,23 @@ test("MSN-0432: a mission file from main edited on the branch is verified, not s
   const { dir, release } = syncRepo();
   write(dir, missionRel("MSN-0001"), `${fs.readFileSync(path.join(dir, missionRel("MSN-0001")), "utf8")}# amended\n`);
   commit(dir, "[MSN-0001] amend on the branch");
-  const outcome = runBridgeSync(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, git(dir, "rev-parse", "HEAD")), bridgePlatform());
+  const outcome = await runTest(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, git(dir, "rev-parse", "HEAD")), PlatformLive);
   assert.equal(outcome.kind, "verify");
   if (outcome.kind === "verify") assert.deepEqual(outcome.missions, [missionRel("MSN-0001")]);
 });
 
 test("MSN-0432: with no remote-tracking default branch the sync range is judged as before (contamination)", async () => {
   const { dir, release } = syncRepo({ remote: false });
-  const outcome = runBridgeSync(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, git(dir, "rev-parse", "HEAD")), bridgePlatform());
+  const outcome = await runTest(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), release, git(dir, "rev-parse", "HEAD")), PlatformLive);
   assert.equal(outcome.kind, "fail");
   if (outcome.kind === "fail") assert.match(outcome.message, /contamination: .*\[MSN-0001\], \[MSN-0005\]/);
 });
 
-test("MSN-0432: pre-push judges only what unpushed commits change; null without a remote-tracking branch", () => {
+test("MSN-0432: pre-push judges only what unpushed commits change; null without a remote-tracking branch", async () => {
   const { dir } = syncRepo();
-  assert.deepEqual([...(runBridgeSync(pathsChangedByUnpushedCommits(dir, "HEAD", "origin"), bridgePlatform()) ?? ["null"])], [], "a clean sync merge changes nothing of its own");
+  assert.deepEqual([...(await runTest(pathsChangedByUnpushedCommits(dir, "HEAD", "origin"), PlatformLive) ?? ["null"])], [], "a clean sync merge changes nothing of its own");
   missionCommit(dir, "MSN-0003", "own.txt");
-  assert.deepEqual([...(runBridgeSync(pathsChangedByUnpushedCommits(dir, "HEAD", "origin"), bridgePlatform()) ?? [])].sort(), [missionRel("MSN-0003"), "src/own.txt"]);
+  assert.deepEqual([...(await runTest(pathsChangedByUnpushedCommits(dir, "HEAD", "origin"), PlatformLive) ?? [])].sort(), [missionRel("MSN-0003"), "src/own.txt"]);
   const bare = syncRepo({ remote: false });
-  assert.equal(runBridgeSync(pathsChangedByUnpushedCommits(bare.dir, "HEAD", "origin"), bridgePlatform()), null);
+  assert.equal(await runTest(pathsChangedByUnpushedCommits(bare.dir, "HEAD", "origin"), PlatformLive), null);
 });

@@ -1,8 +1,5 @@
 import { runTest } from "#core/testing/run-test.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
-import { runBridgePromise } from "#core/run-bridge.js";
 import { PlatformLive } from "#git/platform.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -58,7 +55,7 @@ test("runtime env: effective scope narrows GANTRY_TMVC_ROOTS_ABSOLUTE and export
     allowed_imports: ["react", "zod"],
     banned_imports: ["prisma"],
   });
-  const r = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) }, MISSION_REL), bridgePlatform());
+  const r = await runTest(resolveRuntimeEnv({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) }, MISSION_REL), PlatformLive);
   assert.deepEqual(r.scope.tmvcRoots, ["src/ui/"]);
   assert.deepEqual(r.scope.forbiddenZones, [".gitagent/foreman/", "src/db/"]);
   const payload = resolvedRuntimeEnvToJsonPayload(r);
@@ -72,7 +69,7 @@ test("runtime env: effective scope narrows GANTRY_TMVC_ROOTS_ABSOLUTE and export
 test("runtime env: GANTRY_TMVC_ROOTS joins repo-relative roots with spaces", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/", "src/cli/"] });
   const payload = resolvedRuntimeEnvToJsonPayload(
-    runBridgeSync(resolveRuntimeEnv({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) }, MISSION_REL), bridgePlatform()),
+    await runTest(resolveRuntimeEnv({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) }, MISSION_REL), PlatformLive),
   );
   assert.equal(payload.GANTRY_TMVC_ROOTS, "src/cli/ src/ui/");
   assert.equal(payload.GANTRY_TMVC_ROOTS.includes("\n"), false);
@@ -82,14 +79,14 @@ test("runtime env: GANTRY_TMVC_ROOTS joins repo-relative roots with spaces", asy
 test("runtime env: contract widening beyond skill roots fails GXT_CONTRACT_SCOPE_ESCAPE", async () => {
   const dest = scaffold({ tmvc_roots: ["infra/"] });
   await assert.rejects(
-    async () => runBridgeSync(resolveRuntimeEnv({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) }, MISSION_REL), bridgePlatform()),
+    async () => runTest(resolveRuntimeEnv({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) }, MISSION_REL), PlatformLive),
     new RegExp(GXT_ERROR.CONTRACT_SCOPE_ESCAPE),
   );
 });
 
 test("runtime exec: worker introducing a banned import ends the flight as contract_violation (exit 3)", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] }, { "src/ui/a.ts": "export const a = 1;\n" });
-  const result = await runBridgePromise(runRuntimeExec(
+  const result = await runTest(runRuntimeExec(
     { root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) },
     {
       mission: MISSION_REL,
@@ -114,7 +111,7 @@ test("runtime exec: worker introducing a banned import ends the flight as contra
 
 test("runtime exec: clean worker under a contract succeeds", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] }, { "src/ui/a.ts": `import z from "zod";\n` });
-  const result = await runBridgePromise(runRuntimeExec(
+  const result = await runTest(runRuntimeExec(
     { root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) },
     { mission: MISSION_REL, workerCommand: ["node", "-e", "process.exit(0)"], streamOutput: false },
   ), PlatformLive);
@@ -130,13 +127,13 @@ test("staged tmvc guard: uses contract-narrowed scope when provided", async () =
   });
   execSync("git init -q && git add -A", { cwd: dest, stdio: "pipe" });
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const resolved = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL), bridgePlatform());
-  const withScope = runBridgeSync(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope }), bridgePlatform());
+  const resolved = await runTest(resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL), PlatformLive);
+  const withScope = await runTest(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope }), PlatformLive);
   const kinds = new Map(withScope.violations.map((v) => [v.path, v.classification]));
   assert.equal(kinds.get("src/other/out.ts"), "outside_tmvc");
   assert.equal(kinds.get("src/db/x.ts"), "forbidden_zone");
   assert.equal(kinds.has("src/ui/ok.ts"), false);
-  const skillOnly = runBridgeSync(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui" }), bridgePlatform());
+  const skillOnly = await runTest(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui" }), PlatformLive);
   assert.equal(skillOnly.violations.some((v) => v.path === "src/other/out.ts"), false);
 });
 
@@ -149,15 +146,15 @@ test("staged tmvc guard: a skill without roots judges the contract roots it prin
   writeManifest(dest, { ui: { trust_threshold: "Tier-3", tmvc_roots: [], forbidden_zones: [".gitagent/foreman/"] } });
   execSync("git init -q && git add -A", { cwd: dest, stdio: "pipe" });
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const resolved = runBridgeSync(resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL), bridgePlatform());
-  const guard = runBridgeSync(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope }), bridgePlatform());
+  const resolved = await runTest(resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL), PlatformLive);
+  const guard = await runTest(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope }), PlatformLive);
   assert.deepEqual(guard.tmvcRoots, ["docs/CHANGELOG.md", "src/ui/"]);
   const kinds = new Map(guard.violations.map((v) => [v.path, v.classification]));
   assert.equal(kinds.has("docs/CHANGELOG.md"), false);
   assert.equal(kinds.has("src/ui/ok.ts"), false);
   assert.equal(kinds.get("src/other/out.ts"), "outside_tmvc");
   // Without a mission an empty skill area still denies every path.
-  const skillOnly = runBridgeSync(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui" }), bridgePlatform());
+  const skillOnly = await runTest(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui" }), PlatformLive);
   assert.equal(new Map(skillOnly.violations.map((v) => [v.path, v.classification])).get("docs/CHANGELOG.md"), "outside_tmvc");
 });
 

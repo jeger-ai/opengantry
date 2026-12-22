@@ -1,7 +1,5 @@
 import { PlatformLive } from "#git/platform.js";
 import { runTest } from "#core/testing/run-test.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 /**
  * The MCP relay to the admission broker (issue #356, MSN-0394): gxt_admission_request forwards one broker message to the
  * socket named by GANTRY_BROKER_SOCKET. The relay is a client of the same socket, so the broker's framing, size bound,
@@ -73,7 +71,7 @@ test("relay: capabilities and a workspace.write dispatch reach the broker; the i
     const res = await writeThroughRelay(f.relay, f.root, "note.txt", "hello\n");
     assert.equal(res.state, "confirmed", JSON.stringify(res).slice(0, 400));
     assert.equal(fs.readFileSync(path.join(f.root, "note.txt"), "utf8"), "hello\n");
-    const trail = journalTrail(runBridgeSync(admissionJournalPath(f.root), bridgePlatform())!);
+    const trail = journalTrail((await runTest(admissionJournalPath(f.root), PlatformLive))!);
     assert.deepEqual(trail.slice(-3), ["decision:allow", "effect:dispatch-intent", "effect:confirmed"]);
     assert.equal("permit" in res, false, "the permit never leaves the broker");
   } finally {

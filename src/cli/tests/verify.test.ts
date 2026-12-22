@@ -11,7 +11,7 @@ import {
   writeMiniGantryMission,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
+import { PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 
 test("runVerify: passes with Planner git-proof in mini repo", async () => {
   const ogRoot = getRepoRoot();
@@ -19,7 +19,7 @@ test("runVerify: passes with Planner git-proof in mini repo", async () => {
   writeMiniGantryRepo(dest, ogRoot);
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
@@ -40,7 +40,7 @@ test("runVerify: gate failure sets exit code 1", async () => {
   writeMiniGantryMission(dest, "MSN-0999", "evidence A", `bash -lc "exit 1"`, "DONE", "m.yaml");
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
@@ -61,7 +61,7 @@ test("runVerify: trace mapping failure sets exit code 1", async () => {
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   fs.writeFileSync(path.join(dest, "EXECUTOR_LOG.md"), "wrong evidence\n", "utf8");
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;

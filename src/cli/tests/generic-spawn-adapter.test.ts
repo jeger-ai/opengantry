@@ -1,7 +1,7 @@
+import { runTest } from "#core/testing/run-test.js";
 import { PlatformTest } from "#git/testing/platform-test.js";
 import { Effect } from "effect";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgePromise } from "#core/run-bridge.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,7 +19,7 @@ describe("genericSpawnAdapter", () => {
   it("streams output to gateLogPath without buffering in result", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-generic-spawn-"));
     const logPath = path.join(dir, "gate.log");
-    const result = await runBridgePromise(genericSpawnAdapter(`bash -lc "echo noisy-output; exit 0"`, ctx(dir, logPath)), PlatformLive);
+    const result = await runTest(genericSpawnAdapter(`bash -lc "echo noisy-output; exit 0"`, ctx(dir, logPath)), PlatformLive);
     assert.equal(result.exitCode, 0);
     assert.equal(result.findings.length, 0);
     assert.ok(fs.readFileSync(logPath, "utf8").includes("noisy-output"));
@@ -29,7 +29,7 @@ describe("genericSpawnAdapter", () => {
   it("closes write stream after execute resolves", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-generic-spawn-close-"));
     const logPath = path.join(dir, "gate.log");
-    await runBridgePromise(genericSpawnAdapter("true", ctx(dir, logPath)), PlatformLive);
+    await runTest(genericSpawnAdapter("true", ctx(dir, logPath)), PlatformLive);
     const fd = fs.openSync(logPath, "r+");
     fs.closeSync(fd);
   });
@@ -37,7 +37,7 @@ describe("genericSpawnAdapter", () => {
   it("non-zero exit yields one coarse finding", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-generic-spawn-fail-"));
     const logPath = path.join(dir, "gate.log");
-    const result = await runBridgePromise(genericSpawnAdapter("false", ctx(dir, logPath)), PlatformLive);
+    const result = await runTest(genericSpawnAdapter("false", ctx(dir, logPath)), PlatformLive);
     assert.notEqual(result.exitCode, 0);
     assert.equal(result.findings.length, 1);
     assert.equal(result.findings[0]!.failed_gate, "gate");
@@ -46,7 +46,7 @@ describe("genericSpawnAdapter", () => {
   it("successSubstring matches after close even when split across writes", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-generic-spawn-sub-"));
     const logPath = path.join(dir, "gate.log");
-    const result = await runBridgePromise(genericSpawnAdapter(
+    const result = await runTest(genericSpawnAdapter(
       `node -e "process.stdout.write('PA'); process.stdout.write('SS');"`,
       ctx(dir, logPath, "PASS"),
     ), PlatformLive);
@@ -59,7 +59,7 @@ describe("genericSpawnAdapter", () => {
     // destroy-on-throw helper of node's spawn).
     const files = new Map<string, string>();
     const layer = PlatformTest(() => ({ broken: "EMFILE" }), files);
-    const failed = await runBridgePromise(Effect.flip(genericSpawnAdapter("true", ctx("/tmp", "/tmp/gate.log"))), layer);
+    const failed = await runTest(Effect.flip(genericSpawnAdapter("true", ctx("/tmp", "/tmp/gate.log"))), layer);
     assert.equal(failed._tag, "ProcBroken");
     assert.match(failed.message, /EMFILE/);
     assert.equal(files.get("/tmp/gate.log"), "", "the log was opened and closed empty");
@@ -78,7 +78,7 @@ describe("gateExecAdapter", () => {
           findings: [],
         };
       });
-    const result = await runBridgePromise(adapter("true", {
+    const result = await runTest(adapter("true", {
       cwd: process.cwd(),
       gateLogPath: "/tmp/unused.log",
       successSubstring: null,

@@ -1,7 +1,5 @@
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { isPathUnderRoot } from "#core/law.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -85,7 +83,7 @@ test("tmvc-path: isPathUnderRoot", () => {
   assert.equal(isPathUnderRoot("src/core/x.ts", "src/cli/"), false);
 });
 
-test("context-request: format and append scaffold", () => {
+test("context-request: format and append scaffold", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ctx-req-"));
   const logPath = path.join(dest, "EXECUTOR_LOG.md");
   const line = formatContextRequestLine({
@@ -97,10 +95,10 @@ test("context-request: format and append scaffold", () => {
   });
   assert.match(line, /Context Request PENDING/);
   assert.match(line, /`docs\/FOO\.md`/);
-  runBridgeSync(appendContextRequest({
+  await runTest(appendContextRequest({
     executorLogPath: logPath,
     entry: { status: "PENDING", paths: ["docs/FOO.md"], reason: "doc sync" },
-  }), bridgePlatform());
+  }), PlatformLive);
   const body = fs.readFileSync(logPath, "utf8");
   assert.match(body, /Context Request PENDING/);
 });
@@ -115,14 +113,14 @@ test("staged-tmvc-guard: governance files never violate", async () => {
   execSync("git add EXECUTOR_LOG.md README.md", { cwd: dest, stdio: "pipe" });
 
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const result = runBridgeSync(evaluateStagedTmvcGuard({
+  const result = await runTest(evaluateStagedTmvcGuard({
     repoRoot: dest,
     manifest,
     skillKey: "gantry",
-  }), bridgePlatform());
+  }), PlatformLive);
   assert.equal(result.violations.length, 1);
   assert.equal(result.violations[0]!.path, "README.md");
-  assert.equal(runBridgeSync(gitStagedNameOnly(dest), bridgePlatform()).length, 2);
+  assert.equal((await runTest(gitStagedNameOnly(dest), PlatformLive)).length, 2);
 });
 
 test("staged-tmvc-guard: advisory formatting", () => {
@@ -248,11 +246,11 @@ test("runContextRequest: --stage-worker-log stages only when opted in", async ()
   }
 });
 
-test("stageExecutorLogIfRequested: no stage by default", () => {
+test("stageExecutorLogIfRequested: no stage by default", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ctx-nostage-"));
   initGitRepo(dest);
   const logPath = path.join(dest, "EXECUTOR_LOG.md");
   fs.writeFileSync(logPath, "# log\n", "utf8");
-  const r = runBridgeSync(stageExecutorLogIfRequested(dest, logPath, false), bridgePlatform());
+  const r = await runTest(stageExecutorLogIfRequested(dest, logPath, false), PlatformLive);
   assert.equal(r.staged, false);
 });

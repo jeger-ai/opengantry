@@ -1,7 +1,5 @@
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { parseStrictYaml } from "#core/strict-yaml.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +16,7 @@ import { runCommand } from "./test-shared.js";
 test("skill sync: manifest keys match skills/*.md", async () => {
   const root = getRepoRoot();
   const m = await runTest(loadManifestEffect(root), PlatformLive);
-  const s = runBridgeSync(checkSkillManifestSync(root, m), bridgePlatform());
+  const s = await runTest(checkSkillManifestSync(root, m), PlatformLive);
   assert.equal(s.ok, true, s.errors.join("\n"));
 });
 

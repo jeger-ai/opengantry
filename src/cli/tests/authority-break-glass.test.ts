@@ -3,8 +3,8 @@
  * `.gitagent/foreman/BYPASS.sha256` next to a secret it chose; neither a working-tree edit nor a commit on the branch
  * under review moves the anchor now, and no base or no anchor at the base refuses.
  */
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
@@ -42,41 +42,41 @@ function repo(prefix: string): string {
   return dest;
 }
 
-function withSecret<T>(secret: string | undefined, fn: () => T): T {
+async function withSecret<T>(secret: string | undefined, fn: () => Promise<T>): Promise<T> {
   const prev = process.env[ENV_BYPASS_SECRET];
   if (secret === undefined) delete process.env[ENV_BYPASS_SECRET];
   else process.env[ENV_BYPASS_SECRET] = secret;
   try {
-    return fn();
+    return await fn();
   } finally {
     if (prev === undefined) delete process.env[ENV_BYPASS_SECRET];
     else process.env[ENV_BYPASS_SECRET] = prev;
   }
 }
 
-const verdictCode = (dest: string, secret: string | undefined): string => {
-  const v = withSecret(secret, () => runBridgeSync(bypassAuthorization(dest), bridgePlatform()));
+const verdictCode = async (dest: string, secret: string | undefined): Promise<string> => {
+  const v = await withSecret(secret, async () => runTest(bypassAuthorization(dest), PlatformLive));
   return v.ok ? "ok" : v.code;
 };
 
-test("break-glass: a working-tree anchor edit does not grant bypass (the old attack)", () => {
+test("break-glass: a working-tree anchor edit does not grant bypass (the old attack)", async () => {
   const dest = repo("og-auth-bg-wt-");
   writeAnchor(dest, MINE);
-  assert.equal(withSecret(MINE, () => runBridgeSync(isBypassSecretAuthorized(dest), bridgePlatform())), false);
-  assert.equal(verdictCode(dest, MINE), "BYPASS_SECRET_INVALID");
-  assert.equal(withSecret(TEAM, () => runBridgeSync(isBypassSecretAuthorized(dest), bridgePlatform())), true, "the committed anchor still authorizes the team secret");
+  assert.equal(await withSecret(MINE, async () => runTest(isBypassSecretAuthorized(dest), PlatformLive)), false);
+  assert.equal(await verdictCode(dest, MINE), "BYPASS_SECRET_INVALID");
+  assert.equal(await withSecret(TEAM, async () => runTest(isBypassSecretAuthorized(dest), PlatformLive)), true, "the committed anchor still authorizes the team secret");
 });
 
-test("break-glass: an anchor committed on the branch under review does not grant bypass", () => {
+test("break-glass: an anchor committed on the branch under review does not grant bypass", async () => {
   const dest = repo("og-auth-bg-branch-");
   git(dest, "checkout", "-qb", "feature");
   writeAnchor(dest, MINE);
   git(dest, "commit", "-qam", "rewrite anchor");
-  assert.equal(verdictCode(dest, MINE), "BYPASS_SECRET_INVALID");
-  assert.equal(verdictCode(dest, TEAM), "ok");
+  assert.equal(await verdictCode(dest, MINE), "BYPASS_SECRET_INVALID");
+  assert.equal(await verdictCode(dest, TEAM), "ok");
 });
 
-test("break-glass: with a remote, a local commit on main does not move the anchor", () => {
+test("break-glass: with a remote, a local commit on main does not move the anchor", async () => {
   const origin = repo("og-auth-bg-origin-");
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-auth-bg-clone-"));
   git(path.dirname(dest), "clone", "-q", origin, dest);
@@ -84,20 +84,20 @@ test("break-glass: with a remote, a local commit on main does not move the ancho
   git(dest, "config", "user.name", "T");
   writeAnchor(dest, MINE);
   git(dest, "commit", "-qam", "rewrite anchor on local main");
-  assert.equal(verdictCode(dest, MINE), "BYPASS_SECRET_INVALID");
-  assert.equal(verdictCode(dest, TEAM), "ok");
+  assert.equal(await verdictCode(dest, MINE), "BYPASS_SECRET_INVALID");
+  assert.equal(await verdictCode(dest, TEAM), "ok");
 });
 
-test("break-glass: no base commit or no anchor at the base fails closed", () => {
+test("break-glass: no base commit or no anchor at the base fails closed", async () => {
   const plain = fs.mkdtempSync(path.join(os.tmpdir(), "og-auth-bg-nogit-"));
   writeAnchor(plain, MINE);
-  assert.equal(verdictCode(plain, MINE), "BYPASS_BASE_UNKNOWN", "not a repository");
+  assert.equal(await verdictCode(plain, MINE), "BYPASS_BASE_UNKNOWN", "not a repository");
 
   const orphan = repo("og-auth-bg-orphan-");
   git(orphan, "checkout", "-q", "--orphan", "elsewhere");
   git(orphan, "commit", "-qm", "unrelated history");
   git(orphan, "branch", "-D", "main");
-  assert.equal(verdictCode(orphan, TEAM), "BYPASS_BASE_UNKNOWN", "no default branch");
+  assert.equal(await verdictCode(orphan, TEAM), "BYPASS_BASE_UNKNOWN", "no default branch");
 
   const unanchored = fs.mkdtempSync(path.join(os.tmpdir(), "og-auth-bg-none-"));
   git(unanchored, "init", "-q", "-b", "main");
@@ -107,8 +107,8 @@ test("break-glass: no base commit or no anchor at the base fails closed", () => 
   git(unanchored, "add", "-A");
   git(unanchored, "commit", "-qm", "init");
   writeAnchor(unanchored, MINE);
-  assert.equal(verdictCode(unanchored, MINE), "BYPASS_NOT_CONFIGURED", "an uncommitted anchor is not an anchor");
-  assert.equal(verdictCode(repo("og-auth-bg-nosecret-"), undefined), "BYPASS_SECRET_MISSING");
+  assert.equal(await verdictCode(unanchored, MINE), "BYPASS_NOT_CONFIGURED", "an uncommitted anchor is not an anchor");
+  assert.equal(await verdictCode(repo("og-auth-bg-nosecret-"), undefined), "BYPASS_SECRET_MISSING");
 });
 
 /** A clone whose origin/HEAD names main (team anchor), with a branch `master` the candidate pushed to origin. */
@@ -125,18 +125,18 @@ function cloneWithPushedMaster(): string {
   return dest;
 }
 
-test("break-glass: origin/HEAD decides; a pushed origin/master closer to HEAD does not win", () => {
+test("break-glass: origin/HEAD decides; a pushed origin/master closer to HEAD does not win", async () => {
   const dest = cloneWithPushedMaster();
   assert.equal(git(dest, "symbolic-ref", "refs/remotes/origin/HEAD"), "refs/remotes/origin/main");
-  assert.equal(verdictCode(dest, MINE), "BYPASS_SECRET_INVALID", "the candidate's anchor on origin/master is ignored");
-  assert.equal(verdictCode(dest, TEAM), "ok");
+  assert.equal(await verdictCode(dest, MINE), "BYPASS_SECRET_INVALID", "the candidate's anchor on origin/master is ignored");
+  assert.equal(await verdictCode(dest, TEAM), "ok");
   // Without origin/HEAD, two remote default names are ambiguous: refuse rather than guess.
   git(dest, "remote", "set-head", "origin", "--delete");
-  assert.equal(verdictCode(dest, MINE), "BYPASS_BASE_UNKNOWN");
-  assert.equal(verdictCode(dest, TEAM), "BYPASS_BASE_UNKNOWN");
+  assert.equal(await verdictCode(dest, MINE), "BYPASS_BASE_UNKNOWN");
+  assert.equal(await verdictCode(dest, TEAM), "BYPASS_BASE_UNKNOWN");
 });
 
-test("break-glass: a remote default without shared history refuses; local main is never the fallback", () => {
+test("break-glass: a remote default without shared history refuses; local main is never the fallback", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-auth-bg-unrelated-"));
   git(dest, "init", "-q", "-b", "main");
   git(dest, "config", "user.email", "t@example.com");
@@ -147,9 +147,9 @@ test("break-glass: a remote default without shared history refuses; local main i
   const unrelated = repo("og-auth-bg-unrelated-origin-");
   git(dest, "remote", "add", "origin", unrelated);
   git(dest, "fetch", "-q", "origin");
-  assert.equal(verdictCode(dest, MINE), "BYPASS_BASE_UNKNOWN", "origin/main exists without a merge-base");
+  assert.equal(await verdictCode(dest, MINE), "BYPASS_BASE_UNKNOWN", "origin/main exists without a merge-base");
   git(dest, "remote", "set-head", "origin", "main");
-  assert.equal(verdictCode(dest, MINE), "BYPASS_BASE_UNKNOWN", "origin/HEAD exists without a merge-base");
+  assert.equal(await verdictCode(dest, MINE), "BYPASS_BASE_UNKNOWN", "origin/HEAD exists without a merge-base");
 });
 
 /** A clone of a repository whose main committed the team anchor, plus a local commit on main with the candidate's anchor. */
@@ -164,34 +164,34 @@ function cloneWithCandidateOnMain(): { dest: string; candidate: string } {
   return { dest, candidate: git(dest, "rev-parse", "HEAD") };
 }
 
-test("break-glass: with a remote, deleting the remote-tracking refs never falls back to local main (review round 2)", () => {
+test("break-glass: with a remote, deleting the remote-tracking refs never falls back to local main (review round 2)", async () => {
   const { dest, candidate } = cloneWithCandidateOnMain();
   git(dest, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
   git(dest, "update-ref", "-d", "refs/remotes/origin/main");
   git(dest, "update-ref", "refs/heads/main", candidate);
-  const v = withSecret(MINE, () => runBridgeSync(bypassAuthorization(dest), bridgePlatform()));
+  const v = await withSecret(MINE, async () => runTest(bypassAuthorization(dest), PlatformLive));
   assert.equal(v.ok, false);
   assert.equal(v.ok ? "ok" : v.code, "BYPASS_BASE_UNKNOWN");
   assert.match(v.ok ? "" : v.message, /git fetch && git remote set-head origin --auto/);
-  assert.equal(verdictCode(dest, TEAM), "BYPASS_BASE_UNKNOWN", "no base at all until origin/HEAD is restored");
+  assert.equal(await verdictCode(dest, TEAM), "BYPASS_BASE_UNKNOWN", "no base at all until origin/HEAD is restored");
 });
 
-test("break-glass: with a remote and no origin/HEAD, an origin/main moved to HEAD is not a base (review round 2)", () => {
+test("break-glass: with a remote and no origin/HEAD, an origin/main moved to HEAD is not a base (review round 2)", async () => {
   const { dest, candidate } = cloneWithCandidateOnMain();
   git(dest, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
   git(dest, "update-ref", "refs/remotes/origin/main", candidate);
-  assert.equal(verdictCode(dest, MINE), "BYPASS_BASE_UNKNOWN");
+  assert.equal(await verdictCode(dest, MINE), "BYPASS_BASE_UNKNOWN");
   // Restoring origin/HEAD the way the hint says brings back the base (origin/main itself is the disclosed local limit).
   git(dest, "update-ref", "refs/remotes/origin/main", `${candidate}~1`);
   git(dest, "remote", "set-head", "origin", "main");
-  assert.equal(verdictCode(dest, MINE), "BYPASS_SECRET_INVALID");
-  assert.equal(verdictCode(dest, TEAM), "ok");
+  assert.equal(await verdictCode(dest, MINE), "BYPASS_SECRET_INVALID");
+  assert.equal(await verdictCode(dest, TEAM), "ok");
 });
 
-test("break-glass: a remote other than origin also disables the local tier", () => {
+test("break-glass: a remote other than origin also disables the local tier", async () => {
   const dest = repo("og-auth-bg-upstream-");
   git(dest, "remote", "add", "upstream", repo("og-auth-bg-upstream-src-"));
-  assert.equal(verdictCode(dest, TEAM), "BYPASS_BASE_UNKNOWN", "local main is used only without any remote");
+  assert.equal(await verdictCode(dest, TEAM), "BYPASS_BASE_UNKNOWN", "local main is used only without any remote");
   git(dest, "remote", "remove", "upstream");
-  assert.equal(verdictCode(dest, TEAM), "ok", "no remote: local main is the base");
+  assert.equal(await verdictCode(dest, TEAM), "ok", "no remote: local main is the base");
 });

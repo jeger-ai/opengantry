@@ -1,6 +1,6 @@
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { verifyBridge } from "./verify-bridge.js";
-import { runBridgeSync } from "#core/run-bridge.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
+import { VerifyLive } from "#verify/live.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -75,7 +75,7 @@ test("python imports: every statement form; comments and strings are not imports
   );
 });
 
-test("verify contract: imports, layers, path_aliases and python_paths are validated strictly (MSN-0279 DoD 4, 5)", () => {
+test("verify contract: imports, layers, path_aliases and python_paths are validated strictly (MSN-0279 DoD 4, 5)", async () => {
   const bad: [string, RegExp][] = [
     ["layers: [{ name: a, paths: [x], may_not_import: [b] }]", /may_not_import names unknown layer "b"/],
     ["layers: [{ name: a, paths: [x] }, { name: a, paths: [y] }]", /duplicate name "a"/],
@@ -85,7 +85,7 @@ test("verify contract: imports, layers, path_aliases and python_paths are valida
     ["python_paths: [../src]", /repository-relative path without/],
   ];
   for (const [body, pattern] of bad) {
-    assert.throws(() => runBridgeSync(parseVerifyYaml(`schema: opengantry.verify.v1\n${body}\n`), bridgePlatform()), (e: Error & { code?: string }) => (e.code ?? (e as { gxtCode?: string }).gxtCode) === "GXT_VERIFY_CONTRACT_INVALID" && pattern.test(e.message), body);
+    await assert.rejects(async () => runTest(parseVerifyYaml(`schema: opengantry.verify.v1\n${body}\n`), PlatformLive), (e: Error & { code?: string }) => (e.code ?? (e as { gxtCode?: string }).gxtCode) === "GXT_VERIFY_CONTRACT_INVALID" && pattern.test(e.message), body);
   }
 });
 
@@ -100,7 +100,7 @@ const ANGULAR_CONTRACT = [
   "",
 ].join("\n");
 
-test("verify imports (TS): new imports only; aliases, .js-to-.ts and index.* resolve into layers (MSN-0279 DoD 2-5)", () => {
+test("verify imports (TS): new imports only; aliases, .js-to-.ts and index.* resolve into layers (MSN-0279 DoD 2-5)", async () => {
   const { dest, base } = repo("og-verify-imports-ts-", {
     "verify.yaml": ANGULAR_CONTRACT,
     "client/src/app/api/http.ts": "export const http = 1;\n",
@@ -122,7 +122,7 @@ test("verify imports (TS): new imports only; aliases, .js-to-.ts and index.* res
     ].join("\n"),
   );
   commit(dest, "work");
-  const r = runBridgeSync(runVerifyContract({ cwd: dest, base }), verifyBridge());
+  const r = await runTest(runVerifyContract({ cwd: dest, base }), VerifyLive);
   assert.deepEqual(r.imports, [
     { name: "components do not use HttpClient", why: "web layers", violations: [{ file: "client/src/app/components/new.component.ts", line: 1, spec: "@angular/common/http/testing" }] },
   ], "the legacy component's existing imports do not count");
@@ -146,7 +146,7 @@ const PY_CONTRACT = [
   "",
 ].join("\n");
 
-test("verify imports (Python): from X import Y resolves to the submodule or __init__.py first; relative imports and python_paths (MSN-0279 DoD 1-5)", () => {
+test("verify imports (Python): from X import Y resolves to the submodule or __init__.py first; relative imports and python_paths (MSN-0279 DoD 1-5)", async () => {
   const { dest, base } = repo("og-verify-imports-py-", {
     "verify.yaml": PY_CONTRACT,
     "src/shop/__init__.py": "",
@@ -172,7 +172,7 @@ test("verify imports (Python): from X import Y resolves to the submodule or __in
     ].join("\n"),
   );
   commit(dest, "work");
-  const r = runBridgeSync(runVerifyContract({ cwd: dest, base }), verifyBridge());
+  const r = await runTest(runVerifyContract({ cwd: dest, base }), VerifyLive);
   assert.deepEqual(r.layers.find((l) => l.name === "services")!.violations.map((v) => [v.line, v.spec, v.target]), [
     [1, "shop", "src/shop/api/__init__.py"],
     [2, "shop.api.routes", "src/shop/api/routes.py"],
@@ -184,7 +184,7 @@ test("verify imports (Python): from X import Y resolves to the submodule or __in
   ], "fastapix is not fastapi");
 });
 
-test("verify imports: a gate.json inherits the base verify.yaml's imports and layers; skipped languages are listed (MSN-0279 DoD 6, 8)", () => {
+test("verify imports: a gate.json inherits the base verify.yaml's imports and layers; skipped languages are listed (MSN-0279 DoD 6, 8)", async () => {
   const { dest, base } = repo("og-verify-imports-inherit-", {
     "verify.yaml": `${PY_CONTRACT}rules: [{ name: no print, files: ["src/**/*.py"], forbid: "print\\\\(" }]\n`,
     "src/shop/api/__init__.py": "",
@@ -203,12 +203,12 @@ test("verify imports: a gate.json inherits the base verify.yaml's imports and la
     rules: [{ name: "no TODO", approach: "task", files: ["src/**/*.py"], forbid: "TODO" }],
     checks: [],
   }));
-  const r = runBridgeSync(runVerifyContract({ cwd: dest, contract: path.join(handover, "gate.json") }), verifyBridge());
+  const r = await runTest(runVerifyContract({ cwd: dest, contract: path.join(handover, "gate.json") }), VerifyLive);
   assert.equal(r.contract.source, "disk");
   assert.equal(r.inherited?.path, "verify.yaml");
   assert.match(r.inherited?.sha256 ?? "", /^[0-9a-f]{64}$/);
   assert.equal(r.layers.find((l) => l.name === "services")!.violations.length, 1, "the repository's layers apply to the task");
   assert.deepEqual(r.rules.map((x) => [x.name, x.violations.length]), [["no print", 1], ["no TODO", 0]], "repository rules first, then the task's");
   assert.deepEqual(r.skipped, ["src/shop/services/tool.go"]);
-  assert.equal(runBridgeSync(runVerifyContract({ cwd: dest, base }), verifyBridge()).inherited, null, "the repository's own verify.yaml inherits nothing");
+  assert.equal((await runTest(runVerifyContract({ cwd: dest, base }), VerifyLive)).inherited, null, "the repository's own verify.yaml inherits nothing");
 });

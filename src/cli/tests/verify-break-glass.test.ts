@@ -12,7 +12,7 @@ import {
   writeBypassAnchor,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 
 /** MSN-0385: the gxt-bypass note is SSH-signed with the git signing key, so the fixture repository gets one. */
 function configureSshSigning(dest: string): void {
@@ -108,7 +108,7 @@ test("runVerify: missing gate prints Fix hint without stack", async () => {
   );
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;

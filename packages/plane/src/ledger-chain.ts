@@ -1,5 +1,5 @@
 // MSN-0446 (#400 S3.1a): the ledger ref and its commits over GitService. A failed or broken git run refuses with
-// GXT_LEDGER_CHAIN_BROKEN; unported callers reach these through runBridgeSync.
+// GXT_LEDGER_CHAIN_BROKEN.
 import path from "node:path";
 import { Effect } from "effect";
 import { LEDGER_REF } from "#core/constants.js";

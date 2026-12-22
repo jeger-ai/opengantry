@@ -1,3 +1,4 @@
+import { runTest } from "#core/testing/run-test.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
@@ -11,8 +12,6 @@ import { parseNpmLockfile } from "#core/dependency-graph.js";
 import { nodeTarProblem } from "#core/dependency-tarball.js";
 import { gitChildEnv } from "#git/git-env.js";
 import type { Effect } from "effect";
-import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { PlatformLive } from "#git/platform.js";
 import type { Platform } from "#git/services.js";
 import { isolatedNpm } from "#missions/npm-ci/npm.js";
@@ -106,18 +105,18 @@ export function npmTarball(manifest: Record<string, unknown>, files: Record<stri
 export const sri = (b: Buffer): string => `sha512-${createHash("sha512").update(b).digest("base64")}`;
 
 /** An Effect of the executor run on the sync platform (npm and git) or on the live one (a fetch needs it). */
-export const sync = <A, E>(effect: Effect.Effect<A, E, Platform>): A => runBridgeSync(effect, bridgePlatform());
-export const live = <A, E>(effect: Effect.Effect<A, E, Platform>): Promise<A> => runBridgePromise(effect, PlatformLive);
+export const sync = async <A, E>(effect: Effect.Effect<A, E, Platform>): Promise<A> => runTest(effect, PlatformLive);
+export const live = <A, E>(effect: Effect.Effect<A, E, Platform>): Promise<A> => runTest(effect, PlatformLive);
 
 let npmSeen: { version: string; tarProblem: string | null } | null = null;
 
 /** The npm the executor runs, resolved and run by the executor's own rule (`isolatedNpm`). */
-function executorNpm(): { version: string; tarProblem: string | null } {
+async function executorNpm(): Promise<{ version: string; tarProblem: string | null }> {
   if (npmSeen !== null) return npmSeen;
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "gantry-npm-version-"));
   try {
-    const npm = sync(isolatedNpm(work));
-    const v = sync(npm.version());
+    const npm = await sync(isolatedNpm(work));
+    const v = await sync(npm.version());
     assert.ok(npm.path !== null && v !== null, `no npm the executor would run (${String(npm.path)})`);
     npmSeen = { version: v, tarProblem: nodeTarProblem(npm.tarVersion()) };
     return npmSeen;
@@ -127,8 +126,8 @@ function executorNpm(): { version: string; tarProblem: string | null } {
 }
 
 /** The version of the npm the executor runs. */
-export function npmVersion(): string {
-  return executorNpm().version;
+export async function npmVersion(): Promise<string> {
+  return (await executorNpm()).version;
 }
 
 /**
@@ -136,13 +135,13 @@ export function npmVersion(): string {
  * Node 24.15.0 ships npm 11.12.1 with node-tar 7.5.11, which the tarball reader is not checked against, so on that
  * runtime every `gantry npm ci` that reaches the npm check holds with `npm_tar_unverified`, by design.
  */
-export function npmTarHold(): string | null {
-  return executorNpm().tarProblem;
+export async function npmTarHold(): Promise<string | null> {
+  return (await executorNpm()).tarProblem;
 }
 
 /** A different exact 11.x version than the one installed. */
-export function otherNpmVersion(): string {
-  const [, minor, patch] = npmVersion().split(".").map(Number);
+export async function otherNpmVersion(): Promise<string> {
+  const [, minor, patch] = (await npmVersion()).split(".").map(Number);
   return `11.${String(minor)}.${String((patch ?? 0) + 1)}`;
 }
 
@@ -220,7 +219,7 @@ export interface RepoOptions {
 }
 
 /** A repository whose base commit holds the policy (baseline = the base graph), the manifest and the lockfile. */
-export function makeRepo(root: string, o: RepoOptions): { dir: string; base: string } {
+export async function makeRepo(root: string, o: RepoOptions): Promise<{ dir: string; base: string }> {
   const dir = fs.mkdtempSync(path.join(root, "repo-"));
   git(dir, "init", "-q", "-b", "main");
   const lock = lockfile(o.registry, o.deps, o.pkgs, o.optional);
@@ -228,7 +227,7 @@ export function makeRepo(root: string, o: RepoOptions): { dir: string; base: str
   const g = parseNpmLockfile(lock, { manifest: man });
   assert.equal(g.status, "ok", g.status === "hold" ? g.detail : "");
   const baseline = g.status === "ok" ? g.graph.digest : null;
-  write(dir, "verify.yaml", policyYaml({ registry: o.registry, npmVersion: o.npmVersion ?? npmVersion(), baseline, lifecycle: o.lifecycle ?? "deny" }));
+  write(dir, "verify.yaml", policyYaml({ registry: o.registry, npmVersion: o.npmVersion ?? await npmVersion(), baseline, lifecycle: o.lifecycle ?? "deny" }));
   write(dir, "package.json", man);
   write(dir, "package-lock.json", lock);
   write(dir, ".gitignore", "node_modules/\n");

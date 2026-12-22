@@ -72,19 +72,8 @@ export async function captureConsoleAsync<T>(
   }
 }
 
-export function withPlannerEnv<T>(fn: () => T): T {
-  const prev = process.env[ENV_PLANNER_EMAILS];
-  process.env[ENV_PLANNER_EMAILS] = PLANNER_EMAIL;
-  try {
-    return fn();
-  } finally {
-    if (prev === undefined) delete process.env[ENV_PLANNER_EMAILS];
-    else process.env[ENV_PLANNER_EMAILS] = prev;
-  }
-}
-
-/** Async-safe variant — restores env only after the callback promise settles. */
-export async function withPlannerEnvAsync<T>(fn: () => T | Promise<T>): Promise<T> {
+/** Run fn with the fixture planner on the allowlist; the environment is restored once fn has settled. */
+export async function withPlannerEnv<T>(fn: () => T | Promise<T>): Promise<T> {
   const prev = process.env[ENV_PLANNER_EMAILS];
   process.env[ENV_PLANNER_EMAILS] = PLANNER_EMAIL;
   try {

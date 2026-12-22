@@ -8,8 +8,6 @@ import test from "node:test";
 import { canonicalJson } from "#core/canonical-json.js";
 import { runRecordDigest, type RunRecord } from "#core/run-record.js";
 import { verifyLedgerChain } from "#plane/ledger-chain.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { PlatformSyncLive } from "#git/platform.js";
 import { getRepoRoot } from "./test-git.js";
 import { runVerifyCore } from "../flows/verify-run.js";
 import { runLedgerAppend } from "../commands/ledger.js";
@@ -19,11 +17,11 @@ import {
   writeMiniGantryMission,
   writeMiniGantryRepo,
 } from "./test-fixtures.js";
-import { PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
+import { PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 import { writeLedgerEnabledConfig } from "./test-org-fixtures.js";
 
-function ledgerKinds(dest: string): string[] {
-  return runBridgeSync(verifyLedgerChain(dest), PlatformSyncLive).entries.map((e) => e.entry_kind);
+async function ledgerKinds(dest: string): Promise<string[]> {
+  return (await runTest(verifyLedgerChain(dest), PlatformLive)).entries.map((e) => e.entry_kind);
 }
 
 test("runVerifyCore: returns typed result without setting process.exitCode on success", async () => {
@@ -32,7 +30,7 @@ test("runVerifyCore: returns typed result without setting process.exitCode on su
   writeMiniGantryRepo(dest, ogRoot);
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
@@ -57,7 +55,7 @@ test("runVerifyCore: returns failure exit code for gate failure", async () => {
   writeMiniGantryMission(dest, "MSN-0999", "evidence A", `bash -lc "exit 1"`, "DONE", "m.yaml");
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
@@ -85,7 +83,7 @@ test("runVerifyCore: --fix with the ledger on appends one verify_findings entry 
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
 
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       const result = await runTest(runVerifyCore({
@@ -96,7 +94,7 @@ test("runVerifyCore: --fix with the ledger on appends one verify_findings entry 
       }), PlatformLive);
       assert.equal(result.ok, false);
       assert.equal(result.exitCode, 1);
-      assert.deepEqual(ledgerKinds(dest), ["verify_findings"]);
+      assert.deepEqual(await ledgerKinds(dest), ["verify_findings"]);
     } finally {
       process.chdir(prevCwd);
     }
@@ -114,7 +112,7 @@ test("verify --export: envelope 2.0 over the run record round-trips into ledger 
   const envelopePath = path.join(dest, "envelope.json");
   const prevCwd = process.cwd();
 
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       const noRecord = await runTest(runVerifyCore({ mission: missionRel, exportPath: "envelope.json" }), PlatformLive);
@@ -132,7 +130,7 @@ test("verify --export: envelope 2.0 over the run record round-trips into ledger 
       assert.equal(envelope.signature, undefined);
 
       await runCommand(runLedgerAppend({ fromEnvelope: envelopePath }));
-      const entries = runBridgeSync(verifyLedgerChain(dest), PlatformSyncLive).entries;
+      const entries = (await runTest(verifyLedgerChain(dest), PlatformLive)).entries;
       const passed = { verify_status: "passed", run_record_sha256: runRecordDigest(record) };
       assert.deepEqual(entries.map((e) => e.entry_kind), ["verify_findings", "receipt", "receipt", "receipt"]);
       for (const e of entries.slice(1)) {

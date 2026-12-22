@@ -1,6 +1,6 @@
 // MSN-0415 (#400 S1.4, ADR-0064 §4a): the service tags ported code depends on for git, files and child processes.
-// Two live layers implement them (packages/git/src/platform.ts): PlatformSyncLive while sync callers remain,
-// PlatformLive on platform-node-shared. Test layers live in packages/git/src/testing/. The errors are service
+// PlatformLive implements them on platform-node-shared (packages/git/src/platform.ts), CagePlatformLive the same with
+// files on node:fs. Test layers live in packages/git/src/testing/. The errors are service
 // failures, not refusals: the porting slice maps them to its GXT_* refusal (S2.1, S2.2).
 import type { Duplex } from "node:stream";
 import { Context, Data, type Effect, type Scope, type Stream } from "effect";
@@ -15,8 +15,6 @@ export class ProcBroken extends Data.TaggedError("ProcBroken")<{
   /** The errno code when the spawn itself failed (spawnScoped), such as ENOENT. */
   readonly code?: string;
 }> {}
-/** A streaming or long-lived child asked of PlatformSyncLive; raised as a defect (use runBridgePromise and PlatformLive). */
-export class SyncUnsupported extends Data.TaggedError("SyncUnsupported")<{ readonly operation: string }> {}
 /** git did not run to an exit code (the `broken` run of gitRunBytes, MSN-0389). */
 export class GitBroken extends Data.TaggedError("GitBroken")<{ readonly args: ReadonlyArray<string>; readonly message: string }> {}
 /** A git read that must succeed did not; `code` is the refusal code gitOutput was given (exit 2), if any. */
@@ -93,7 +91,7 @@ export interface ProcHandle {
  */
 export const EndsByInterrupt = Context.Reference<boolean>("@jeger-ai/opengantry/EndsByInterrupt", { defaultValue: () => false });
 
-/** Every child process. `stream` and `spawnScoped` exist on PlatformLive only; PlatformSyncLive dies with SyncUnsupported. */
+/** Every child process. */
 export class ProcService extends Context.Service<
   ProcService,
   {

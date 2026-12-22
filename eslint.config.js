@@ -72,7 +72,6 @@ const L1 = [
 /** Exempt from L1 as a whole; must equal the list in ADR-0064 (src/cli/tests/lint-refusal-swallow.test.ts). */
 export const REFUSAL_OK_FILES = [
   "src/cli/exit.ts",
-  "packages/core/src/run-bridge.ts",
   "packages/git/src/platform.ts",
   "packages/git/src/services.ts",
   "packages/git/src/git-service.ts",

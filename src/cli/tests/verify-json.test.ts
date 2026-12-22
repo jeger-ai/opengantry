@@ -1,7 +1,5 @@
 import { PlatformLive } from "#git/platform.js";
 import { runTest } from "#core/testing/run-test.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -17,7 +15,7 @@ import {
   writeMiniGantryMission,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync, runCommand } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 import type { VerifyFailedPayload } from "#missions/mission-verify/payload.js";
 
 function parseStdoutJson(stdout: string): Record<string, unknown> {
@@ -33,7 +31,7 @@ async function runVerifyJsonInRepo(
   extra: { executorLog?: string } = {},
 ): Promise<{ payload: Record<string, unknown>; stdout: string }> {
   const prevCwd = process.cwd();
-  return withPlannerEnvAsync(async () => {
+  return withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
@@ -157,11 +155,11 @@ test("runVerify --json gate failure matches handleVerify field subset", async ()
   writeMiniGantryMission(dest, "MSN-0999", "evidence A", `bash -lc "exit 1"`, "DONE", "m.yaml");
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       const mcp = (await runTest(handleVerify({ mission_file_path: ".gitagent/missions/m.yaml" }), PlatformLive)) as VerifyFailedPayload;
-      runBridgeSync(clearRemediationSnapshot(dest), bridgePlatform());
+      await runTest(clearRemediationSnapshot(dest), PlatformLive);
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
         await runCommand(runVerify({
@@ -191,7 +189,7 @@ test("runVerify --json --fix: rejects with GXT_INVALID_ARGUMENT", async () => {
   writeMiniGantryRepo(dest, ogRoot);
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
@@ -221,7 +219,7 @@ test("handleVerify: missing mission uses flat init failure envelope", async () =
   writeMiniGantryRepo(dest, ogRoot);
   gitInitCommit(dest, "chore: init", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       const result = (await runTest(handleVerify({ mission_file_path: ".gitagent/missions/missing.yaml" }), PlatformLive)) as VerifyFailedPayload;
@@ -267,7 +265,7 @@ test("runVerify --json: gate_adapter tsc populates line-level findings with a st
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
 
   const first = await runVerifyJsonInRepo(dest, ".gitagent/missions/m.yaml", { executorLog: "EXECUTOR_LOG.md" });
-  runBridgeSync(clearRemediationSnapshot(dest), bridgePlatform());
+  await runTest(clearRemediationSnapshot(dest), PlatformLive);
   const second = await runVerifyJsonInRepo(dest, ".gitagent/missions/m.yaml", { executorLog: "EXECUTOR_LOG.md" });
 
   assert.equal(first.payload.status, "failed");

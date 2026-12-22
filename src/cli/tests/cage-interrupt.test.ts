@@ -11,7 +11,6 @@ import { Effect, Fiber } from "effect";
 import { PlatformLive } from "#git/platform.js";
 import { getRepoRoot } from "./test-git.js";
 import { gitChildEnv } from "#git/git-env.js";
-import { runBridgePromise } from "#core/run-bridge.js";
 import { runCageEffect } from "#cage/cage-run.js";
 import { resolveCageJournalDirEffect } from "#cage/cage-journal.js";
 
@@ -116,7 +115,7 @@ test("cage interrupt: interrupting runCageEffect ends the tree, restores and lea
       yield* Fiber.interrupt(fiber);
       return tree;
     });
-    const tree = await runBridgePromise(run, PlatformLive);
+    const tree = await runTest(run, PlatformLive);
     await assertNothingLeft(dest, tmp, tree);
   } finally {
     if (previous === undefined) delete process.env.TMPDIR;

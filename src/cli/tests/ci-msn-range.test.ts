@@ -1,7 +1,5 @@
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -53,7 +51,7 @@ test("ci msn-range: fails on a .gitagent touch without an [MSN] subject, passes 
   assert.match(good.out, /MSN commit subjects OK/);
 });
 
-test("ci msn-range: accepts a Planner-signed gxt-bypass git note without an [MSN] subject; an unsigned v1 note no longer counts (MSN-0385)", { skip: spawnSync("ssh-keygen", ["-?"]).error ? "ssh-keygen not available" : false }, () => {
+test("ci msn-range: accepts a Planner-signed gxt-bypass git note without an [MSN] subject; an unsigned v1 note no longer counts (MSN-0385)", { skip: spawnSync("ssh-keygen", ["-?"]).error ? "ssh-keygen not available" : false }, async () => {
   const dest = repoWithManifest("og-ci-bypass-");
   // MSN-0385: the note is checked against the base commit's Planner keys.
   const key = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "og-ci-bypass-key-")), "planner");
@@ -66,7 +64,7 @@ test("ci msn-range: accepts a Planner-signed gxt-bypass git note without an [MSN
   const badSha = head(dest);
   assert.notEqual(cli(dest, ["ci", "msn-range", "--base", baseSha, "--head", badSha]).status, 0);
   // Before MSN-0385 this note passed: it proves nothing about the secret.
-  runBridgeSync(writeBypassGitNote(dest, badSha, { v: 1, reason: "emergency hotfix documented in note", ts: new Date().toISOString(), msn_id: "MSN-0999" }), bridgePlatform());
+  await runTest(writeBypassGitNote(dest, badSha, { v: 1, reason: "emergency hotfix documented in note", ts: new Date().toISOString(), msn_id: "MSN-0999" }), PlatformLive);
   const unsigned = cli(dest, ["ci", "msn-range", "--base", baseSha, "--head", badSha]);
   assert.notEqual(unsigned.status, 0, unsigned.out);
   assert.match(unsigned.out, /version 1, unsigned, which no longer counts/);
@@ -74,7 +72,7 @@ test("ci msn-range: accepts a Planner-signed gxt-bypass git note without an [MSN
   const msg = `${key}.msg`;
   fs.writeFileSync(msg, canonicalJson(body));
   assert.equal(spawnSync("ssh-keygen", ["-Y", "sign", "-f", key, "-n", "opengantry-break-glass", msg]).status, 0);
-  runBridgeSync(writeBypassGitNote(dest, badSha, { ...body, signature: fs.readFileSync(`${msg}.sig`, "utf8") }), bridgePlatform());
+  await runTest(writeBypassGitNote(dest, badSha, { ...body, signature: fs.readFileSync(`${msg}.sig`, "utf8") }), PlatformLive);
   const good = cli(dest, ["ci", "msn-range", "--base", baseSha, "--head", badSha]);
   assert.equal(good.status, 0, good.out);
 });

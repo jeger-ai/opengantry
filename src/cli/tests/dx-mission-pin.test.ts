@@ -1,8 +1,6 @@
 import { PlatformLive } from "#git/platform.js";
 import { runTest } from "#core/testing/run-test.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -33,7 +31,7 @@ test("resolveMissionArg: explicit flag wins over pin", async () => {
     "msn_id: MSN-0001\nskill_key: ui\ngate_command: echo OK\ntrace_rows: []\n",
     "utf8",
   );
-  runBridgeSync(pinMissionFile(root, path.join(root, missionRel)), bridgePlatform());
+  await runTest(pinMissionFile(root, path.join(root, missionRel)), PlatformLive);
   const resolved = await runTest(resolveMissionArgEffect(root, otherRel), PlatformLive);
   assert.equal(resolved.source, "flag");
   assert.equal(resolved.missionRel, otherRel);
@@ -41,7 +39,7 @@ test("resolveMissionArg: explicit flag wins over pin", async () => {
 
 test("resolveMissionArg: pin when flag omitted", async () => {
   const { root, missionRel } = setupRepo();
-  runBridgeSync(pinMissionFile(root, path.join(root, missionRel)), bridgePlatform());
+  await runTest(pinMissionFile(root, path.join(root, missionRel)), PlatformLive);
   const resolved = await runTest(resolveMissionArgEffect(root), PlatformLive);
   assert.equal(resolved.source, "pin");
   assert.equal(resolved.missionRel, missionRel);
@@ -55,15 +53,15 @@ test("resolveMissionArg: MISSION_REQUIRED when unset", async () => {
   );
 });
 
-test("pinMissionFile writes repo-relative path", () => {
+test("pinMissionFile writes repo-relative path", async () => {
   const { root, missionRel } = setupRepo();
-  runBridgeSync(pinMissionFile(root, path.join(root, missionRel)), bridgePlatform());
-  assert.equal(runBridgeSync(readActiveMissionPin(root), bridgePlatform()), missionRel);
+  await runTest(pinMissionFile(root, path.join(root, missionRel)), PlatformLive);
+  assert.equal(await runTest(readActiveMissionPin(root), PlatformLive), missionRel);
 });
 
 test("emitPinnedMissionBanner only for pin source", async () => {
   const { root, missionRel } = setupRepo();
   assert.equal((await runTest(resolveMissionArgEffect(root, missionRel), PlatformLive)).source, "flag");
-  runBridgeSync(pinMissionFile(root, path.join(root, missionRel)), bridgePlatform());
+  await runTest(pinMissionFile(root, path.join(root, missionRel)), PlatformLive);
   assert.equal((await runTest(resolveMissionArgEffect(root), PlatformLive)).source, "pin");
 });

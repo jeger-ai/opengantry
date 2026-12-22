@@ -1,8 +1,6 @@
 import type { Manifest } from "#core/manifest.js";
 import { PlatformLive } from "#git/platform.js";
 import { runTest } from "#core/testing/run-test.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -25,7 +23,7 @@ import { copyMissionSchema, gitCommit, gitInitCommit, writeManifest } from "./te
 const PLANNER = "planner@example.com";
 const EXECUTOR = "executor@example.com";
 
-function runInterrogationPhaseInTest(
+async function runInterrogationPhaseInTest(
   dest: string,
   manifest: Manifest,
   mission: ParsedMission,
@@ -33,7 +31,7 @@ function runInterrogationPhaseInTest(
   options: { requireInterrogation?: boolean },
   proofMsnId: string,
 ) {
-  return runBridgeSync(evaluateInterrogationPhase({
+  return await runTest(evaluateInterrogationPhase({
     root: dest,
     manifest,
     mission,
@@ -41,7 +39,7 @@ function runInterrogationPhaseInTest(
     options,
     proofMsnId,
     executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
-  }), bridgePlatform());
+  }), PlatformLive);
 }
 
 function sampleRow(operatorAnswer = "Operator approved for verify phase test.") {
@@ -149,9 +147,9 @@ trace_rows: []
 `,
     "utf8",
   );
-  const mission = runBridgeSync(parseMissionFile(dest, missionRel), bridgePlatform());
+  const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const outcome = runInterrogationPhaseInTest(dest, manifest, mission, missionRel, { requireInterrogation: true }, "MSN-0931");
+  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, { requireInterrogation: true }, "MSN-0931");
   assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_REQUIRED);
 });
 
@@ -165,9 +163,9 @@ test("evaluateInterrogationPhase: stub operator answer fails on legislative stub
   const missionRel = ".gitagent/missions/stub.yaml";
   const rows = [sampleRow("PENDING_OPERATOR_RESPONSE")];
   writeInterrogationMission(dest, "MSN-0932", missionRel, rows);
-  const mission = runBridgeSync(parseMissionFile(dest, missionRel), bridgePlatform());
+  const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const outcome = runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, "MSN-0932");
+  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, "MSN-0932");
   assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_STUB);
 });
 
@@ -193,15 +191,15 @@ test("evaluateInterrogationPhase: missing interrogation_sha256 fails closed", as
     rawPath: path.join(dest, missionRel),
   };
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const outcome = runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, "MSN-0933");
+  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, "MSN-0933");
   assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_MISMATCH);
 });
 
 test("path drift: mission file in stamp commit is excluded", async () => {
   const { dest, missionRel, msnId } = scaffoldDriftRepo();
-  const mission = runBridgeSync(parseMissionFile(dest, missionRel), bridgePlatform());
+  const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const outcome = runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
+  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
   assert.equal(outcome.failure, null);
 });
 
@@ -211,9 +209,9 @@ test("path drift: mission file edited in later executor commit fires", async () 
   const body = fs.readFileSync(missionAbs, "utf8");
   fs.writeFileSync(missionAbs, `${body}\n# executor edit\n`, "utf8");
   gitCommit(dest, `[${msnId}] executor self-edit`, EXECUTOR);
-  const mission = runBridgeSync(parseMissionFile(dest, missionRel), bridgePlatform());
+  const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const outcome = runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
+  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
   assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_PATH_DRIFT);
 });
 
@@ -226,9 +224,9 @@ test("path drift: spoofed planner commit with Tier-3 app path still fires", asyn
     `git -C "${dest}" commit -m "[${msnId}] spoof planner bundle" --author="Planner <${PLANNER}>"`,
     { stdio: "pipe" },
   );
-  const mission = runBridgeSync(parseMissionFile(dest, missionRel), bridgePlatform());
+  const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const outcome = runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
+  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
   assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_PATH_DRIFT);
 });
 

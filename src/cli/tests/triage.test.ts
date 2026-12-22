@@ -1,7 +1,5 @@
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -22,7 +20,7 @@ test("triage: risk_keyword triggers escalation", async () => {
     ["refactor"],
   );
   const m = await runTest(loadManifestEffect(dest), PlatformLive);
-  const r = runBridgeSync(triageIntent(dest, "refactor ui", m), bridgePlatform());
+  const r = await runTest(triageIntent(dest, "refactor ui", m), PlatformLive);
   assert.equal(r.action, "LEGISLATIVE_ESCALATION");
 });
 
@@ -34,7 +32,7 @@ test("triage: optional ADR hints when match_terms overlap intent", async () => {
   });
   writeFixtureAdr(dest, "ADR-TST-HINT", ["example"]);
   const m = await runTest(loadManifestEffect(dest), PlatformLive);
-  const r = runBridgeSync(triageIntent(dest, "ui tweak example widget", m), bridgePlatform());
+  const r = await runTest(triageIntent(dest, "ui tweak example widget", m), PlatformLive);
   assert.equal(r.action, "DIRECT_EXECUTION");
   assert.equal(r.confidence, 1);
   assert.ok(r.match_reasons.length > 0);

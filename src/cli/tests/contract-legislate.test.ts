@@ -1,7 +1,5 @@
 import { PlatformLive } from "#git/platform.js";
 import { runTest } from "#core/testing/run-test.js";
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -76,7 +74,7 @@ test("draft token v3: contract round-trips; v2 with contract is rejected", async
   await assert.rejects(async () => runTest(verifyDraftTokenEffect(dest, raw, { consume: false }), PlatformLive), DraftTokenRefused);
 });
 
-test("legislate --from-intent --yes writes contract + contract_sha256", () => {
+test("legislate --from-intent --yes writes contract + contract_sha256", async () => {
   const dest = scaffold();
   const answers = path.join(dest, "answers.json");
   fs.writeFileSync(answers, JSON.stringify(echoOkInterrogation().rows), "utf8");
@@ -101,7 +99,7 @@ test("legislate --from-intent --yes writes contract + contract_sha256", () => {
   assert.equal(r.status, 0, r.stderr + r.stdout);
   const files = fs.readdirSync(path.join(dest, ".gitagent", "missions")).filter((f) => f.endsWith(".yaml"));
   assert.equal(files.length, 1);
-  const mission = runBridgeSync(parseMissionFile(dest, `.gitagent/missions/${files[0]!}`), bridgePlatform());
+  const mission = await runTest(parseMissionFile(dest, `.gitagent/missions/${files[0]!}`), PlatformLive);
   assert.ok(mission.contract);
   assert.equal(mission.contractSha256, contractSha256(mission.contract!));
   assert.deepEqual(mission.contract?.tmvc_roots, ["src/ui/"]);
@@ -144,7 +142,7 @@ test("MCP propose + draft/execute forwards a hand-written contract", async () =>
     const executed = await runTest(handleExecuteLegislation(draft.draft_token), PlatformLive);
     assert.equal(executed.status, "pending_signature");
     if (executed.status !== "pending_signature") return;
-    const mission = runBridgeSync(parseMissionFile(dest, executed.mission_file_path), bridgePlatform());
+    const mission = await runTest(parseMissionFile(dest, executed.mission_file_path), PlatformLive);
     assert.deepEqual(mission.contract?.tmvc_roots, ["src/ui/"]);
     assert.deepEqual(mission.contract?.banned_imports, ["prisma"]);
     assert.equal(mission.contractSha256, contractSha256(mission.contract!));

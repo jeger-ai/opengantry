@@ -2,8 +2,6 @@ import { type RunningBroker, type ServeOptions, startBroker } from "#missions/ad
 import { PlatformLive } from "#git/platform.js";
 import { runTest } from "#core/testing/run-test.js";
 import { Exit, Scope } from "effect";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 /** Shared fixtures for the admission broker tests (issue #356 slice 3). */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -63,13 +61,13 @@ interface OpenBrokerOptions {
   maxTrackedAttempts?: number;
 }
 
-export function openBroker(root: string, policyFile: string, opts: OpenBrokerOptions = {}): OpenedBroker {
-  const journalFile = runBridgeSync(admissionJournalPath(root), bridgePlatform())!;
-  const { journal, records } = runBridgeSync(AdmissionJournalFile.open(journalFile, {
+export async function openBroker(root: string, policyFile: string, opts: OpenBrokerOptions = {}): Promise<OpenedBroker> {
+  const journalFile = (await runTest(admissionJournalPath(root), PlatformLive))!;
+  const { journal, records } = await runTest(AdmissionJournalFile.open(journalFile, {
     ...(opts.maxBytes === undefined ? {} : { maxBytes: opts.maxBytes }),
     ...(opts.denialMaxBytes === undefined ? {} : { denialMaxBytes: opts.denialMaxBytes }),
-  }), bridgePlatform());
-  const broker = runBridgeSync(AdmissionBroker.make({
+  }), PlatformLive);
+  const broker = await runTest(AdmissionBroker.make({
     root,
     host: HOST,
     policyFile,
@@ -81,7 +79,7 @@ export function openBroker(root: string, policyFile: string, opts: OpenBrokerOpt
     ...(opts.maxTrackedAttempts === undefined ? {} : { maxTrackedAttempts: opts.maxTrackedAttempts }),
     ...(opts.clock ? { clock: opts.clock } : {}),
     ...(opts.spawnTimeoutMs ? { spawnTimeoutMs: opts.spawnTimeoutMs } : {}),
-  }), bridgePlatform());
+  }), PlatformLive);
   return { broker, journal, journalFile };
 }
 

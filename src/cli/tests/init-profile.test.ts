@@ -1,5 +1,5 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -17,25 +17,25 @@ import { defaultInitProfile, shouldRunInteractiveWizard, type InitProfile } from
 import { canPromptInitOverwrite } from "../init/init-interactive.js";
 import type { IntegrationIdeKey } from "#missions/integration-compat.js";
 
-test("integration compat: all IDE keys have manifest entries and recipes", () => {
+test("integration compat: all IDE keys have manifest entries and recipes", async () => {
   const root = getRepoRoot();
   const templatesRoot = path.join(root, "templates");
-  const compat = runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform());
-  runBridgeSync(validateIntegrationCompat(compat), bridgePlatform());
-  runBridgeSync(recipeFilesExist(templatesRoot, compat), bridgePlatform());
+  const compat = await runTest(loadIntegrationCompat(templatesRoot), PlatformLive);
+  await runTest(validateIntegrationCompat(compat), PlatformLive);
+  await runTest(recipeFilesExist(templatesRoot, compat), PlatformLive);
   for (const key of INTEGRATION_IDE_KEYS) {
     assert.ok(compat.integrations[key], key);
     assert.ok(compat.integrations[key].bootstrap_mode, `${key} bootstrap_mode`);
   }
 });
 
-test("resolveAssetsFromProfile: default catalog covers all core managed paths", () => {
+test("resolveAssetsFromProfile: default catalog covers all core managed paths", async () => {
   const templatesRoot = path.join(getRepoRoot(), "templates");
-  const fromCatalog = runBridgeSync(resolveAssetsFromProfile(
+  const fromCatalog = (await runTest(resolveAssetsFromProfile(
     defaultInitProfile(),
-    runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform()),
+    await runTest(loadIntegrationCompat(templatesRoot), PlatformLive),
     templatesRoot,
-  ), bridgePlatform())
+  ), PlatformLive))
     .map((a) => a.targetPath)
     .sort();
   assert.ok(fromCatalog.includes(".github/workflows/gxt-validate.yml"));
@@ -46,26 +46,26 @@ test("resolveAssetsFromProfile: default catalog covers all core managed paths", 
   assert.ok(fromCatalog.length >= 20);
 });
 
-test("resolveAssetsFromProfile: claude-code only skips cursor assets", () => {
+test("resolveAssetsFromProfile: claude-code only skips cursor assets", async () => {
   const profile: InitProfile = {
     ...defaultInitProfile(),
     ides: ["claude-code"],
   };
   const templatesRoot = path.join(getRepoRoot(), "templates");
-  const assets = runBridgeSync(resolveAssetsFromProfile(profile, runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform()), templatesRoot), bridgePlatform());
+  const assets = await runTest(resolveAssetsFromProfile(profile, await runTest(loadIntegrationCompat(templatesRoot), PlatformLive), templatesRoot), PlatformLive);
   const targets = assets.map((a) => a.targetPath);
   assert.ok(targets.includes("CLAUDE.md"));
   assert.ok(!targets.some((t) => t.startsWith(".cursor/")));
 });
 
-test("composeIntegrationsDoc: includes selected IDE recipes and docs", () => {
+test("composeIntegrationsDoc: includes selected IDE recipes and docs", async () => {
   const root = getRepoRoot();
   const templatesRoot = path.join(root, "templates");
   const profile: InitProfile = {
     ...defaultInitProfile(),
     ides: ["cursor", "claude-code"] as IntegrationIdeKey[],
   };
-  const doc = runBridgeSync(composeIntegrationsDoc(profile, templatesRoot), bridgePlatform());
+  const doc = await runTest(composeIntegrationsDoc(profile, templatesRoot), PlatformLive);
   assert.match(doc, /### Cursor/);
   assert.match(doc, /### Claude Code/);
   assert.match(doc, /cursor\.com\/docs/);

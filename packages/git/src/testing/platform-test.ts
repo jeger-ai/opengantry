@@ -3,11 +3,9 @@
 // (packages/git/tests/platform-contract.test.ts).
 import { createHash } from "node:crypto";
 import { Effect, Layer, type Scope, Stream } from "effect";
-import { ClockSyncLive } from "../clock-sync.js";
-import { FsSyncLive } from "../fs-service.js";
 import { GitServiceLive } from "../git-service.js";
-import { makeProcSync, type SpawnSyncFn } from "../proc-service.js";
-import { FsFailed, FsService, Locked, NotFound, ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, type ProcResult, ProcService } from "../services.js";
+import { PlatformLive } from "../platform.js";
+import { FsFailed, FsService, Locked, NotFound, type Platform, ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, type ProcResult, ProcService } from "../services.js";
 
 /** What a scripted child does: exit with output, break, or run until killed. */
 export type ProcScript = (command: string, args: ReadonlyArray<string>, options: ProcOptions) => ProcResult | { readonly broken: string } | { readonly runsUntilKilled: true };
@@ -240,13 +238,30 @@ export function PlatformTest(script: ProcScript, files?: Map<string, string>, on
   return Layer.mergeAll(GitServiceLive.pipe(Layer.provideMerge(ProcTest(script, onKill))), FsTest(files));
 }
 
+type Run = ProcService["Service"]["run"];
+
 /**
- * PlatformSyncLive with its spawnSync replaced by `spawn` (MSN-0418): tests wrap the real spawnSync and rewrite what it
- * returns (status 0 with ENOBUFS, exit 128, a tiny maxBuffer), and setBridgePlatformForTests puts the layer under the
- * git.ts bridges. The ProcService code that judges the result is the live one. Every git call goes through it,
- * getRepoRoot's `rev-parse --show-toplevel` included, so a broad fault matcher also breaks repository-root lookups.
+ * PlatformLive with every `ProcService.run` going through `wrap` (MSN-0490): a test hands a call on to `live`, changes
+ * its options or answers itself. GitService is the live one over it, so every git call goes through `wrap`,
+ * `rev-parse --show-toplevel` included: a broad fault matcher also breaks repository-root lookups.
  */
-export function PlatformSyncWith(spawn: SpawnSyncFn) {
-  return Layer.mergeAll(GitServiceLive.pipe(Layer.provideMerge(Layer.succeed(ProcService, makeProcSync(spawn)))), FsSyncLive, ClockSyncLive);
+export function PlatformWith(wrap: (live: Run) => Run): Layer.Layer<Platform> {
+  const proc = Layer.effect(
+    ProcService,
+    Effect.map(ProcService, (live) => ProcService.of({ ...live, run: wrap(live.run) })),
+  );
+  // fresh: PlatformLive holds a GitServiceLive over the live ProcService, and one build shares a layer by reference.
+  return Layer.merge(PlatformLive, Layer.fresh(GitServiceLive).pipe(Layer.provideMerge(proc), Layer.provide(PlatformLive)));
 }
 
+/**
+ * PlatformLive, except for the runs `match` picks. They run for real, then: "fail" reports exit 128 with no output, as a
+ * git that refuses; `{ cut: n }` gives them a `maxBuffer` of n bytes, so the live layer itself meets the overflow.
+ */
+export function PlatformFaulty(match: (args: ReadonlyArray<string>) => boolean, fault: "fail" | { readonly cut: number }): Layer.Layer<Platform> {
+  const refused: ProcResult = { status: 128, stdout: new Uint8Array(), stderr: new TextEncoder().encode("fatal: injected failure\n") };
+  return PlatformWith((live) => (command, args, options) => {
+    if (!match(args)) return live(command, args, options);
+    return fault === "fail" ? Effect.as(live(command, args, options), refused) : live(command, args, { ...options, maxBuffer: fault.cut });
+  });
+}

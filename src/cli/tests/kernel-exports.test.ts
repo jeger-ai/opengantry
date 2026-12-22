@@ -7,7 +7,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 
 import { gitInitCommit, writeMiniGantryRepo } from "./test-fixtures.js";
-import { PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { PLANNER_EMAIL, withPlannerEnv } from "./test-shared.js";
 import * as kernel from "../kernel.js";
 import { evaluateScope, isPromoteClassFunctionId } from "../kernel.js";
 import type { Manifest } from "#core/manifest.js";
@@ -33,7 +33,7 @@ test("kernel: verifyMission and loadGovernanceBundle are Effects over KernelLive
   assert.equal(bundle.mission.msnId, "MSN-0999");
   assert.equal(evaluateScope({ ...bundle, repoRelPath: ".gitagent/foreman/x" }).ok, false);
 
-  const payload = await withPlannerEnvAsync(() =>
+  const payload = await withPlannerEnv(() =>
     Effect.runPromise(kernel.verifyMission({ repoRoot: dest, missionRelPath, options: { executorLog: "EXECUTOR_LOG.md" } }).pipe(Effect.provide(KernelLive))),
   );
   assert.equal(payload.status, "passed", JSON.stringify(payload));

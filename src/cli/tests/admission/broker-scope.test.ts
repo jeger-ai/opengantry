@@ -1,8 +1,5 @@
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { runBridgePromise } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
-import { runBridgeSync } from "#core/run-bridge.js";
 // MSN-0438 (#400 S2.6): the admission broker's socket lives in a Scope (A2.9, trust row "admission broker socket
 // peers": no listener or socket file survives the scope, and no request is served after close), on raw node:net in
 // packages/git/src/broker-socket-live.ts only (the cage bundles platform.ts), so nothing reachable from serve.ts loads ws, NodeSocket or NodeSocketServer (A2.10b).
@@ -63,7 +60,7 @@ test("close() leaves no socket file and no lock, and nothing is served after it"
 
 test("a startup refused after the socket directory was prepared leaves no socket and no lock", async () => {
   const opts = brokerOptions();
-  const journal = runBridgeSync(admissionJournalPath(opts.root), bridgePlatform())!;
+  const journal = (await runTest(admissionJournalPath(opts.root), PlatformLive))!;
   fs.mkdirSync(path.dirname(journal), { recursive: true });
   fs.writeFileSync(journal, "not a journal\n");
   await assert.rejects(runningBroker(opts), (e: unknown) => e instanceof BrokerSetupError && e.code === "journal" && e._tag === "TraceRefusal");
@@ -165,11 +162,11 @@ for (const cgroup of ["the host's cgroup", "no delegated cgroup"] as const) for 
       ? mock.method(fs, "readFileSync", ((file: fs.PathOrFileDescriptor, ...rest: unknown[]) => (file === "/proc/self/cgroup" ? "" : (read as (...a: unknown[]) => unknown)(file, ...rest))) as typeof fs.readFileSync)
       : null;
     const { root, outside } = brokerRepo();
-    const { broker } = openBroker(root, writePolicy(path.join(outside, "policy.json")));
+    const { broker } = await openBroker(root, writePolicy(path.join(outside, "policy.json")));
     try {
       const ready = path.join(root, "ready");
       const script = `sleep 30 >/dev/null 2>&1 & echo "$$ $!" > ready.tmp && mv ready.tmp ready; ${ending === "exits" ? "exit 0" : "wait"}`;
-      const running = runBridgePromise(broker.handle(spawnMessage(broker, root, ["/bin/sh", "-c", script])), PlatformLive);
+      const running = runTest(broker.handle(spawnMessage(broker, root, ["/bin/sh", "-c", script])), PlatformLive);
       for (let i = 0; i < 400 && !fs.existsSync(ready); i++) await new Promise((r) => setTimeout(r, 10));
       const [shell, sleeper] = fs.readFileSync(ready, "utf8").trim().split(" ").map(Number);
       if (ending === "is revoked") broker.revoke();

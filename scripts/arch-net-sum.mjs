@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { Effect } from "effect";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ARCH_MODULE = "dist/packages/missions/src/arch/target-architecture.js";
@@ -34,11 +35,12 @@ function extract(ref, dir) {
   execFileSync("tar", ["-xf", tar, "-C", dir], { stdio: ["ignore", "ignore", "pipe"] });
 }
 
-/** The arch module's Effects run over the sync bridge platform (MSN-0457). */
-const run = (m, effect) => m.bridge.runBridgeSync(effect, m.platform.bridgePlatform());
+/** The arch module's Effects run over the live platform, as in the bins. */
+const run = (m, effect) => Effect.runPromise(Effect.provide(effect, m.platform.PlatformLive));
 
-function countTree(m, spec, treeRoot) {
-  return run(m, m.arch.ratchetArchBaseline(spec, treeRoot, run(m, m.arch.walkPerimeterFiles(treeRoot, spec)), true)).layers;
+async function countTree(m, spec, treeRoot) {
+  const files = await run(m, m.arch.walkPerimeterFiles(treeRoot, spec));
+  return (await run(m, m.arch.ratchetArchBaseline(spec, treeRoot, files, true))).layers;
 }
 
 const ZERO = { files: 0, lines: 0, exports: 0 };
@@ -64,19 +66,18 @@ async function main(baseRef, tmp) {
   if (!fs.existsSync(path.join(ROOT, ARCH_MODULE))) throw new Error(`${ARCH_MODULE} missing: run npm run build first`);
   const m = {
     arch: await import("../dist/packages/missions/src/arch/target-architecture.js"),
-    bridge: await import("../dist/packages/core/src/run-bridge.js"),
-    platform: await import("../dist/packages/git/src/bridge-platform.js"),
+    platform: await import("../dist/packages/git/src/platform.js"),
   };
   const baseDir = path.join(tmp, "base");
   const headDir = path.join(tmp, "head");
   extract(baseRef, baseDir);
   extract("HEAD", headDir);
-  const spec = run(m, m.arch.loadTargetArchitecture(headDir));
+  const spec = await run(m, m.arch.loadTargetArchitecture(headDir));
   const baseline = JSON.parse(fs.readFileSync(path.join(headDir, "ARCH_BASELINE.json"), "utf8"));
   const layerIds = Object.keys(baseline.layers ?? {});
   if (layerIds.length === 0) throw new Error("ARCH_BASELINE.json at HEAD lists no layers");
-  const base = countTree(m, spec, baseDir);
-  const head = countTree(m, spec, headDir);
+  const base = await countTree(m, spec, baseDir);
+  const head = await countTree(m, spec, headDir);
   const summed = report(baseRef, git(["rev-parse", `${baseRef}^{commit}`]), git(["rev-parse", "HEAD"]), layerIds, base, head);
   if (summed > 0) {
     console.error(`arch-net-sum: summed production lines rose by ${summed} against ${baseRef} (G2: net <= 0)`);

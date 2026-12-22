@@ -2,8 +2,6 @@
  * MSN-0381 (issue #356, ADR-0063 Q10): the draft-token HMAC key lives in the per-user state dir, outside the repository.
  * The old attack read `.gitagent/foreman/DRAFT_TOKEN.key` and signed its own draft; that key is now refused.
  */
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
 import { EFFECT_IMPORTS } from "./test-shared.js";
 import { runTest } from "#core/testing/run-test.js";
 import test, { mock } from "node:test";
@@ -12,7 +10,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execSync, spawn } from "node:child_process";
+import { execSync, spawn, spawnSync } from "node:child_process";
 import { Effect, Fiber, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { PlatformLive } from "#git/platform.js";
@@ -153,6 +151,14 @@ test("draft token lock: an old lock is never taken over; it refuses with TOKEN_S
   });
 });
 
+/** node arguments of a process that consumes `token` and prints "ok" or the refusal's code. */
+function consumer(dest: string, token: string): string[] {
+  const script = `${EFFECT_IMPORTS}
+import { verifyDraftTokenEffect } from ${JSON.stringify(new URL("../../packages/missions/src/draft-token.js", import.meta.url).href)};
+try { await runTest(verifyDraftTokenEffect(process.argv[1], process.argv[2], { consume: true }), PlatformLive); console.log("ok"); } catch (e) { console.log(e.code ?? String(e)); }`;
+  return ["--input-type=module", "-e", script, dest, token];
+}
+
 /** Run `during` once, inside the next call's critical section (right when it reads the state file). */
 function insideCriticalSection(dir: string, during: () => void): { restore: () => void } {
   const real = fs.readFileSync.bind(fs) as (...a: unknown[]) => unknown;
@@ -172,22 +178,18 @@ test("draft token lock: a second consumer while the first holds the lock refuses
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-auth-lock-interleave-state-"));
   await withStateDir(dir, async () => {
     const token = await draft(dest);
-    let second: unknown = null;
+    let second = "";
+    // Another process, run to its end while this one is inside the lock.
     const hook = insideCriticalSection(dir, () => {
-      try {
-        // Synchronous on purpose: it must run while the first consumer holds the lock.
-        runBridgeSync(verifyDraftTokenEffect(dest, token, { consume: true }), bridgePlatform());
-        second = "ok";
-      } catch (e) {
-        second = e;
-      }
+      const r = spawnSync(process.execPath, consumer(dest, token), { encoding: "utf8" });
+      second = r.stdout.trim() || r.stderr;
     });
     try {
       assert.equal((await runTest(verifyDraftTokenEffect(dest, token, { consume: true }), PlatformLive)).msn_id, "MSN-0101", "the holder succeeds");
     } finally {
       hook.restore();
     }
-    assert.ok(code("TOKEN_STATE_LOCKED")(second), "the consumer that came in while the lock was held refused");
+    assert.equal(second, "TOKEN_STATE_LOCKED", "the consumer that came in while the lock was held refused");
     await assert.rejects(async () => runTest(verifyDraftTokenEffect(dest, token, { consume: true }), PlatformLive), code("TOKEN_REPLAYED"));
   });
 });
@@ -248,13 +250,9 @@ test("draft token lock: concurrent processes consuming one token produce exactly
   const dest = repo("og-auth-lock-procs-");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-auth-lock-procs-state-"));
   const token = await withStateDir(dir, async () => draft(dest));
-  const mod = new URL("../../packages/missions/src/draft-token.js", import.meta.url).href;
-  const script = `${EFFECT_IMPORTS}
-import { verifyDraftTokenEffect } from ${JSON.stringify(mod)};
-try { await runTest(verifyDraftTokenEffect(process.argv[1], process.argv[2], { consume: true }), PlatformLive); console.log("ok"); } catch (e) { console.log(e.code ?? String(e)); }`;
   const run = (): Promise<string> =>
     new Promise((resolve) => {
-      const child = spawn(process.execPath, ["--input-type=module", "-e", script, dest, token], { env: { ...process.env, GANTRY_STATE_DIR: dir }, stdio: ["ignore", "pipe", "inherit"] });
+      const child = spawn(process.execPath, consumer(dest, token), { env: { ...process.env, GANTRY_STATE_DIR: dir }, stdio: ["ignore", "pipe", "inherit"] });
       let out = "";
       child.stdout.on("data", (d: Buffer) => (out += d.toString()));
       child.on("close", () => resolve(out.trim()));

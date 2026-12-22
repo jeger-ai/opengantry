@@ -1,15 +1,15 @@
-// MSN-0415 (#400 S1.4): ProcService on both layers. The sync constructor runs spawnSync (run only); the async one runs
-// over effect's ChildProcessSpawner, which platform.ts provides from platform-node-shared. `run` and `stream` keep
-// spawnSync's behaviour: the child stays in this process's group (Ctrl-C reaches it) and input the child does not read
-// (EPIPE) breaks the run. `spawnScoped` children lead their own process group, as today's long-lived children do
-// (admission dispatch, the sandbox probe), so closing the scope kills the child and its descendants: SIGTERM, then
-// SIGKILL after FORCE_KILL_AFTER. MSN-0439 (S2.7): `spawnScoped` runs on node:child_process, because platform-node-shared
-// 4.1.5 cannot hand a child held fds or an argv0, and 4.2.1's spawner imports node:net, which the cage bundle must not.
-import { type ChildProcess as NodeChild, spawn, spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
+// MSN-0415 (#400 S1.4): ProcService over effect's ChildProcessSpawner, which platform.ts provides from
+// platform-node-shared. `run` and `stream` keep spawnSync's behaviour: the child stays in this process's group (Ctrl-C
+// reaches it) and input the child does not read (EPIPE) breaks the run. `spawnScoped` children lead their own process
+// group, as today's long-lived children do (admission dispatch, the sandbox probe), so closing the scope kills the child
+// and its descendants: SIGTERM, then SIGKILL after FORCE_KILL_AFTER. MSN-0439 (S2.7): `spawnScoped` runs on
+// node:child_process, because platform-node-shared 4.1.5 cannot hand a child held fds or an argv0, and 4.2.1's spawner
+// imports node:net, which the cage bundle must not.
+import { type ChildProcess as NodeChild, spawn } from "node:child_process";
 import type { Readable } from "node:stream";
 import { Effect, Exit, Fiber, Layer, type Scope, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { EndsByInterrupt, ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, ProcService, SyncUnsupported } from "./services.js";
+import { EndsByInterrupt, ProcBroken, type ProcChunk, type ProcHandle, type ProcOptions, ProcService } from "./services.js";
 
 export const DEFAULT_MAX_BUFFER = 32 * 1024 * 1024;
 /** How long a child may ignore SIGTERM before it gets SIGKILL (scope close and ProcHandle.kill). */
@@ -17,47 +17,9 @@ export const FORCE_KILL_AFTER = "3 seconds";
 
 const described = (command: string, args: ReadonlyArray<string>): string => [command, ...args].join(" ");
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-const text = (b: Uint8Array | Buffer | string | null | undefined): string => (b == null ? "" : typeof b === "string" ? b : Buffer.from(b).toString("utf8"));
 // A view over the same memory, not a copy: git output can be tens of MB (MSN-0418 review).
 const bytes = (b: Uint8Array | Buffer | string | null | undefined): Uint8Array =>
   b == null ? new Uint8Array() : typeof b === "string" ? new TextEncoder().encode(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
-
-/** The spawnSync ProcService uses; tests give a wrapper that rewrites what it returns (MSN-0389 faults). */
-export type SpawnSyncFn = (command: string, args: string[], options: SpawnSyncOptions) => SpawnSyncReturns<Buffer | string>;
-
-/**
- * spawnSync: a run is broken when spawnSync throws or reports an error (ENOENT, ENOBUFS, EPIPE) or a signal (MSN-0389).
- * `spawn` is spawnSync unless a test layer passes a wrapper (packages/git/src/testing/platform-test.ts).
- */
-export function makeProcSync(spawn: SpawnSyncFn = spawnSync): ProcService["Service"] {
-  const unsupported = (operation: string) => new SyncUnsupported({ operation });
-  return {
-    run: (command, args, options = {}) =>
-      Effect.suspend(() => {
-        const what = described(command, args);
-        let r: SpawnSyncReturns<Buffer | string>;
-        try {
-          r = spawn(command, [...args], {
-            cwd: options.cwd,
-            env: options.env,
-            maxBuffer: options.maxBuffer ?? DEFAULT_MAX_BUFFER,
-            ...(options.input !== undefined ? { input: options.input } : {}),
-            ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
-          });
-        } catch (e) {
-          return Effect.fail(new ProcBroken({ command: what, message: messageOf(e), stderr: "" }));
-        }
-        const broken = r.error ? r.error.message : r.signal ? `${command} killed by ${r.signal}` : r.status === null ? "no exit status" : null;
-        const code = (r.error as NodeJS.ErrnoException | undefined)?.code;
-        if (broken !== null || r.status === null) {
-          return Effect.fail(new ProcBroken({ command: what, message: broken ?? "no exit status", stderr: text(r.stderr), ...(r.signal ? { signal: r.signal } : {}), ...(code ? { code } : {}) }));
-        }
-        return Effect.succeed({ status: r.status, stdout: bytes(r.stdout), stderr: bytes(r.stderr) });
-      }),
-    stream: () => Stream.die(unsupported("ProcService.stream")),
-    spawnScoped: () => Effect.die(unsupported("ProcService.spawnScoped")),
-  };
-}
 
 function command(cmd: string, args: ReadonlyArray<string>, options: ProcOptions): ChildProcess.Command {
   return ChildProcess.make(cmd, [...args], {
@@ -223,5 +185,3 @@ export const ProcAsyncLive = Layer.effect(
     });
   }),
 );
-
-export const ProcSyncLive = Layer.succeed(ProcService, makeProcSync());
