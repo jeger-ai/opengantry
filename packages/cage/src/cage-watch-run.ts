@@ -205,6 +205,7 @@ function watchWithPlan(opts: CageWatchRunOptions, input: CageWatchInput, w: Watc
   return Effect.gen(function* () {
     const { root, plan, baseline, journal } = w;
     const log = yield* openCageSessionLogEffect();
+    const clock = yield* Effect.clockWith(Effect.succeed);
     const timeoutS = opts.decisionTimeoutS ?? CAGE_DEFAULT_DECISION_TIMEOUT_S;
     const say = opts.say ?? ((line: string) => process.stderr.write(`${line}\r\n`));
     // Answers, notifiers and ticks run in this set and one at a time, as the single-threaded loop ran them.
@@ -219,7 +220,7 @@ function watchWithPlan(opts: CageWatchRunOptions, input: CageWatchInput, w: Watc
       decisionTimeoutMs: timeoutS * 1000,
       log,
       journal,
-      now: Date.now,
+      now: () => clock.currentTimeMillisUnsafe(),
       say,
       notify: notifier(opts.notify, (alert) => void run(Effect.scoped(desktopNotify(alert)))),
       bell: opts.bell ?? (() => process.stderr.write(BELL)),

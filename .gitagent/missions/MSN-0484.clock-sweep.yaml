@@ -1,0 +1,240 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0484]. Executor must not run until the [MSN-0484] legislation commit + pin.
+#
+# Legislated intent: S5.8 of issue 400 (spec v5.3 phase 5): the clock sweep, for every clock read (owner decision).
+#
+# Owner request (2026-12-22). No trace rows: the evidence is .gitagent/runs/MSN-0484.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0484
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No ingestion, envelope or CI contract change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S5.8 bullet: every clock
+      read and timer in production source goes through the Effect Clock, held by
+      the extended A2.5 test with three named exceptions (the sandbox canaries,
+      the broker's default clock and the sync platform's sleep, which goes in
+      S6.3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: af806fdc2c5c
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0484.clock-sweep.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0484.json, packages/cage/src/cage-watch-run.ts,
+      packages/cage/src/cage-watch.ts, packages/core/tests/clock.test.ts,
+      packages/missions/src/admission/broker-state.ts,
+      packages/missions/src/admission/broker.ts,
+      packages/missions/src/admission/client.ts,
+      packages/missions/src/admission/serve.ts,
+      packages/missions/src/draft-token.ts, scripts/effect-inventory.sh,
+      src/cli/commands/admission.ts, src/cli/commands/cage.ts,
+      src/cli/tests/authority-draft-token.test.ts. Changed:
+      packages/missions/src/draft-token.ts (createDraftTokenEffect and
+      verifyDraftTokenEffect over GitService and Clock; the sync names are
+      bridges), admission/client.ts (the answer limit), admission/serve.ts
+      (connection deadlines on the clock of the broker scope),
+      admission/broker-state.ts and broker.ts (malformed takes the time as an
+      input), packages/cage/src/cage-watch.ts and src/cli/commands/cage.ts
+      (nowIso), packages/cage/src/cage-watch-run.ts (the decision deadline on
+      the Effect clock), src/cli/commands/admission.ts (the probe launcher),
+      scripts/effect-inventory.sh (the canary scripts left out of the row);
+      tests: packages/core/tests/clock.test.ts (every package and src/cli, with
+      named exceptions) and authority-draft-token.test.ts (expiry and lock wait
+      under TestClock); ADR-0064 gains the S5.8 bullet; ARCH_BASELINE.json. Not
+      changed: the lock protocol and file handling of the draft-token state,
+      limits, messages, codes, every golden, the public API."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: bbbb95bd011b
+    kind: adr_conflict
+    question: Intent may relate to ADR-0063. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0063 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The broker keeps its limits, refusals,
+      messages and journal; only the source of its timers changes, and no
+      capability level changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0063
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: >-
+      substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0484.clock-sweep.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0484.json, packages/cage/src/cage-watch-run.ts,
+      packages/cage/src/cage-watch.ts, packages/core/tests/clock.test.ts,
+      packages/missions/src/admission/broker-state.ts,
+      packages/missions/src/admission/broker.ts,
+      packages/missions/src/admission/client.ts,
+      packages/missions/src/admission/serve.ts,
+      packages/missions/src/draft-token.ts, scripts/effect-inventory.sh,
+      src/cli/commands/admission.ts, src/cli/commands/cage.ts,
+      src/cli/tests/authority-draft-token.test.ts. Changed:
+      packages/missions/src/draft-token.ts (createDraftTokenEffect and
+      verifyDraftTokenEffect over GitService and Clock; the sync names are
+      bridges), admission/client.ts (the answer limit), admission/serve.ts
+      (connection deadlines on the clock of the broker scope),
+      admission/broker-state.ts and broker.ts (malformed takes the time as an
+      input), packages/cage/src/cage-watch.ts and src/cli/commands/cage.ts
+      (nowIso), packages/cage/src/cage-watch-run.ts (the decision deadline on
+      the Effect clock), src/cli/commands/admission.ts (the probe launcher),
+      scripts/effect-inventory.sh (the canary scripts left out of the row);
+      tests: packages/core/tests/clock.test.ts (every package and src/cli, with
+      named exceptions) and authority-draft-token.test.ts (expiry and lock wait
+      under TestClock); ADR-0064 gains the S5.8 bullet; ARCH_BASELINE.json. Not
+      changed: the lock protocol and file handling of the draft-token state,
+      limits, messages, codes, every golden, the public API. Owner decisions
+      (2026-12-22, approved in chat): (1) the sweep covers all clock reads, not
+      only the inventory row, with the A2.5 test extended to every package and
+      src/cli; named exceptions are the sandbox canary scripts, the broker's
+      replaceable default clock and the sync platform's own sleep; (2) the S5.8
+      draft as shown: draft tokens on Effect with the lock and file handling
+      unchanged, admission timeouts on the Effect clock, canary scripts left out
+      of the inventory row; (3) order: S6.1, S6.2, then S5.8 and S5.9. No trace
+      rows: the evidence is .gitagent/runs/MSN-0484.json written by gantry
+      verify --record (RULES §3).
+       ADR stamp (2026-12-22, approved in chat): ADR-0063 accept unchanged, ADR-0037 not applicable, ADR-0064 accept and amend, the third clock-test exception (clock-sync.ts, until S6.3) and the arch baseline raise (missions +51 lines and +2 exports, command +4, cage +2 lines).
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: d83f4d240bf7
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0484.clock-sweep.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0484.json, packages/cage/src/cage-watch-run.ts,
+      packages/cage/src/cage-watch.ts, packages/core/tests/clock.test.ts,
+      packages/missions/src/admission/broker-state.ts,
+      packages/missions/src/admission/broker.ts,
+      packages/missions/src/admission/client.ts,
+      packages/missions/src/admission/serve.ts,
+      packages/missions/src/draft-token.ts, scripts/effect-inventory.sh,
+      src/cli/commands/admission.ts, src/cli/commands/cage.ts,
+      src/cli/tests/authority-draft-token.test.ts. Changed:
+      packages/missions/src/draft-token.ts (createDraftTokenEffect and
+      verifyDraftTokenEffect over GitService and Clock; the sync names are
+      bridges), admission/client.ts (the answer limit), admission/serve.ts
+      (connection deadlines on the clock of the broker scope),
+      admission/broker-state.ts and broker.ts (malformed takes the time as an
+      input), packages/cage/src/cage-watch.ts and src/cli/commands/cage.ts
+      (nowIso), packages/cage/src/cage-watch-run.ts (the decision deadline on
+      the Effect clock), src/cli/commands/admission.ts (the probe launcher),
+      scripts/effect-inventory.sh (the canary scripts left out of the row);
+      tests: packages/core/tests/clock.test.ts (every package and src/cli, with
+      named exceptions) and authority-draft-token.test.ts (expiry and lock wait
+      under TestClock); ADR-0064 gains the S5.8 bullet; ARCH_BASELINE.json. Not
+      changed: the lock protocol and file handling of the draft-token state,
+      limits, messages, codes, every golden, the public API."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 95f3290d588f12080cb1e4e5ca886bad547bbaafadb40d8137ac8f6677e4e0e6
+declared_paths:
+  - .gitagent/missions/MSN-0484.clock-sweep.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0484.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - packages/cage/src/cage-watch-run.ts
+  - packages/cage/src/cage-watch.ts
+  - packages/core/tests/clock.test.ts
+  - packages/missions/src/admission/broker-state.ts
+  - packages/missions/src/admission/broker.ts
+  - packages/missions/src/admission/client.ts
+  - packages/missions/src/admission/serve.ts
+  - packages/missions/src/draft-token.ts
+  - scripts/effect-inventory.sh
+  - src/cli/commands/admission.ts
+  - src/cli/commands/cage.ts
+  - src/cli/tests/authority-draft-token.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0484.clock-sweep.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0484.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - packages/cage/src/cage-watch-run.ts
+    - packages/cage/src/cage-watch.ts
+    - packages/core/tests/clock.test.ts
+    - packages/missions/src/admission/broker-state.ts
+    - packages/missions/src/admission/broker.ts
+    - packages/missions/src/admission/client.ts
+    - packages/missions/src/admission/serve.ts
+    - packages/missions/src/draft-token.ts
+    - scripts/effect-inventory.sh
+    - src/cli/commands/admission.ts
+    - src/cli/commands/cage.ts
+    - src/cli/tests/authority-draft-token.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 2c3d6d58f98871841ee0202e30f1b74c1bb93b229e2850254934232209394311

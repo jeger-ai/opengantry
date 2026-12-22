@@ -9,7 +9,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execSync, spawn } from "node:child_process";
-import { createDraftToken, verifyDraftToken, DraftTokenRefused } from "#missions/draft-token.js";
+import { Effect, Fiber, Layer } from "effect";
+import { TestClock } from "effect/testing";
+import { PlatformLive } from "#git/platform.js";
+import { createDraftToken, createDraftTokenEffect, verifyDraftToken, verifyDraftTokenEffect, DraftTokenRefused } from "#missions/draft-token.js";
 import { canonicalJson } from "#core/canonical-json.js";
 import { emptyDraftTokenInterrogationFields } from "./test-fixtures.js";
 
@@ -282,4 +285,57 @@ test("draft token lock: a live lock held by another owner refuses with TOKEN_STA
     assert.throws(() => draft(dest), code("TOKEN_STATE_LOCKED"));
     assert.equal(fs.readFileSync(lock, "utf8"), owner("alive"), "a live lock is never removed");
   });
+});
+
+// MSN-0484 (#400 S5.8): the token's life and the lock wait run on effect's Clock, so TestClock drives them.
+const onTestClock = <A, E>(effect: Effect.Effect<A, E, Layer.Success<typeof PlatformLive>>): Promise<A> =>
+  Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(PlatformLive, TestClock.layer()))));
+
+test("draft token: under TestClock a token verifies to its last second and is refused one second later", async () => {
+  const dest = repo("og-auth-clock-");
+  const life = Effect.gen(function* () {
+    yield* TestClock.setTime(Date.UTC(2026, 11, 22, 9, 0, 0, 900));
+    const created = yield* createDraftTokenEffect(dest, { title: "t", msn_id: "MSN-0101", skill_key: "gantry", gate_command: "npm test", ...emptyDraftTokenInterrogationFields(), ttlSeconds: 120 });
+    yield* TestClock.setTime(created.payload.exp * 1000 + 999);
+    const last = yield* verifyDraftTokenEffect(dest, created.draft_token, { consume: false });
+    yield* TestClock.setTime((created.payload.exp + 1) * 1000);
+    const expired = yield* Effect.flip(verifyDraftTokenEffect(dest, created.draft_token, { consume: true }));
+    return { created, last, expired };
+  });
+  const { created, last, expired } = await onTestClock(life);
+  assert.deepEqual([created.payload.iat, created.expires_at], [Date.UTC(2026, 11, 22, 9) / 1000, "2026-12-22T09:02:00.000Z"]);
+  assert.equal(last.msn_id, "MSN-0101");
+  assert.equal(expired.code, "TOKEN_EXPIRED");
+});
+
+test("draft token: a held lock is waited for on the Clock and refused after 2 s; an interrupted wait leaves the holder's lock alone", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-auth-lock-clock-state-"));
+  const previous = process.env.GANTRY_STATE_DIR;
+  process.env.GANTRY_STATE_DIR = dir;
+  try {
+    const dest = repo("og-auth-lock-clock-");
+    const token = draft(dest);
+    const lock = `${stateFileIn(dir)}.lock`;
+    fs.writeFileSync(lock, "someone else\n");
+    const waits = Effect.gen(function* () {
+      const refused = yield* Effect.forkChild(Effect.flip(verifyDraftTokenEffect(dest, token, { consume: true })));
+      yield* TestClock.adjust("1900 millis");
+      const early = refused.pollUnsafe();
+      yield* TestClock.adjust("200 millis");
+      const late = yield* Fiber.join(refused);
+      const interrupted = yield* Effect.forkChild(verifyDraftTokenEffect(dest, token, { consume: true }));
+      yield* TestClock.adjust("100 millis");
+      yield* Fiber.interrupt(interrupted);
+      return { early, late };
+    });
+    const { early, late } = await onTestClock(waits);
+    assert.equal(early, undefined, "still waiting before the limit");
+    assert.equal(late.code, "TOKEN_STATE_LOCKED");
+    assert.equal(fs.readFileSync(lock, "utf8"), "someone else\n");
+    fs.rmSync(lock);
+    assert.equal(verifyDraftToken(dest, token, { consume: true }).msn_id, "MSN-0101", "nothing was consumed while the lock was held");
+  } finally {
+    if (previous === undefined) delete process.env.GANTRY_STATE_DIR;
+    else process.env.GANTRY_STATE_DIR = previous;
+  }
 });

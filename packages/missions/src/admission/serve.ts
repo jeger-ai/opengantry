@@ -23,7 +23,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
-import { Effect, Exit, Layer, Schema, Scope } from "effect";
+import { type Context, Effect, Exit, Layer, Schema, Scope } from "effect";
 import { ADMISSION_HARNESSES, ADMISSION_PLATFORMS, ADMISSION_SCHEMA_IDS, type AdmissionHarness, type AdmissionPlatform, type AdmissionReceipt } from "#core/schemas/admission-schema.js";
 import { GANTRY_STATE_HOME_REL } from "#core/secret-paths.js";
 import { AdmissionBroker, denialBudgetResponse, malformed, policyFileProblem, tooManyConnectionsResponse, type BrokerConfig, type BrokerResponse } from "./broker.js";
@@ -31,6 +31,7 @@ import { recoverDescendantScopes } from "./dispatch.js";
 import { AdmissionInputSummary, type InputRefusalKind } from "./input-summary.js";
 import { AdmissionJournalFile, admissionJournalPath } from "./journal-file.js";
 import { admissionDigest } from "#core/admission.js";
+import { nowIso } from "#core/clock.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
@@ -393,6 +394,20 @@ function parseMessage(line: Buffer): unknown {
   }
 }
 
+/** The broker's clock for the socket callbacks (MSN-0484): the time now, and a deadline that runs `act` unless cancelled. */
+interface ConnectionClock {
+  now: () => string;
+  after: (ms: number, act: () => void) => () => void;
+}
+
+const connectionClock = (services: Context.Context<never>): ConnectionClock => ({
+  now: () => Effect.runSyncWith(services)(nowIso),
+  after: (ms, act) => {
+    const fiber = Effect.runForkWith(services)(Effect.andThen(Effect.sleep(ms), Effect.sync(act)));
+    return () => fiber.interruptUnsafe();
+  },
+});
+
 /**
  * Serve one connection: read one message within the bound, answer once, close. Never throws into the server.
  *
@@ -401,24 +416,20 @@ function parseMessage(line: Buffer): unknown {
  * in `summary`. Once it starts, the deadline is off and every further byte is read and dropped: the only answer is the
  * broker's own, however long the dispatch takes. After the answer the connection gets another deadline to go away.
  */
-function serveConnection(socket: Duplex, broker: AdmissionBroker, host: BrokerConfig["host"], summary: AdmissionInputSummary, timeoutMs: number): void {
+function serveConnection(socket: Duplex, broker: AdmissionBroker, host: BrokerConfig["host"], summary: AdmissionInputSummary, timeoutMs: number, clock: ConnectionClock): void {
   const reader = new BrokerMessageReader(BROKER_MAX_MESSAGE_BYTES);
   let answered = false;
   // Set before the broker is called: a message is handled once, whether its newline or the end arrives first.
   let started = false;
-  let deadline: NodeJS.Timeout | null = null;
-  const clearDeadline = (): void => {
-    if (deadline !== null) clearTimeout(deadline);
-    deadline = null;
-  };
+  let clearDeadline = (): void => {};
   socket.on("error", () => socket.destroy());
-  socket.on("close", clearDeadline);
+  socket.on("close", () => clearDeadline());
   /** Answer once; the connection is dropped after the answer is flushed (`close`), or when the client lingers. */
   const answer = (response: BrokerResponse, close = false): void => {
     if (answered) return;
     answered = true;
     clearDeadline();
-    deadline = setTimeout(() => socket.destroy(), timeoutMs);
+    clearDeadline = clock.after(timeoutMs, () => socket.destroy());
     socket.end(`${JSON.stringify(response)}\n`, () => {
       if (close) socket.destroy();
     });
@@ -432,18 +443,17 @@ function serveConnection(socket: Duplex, broker: AdmissionBroker, host: BrokerCo
     refuse("denial_budget_exhausted", denialBudgetResponse());
     return;
   }
-  deadline = setTimeout(() => {
-    deadline = null;
-    if (!started && !answered) refuse("timed_out", malformed("timed out waiting for a complete message", host));
-  }, timeoutMs);
+  clearDeadline = clock.after(timeoutMs, () => {
+    if (!started && !answered) refuse("timed_out", malformed("timed out waiting for a complete message", host, clock.now()));
+  });
   const start = (step: ReaderStep): void => {
     if (answered || started) return;
     if (step.kind === "more") return;
-    if (step.kind === "oversized") return refuse("oversized", malformed(`the message exceeds ${BROKER_MAX_MESSAGE_BYTES} bytes`, host));
+    if (step.kind === "oversized") return refuse("oversized", malformed(`the message exceeds ${BROKER_MAX_MESSAGE_BYTES} bytes`, host, clock.now()));
     started = true;
     clearDeadline();
     const message = parseMessage(step.line);
-    if (typeof message === "symbol") return refuse("malformed", malformed("the message is not JSON", host));
+    if (typeof message === "symbol") return refuse("malformed", malformed("the message is not JSON", host, clock.now()));
     runBridgePromise(broker.handle(message), PlatformLive).then(
       (response) => {
         // Malformed input has no ids and no receipt: counted here, never journaled.
@@ -451,7 +461,7 @@ function serveConnection(socket: Duplex, broker: AdmissionBroker, host: BrokerCo
         if (response.refusal === "denial_budget_exhausted") runBridgeSync(summary.note("denial_budget_exhausted"), bridgePlatform());
         answer(response);
       },
-      (err: unknown) => answer(malformed(`internal error: ${err instanceof Error ? err.message : String(err)}`, host)),
+      (err: unknown) => answer(malformed(`internal error: ${err instanceof Error ? err.message : String(err)}`, host, clock.now())),
     );
   };
   socket.on("data", (chunk: Buffer) => {
@@ -463,12 +473,11 @@ function serveConnection(socket: Duplex, broker: AdmissionBroker, host: BrokerCo
 }
 
 /** Over the connection cap: a fixed refusal, counted, and the connection dropped once it is flushed. */
-function refuseConnection(socket: Duplex, summary: AdmissionInputSummary): void {
+function refuseConnection(socket: Duplex, summary: AdmissionInputSummary, clock: ConnectionClock): void {
   runBridgeSync(summary.note("connection_limit"), bridgePlatform());
   socket.on("error", () => socket.destroy());
   socket.resume();
-  const guard = setTimeout(() => socket.destroy(), 1000);
-  socket.on("close", () => clearTimeout(guard));
+  socket.on("close", clock.after(1000, () => socket.destroy()));
   socket.end(`${JSON.stringify(tooManyConnectionsResponse())}\n`, () => socket.destroy());
 }
 
@@ -523,12 +532,13 @@ const brokerScoped = (opts: ServeOptions) =>
     yield* Effect.addFinalizer(() => broker.drain());
     const timeoutMs = opts.connectionTimeoutMs ?? CONNECTION_TIMEOUT_MS;
     const maxConnections = opts.maxConnections ?? BROKER_MAX_CONNECTIONS;
+    const clock = connectionClock(yield* Effect.context<never>());
     let open = 0;
     yield* (yield* BrokerSocket).listen(plan.socket, (s) => {
-      if (open >= maxConnections) return refuseConnection(s, summary);
+      if (open >= maxConnections) return refuseConnection(s, summary, clock);
       open += 1;
       s.once("close", () => (open -= 1));
-      serveConnection(s, broker, plan.host, summary, timeoutMs);
+      serveConnection(s, broker, plan.host, summary, timeoutMs, clock);
     });
     yield* Effect.addFinalizer(() => Effect.sync(() => broker.beginShutdown()));
     return { broker, plan };

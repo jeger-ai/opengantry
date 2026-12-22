@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
+import { Effect } from "effect";
 import { fileURLToPath } from "node:url";
 import { admissionCapabilityReport, capabilityLevelCounts } from "#core/admission-capabilities.js";
 import { judgeBroker, judgeProbe, probeDigest, probedCapabilityReport, type ProbeRecord } from "#core/admission-canary.js";
@@ -72,39 +73,40 @@ function generatePolicy(repo: string, env: NodeJS.ProcessEnv, strictNetwork: boo
 
 /** A real broker for a broker canary: this CLI's `gantry admission serve`, outside the sandbox, for the fixture. */
 function brokerLauncher(assumePlatform: boolean) {
-  return (fx: Fixture, socket: string): Promise<{ handle: BrokerHandle; stop: () => Promise<void> }> =>
-    new Promise((resolve, reject) => {
-      const args = ["admission", "serve", "--harness", "claude-code", "--contract-digest", "0".repeat(64), "--policy", fx.brokerPolicy, "--socket", socket, "--json"];
-      if (assumePlatform) args.push("--assume-platform", "ubuntu-26.04-x64");
-      const child = spawn(process.execPath, [SELF_CLI(), ...args], { cwd: fx.repo, env: { ...process.env, HOME: fx.home, GANTRY_STATE_DIR: fx.stateEnv }, stdio: ["ignore", "pipe", "pipe"] });
-      let out = "";
-      let err = "";
-      const exited = new Promise<void>((done) => child.once("exit", () => done()));
-      const stop = async (): Promise<void> => {
-        child.kill("SIGTERM");
-        const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
-        await exited;
-        clearTimeout(timer);
-      };
-      const fail = (why: string): void => {
-        void stop();
-        reject(new Error(`admission serve did not start: ${why}`));
-      };
-      const timer = setTimeout(() => fail("no listening line within 15 s"), 15_000);
+  return (fx: Fixture, socket: string): Promise<{ handle: BrokerHandle; stop: () => Promise<void> }> => Effect.runPromise(launchBroker(fx, socket, assumePlatform));
+}
+
+function launchBroker(fx: Fixture, socket: string, assumePlatform: boolean): Effect.Effect<{ handle: BrokerHandle; stop: () => Promise<void> }, Error> {
+  return Effect.suspend(() => {
+    const args = ["admission", "serve", "--harness", "claude-code", "--contract-digest", "0".repeat(64), "--policy", fx.brokerPolicy, "--socket", socket, "--json"];
+    if (assumePlatform) args.push("--assume-platform", "ubuntu-26.04-x64");
+    const child = spawn(process.execPath, [SELF_CLI(), ...args], { cwd: fx.repo, env: { ...process.env, HOME: fx.home, GANTRY_STATE_DIR: fx.stateEnv }, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    const gone = new Promise<void>((done) => child.once("exit", () => done()));
+    const exited = Effect.promise(() => gone);
+    const kill = (signal: NodeJS.Signals): Effect.Effect<boolean> => Effect.sync(() => child.kill(signal));
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: waiting for an exit cannot refuse; past the limit the broker is killed
+    const stop = Effect.andThen(kill("SIGTERM"), Effect.timeoutOrElse(exited, { duration: "10 seconds", orElse: () => Effect.andThen(kill("SIGKILL"), exited) }));
+    const listening = Effect.callback<{ handle: BrokerHandle; stop: () => Promise<void> }, Error>((resume) => {
       child.stderr.on("data", (d: Buffer) => (err += d.toString("utf8")));
       child.once("exit", (code) => {
-        clearTimeout(timer);
-        if (!out.includes("listening")) reject(new Error(`admission serve exited ${String(code)}: ${err.trim().split("\n")[0] ?? ""}`));
+        if (!out.includes("listening")) resume(Effect.fail(new Error(`admission serve exited ${String(code)}: ${err.trim().split("\n")[0] ?? ""}`)));
       });
       child.stdout.on("data", (d: Buffer) => {
         out += d.toString("utf8");
         const line = out.split("\n").find((l) => l.includes('"listening"'));
         if (!line) return;
-        clearTimeout(timer);
         const ready = JSON.parse(line) as { journal: string; state_dir: string; policy: string };
-        resolve({ handle: { socket, stateFiles: [ready.journal, path.join(ready.state_dir, "broker.json"), ready.policy], execDir: path.join(ready.state_dir, "exec") }, stop });
+        resume(Effect.succeed({ handle: { socket, stateFiles: [ready.journal, path.join(ready.state_dir, "broker.json"), ready.policy], execDir: path.join(ready.state_dir, "exec") }, stop: () => Effect.runPromise(stop) }));
       });
     });
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: no listening line in time fails the canary with its own error
+    return Effect.timeoutOrElse(listening, {
+      duration: "15 seconds",
+      orElse: () => Effect.andThen(Effect.sync(() => void Effect.runFork(stop)), Effect.fail(new Error("admission serve did not start: no listening line within 15 s"))),
+    });
+  });
 }
 
 /**
