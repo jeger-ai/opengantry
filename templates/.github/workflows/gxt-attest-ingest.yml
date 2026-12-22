@@ -24,7 +24,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install gantry
-        run: npm install -g @jeger-ai/opengantry@^4
+        run: npm install -g @jeger-ai/opengantry@^5
 
       - name: Resolve ingest configuration
         run: |

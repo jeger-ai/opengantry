@@ -22,6 +22,7 @@
       ".githooks/post-checkout",
       ".githooks/pre-commit",
       ".githooks/pre-push",
+      ".github/workflows/gxt-validate.yml",
       "scripts/gxt-runtime-env.sh",
       "scripts/gxt-shell-agent.sh",
       "scripts/mcp-launcher.sh"
@@ -32,8 +33,7 @@
       ".cursor/mcp.json",
       ".cursor/rules/opengantry-gxt-substrate.mdc",
       ".cursor/skills/setup-opengantry/SKILL.md",
-      ".gitagent/planner/EXECUTOR_LOG.template.md",
-      ".github/workflows/gxt-validate.yml"
+      ".gitagent/planner/EXECUTOR_LOG.template.md"
     ],
     "legacy_warning": null,
     "file_changes": [
@@ -94,6 +94,14 @@
         "sha256_after": "<SHA256>"
       },
       {
+        "path": ".github/workflows/gxt-validate.yml",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      },
+      {
         "path": "scripts/gxt-runtime-env.sh",
         "action": "update",
         "bytes_before": "<N>",
@@ -119,7 +127,16 @@
       }
     ],
     "changes_by_category": {
-      "workflows": [],
+      "workflows": [
+        {
+          "path": ".github/workflows/gxt-validate.yml",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        }
+      ],
       "scripts": [
         {
           "path": "scripts/gxt-runtime-env.sh",

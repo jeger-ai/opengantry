@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 
@@ -101,4 +102,19 @@ test("ci template: every gantry invocation is a command in .gitagent/registry/co
 
 test("ci template: gxt-validate keeps the job names branch protection relies on", () => {
   assert.deepEqual(Object.keys(jobs("gxt-validate.yml")), ["pr_governance", "manifest", "msn_commits", "mission_verify"]);
+});
+
+test("ci template: every install takes the current major of gantry (A6.6)", () => {
+  const major = (JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as { version: string }).version.split(".")[0]!;
+  const installs = TEMPLATES.flatMap((file) => [...read(file).matchAll(/@jeger-ai\/opengantry@(\S+)/g)].map((m) => m[1]));
+  assert.deepEqual(installs, Array.from({ length: 4 }, () => `^${major}`));
+});
+
+test("pack check: a package.json without yaml among its runtime dependencies is refused (F18)", () => {
+  const check = (pkg: object) => spawnSync(process.execPath, [path.join(REPO_ROOT, "scripts", "lib", "runtime-deps.mjs"), "yaml"], { input: JSON.stringify(pkg), encoding: "utf8" });
+  assert.equal(check(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as object).status, 0);
+  const moved = check({ devDependencies: { yaml: "^2.6.1" } });
+  assert.equal(moved.status, 1);
+  assert.match(moved.stderr, /not a runtime dependency .*: yaml/);
+  assert.match(fs.readFileSync(path.join(REPO_ROOT, "scripts", "npm-pack-check.sh"), "utf8"), /package\/package\.json \| node scripts\/lib\/runtime-deps\.mjs yaml/, "npm-pack-check runs it on the tarball");
 });

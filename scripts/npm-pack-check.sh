@@ -29,6 +29,9 @@ if grep -qE 'package/dist/(cli|packages/[^/]+)/tests/' <<<"$listing"; then
   exit 1
 fi
 
+# gxt-attest-ingest.yml loads yaml from the installed package (F18), so it stays a runtime dependency.
+tar -xOzf "$TARBALL" package/package.json | node scripts/lib/runtime-deps.mjs yaml
+
 # Test layers live in packages/*/src/testing/ and never ship (ADR-0064, MSN-0415 A1.10).
 if grep -qE '/testing/' <<<"$listing"; then
   echo "npm-pack-check: unexpected testing/ files in tarball" >&2

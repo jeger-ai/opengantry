@@ -2,13 +2,19 @@ import { Effect } from "effect";
 import type { FsError, FsService } from "#git/services.js";
 import type { Manifest } from "#core/manifest.js";
 import type { TriageResult } from "#core/mission-types.js";
+import { patternCoversPath } from "#core/path-glob.js";
+import { isPathRiskGlob } from "./tmvc-path.js";
 import { collectOutOfScopeAdrHints } from "./out-of-scope-hint.js";
 
 function normalizeIntent(text: string): string {
   return text.toLowerCase();
 }
 
+/** The words of an intent that can be paths, without quotes, punctuation, emphasis or a line number around them. */
+const pathWords = (intentNorm: string): string[] => intentNorm.split(/[\s"'`()[\]{}<>,;*]+/).map((w) => w.replace(/[.:!?]+$/, "").replace(/(:\d+){1,2}$/, "")).filter((w) => w !== "");
+
 function intentReferencesPathRisk(intentNorm: string, riskPath: string): boolean {
+  if (isPathRiskGlob(riskPath)) return pathWords(intentNorm).some((word) => patternCoversPath(normalizeIntent(riskPath), word));
   const trimmed = riskPath.endsWith("/") ? riskPath.slice(0, -1) : riskPath;
   const needle = normalizeIntent(trimmed);
   return intentNorm.includes(needle) || intentNorm.includes(`${needle}/`);

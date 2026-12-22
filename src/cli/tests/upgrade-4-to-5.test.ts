@@ -91,6 +91,8 @@ async function assertUpgraded(repo: string): Promise<void> {
   assert.ok(plan.ok);
   assert.deepEqual(plan.writes.map((w) => path.relative(repo, w.absoluteTarget)), [], "every managed file is this version's");
   assert.ok(plan.unchanged.length > 5, "the check saw the managed files");
+  const installs = [...fs.readFileSync(path.join(repo, ".github/workflows/gxt-validate.yml"), "utf8").matchAll(/@jeger-ai\/opengantry@(\S+)/g)].map((m) => m[1]);
+  assert.deepEqual(installs, ["^5", "^5", "^5"], "CI installs the new major");
   const hooks = fs.readdirSync(path.join(repo, ".githooks"));
   assert.deepEqual(hooks.sort(), ["post-checkout", "pre-commit", "pre-push"]);
   for (const h of hooks) assert.ok(fs.statSync(path.join(repo, ".githooks", h)).mode & 0o100, `${h} is executable`);

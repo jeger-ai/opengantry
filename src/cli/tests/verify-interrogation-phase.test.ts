@@ -215,6 +215,18 @@ test("path drift: mission file edited in later executor commit fires", async () 
   assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_PATH_DRIFT);
 });
 
+test("path drift: an undeclared file under a Tier-3 glob fires, at any depth (MSN-0492)", async () => {
+  const { dest, missionRel, msnId } = scaffoldDriftRepo();
+  fs.mkdirSync(path.join(dest, "tests", "unit"), { recursive: true });
+  fs.writeFileSync(path.join(dest, "tests", "unit", "conftest.py"), "pytest_plugins = []\n", "utf8");
+  gitCommit(dest, `[${msnId}] executor adds a plugin`, EXECUTOR);
+  const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const drift = (path_risks: Record<string, string>) => runInterrogationPhaseInTest(dest, { ...manifest, path_risks }, mission, missionRel, {}, msnId);
+  assert.equal((await drift(manifest.path_risks)).failure, null, "no rule for it");
+  assert.equal((await drift({ ...manifest.path_risks, "**/conftest.py": "Tier-3" })).failure?.code, GXT_ERROR.INTERROGATION_PATH_DRIFT);
+});
+
 test("path drift: spoofed planner commit with Tier-3 app path still fires", async () => {
   const { dest, missionRel, msnId } = scaffoldDriftRepo();
   const tier3 = path.join(dest, ".gitagent", "foreman", "SMUGGLE.txt");
