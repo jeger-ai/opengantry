@@ -1,4 +1,6 @@
 #!/usr/bin/env node
-import { runCli } from "./router.js";
+import { normalizeArgv } from "./effect-cli/argv.js";
+import { gantryCommand } from "./effect-cli/root.js";
+import { runBin } from "./effect-cli/run.js";
 
-void runCli();
+runBin(gantryCommand, normalizeArgv);

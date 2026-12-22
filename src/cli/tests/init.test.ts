@@ -102,9 +102,6 @@ test("distribution: packed gantry init works outside workspace", () => {
     const pkgDir = path.join(extractDir, "package");
     const pkgNodeModules = path.join(pkgDir, "node_modules");
     fs.mkdirSync(pkgNodeModules, { recursive: true });
-    fs.cpSync(path.join(ogRoot, "node_modules", "commander"), path.join(pkgNodeModules, "commander"), {
-      recursive: true,
-    });
     fs.cpSync(path.join(ogRoot, "node_modules", "yaml"), path.join(pkgNodeModules, "yaml"), {
       recursive: true,
     });

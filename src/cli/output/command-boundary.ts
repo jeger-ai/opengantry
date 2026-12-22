@@ -113,7 +113,7 @@ export function runCommandEffect<R>(opts: CommandRunOptions, body: Effect.Effect
 }
 
 /**
- * The reporter of one `effect/cli` command run, as commander's preAction hook builds it: --audience, then
+ * The reporter of one `effect/cli` command run, --audience, then
  * GANTRY_AUDIENCE; --json for a structured mode. An invalid audience is reported and exits 2 without running the body.
  * The plain human reporter is back afterwards, also when the body fails or is interrupted.
  */

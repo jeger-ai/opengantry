@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-mcp.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "mcp",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Model Context Protocol bridge for GXT workflows\n\nUSAGE\n  gantry mcp <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  serve    Start stdio MCP server exposing gxt_* tools\n",
+  "stderr_codes": []
+}

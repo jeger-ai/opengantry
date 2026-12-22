@@ -92,7 +92,7 @@ export async function withPlannerEnvAsync<T>(fn: () => T | Promise<T>): Promise<
   }
 }
 
-/** Run fn as the Commander hook runs an action: with reporter current, and the plain human reporter back after. */
+/** Run fn as withCommandReporter runs a command: with reporter current, and the plain human reporter back after. */
 export async function asCommand<T>(reporter: Reporter, fn: () => T | Promise<T>): Promise<T> {
   setReporter(reporter);
   try {

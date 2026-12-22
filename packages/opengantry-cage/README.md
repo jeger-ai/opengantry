@@ -13,7 +13,7 @@ While the session runs, the cage checks about once a second and restores changes
 
 To have every change to a protected file (a gitignored `.env`, `.git/hooks`) put to you for accept or reject while any agent works, run `gantry cage watch` from the full package in its own terminal. To check what any agent committed, in CI or before you push, use `gantry cage check --base <ref>` from the full package: it covers agents that cannot be wrapped (IDE, desktop, cloud) and needs no per-session step (`npx -p @jeger-ai/opengantry gantry cage check --base origin/main`; [ADR-0050](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0050-cage-diff-check.md)).
 
-This is the same session `gantry cage` that ships in [`@jeger-ai/opengantry`](https://www.npmjs.com/package/@jeger-ai/opengantry), built from the same sources as a slim standalone package: no native modules, no install scripts, `commander` is the only runtime dependency. Use the full package for missions, `gantry verify`, MCP and everything else.
+This is the same session `gantry cage` that ships in [`@jeger-ai/opengantry`](https://www.npmjs.com/package/@jeger-ai/opengantry), built from the same sources as a slim standalone package: no runtime dependencies, no native modules, no install scripts. Use the full package for missions, `gantry verify`, MCP and everything else.
 
 The same bin is a read guard for Claude Code and Cursor: registered as their hook, `gantry-cage read-guard` refuses tool calls that would read `.env` files, git credentials, SSH keys or cloud credentials, so they stay out of the model's context ([read guard](https://opengantry.ai/docs/cage/read-guard/)).
 

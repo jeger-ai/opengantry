@@ -1,5 +1,4 @@
-// MSN-0475 (#400 S5.1): the router between commander and effect/cli, the effect/cli root's flags and exits, and A5.2
-// (the router is the only module that loads both parsers).
+// #400 S5.1 to S5.7: the effect/cli root's flags and exits, the argv forms, and the bins' signal handling.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -8,7 +7,6 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { getRepoRoot } from "#git/git.js";
 import { CLI_VERSION } from "../version.gen.js";
-import { cliRoute } from "../router.js";
 import { cageBinArgv, normalizeArgv } from "../effect-cli/argv.js";
 
 const ROOT = getRepoRoot();
@@ -21,37 +19,33 @@ function gantry(args: string[], env: NodeJS.ProcessEnv = {}, cwd = ROOT): { stat
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-test("router: the ported commands and a bare --version go to effect/cli; everything else stays on commander", () => {
-  const effect = [
-    ["doctor"], ["doctor", "--json"], ["planner", "show"], ["--audience", "planner", "doctor"], ["--audience=verifier", "planner", "set", "a@b.c"], ["--version"],
-    // MSN-0476 (S5.2): hook, ci, perimeter and mission, by known subcommand.
-    ["hook", "pre-commit"], ["hook", "pre-push", "origin", "git@x:y"], ["hook", "post-checkout", "a", "b", "1"], ["hook", "status"],
-    ["ci", "msn-range", "--base", "x"], ["ci", "upgrade-tmp"], ["perimeter", "--ci"], ["mission", "changed", "--json"], ["mission", "pin"],
-    // MSN-0477 (S5.3): verify, adapt, contract, legislate and interrogate.
-    ["verify", "--mission", "m.yaml"], ["verify", "--contract"], ["adapt", "plan.md", "--from", "lights-on"], ["contract", "check"], ["legislate", "x", "--msn", "MSN-0001"], ["interrogate", "x"],
-    // MSN-0478 (S5.4): runtime, context-request, init, upgrade and migrate.
-    ["runtime", "exec", "--mission", "m", "--", "node"], ["runtime", "env"], ["context-request", "--reason", "r"], ["init", "--yes"], ["upgrade", "plan"], ["migrate", "manifest"],
-    // MSN-0479 (S5.5): arch (with the nested cred group), policy, ledger, deps, npm, mcp, admission and the guards.
-    ["arch", "check", "a.ts"], ["arch", "cred", "set", "--slot", "s"], ["policy", "status"], ["ledger", "export"], ["deps", "check"], ["npm", "ci", "--base", "x"], ["mcp", "serve"], ["admission", "serve"], ["cage-guard", "pre-push"], ["read-guard"],
-    // MSN-0480 (S5.6): the cage subtree, with its own --help.
-    ["cage", "--", "ls"], ["cage", "check", "--base", "x"], ["cage", "--help"], ["cage"],
-  ];
-  for (const args of effect) assert.equal(cliRoute(args), "effect", args.join(" "));
-  // An unknown or missing subcommand keeps commander's argv error until S5.7 (argv.unknown-subcommand golden).
-  for (const args of [[], ["arch", "cred"], ["arch", "cred", "nope"], ["arch", "nope"], ["admission", "--help"], ["frobnicate"], ["--help"], ["-V"], ["--audience", "planner"], ["mission", "frobnicate"], ["mission"], ["hook", "--help"], ["planner", "nope"], ["ledger", "show"]]) {
-    assert.equal(cliRoute(args), "commander", args.join(" ") || "(no arguments)");
+test("root: no arguments, an unknown command and an unknown or missing subcommand exit 2; --help and a group's --help exit 0 (I8, #400 S5.7)", () => {
+  for (const [args, stderr] of [
+    [["frobnicate"], /Unknown subcommand "frobnicate" for "gantry"/],
+    [["mission", "frobnicate"], /Unknown subcommand/],
+    [["arch", "cred", "nope"], /Unknown subcommand/],
+    [["-V"], /Unrecognized flag: -V/],
+  ] as const) {
+    const r = gantry([...args]);
+    assert.equal(r.status, 2, args.join(" "));
+    assert.equal(r.stdout, "", args.join(" "));
+    assert.match(r.stderr, stderr);
+  }
+  for (const args of [[], ["mission"], ["arch", "cred"]]) assert.equal(gantry(args).status, 2, args.join(" ") || "(no arguments)");
+  for (const args of [["--help"], ["mission", "--help"], ["arch", "cred", "--help"]]) {
+    const r = gantry(args);
+    assert.equal(r.status, 0, args.join(" "));
+    assert.match(r.stdout, /SUBCOMMANDS/);
   }
 });
 
-test("A5.2: router.ts is the only module that imports both the commander program and the effect/cli root", () => {
-  const files = (fs.readdirSync(path.join(ROOT, "src", "cli"), { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && !f.startsWith("tests"));
-  const both = files.filter((f) => {
-    const src = fs.readFileSync(path.join(ROOT, "src", "cli", f), "utf8");
-    const commander = /from\s+["']commander["']|import\(\s*["']\.\/program\.js["']\)|from\s+["'][./]*program\.js["']/.test(src);
-    const effectCli = /from\s+["']effect\/cli["']|effect-cli\/root\.js/.test(src);
-    return commander && effectCli;
-  });
-  assert.deepEqual(both, ["router.ts"]);
+test("A5.7: nothing imports commander, and no package depends on it", () => {
+  const sources = ["src", "packages", "scripts"].flatMap((dir) => (fs.readdirSync(path.join(ROOT, dir), { recursive: true }) as string[]).filter((f) => /\.(ts|mjs)$/.test(f) && !/(^|\/)(node_modules|dist|tests)\//.test(f)).map((f) => path.join(dir, f)));
+  assert.ok(sources.length > 100);
+  assert.deepEqual(sources.filter((f) => /(?:from|import|require)\s*\(?\s*["']commander["']/.test(fs.readFileSync(path.join(ROOT, f), "utf8"))), []);
+  for (const pkg of ["package.json", "packages/opengantry-cage/package.json", "packages/opengantry-verify/package.json"]) {
+    assert.doesNotMatch(fs.readFileSync(path.join(ROOT, pkg), "utf8"), /"commander"/, pkg);
+  }
 });
 
 test("effect/cli root: --version prints the bare semver; --wizard, --completions and --log-level are not flags (I1, ADR-0064)", () => {
@@ -75,7 +69,6 @@ test("effect/cli root: a usage error exits 2 on stderr only (I8); --help lists t
   const missing = gantry(["planner", "set"]);
   assert.equal(missing.status, 2);
   assert.match(missing.stderr, /Missing required argument: emails/);
-  // A group's own --help is commander's until S5.7 (no known subcommand follows); a subcommand's is effect/cli's.
   const help = gantry(["mission", "changed", "--help"]);
   assert.equal(help.status, 0);
   assert.match(help.stdout, /USAGE[\s\S]*gantry mission changed[\s\S]*--base-ref/);

@@ -26,7 +26,6 @@
     "test": "npm run build && node --test --test-concurrency=1 \"tests/*.test.mjs\""
   },
   "dependencies": {
-    "commander": "^15.0.0",
     "effect": "4.2.1",
     "sigstore": "^5.0.1"
   },

@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-ledger.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "ledger",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Compliance ledger on refs/gxt/ledger (ADR-0043)\n\nUSAGE\n  gantry ledger <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  append    Append a digest-only ledger entry\n  verify    Verify the ledger hash chain\n  list      List ledger entries\n  export    Export ledger JSON or a SOC 2 pack\n  push      Push refs/gxt/ledger to origin\n  fetch     Fetch refs/gxt/ledger from origin\n",
+  "stderr_codes": []
+}

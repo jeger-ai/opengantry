@@ -90,12 +90,12 @@ function structuredMode(format: string | undefined): ReporterMode | undefined {
 
 let current = new Reporter();
 
-/** The reporter of the running command (the entry point and the Commander hook set it). */
+/** The reporter of the running command (withCommandReporter sets it). */
 export function currentReporter(): Reporter {
   return current;
 }
 
-/** Make reporter the current one (the entry point and the Commander hook do, once per command). */
+/** Make reporter the current one (withCommandReporter does, once per command). */
 export function setReporter(reporter: Reporter): void {
   current = reporter;
 }

@@ -51,17 +51,17 @@ MSN-enforced paths for commits and PR guards come from **fixed substrate paths**
 | UI (if present) | `ui` | `src/components/`, `src/styles/` |
 | `.gitagent/`, hooks, workflows | Planner + mission | Tier-3 — legislate first |
 
-### CLI registrar conventions (`program-core.ts`, `program-workflow.ts`)
+### CLI command conventions (`src/cli/effect-cli/`)
 
-Commander `.action()` handlers MUST extract options from the **typed callback parameter** — never `this.opts()` (arrow handlers have no Command `this`).
+Commands are `effect/cli` commands under `gantryCommand` in `root.ts`; `run.ts` runs every bin.
 
 | Pattern | When | Example |
 |---------|------|---------|
-| **Pass-through** | CLI flag names match the command `*Options` interface | `init`: `(options: InitOptions) => runInit(options)` |
-| **Typed adapter** | Commander names differ or values need coercion | `start` (`--no-write` → `writeMission`), `verify` (`--reason` → `breakGlassReason`, `--scan-depth` string → number) |
-| **Positional + options** | Variadic intent args | `(intentParts, options, _cmd)` — options is the second arg; join positionals before calling `run*` |
+| **Pass-through** | Flag names match the command's `*Options` interface | `doctor`: `(o) => handle(o.json, async () => …runDoctor(o))` |
+| **Typed adapter** | Names differ or values need coercion | `verify`: `verifyOptionsFromCli` in `src/cli/flows/cli-options.ts` (`--reason` → `breakGlassReason`, `--scan-depth` string → number) |
+| **Value forms** | Callers write `--flag a b` or an optional value | `effect-cli/argv.ts` rewrites them per command before parsing |
 
-Numeric or transformed flags MUST coerce in `.option()` parsers or the command adapter — never blind pass-through. See `verifyOptionsFromCli` in `program-workflow.ts`.
+Run the body through `handle()` (`command.ts`): it sets the reporter, reports a failure once and loads the command module only when it runs. A command that ends on its own signal handlers runs `ownSignals` first. Every command name is in `.gitagent/registry/commands.yaml`.
 
 ## Mission graph (required for substantive work)
 

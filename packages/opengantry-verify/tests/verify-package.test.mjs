@@ -94,20 +94,19 @@ test("package.json: the gantry-verify bin, the library export with types, declar
   assert.equal(pkg.version, root.version, "released at the version of @jeger-ai/opengantry");
   assert.deepEqual(pkg.bin, { "gantry-verify": "dist/cli.js" });
   assert.deepEqual(pkg.exports, { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" } });
-  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ["commander", "effect", "sigstore"]);
+  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ["effect", "sigstore"]);
   assert.equal(pkg.dependencies.sigstore, root.dependencies.sigstore);
   assert.equal(pkg.dependencies.effect, root.dependencies.effect, "effect at the exact pin, for the types (the runtime is inlined)");
-  assert.equal(pkg.dependencies.commander, root.dependencies.commander);
   for (const hook of ["preinstall", "install", "postinstall", "prepare"]) assert.equal(pkg.scripts[hook], undefined, `no ${hook} script`);
   assert.equal(pkg.engines.node, "^24.15.0 || >=26");
 });
 
-test("bundle: only sigstore (lazily) and Node built-ins are imported at runtime (MSN-0480: effect/cli is inlined; the commander dependency goes in S5.7)", () => {
+test("bundle: only sigstore (lazily) and Node built-ins are imported at runtime", () => {
   const bare = new Map();
   const files = fs.readdirSync(path.join(pkgDir, "dist"), { recursive: true }).filter((f) => f.endsWith(".js"));
   for (const rel of files) {
     const text = fs.readFileSync(path.join(pkgDir, "dist", rel), "utf8");
-    // esbuild emits minified ESM: `import{Command as X}from"commander";` and `import("sigstore")`.
+    // esbuild emits minified ESM: `import{x as y}from"pkg";` and `import("sigstore")`.
     for (const m of text.matchAll(/(?:^|[;}\n])\s*import\s*(?:[\w$*{}\s,]+?\s*from\s*)?["']([^"']+)["']/g)) {
       if (!m[1].startsWith("node:") && !m[1].startsWith(".")) bare.set(m[1].split("/")[0], "static");
     }
@@ -210,7 +209,7 @@ test("types: the declarations index.d.ts reaches import no package the slim pack
   };
   visit("index.d.ts");
   assert.ok(seen.size > 5, "the walk follows the #core, #git and #verify imports");
-  assert.deepEqual([...bare].filter((d) => !["commander", "effect", "sigstore"].includes(d)), [], `bare imports reachable from index.d.ts: ${[...bare].join(", ")}`);
+  assert.deepEqual([...bare].filter((d) => !["effect", "sigstore"].includes(d)), [], `bare imports reachable from index.d.ts: ${[...bare].join(", ")}`);
 });
 
 test("types: no published declaration imports a package the slim package does not depend on, reachable or not (MSN-0383 review)", () => {
@@ -220,7 +219,7 @@ test("types: no published declaration imports a package the slim package does no
   assert.ok(declarations.includes("dist/types/verify/factory-input.d.ts"));
   const offenders = declarations.filter((f) =>
     [...fs.readFileSync(path.join(pkgDir, f), "utf8").matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].some(
-      ([, spec]) => !/^(\.|#|node:)/.test(spec) && !["commander", "effect", "sigstore"].includes(spec.split("/")[0]),
+      ([, spec]) => !/^(\.|#|node:)/.test(spec) && !["effect", "sigstore"].includes(spec.split("/")[0]),
     ),
   );
   assert.deepEqual(offenders, []);

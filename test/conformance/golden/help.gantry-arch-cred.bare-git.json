@@ -1,0 +1,12 @@
+{
+  "id": "help.gantry-arch-cred.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "arch",
+    "cred",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Git-ignored credential slots for authenticated architecture sources\n\nUSAGE\n  gantry arch cred <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  status    List stored credential slots (never prints secrets)\n  set       Store credentials from stdin (pipe secrets; never use argv)\n  unset     Remove a stored credential slot\n",
+  "stderr_codes": []
+}

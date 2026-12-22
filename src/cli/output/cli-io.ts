@@ -52,7 +52,7 @@ export function parseOptionalTimeoutMs(
   return { ok: true, ms: Number.isFinite(n) ? n : undefined };
 }
 
-/** Shared stdin drain for Commander commands that accept piped intent text. */
+/** Shared stdin drain for commands that accept piped intent text. */
 export function readStdinIfEmpty(text: string): Promise<string> {
   if (text.trim()) return Promise.resolve(text);
   return new Promise((resolve, reject) => {
