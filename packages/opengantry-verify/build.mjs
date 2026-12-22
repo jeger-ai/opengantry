@@ -33,7 +33,10 @@ await build({
   external: ["commander", "sigstore"],
   minifyWhitespace: true,
   minifySyntax: true,
-  minifyIdentifiers: false,
+  // Short local names keep the bundle, with effect/cli in it, under the signed size budgets (MSN-0480, owner decision);
+  // keepNames leaves function and class names in stack traces.
+  minifyIdentifiers: true,
+  keepNames: true,
   legalComments: "eof",
   logLevel: "warning",
   // yaml (ISC) carries no legal comment of its own, so its

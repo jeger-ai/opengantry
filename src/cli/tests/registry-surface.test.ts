@@ -17,8 +17,6 @@ import { listGxtTools } from "../mcp/mcp-tools-register.js";
 interface CommandEntry {
   name: string;
   hidden?: boolean;
-  /** Parsed inside this command (gantry cage <verb>), not a Commander subcommand. */
-  dispatch?: string;
 }
 
 interface ToolEntry {
@@ -45,7 +43,7 @@ function walk(cmd: Command, prefix: string[] = [], parentHidden = false): Map<st
 /** The Commander paths the registry implies: every registered subcommand and its groups; a group is hidden when all its leaves are. */
 function expectedTree(entries: CommandEntry[]): Map<string, boolean> {
   const out = new Map<string, boolean>();
-  for (const e of entries.filter((x) => x.dispatch === undefined)) {
+  for (const e of entries) {
     const parts = e.name.split(" ");
     for (let i = 1; i <= parts.length; i += 1) {
       const p = parts.slice(0, i).join(" ");
@@ -80,9 +78,6 @@ test("the Commander tree is exactly the commands registry, hidden flags included
   const names = entries.map((e) => e.name);
   assert.equal(new Set(names).size, names.length, "duplicate registry entries");
   assert.deepEqual(sorted(walk(buildProgram())), sorted(expectedTree(entries)));
-  for (const e of entries.filter((x) => x.dispatch !== undefined)) {
-    assert.ok(names.includes(e.dispatch as string), `${e.name} is dispatched by unregistered ${e.dispatch}`);
-  }
 });
 
 test("the effect/cli tree is the registry's entries for the routed groups, and commander keeps help stubs for them (MSN-0475)", () => {

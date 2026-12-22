@@ -2,7 +2,6 @@ import { runBridgePromise, runBridgeSync } from "#core/run-bridge.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import fs from "node:fs";
 import path from "node:path";
-import type { Command } from "commander";
 import { setExitCode } from "../output/cli-io.js";
 import { emitCliJson, runUserCommandAsync } from "../output/command-boundary.js";
 import { currentReporter } from "../output/reporter.js";
@@ -40,28 +39,6 @@ export interface VerifyContractCliOptions {
   json?: boolean;
   format?: string;
   mission?: string;
-}
-
-/**
- * The `--contract` family of `gantry verify` (ADR-0051), registered in one place. `standalone` is the `gantry-verify`
- * bin, where the contract is the positional argument and every option is about it.
- */
-export function registerVerifyContractOptions(cmd: Command, { standalone = false } = {}): Command {
-  const w = (text: string): string => (standalone ? text : `With --contract: ${text}`);
-  if (!standalone) cmd.option("--contract [file]", "Standalone verify contract instead of a mission: verify.yaml (default) or a JSON gate contract (gate.json)");
-  return cmd
-    .option("--base <ref>", w("base commit (required for a committed contract)"))
-    .option("--worktree", w("include uncommitted and untracked work (check before committing)"))
-    .option("--quick", w("skip heavy checks"))
-    .option("--baseline", w("at the base, record which checks already fail"))
-    .option("--baseline-file <file>", w("baseline file (default verify-baseline.json beside the contract)"))
-    .option("--check-result <file>", w("pass only if that result passed in a full run for this HEAD, base and contract"))
-    .option("--out <file>", w("write the result to <file>: opengantry.verify-result.v2 when the contract has a dependencies policy, else opengantry.verify-result.v1"))
-    .option("--criticality-record <dir>", w("write the criticality classifier's input (it holds the diff) and verdict to <dir>"))
-    .option("--sign [method]", `${standalone ? "With --out" : "With --contract and --out, or with --export"}: sign the result with the git signing key, or \`keyless\` with Sigstore through the CI's OIDC identity (network)`)
-    .option("--allowed-signers <file>", "With --check-result: also require a good signature by a key in this ssh-keygen allowed-signers file")
-    .option("--certificate-identity <regexp>", "With --check-result: also require a keyless signature whose certificate identity (workflow URI or email) matches")
-    .option("--certificate-oidc-issuer <url>", `With --certificate-identity: the identity's OIDC issuer (default ${GITHUB_ACTIONS_ISSUER})`);
 }
 
 function usage(message: string): GantryUserError {

@@ -238,7 +238,7 @@ test("gantry-cage bin, and the opengantry-cage alias, run the same cage and reve
   assert.equal(pkg.bin["opengantry-cage"], pkg.bin["gantry-cage"], "opengantry-cage stays a silent alias of the same file");
   const bin = path.join(ogRoot, pkg.bin["gantry-cage"]!);
   const help = spawnSync(process.execPath, [bin, "--help"], { encoding: "utf8" });
-  assert.match(help.stdout, /^Usage: gantry-cage \[options\] <command\.\.\.>/m, "help names gantry-cage, whichever name was typed");
+  assert.match(help.stdout, /^USAGE\n\s+gantry-cage .*<command\.\.\.>/m, "help names gantry-cage, whichever name was typed");
   assert.ok(!help.stdout.includes("opengantry-cage"), "the alias is silent");
   const dest = makeRepo("og-cage-bin-", true);
   const r = spawnSync(

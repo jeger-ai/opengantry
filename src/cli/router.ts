@@ -35,6 +35,7 @@ export const EFFECT_CLI_ROUTES: ReadonlyMap<string, ReadonlySet<string> | null> 
   ["npm", new Set(["ci"])],
   ["mcp", new Set(["serve"])],
   ["admission", new Set(["capabilities", "probe", "serve", "launch", "stop", "reconcile"])],
+  ["cage", null],
   ["cage-guard", new Set(["pre-push"])],
   ["read-guard", null],
 ]);

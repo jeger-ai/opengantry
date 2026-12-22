@@ -13,7 +13,7 @@ import { takeCageSnapshot, type CageSnapshotOptions } from "#cage/cage-snapshot.
 import { openCageSessionLog } from "#cage/cage-watch.js";
 import { CageDecisionEngine, type CageDecisionAlert } from "#cage/cage-watch-decisions.js";
 import { runCageWatch } from "#cage/cage-watch-run.js";
-import { isCageSubcommandInvocation } from "../program-cage.js";
+import { normalizeArgv } from "../effect-cli/argv.js";
 
 const SECRET = "TOKEN=SECRET-MARKER-9b2d";
 const SNAP: CageSnapshotOptions = { keepBytes: true, maxFileBytes: 5 * 1024 * 1024, maxTotalBytes: 64 * 1024 * 1024 };
@@ -237,8 +237,8 @@ test("cage watch runner: refuses without a terminal and while another cage sessi
   const r = spawnSync(process.execPath, [cli, "cage", "watch"], { cwd: root, encoding: "utf8", input: "a\n", env: gitChildEnv() });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /GXT_CAGE_WATCH_NO_TTY/);
-  assert.equal(isCageSubcommandInvocation("watch", ["watch"], ["node", "gantry", "cage", "--", "watch"]), false);
-  assert.equal(isCageSubcommandInvocation("watch", ["watch"], ["node", "gantry", "cage", "watch", "--no-notify"]), true);
+  assert.deepEqual(normalizeArgv(["cage", "--", "watch"]), ["cage", "--", "watch"]);
+  assert.deepEqual(normalizeArgv(["cage", "watch", "--no-notify"]), ["cage", "watch", "--no-notify"]);
 });
 
 test("cage watch: after kill -9 the next run restores to the last accepted state and kills nothing (MSN-0268 DoD 3, 4)", async () => {

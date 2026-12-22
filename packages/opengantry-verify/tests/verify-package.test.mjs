@@ -102,7 +102,7 @@ test("package.json: the gantry-verify bin, the library export with types, declar
   assert.equal(pkg.engines.node, "^24.15.0 || >=26");
 });
 
-test("bundle: only commander, sigstore (lazily) and Node built-ins are imported at runtime", () => {
+test("bundle: only sigstore (lazily) and Node built-ins are imported at runtime (MSN-0480: effect/cli is inlined; the commander dependency goes in S5.7)", () => {
   const bare = new Map();
   const files = fs.readdirSync(path.join(pkgDir, "dist"), { recursive: true }).filter((f) => f.endsWith(".js"));
   for (const rel of files) {
@@ -115,7 +115,7 @@ test("bundle: only commander, sigstore (lazily) and Node built-ins are imported 
       if (!m[1].startsWith("node:") && !m[1].startsWith(".")) bare.set(m[1], bare.get(m[1]) ?? "dynamic");
     }
   }
-  assert.deepEqual(Object.fromEntries([...bare].sort()), { commander: "static", sigstore: "dynamic" });
+  assert.deepEqual(Object.fromEntries([...bare].sort()), { sigstore: "dynamic" });
   assert.ok(!files.some((f) => fs.readFileSync(path.join(pkgDir, "dist", f), "utf8").includes('from"#')), "no #core/#git/#verify specifier survives bundling");
 });
 

@@ -22,7 +22,7 @@ test("package.json publishes only the gantry-cage bin, with commander as the onl
   for (const name of HEAVY) assert.ok(!(name in pkg.dependencies), `${name} must not be a dependency`);
 });
 
-test("bundle imports only commander and Node built-ins at runtime", () => {
+test("bundle imports only Node built-ins at runtime (MSN-0480: effect/cli is inlined; the commander dependency goes in S5.7)", () => {
   const bundle = fs.readFileSync(path.join(pkgDir, "dist", "packages", "cage", "src", "opengantry-cage.js"), "utf8");
   const bare = new Set();
   // esbuild emits minified ESM: `import{Command as X}from"commander";` (no spaces, not line-anchored).
@@ -30,7 +30,7 @@ test("bundle imports only commander and Node built-ins at runtime", () => {
     const spec = m[1];
     if (!spec.startsWith("node:") && !spec.startsWith(".")) bare.add(spec);
   }
-  assert.deepEqual([...bare].sort(), ["commander"]);
+  assert.deepEqual([...bare].sort(), []);
   assert.ok(fs.existsSync(path.join(pkgDir, "dist", "cli", "index.js")), "dist/cli/index.js entry (push guard target)");
 });
 
