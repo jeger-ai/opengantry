@@ -9,6 +9,19 @@ order: 6
 
 Install the latest release with `npm install -g @jeger-ai/opengantry`, or pin a version listed here. Upgrade steps and behaviour changes for each version are in [`CHANGELOG.md`](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).
 
+## 5.0.0-next.2 (prerelease)
+
+Install with `npm install -g @jeger-ai/opengantry@next`; the `latest` tag stays on 4.1.1. Coming from 4.x, read [Upgrade from 4.x to 5](../guides/upgrade-5.md).
+
+- **Breaking, command line:** `gantry cage` and `gantry-cage` need `--` before the command (`gantry cage -- npm test`). Every usage error exits 2. Unused flags of `verify`, `runtime exec` and `init` are gone, and `--help` has a new layout.
+- **Breaking, libraries:** `verifyMission` and `loadGovernanceBundle` from `@jeger-ai/opengantry/kernel` return Effects, and `isRefusal(e)` replaces `e instanceof GantryUserError` in `@jeger-ai/opengantry-verify`.
+- **Signals:** SIGINT and SIGTERM stop what `gantry verify`, `runtime exec`, `npm ci`, `mcp serve` and `admission probe` started, and temporary folders are removed.
+- **Cage:** the built-in `runner_config` rule protects test-runner config such as `pytest.ini`, `conftest.py` and `jest.config.*`. The cage stops when it cannot read the manifest's directory.
+- **Upgrades:** the package has the command `opengantry`, so `npx` finds it. An interrupted `gantry upgrade apply` can be run again. A repository that has the attest workflow gets its new version.
+- **Mission check:** a release branch into the default branch is judged merge by merge.
+- **Fewer dependencies:** `commander` and `@clack/prompts` are gone, and `@jeger-ai/opengantry-cage` has no runtime dependencies.
+- **Examples:** four parked examples that no longer built are removed; they stay readable at the tag `v4.1.1`.
+
 ## 5.0.0-next.1 (prerelease)
 
 Install with `npm install -g @jeger-ai/opengantry@next`; the `latest` tag stays on 4.1.1.

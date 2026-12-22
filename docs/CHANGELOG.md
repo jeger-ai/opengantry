@@ -53,7 +53,13 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Upgrade notes
 
-### From v5.0.0-next.1 (unreleased)
+### From v5.0.0-next.1 (the CLI on Effect, breaking changes, prerelease — v5.0.0-next.2)
+
+```bash
+npm install -g @jeger-ai/opengantry@next
+```
+
+The second prerelease of 5.0, under the npm dist-tag `next`; `npm install @jeger-ai/opengantry` without a tag still installs 4.1.1. The Effect migration is complete in this version, and it contains every breaking change planned for 5.0.0: `gantry cage` needs `--` before the command, usage errors exit 2, a few unused flags are gone, and the kernel and verify libraries return Effects. Existing missions and contracts verify as before. Coming from 4.x, follow [Upgrade from 4.x to 5](guides/upgrade-5.md) and write the exact version, `@5.0.0-next.2`, where the page says `@5`. The workflow templates install `@^5`, which matches no prerelease, so their CI jobs work only once 5.0.0 is published.
 
 - **An interrupted `gantry npm ci` cleans up (ADR-0064, MSN-0485):** on SIGINT or SIGTERM it stops the npm it runs and removes its temporary folder, then ends by the signal as before. Both could be left behind.
 - **A signal to `gantry runtime exec` stops the worker (ADR-0064, MSN-0486):** on SIGINT or SIGTERM gantry sends the worker SIGTERM, then SIGKILL if it has not ended after 3 seconds, and ends by the signal it got. Before, gantry ended at once and the worker kept running.

@@ -1,0 +1,189 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0495]. Executor must not run until the [MSN-0495] legislation commit + pin.
+#
+# Legislated intent: release 5.0.0-next.2 on release/5.0 (issue 400): every version site moves to 5.0.0-next.2, and the
+# CHANGELOG and release notes gain the prerelease. OpenHangar (S6.7) pins this version.
+#
+# Owner request (2026-12-22). No trace rows: the evidence is .gitagent/runs/MSN-0495.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0495
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 4f80fb918fd8
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      docs/reference/release-notes.md, docs/start/install.md, EXECUTOR_LOG.md,
+      .gitagent/foreman/SUBSTRATE.version.json,
+      .gitagent/missions/MSN-0495.release-5-0-0-next-2.yaml,
+      .gitagent/runs/MSN-0495.json, package.json, package-lock.json,
+      packages/cage/package.json, packages/core/package.json,
+      packages/git/package.json, packages/missions/package.json,
+      packages/opengantry-cage/package.json,
+      packages/opengantry-verify/package.json, packages/plane/package.json,
+      packages/verify/package.json,
+      templates/.gitagent/foreman/SUBSTRATE.version.json,
+      templates/integrations/compatibility.json,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/upgrade-plan.adopter-4.1.0.json,
+      test/conformance/golden/upgrade-plan.fresh-init.json,
+      test/conformance/golden/verify.sarif.mission-pass.json. Changed: the
+      version sites (package.json and package-lock.json, the eight package
+      manifests, both SUBSTRATE.version.json,
+      templates/integrations/compatibility.json) move from 5.0.0-next.1 to
+      5.0.0-next.2; the three version goldens (upgrade-plan.fresh-init,
+      upgrade-plan.adopter-4.1.0, verify.sarif.mission-pass) follow, with one
+      ledger row each in test/conformance/CHANGES-5.0.md; docs/CHANGELOG.md
+      turns the unreleased section into From v5.0.0-next.1 (v5.0.0-next.2),
+      docs/reference/release-notes.md gains the entry, docs/start/install.md
+      names the new prerelease; ARCH_BASELINE.json only moves its anchor. Not
+      changed: any code, test, command, output other than the version,
+      .github/workflows/. The tag, the npm publish and the GitHub release
+      (marked prerelease) are separate steps after merge."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/reference/release-notes.md, docs/start/install.md,
+      EXECUTOR_LOG.md, .gitagent/foreman/SUBSTRATE.version.json,
+      .gitagent/missions/MSN-0495.release-5-0-0-next-2.yaml,
+      .gitagent/runs/MSN-0495.json, package.json, package-lock.json,
+      packages/cage/package.json, packages/core/package.json,
+      packages/git/package.json, packages/missions/package.json,
+      packages/opengantry-cage/package.json,
+      packages/opengantry-verify/package.json, packages/plane/package.json,
+      packages/verify/package.json,
+      templates/.gitagent/foreman/SUBSTRATE.version.json,
+      templates/integrations/compatibility.json,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/upgrade-plan.adopter-4.1.0.json,
+      test/conformance/golden/upgrade-plan.fresh-init.json,
+      test/conformance/golden/verify.sarif.mission-pass.json. Changed: the
+      version sites (package.json and package-lock.json, the eight package
+      manifests, both SUBSTRATE.version.json,
+      templates/integrations/compatibility.json) move from 5.0.0-next.1 to
+      5.0.0-next.2; the three version goldens (upgrade-plan.fresh-init,
+      upgrade-plan.adopter-4.1.0, verify.sarif.mission-pass) follow, with one
+      ledger row each in test/conformance/CHANGES-5.0.md; docs/CHANGELOG.md
+      turns the unreleased section into From v5.0.0-next.1 (v5.0.0-next.2),
+      docs/reference/release-notes.md gains the entry, docs/start/install.md
+      names the new prerelease; ARCH_BASELINE.json only moves its anchor. Not
+      changed: any code, test, command, output other than the version,
+      .github/workflows/. The tag, the npm publish and the GitHub release
+      (marked prerelease) are separate steps after merge. Owner decisions
+      (2026-12-22, approved in chat): (1) 5.0.0-next.2 is published after S6.6
+      and before the OpenHangar pull request of S6.7, which pins it; every
+      version site moves to it, the three version goldens follow with one ledger
+      row each, the CHANGELOG and release notes gain the prerelease; (2)
+      GANTRY_HOOK_LOCAL_BUILD=1 is approved per command (stamp, commits, record,
+      push) for this release mission only, because the bumped
+      SUBSTRATE.version.json makes the tracked hooks refuse the installed
+      5.0.0-next.1 gantry; it is never exported; (3) the pull request may merge
+      without cage (macos-latest); (4) the tag, the npm publish and the GitHub
+      release marked prerelease happen only after merge, each with the owner's
+      go-ahead. No baseline raise. No trace rows: the evidence is
+      .gitagent/runs/MSN-0495.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 7ce3bce2549c4382e5639e0beff8c5cbfc3322a505a2b24f1cbd67643670cbb3
+declared_paths:
+  - .gitagent/foreman/SUBSTRATE.version.json
+  - .gitagent/missions/MSN-0495.release-5-0-0-next-2.yaml
+  - .gitagent/runs/MSN-0495.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/reference/release-notes.md
+  - docs/start/install.md
+  - package-lock.json
+  - package.json
+  - packages/cage/package.json
+  - packages/core/package.json
+  - packages/git/package.json
+  - packages/missions/package.json
+  - packages/opengantry-cage/package.json
+  - packages/opengantry-verify/package.json
+  - packages/plane/package.json
+  - packages/verify/package.json
+  - templates/.gitagent/foreman/SUBSTRATE.version.json
+  - templates/integrations/compatibility.json
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/upgrade-plan.adopter-4.1.0.json
+  - test/conformance/golden/upgrade-plan.fresh-init.json
+  - test/conformance/golden/verify.sarif.mission-pass.json
+contract:
+  tmvc_roots:
+    - .gitagent/foreman/SUBSTRATE.version.json
+    - .gitagent/missions/MSN-0495.release-5-0-0-next-2.yaml
+    - .gitagent/runs/MSN-0495.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/reference/release-notes.md
+    - docs/start/install.md
+    - package-lock.json
+    - package.json
+    - packages/cage/package.json
+    - packages/core/package.json
+    - packages/git/package.json
+    - packages/missions/package.json
+    - packages/opengantry-cage/package.json
+    - packages/opengantry-verify/package.json
+    - packages/plane/package.json
+    - packages/verify/package.json
+    - templates/.gitagent/foreman/SUBSTRATE.version.json
+    - templates/integrations/compatibility.json
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/upgrade-plan.adopter-4.1.0.json
+    - test/conformance/golden/upgrade-plan.fresh-init.json
+    - test/conformance/golden/verify.sarif.mission-pass.json
+  forbidden_zones:
+    - .gitagent/foreman/MANIFEST.yaml
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: f5e147e591719b5860b4d28906eb46307f3667766f69d6a001387d2d36a8250c

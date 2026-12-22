@@ -1,6 +1,6 @@
 {
   "name": "@jeger-ai/opengantry-cage-runtime",
-  "version": "5.0.0-next.1",
+  "version": "5.0.0-next.2",
   "private": true,
   "description": "OpenGantry cage runtime (ADR-0052 A1): check, watch, session and suggest. Depends on core; git for check and the push guard.",
   "type": "module",
