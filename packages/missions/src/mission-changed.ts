@@ -7,6 +7,7 @@ import { refusal, type Refusal } from "#core/refusal.js";
 import type { FsError, FsService, GitService } from "#git/services.js";
 import { isVerifiableMissionPath } from "./dirty-missions.js";
 import { exists, gitOutput, gitRunOk, trimmedOrNull } from "./git-io.js";
+import { releaseRange, type ReleaseRange } from "./release-range.js";
 
 const MSN_TAG_RE = /\[(MSN-\d{4})\]/g;
 
@@ -34,8 +35,10 @@ type ChangedMissionsDiscovery =
       companionCount: number;
       baseSha: string;
       headSha: string;
+      /** A release branch into the default one: `missions` is its newest (MSN-0494). */
+      release?: ReleaseRange;
     }
-  | { kind: "contamination"; uniqueMsns: string[]; baseSha: string; headSha: string }
+  | { kind: "contamination"; uniqueMsns: string[]; baseSha: string; headSha: string; release?: ReleaseRange }
   | {
       kind: "purity_mismatch";
       purityMsn: string;
@@ -117,6 +120,10 @@ function listChangedMissionFiles(repoRoot: string, baseSha: string, headSha: str
   });
 }
 
+/** What the release-branch rule found wrong, as lines after the contamination message; empty when it does not apply. */
+export const releaseProblems = (release: ReleaseRange | undefined): string =>
+  release ? `\n  ${release.branch} may carry many missions, but not like this:\n${(release.problems.length > 0 ? release.problems : ["it carries no mission"]).map((p) => `    ${p}`).join("\n")}` : "";
+
 function filterByPurityMsn(missions: string[], purityMsn: string): string[] {
   const prefix = `${purityMsn}.`;
   return missions.filter((rel) => path.posix.basename(rel).startsWith(prefix));
@@ -139,7 +146,10 @@ export function discoverChangedMissions(
   const defaultSha = yield* integrationDefault(repoRoot, baseSha);
   const uniqueMsns = yield* listUniqueMsnIds(repoRoot, baseSha, headSha, defaultSha);
   if (uniqueMsns.length > 1) {
-    return { kind: "contamination", uniqueMsns, baseSha, headSha };
+    const release = yield* releaseRange(repoRoot, baseSha, headSha, yield* remoteDefaultBranch(repoRoot));
+    if (release === null) return { kind: "contamination", uniqueMsns, baseSha, headSha };
+    if (release.problems.length > 0 || release.missions.length === 0) return { kind: "contamination", uniqueMsns, baseSha, headSha, release };
+    return { kind: "ok", missions: release.missions, uniqueMsns, purityMsn: null, companionCount: 0, baseSha, headSha, release };
   }
 
   const missions = yield* listChangedMissionFiles(repoRoot, baseSha, headSha, defaultSha);

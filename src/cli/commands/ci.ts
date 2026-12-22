@@ -102,6 +102,7 @@ export const runCiVerifyMissions = (options: CiRangeOptions): CommandEffect =>
           setExitCode(EXIT_CODE.FAILURE);
           return;
         case "verify": {
+          if (outcome.release) logInfo(`${CLI_NAME} ci verify-missions: ${outcome.release}`);
           for (const mission of outcome.missions) {
             logInfo(`${CLI_NAME} ci verify-missions: ${CLI_NAME} verify --mission ${mission}`);
             const result = yield* runVerifyCore({ mission, audience: "verifier" });

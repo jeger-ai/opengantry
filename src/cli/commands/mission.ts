@@ -4,7 +4,7 @@ import { logInfo, logWarn } from "../output/cli-io.js";
 import { type CommandEffect, runCommandEffect } from "../output/command-boundary.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal } from "#core/refusal.js";
-import { discoverChangedMissions } from "#missions/mission-changed.js";
+import { discoverChangedMissions, releaseProblems } from "#missions/mission-changed.js";
 import { assertMissionGatePresent, parseMissionFile } from "#missions/mission/parser.js";
 import { loadWorkspaceEffect } from "#missions/workspace.js";
 
@@ -58,7 +58,7 @@ export const runMissionChanged = (options: MissionChangedOptions = {}): CommandE
           const listed = result.uniqueMsns.map((id) => `    [${id}]`).join("\n");
           return yield* refusal(
             GXT_ERROR.INVALID_ARGUMENT,
-            `${CLI_NAME} mission changed FAILED: mission contamination detected\n  This PR contains commits from multiple missions:\n${listed}\n  OpenGantry requires strict blast-radius isolation. Rebase this branch onto the integration branch (e.g. origin/main).`,
+            `${CLI_NAME} mission changed FAILED: mission contamination detected\n  This PR contains commits from multiple missions:\n${listed}\n  OpenGantry requires strict blast-radius isolation. Rebase this branch onto the integration branch (e.g. origin/main).${releaseProblems(result.release)}`,
           );
         }
         case "purity_mismatch": {
