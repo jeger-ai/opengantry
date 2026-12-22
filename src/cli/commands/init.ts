@@ -1,15 +1,16 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { Effect } from "effect";
+import type { Refusal } from "#core/refusal.js";
+import type { FsError, FsService, GitService } from "#git/services.js";
+import { exists } from "#missions/git-io.js";
 import { INIT_TAGGED_NEXT_STEPS, type AudienceNextStep } from "../output/audience-output.js";
 import { currentReporter } from "../output/reporter.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import path from "node:path";
-import fs from "node:fs";
 import { CLI_NAME, REL_ARCHITECTURE_POINTER_YAML } from "#core/constants.js";
-import { readLawFileAt } from "#git/repo-text.js";
-import { manifestExists } from "#missions/manifest.js";
+import { readLawFileAtEffect } from "#git/repo-text.js";
+import { manifestExistsEffect } from "#missions/manifest.js";
 import { logError, logInfo, logManagedAssetConflicts, reportMerged, setExitCode } from "../output/cli-io.js";
-import { resolveRepoRootAtBoundary } from "../output/command-boundary.js";
+import { type CommandEffect, type CommandEnv, reportedBy, repoRootAtBoundary, runCommandEffect } from "../output/command-boundary.js";
 import { reportUserFacingError } from "../output/errors.js";
 import {
   isIntegrationIdeKey,
@@ -63,11 +64,13 @@ export interface InitOptions {
   archLocation?: string;
 }
 
-function planArchitecturePointerWrite(profile: InitProfile, repoRoot: string): PlannedWrite | null {
-  if (readLawFileAt(repoRoot, "architecture-pointer") !== null) return null;
-  const targetAbs = path.join(repoRoot, REL_ARCHITECTURE_POINTER_YAML.split("/").join(path.sep));
-  const body = serializeArchitecturePointer(composeArchitecturePointer(profile));
-  return { absoluteTarget: targetAbs, body, executable: false };
+function planArchitecturePointerWrite(profile: InitProfile, repoRoot: string): Effect.Effect<PlannedWrite | null, FsError | Refusal, FsService> {
+  return Effect.gen(function* () {
+    if ((yield* readLawFileAtEffect(repoRoot, "architecture-pointer")) !== null) return null;
+    const targetAbs = path.join(repoRoot, REL_ARCHITECTURE_POINTER_YAML.split("/").join(path.sep));
+    const body = serializeArchitecturePointer(composeArchitecturePointer(profile));
+    return { absoluteTarget: targetAbs, body, executable: false };
+  });
 }
 
 function planIntegrationsDocWrite(
@@ -75,26 +78,30 @@ function planIntegrationsDocWrite(
   templatesRoot: string,
   repoRoot: string,
   compat: IntegrationCompatManifest,
-): PlannedWrite | null {
-  const rel = runBridgeSync(validateIntegrationsDocPath(repoRoot, profile.integrationsDocPath), bridgePlatform());
-  const targetAbs = path.join(repoRoot, rel.split("/").join(path.sep));
-  if (fs.existsSync(targetAbs)) return null;
-  const body = runBridgeSync(composeIntegrationsDoc(profile, templatesRoot, compat), bridgePlatform());
-  return { absoluteTarget: targetAbs, body, executable: false };
+): Effect.Effect<PlannedWrite | null, FsError | Refusal, FsService> {
+  return Effect.gen(function* () {
+    const rel = yield* validateIntegrationsDocPath(repoRoot, profile.integrationsDocPath);
+    const targetAbs = path.join(repoRoot, rel.split("/").join(path.sep));
+    if (yield* exists(targetAbs)) return null;
+    const body = yield* composeIntegrationsDoc(profile, templatesRoot, compat);
+    return { absoluteTarget: targetAbs, body, executable: false };
+  });
 }
 
-async function resolveProfile(
+function resolveProfile(
   options: InitOptions,
   repoRoot: string,
   templatesRoot: string,
-): Promise<InitProfile | null> {
-  const partial = runBridgeSync(profileFromCliFlags(options), bridgePlatform());
-  if (shouldRunInteractiveWizard({ yes: options.yes, partial })) {
-    // Lazy-load: the interactive wizard and its prompts (flows/prompts.ts) are not needed on non-interactive init paths.
-    const { runInitInteractiveWizard } = await import("../init/init-interactive.js");
-    return runInitInteractiveWizard(repoRoot, templatesRoot, partial);
-  }
-  return mergeInitProfile(defaultInitProfile(), partial);
+): Effect.Effect<InitProfile | null, FsError | Refusal, FsService> {
+  return Effect.gen(function* () {
+    const partial = yield* profileFromCliFlags(options);
+    if (shouldRunInteractiveWizard({ yes: options.yes, partial })) {
+      // Lazy-load: the interactive wizard and its prompts (flows/prompts.ts) are not needed on non-interactive init paths.
+      const { runInitInteractiveWizard } = yield* Effect.promise(() => import("../init/init-interactive.js"));
+      return yield* runInitInteractiveWizard(repoRoot, templatesRoot, partial);
+    }
+    return mergeInitProfile(defaultInitProfile(), partial);
+  });
 }
 
 type InitWorkspace = {
@@ -103,79 +110,74 @@ type InitWorkspace = {
   compat: IntegrationCompatManifest;
 };
 
-function loadInitWorkspace(options: InitOptions): InitWorkspace | null {
-  const repoRoot = resolveRepoRootAtBoundary(options.cwd);
-  if (repoRoot === null) return null;
+const usageError = (e: unknown): void => reportUserFacingError(e, EXIT_CODE.USAGE);
 
-  try {
-    const templatesRoot = resolveTemplateRootFromModule();
-    const compat = runBridgeSync(loadIntegrationCompat(templatesRoot), bridgePlatform());
-    runBridgeSync(recipeFilesExist(templatesRoot, compat), bridgePlatform());
-    return { repoRoot, templatesRoot, compat };
-  } catch (e) {
-    reportUserFacingError(e, EXIT_CODE.USAGE);
-    return null;
-  }
+function loadInitWorkspace(options: InitOptions): Effect.Effect<InitWorkspace | null, never, GitService | FsService> {
+  return Effect.gen(function* () {
+    const repoRoot = yield* repoRootAtBoundary(options.cwd);
+    if (repoRoot === null) return null;
+    const load = Effect.gen(function* () {
+      const templatesRoot = yield* resolveTemplateRootFromModule;
+      const compat = yield* loadIntegrationCompat(templatesRoot);
+      yield* recipeFilesExist(templatesRoot, compat);
+      return { repoRoot, templatesRoot, compat };
+    });
+    return yield* reportedBy(load, usageError);
+  });
 }
 
-function validateInitProfile(
-  profile: InitProfile,
-  repoRoot: string,
-  compat: IntegrationCompatManifest,
-): boolean {
-  try {
-    profile.integrationsDocPath = runBridgeSync(validateIntegrationsDocPath(repoRoot, profile.integrationsDocPath), bridgePlatform());
-  } catch (e) {
-    reportUserFacingError(e, EXIT_CODE.USAGE);
-    return false;
-  }
-
-  for (const id of profile.ides) {
-    if (!isIntegrationIdeKey(id) || !compat.integrations[id]) {
-      logError(`init: unknown IDE key: ${id}`);
-      setExitCode(EXIT_CODE.USAGE);
-      return false;
+function validateInitProfile(profile: InitProfile, repoRoot: string, compat: IntegrationCompatManifest): Effect.Effect<boolean, never, FsService> {
+  return Effect.gen(function* () {
+    const docPath = yield* reportedBy(validateIntegrationsDocPath(repoRoot, profile.integrationsDocPath), usageError);
+    if (docPath === null) return false;
+    profile.integrationsDocPath = docPath;
+    for (const id of profile.ides) {
+      if (!isIntegrationIdeKey(id) || !compat.integrations[id]) {
+        logError(`init: unknown IDE key: ${id}`);
+        setExitCode(EXIT_CODE.USAGE);
+        return false;
+      }
     }
-  }
-  return true;
+    return true;
+  });
 }
 
-async function resolveInitAssetPlan(
+function resolveInitAssetPlan(
   options: InitOptions,
   profile: InitProfile,
   assets: InitAssetSpec[],
   templatesRoot: string,
   repoRoot: string,
-) {
-  const transformBody: InitBodyTransform | undefined = undefined;
-  let force = options.force === true;
-  let plan = runBridgeSync(planInitAssets(assets, templatesRoot, repoRoot, force, transformBody), bridgePlatform());
-  if (!plan.ok) return planFailed(plan);
-  if (plan.conflicts.length === 0) {
+): Effect.Effect<{ plan: InitPlanResult; force: boolean } | null, FsError | Refusal, FsService> {
+  return Effect.gen(function* () {
+    const transformBody: InitBodyTransform | undefined = undefined;
+    let force = options.force === true;
+    let plan = yield* planInitAssets(assets, templatesRoot, repoRoot, force, transformBody);
+    if (!plan.ok) return planFailed(plan);
+    if (plan.conflicts.length === 0) {
+      return { plan, force };
+    }
+
+    logManagedAssetConflicts(plan.conflicts);
+    // Lazy-load: overwrite prompts only when managed-asset conflicts need resolution.
+    const { canPromptInitOverwrite, promptOverwriteManagedAssets } = yield* Effect.promise(() => import("../init/init-interactive.js"));
+    if (!canPromptInitOverwrite(options)) {
+      logError("pass --force to overwrite without prompting");
+      setExitCode(EXIT_CODE.USAGE);
+      return null;
+    }
+
+    const overwrite = yield* promptOverwriteManagedAssets(plan.conflicts);
+    if (overwrite !== true) {
+      setExitCode(overwrite === null ? 1 : 2);
+      return null;
+    }
+
+    force = true;
+    plan = yield* planInitAssets(assets, templatesRoot, repoRoot, force, transformBody);
+    if (!plan.ok) return planFailed(plan);
     return { plan, force };
-  }
-
-  logManagedAssetConflicts(plan.conflicts);
-  // Lazy-load: overwrite prompts only when managed-asset conflicts need resolution.
-  const { canPromptInitOverwrite, promptOverwriteManagedAssets } = await import(
-    "../init/init-interactive.js"
-  );
-  if (!canPromptInitOverwrite(options)) {
-    logError("pass --force to overwrite without prompting");
-    setExitCode(EXIT_CODE.USAGE);
-    return null;
-  }
-
-  const overwrite = await promptOverwriteManagedAssets(plan.conflicts);
-  if (overwrite !== true) {
-    setExitCode(overwrite === null ? 1 : 2);
-    return null;
-  }
-
-  force = true;
-  plan = runBridgeSync(planInitAssets(assets, templatesRoot, repoRoot, force, transformBody), bridgePlatform());
-  if (!plan.ok) return planFailed(plan);
-  return { plan, force };
+  });
 }
 
 function logInitDryRun(
@@ -197,77 +199,81 @@ function logInitDryRun(
   }
 }
 
-function substrateAlreadyPresent(repoRoot: string): boolean {
-  return manifestExists(repoRoot);
-}
+export const runInit = (options: InitOptions = {}): CommandEffect =>
+  runCommandEffect(
+    {},
+    Effect.gen(function* () {
+      const workspace = yield* loadInitWorkspace(options);
+      if (!workspace) return;
 
-export async function runInit(options: InitOptions = {}): Promise<void> {
-  const workspace = loadInitWorkspace(options);
-  if (!workspace) return;
+      const { repoRoot, templatesRoot, compat } = workspace;
 
-  const { repoRoot, templatesRoot, compat } = workspace;
-
-  const tutorialOnly = options.tutorial === true && !options.dryRun && !options.force && substrateAlreadyPresent(repoRoot);
-  if (tutorialOnly) {
-    logInfo(`${CLI_NAME} init: substrate already present — tutorial only (skip re-scaffold)`);
-  } else {
-    const profile = await scaffoldSubstrate(options, repoRoot, templatesRoot, compat);
-    if (profile === null) return;
-    if (!options.tutorial) logInitNextSteps(profile);
-  }
-  if (options.tutorial) {
-    // Lazy-load: init-tutorial and its prompts are only used with --tutorial.
-    const { runInitTutorial } = await import("../init/init-tutorial.js");
-    await runInitTutorial();
-  }
-  mergeFragments(repoRoot, templatesRoot);
-}
+      const tutorialOnly = options.tutorial === true && !options.dryRun && !options.force && (yield* manifestExistsEffect(repoRoot));
+      if (tutorialOnly) {
+        logInfo(`${CLI_NAME} init: substrate already present — tutorial only (skip re-scaffold)`);
+      } else {
+        const profile = yield* scaffoldSubstrate(options, repoRoot, templatesRoot, compat);
+        if (profile === null) return;
+        if (!options.tutorial) logInitNextSteps(profile);
+      }
+      if (options.tutorial) {
+        // Lazy-load: init-tutorial and its prompts are only used with --tutorial.
+        const { runInitTutorial } = yield* Effect.promise(() => import("../init/init-tutorial.js"));
+        yield* runInitTutorial();
+      }
+      yield* mergeFragments(repoRoot, templatesRoot);
+    }),
+  );
 
 /** Plan and write the substrate; null when that failed or a dry run only reported (both already said so). */
-async function scaffoldSubstrate(
+function scaffoldSubstrate(
   options: InitOptions,
   repoRoot: string,
   templatesRoot: string,
   compat: IntegrationCompatManifest,
-): Promise<InitProfile | null> {
-  const profile = await resolveProfile(options, repoRoot, templatesRoot);
-  if (!profile) {
-    setExitCode(EXIT_CODE.FAILURE);
-    return null;
-  }
-  if (!validateInitProfile(profile, repoRoot, compat)) return null;
+): Effect.Effect<InitProfile | null, unknown, CommandEnv> {
+  return Effect.gen(function* () {
+    const profile = yield* resolveProfile(options, repoRoot, templatesRoot);
+    if (!profile) {
+      setExitCode(EXIT_CODE.FAILURE);
+      return null;
+    }
+    if (!(yield* validateInitProfile(profile, repoRoot, compat))) return null;
 
-  const assets = runBridgeSync(resolveAssetsFromProfile(profile, compat, templatesRoot), bridgePlatform());
-  const assetPlan = await resolveInitAssetPlan(options, profile, assets, templatesRoot, repoRoot);
-  if (!assetPlan) return null;
+    const assets = yield* resolveAssetsFromProfile(profile, compat, templatesRoot);
+    const assetPlan = yield* resolveInitAssetPlan(options, profile, assets, templatesRoot, repoRoot);
+    if (!assetPlan) return null;
 
-  const { plan } = assetPlan;
-  const docWrite = planIntegrationsDocWrite(profile, templatesRoot, repoRoot, compat);
-  const pointerWrite = planArchitecturePointerWrite(profile, repoRoot);
-  const composedWrites = [docWrite, pointerWrite].filter((w): w is PlannedWrite => w != null);
-  const allWrites = [...plan.writes, ...composedWrites];
+    const { plan } = assetPlan;
+    const docWrite = yield* planIntegrationsDocWrite(profile, templatesRoot, repoRoot, compat);
+    const pointerWrite = yield* planArchitecturePointerWrite(profile, repoRoot);
+    const composedWrites = [docWrite, pointerWrite].filter((w): w is PlannedWrite => w != null);
+    const allWrites = [...plan.writes, ...composedWrites];
 
-  if (options.dryRun) {
-    logInitDryRun(repoRoot, profile, allWrites, docWrite, pointerWrite);
-    return null;
-  }
+    if (options.dryRun) {
+      logInitDryRun(repoRoot, profile, allWrites, docWrite, pointerWrite);
+      return null;
+    }
 
-  runBridgeSync(applyInitWrites(allWrites), bridgePlatform());
-  runBridgeSync(ensureSubstrateVersionOnInit(repoRoot, templatesRoot), bridgePlatform());
-  runBridgeSync(ensurePlannerAllowlistOnInit(repoRoot), bridgePlatform());
-  if (docWrite) {
-    logInfo(`${CLI_NAME} init: wrote composed ${profile.integrationsDocPath}`);
-  }
-  if (pointerWrite) {
-    logInfo(`${CLI_NAME} init: wrote composed ${REL_ARCHITECTURE_POINTER_YAML} (kind=${profile.architectureSource})`);
-  }
-  logInitSummary(plan.writes, plan.skippedUserMutable, plan.unchanged);
-  return profile;
+    yield* applyInitWrites(allWrites);
+    yield* ensureSubstrateVersionOnInit(repoRoot, templatesRoot);
+    yield* ensurePlannerAllowlistOnInit(repoRoot);
+    if (docWrite) {
+      logInfo(`${CLI_NAME} init: wrote composed ${profile.integrationsDocPath}`);
+    }
+    if (pointerWrite) {
+      logInfo(`${CLI_NAME} init: wrote composed ${REL_ARCHITECTURE_POINTER_YAML} (kind=${profile.architectureSource})`);
+    }
+    logInitSummary(plan.writes, plan.skippedUserMutable, plan.unchanged);
+    return profile;
+  });
 }
 
 /** Append the gitignore and prettierignore fragments and say what was appended. */
-function mergeFragments(repoRoot: string, templatesRoot: string): void {
-  reportMerged([runBridgeSync(mergeGitignoreFromTemplate(repoRoot, templatesRoot), bridgePlatform()), runBridgeSync(mergePrettierignoreFromTemplate(repoRoot, templatesRoot), bridgePlatform())]);
+function mergeFragments(repoRoot: string, templatesRoot: string): Effect.Effect<void, FsError | Refusal, FsService> {
+  return Effect.gen(function* () {
+    reportMerged([yield* mergeGitignoreFromTemplate(repoRoot, templatesRoot), yield* mergePrettierignoreFromTemplate(repoRoot, templatesRoot)]);
+  });
 }
 
 function planFailed(plan: InitPlanResult): null {

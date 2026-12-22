@@ -17,6 +17,7 @@ import {
   toStableUpgradePlanPayloadV1,
 } from "#missions/upgrade/upgrade-plan-payload.js";
 import { copyMissionSchema } from "./test-fixtures.js";
+import { runCommand } from "./test-shared.js";
 
 const ogRoot = getRepoRoot();
 const templatesRoot = path.join(ogRoot, "templates");
@@ -27,7 +28,7 @@ async function seedUpgradeRepoForPayloadTest(): Promise<string> {
   const prev = process.cwd();
   process.chdir(dest);
   try {
-    await runInit({ force: true, yes: true });
+    await runCommand(runInit({ force: true, yes: true }));
   } finally {
     process.chdir(prev);
   }

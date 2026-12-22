@@ -88,7 +88,7 @@ export const runHookPreCommit: CommandEffect = runCommandEffect(
     const staged = yield* stagedSourceFiles(root);
     if (staged.length > 0) {
       logInfo(`pre-commit: ${CLI_NAME} contract check --mission ${mission} (advisory, ${String(staged.length)} staged source file(s))`);
-      yield* advisory(Effect.sync(() => runContractCheck({ mission, files: staged })));
+      yield* advisory(runContractCheck({ mission, files: staged }));
     }
     if (blocked) setExitCode(EXIT_CODE.FAILURE);
   }),

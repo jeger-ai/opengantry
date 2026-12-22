@@ -1,3 +1,5 @@
+import { runBridgeSync } from "#core/run-bridge.js";
+import { bridgePlatform } from "#git/bridge-platform.js";
 import { errorMessage } from "#core/user-error.js";
 import { collectDoctorReport } from "../doctor/doctor-core.js";
 import type { DoctorLine } from "#missions/doctor/doctor-types.js";
@@ -11,7 +13,7 @@ export type DoctorMcpResult =
 export function handleDoctor(): DoctorMcpResult {
   try {
     const { root, manifest } = loadWorkspace();
-    const report = collectDoctorReport(root, manifest);
+    const report = runBridgeSync(collectDoctorReport(root, manifest), bridgePlatform());
     return {
       status: report.hasFail ? "fail" : "ok",
       lines: report.lines,

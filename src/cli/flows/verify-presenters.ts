@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { bridgePlatform } from "#git/bridge-platform.js";
 import { runBridgeSync } from "#core/run-bridge.js";
 import type { VerifyPhaseResult, VerifyPhaseSuccess } from "#missions/mission-verify/engine.js";
@@ -211,10 +212,10 @@ export async function presentFixInteractive(ctx: VerifyPresentContext, run: Veri
   }));
   choices.push({ value: "quit", label: "Exit (fix manually)", hint: "" });
 
-  const selected = await p.select({
+  const selected = await Effect.runPromise(p.select({
     message: "Choose a remediation step",
     options: choices,
-  });
+  }));
 
   if (!p.isCancel(selected) && selected !== "quit") {
     const hint = persisted.fix_hints[Number.parseInt(String(selected), 10)];

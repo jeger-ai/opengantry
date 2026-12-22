@@ -2,7 +2,7 @@
 // executor command from the words after `--`, verbatim (I4), and returns its exit code or 128+N on signal N. The F20
 // exec flags with no caller are dropped (owner decision): --cwd, --executor-log and --append.
 import { Argument, Command, Flag } from "effect/cli";
-import { bool, handle, json, optionalString } from "./command.js";
+import { bool, json, optionalString, run } from "./command.js";
 
 const runtime = () => import("../commands/runtime.js");
 
@@ -14,7 +14,7 @@ const env = Command.make(
     format: Flag.String("format").pipe(Flag.withDescription("`shell` (default POSIX exports) or `text` KEY=value lines"), Flag.withDefault("shell")),
     aider: bool("aider", "Write .gitagent/tmp/aider-tmvc-scope.md and patch an existing .aider.conf.yml read: list"),
   },
-  (o) => handle(o.json, async () => (await runtime()).runRuntimeEnv({ ...o, format: o.format as "shell" | "text" })),
+  (o) => run(o.json, async () => (await runtime()).runRuntimeEnv({ ...o, format: o.format as "shell" | "text" })),
 ).pipe(Command.withDescription("Print exportable env for executors (skill TMVC roots, EXECUTOR_LOG path)"));
 
 const exec = Command.make(
@@ -26,7 +26,7 @@ const exec = Command.make(
     json: json("Emit final result as JSON"),
     workerCommand: Argument.String("workerCommand").pipe(Argument.withDescription("Executor command to execute after --"), Argument.variadic({ min: 1 })),
   },
-  (o) => handle(o.json, async () => (await runtime()).runRuntimeExecCommand({ ...o, workerCommand: [...o.workerCommand] })),
+  (o) => run(o.json, async () => (await runtime()).runRuntimeExecCommand({ ...o, workerCommand: [...o.workerCommand] })),
 ).pipe(Command.withDescription("Run executor command with mission env + telemetry capture"));
 
 export const runtimeCommand = Command.make("runtime").pipe(
@@ -48,7 +48,7 @@ export const contextRequestCommand = Command.make(
     json: json("Emit result as JSON on stdout"),
   },
   (o) =>
-    handle(o.json, async () =>
+    run(o.json, async () =>
       (await import("../commands/context-request.js")).runContextRequest({
         reason: o.reason,
         mission: o.mission,

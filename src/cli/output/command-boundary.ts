@@ -172,3 +172,15 @@ export const repoRootAtBoundary = (cwd: string = process.cwd()): Effect.Effect<s
       }),
     ),
   );
+
+/** `body`'s value, or null once `report` has told its failure, a refusal or a defect alike (MSN-0486). An interrupt stays one. */
+export const reportedBy = <A, E, R>(body: Effect.Effect<A, E, R>, report: (e: unknown) => void): Effect.Effect<A | null, never, R> =>
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure is told by `report`, which sets the exit code
+  Effect.catchCause(body, (cause) =>
+    Cause.hasInterruptsOnly(cause)
+      ? Effect.interrupt
+      : Effect.sync(() => {
+          report(Cause.squash(cause));
+          return null;
+        }),
+  );

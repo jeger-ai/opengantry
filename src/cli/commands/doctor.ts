@@ -1,12 +1,13 @@
+import { Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { logInfo, setExitCode } from "../output/cli-io.js";
 import { errorMessage } from "#core/user-error.js";
-import { emitCliJson } from "../output/command-boundary.js";
+import { type CommandEffect, emitCliJson, reportedBy } from "../output/command-boundary.js";
 import { audienceSectionTitle, filterTaggedStepsForAudience } from "../output/audience-output.js";
 import type { OutputAudience } from "#missions/mission-verify/hints.js";
 import { collectDoctorReport } from "../doctor/doctor-core.js";
 import type { DoctorLine } from "#missions/doctor/doctor-types.js";
-import { loadWorkspace } from "#missions/workspace.js";
+import { loadWorkspaceEffect } from "#missions/workspace.js";
 
 export interface DoctorOptions {
   json?: boolean;
@@ -42,13 +43,14 @@ function emitDoctor(
   if (hasFail) setExitCode(EXIT_CODE.FAILURE);
 }
 
-export function runDoctor(options: DoctorOptions = {}): void {
-  try {
-    const { root, manifest } = loadWorkspace();
-    const report = collectDoctorReport(root, manifest);
-    emitDoctor(report.lines, report.nextStep, report.hasFail, options.json, options.audience);
-  } catch (e) {
-    const msg = errorMessage(e);
-    emitDoctor([{ level: "fail", message: msg }], null, true, options.json, options.audience);
-  }
-}
+export const runDoctor = (options: DoctorOptions = {}): CommandEffect =>
+  Effect.asVoid(
+    reportedBy(
+      Effect.gen(function* () {
+        const { root, manifest } = yield* loadWorkspaceEffect();
+        const report = yield* collectDoctorReport(root, manifest);
+        emitDoctor(report.lines, report.nextStep, report.hasFail, options.json, options.audience);
+      }),
+      (e) => emitDoctor([{ level: "fail", message: errorMessage(e) }], null, true, options.json, options.audience),
+    ),
+  );

@@ -1,8 +1,7 @@
-import { runBridgeSync } from "#core/run-bridge.js";
-import { bridgePlatform } from "#git/bridge-platform.js";
+import { Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { logError, setExitCode } from "../output/cli-io.js";
-import { runUserCommand, runUserCommandAsync, type CommandPresentation } from "../output/command-boundary.js";
+import { type CommandEffect, runCommandEffect } from "../output/command-boundary.js";
 import { contractViolationCode, formatContractViolation, scanContractImports } from "#missions/contract/contract-scan.js";
 import type { ContractImportViolation, EffectiveScope } from "#core/contract-types.js";
 import { resolveEffectiveScope, resolveEffectiveScopeForMission } from "#missions/contract/effective-scope.js";
@@ -14,7 +13,7 @@ import { contractSha256, normalizeContract } from "#missions/contract/contract-h
 import { formatContractBlock, formatEffectiveScope } from "#missions/contract/format.js";
 import { proposeContract } from "#missions/contract/propose.js";
 import { resolveSkillKeyForLegislation } from "../flows/legislate.js";
-import { loadWorkspace } from "#missions/workspace.js";
+import { loadWorkspaceEffect } from "#missions/workspace.js";
 
 export interface ContractCheckCliOptions {
   mission?: string;
@@ -50,38 +49,40 @@ function humanLines(missionRel: string, scope: EffectiveScope, violations: reado
 }
 
 /** Read-only: resolve the effective cage for a mission and scan import sites (ADR-0022 containment). */
-export function runContractCheck(options: ContractCheckCliOptions): void {
-  runUserCommand({ json: options.json }, (): CommandPresentation => {
-    const workspace = loadWorkspace();
-    const missionRel = options.mission?.trim() || runBridgeSync(resolvePinnedMission(workspace.root), bridgePlatform());
-    if (!missionRel) {
-      throw refusal(
-        GXT_ERROR.INVALID_ARGUMENT,
-        "gantry contract check: pass --mission <path> or pin a mission first",
-        { hint: "gantry mission pin .gitagent/missions/<file>.yaml", exitCode: 2 },
+export const runContractCheck = (options: ContractCheckCliOptions): CommandEffect =>
+  runCommandEffect(
+    { json: options.json },
+    Effect.gen(function* () {
+      const workspace = yield* loadWorkspaceEffect();
+      const missionRel = options.mission?.trim() || (yield* resolvePinnedMission(workspace.root));
+      if (!missionRel) {
+        return yield* refusal(
+          GXT_ERROR.INVALID_ARGUMENT,
+          "gantry contract check: pass --mission <path> or pin a mission first",
+          { hint: "gantry mission pin .gitagent/missions/<file>.yaml", exitCode: 2 },
+        );
+      }
+      const mission = yield* parseMissionFile(workspace.root, missionRel);
+      const scope = yield* resolveEffectiveScopeForMission(workspace.root, workspace.manifest, mission);
+      const violations = yield* scanContractImports(
+        workspace.root,
+        scope,
+        options.files && options.files.length > 0 ? { files: options.files } : {},
       );
-    }
-    const mission = runBridgeSync(parseMissionFile(workspace.root, missionRel), bridgePlatform());
-    const scope = runBridgeSync(resolveEffectiveScopeForMission(workspace.root, workspace.manifest, mission), bridgePlatform());
-    const violations = runBridgeSync(scanContractImports(
-      workspace.root,
-      scope,
-      options.files && options.files.length > 0 ? { files: options.files } : {},
-    ), bridgePlatform());
-    if (violations.length > 0) setExitCode(EXIT_CODE.FAILURE);
-    return {
-      json: {
-        ok: violations.length === 0,
-        mission: missionRel,
-        msn_id: mission.msnId,
-        contract_sha256: mission.contractSha256,
-        scope: scopeJson(scope),
-        violations: violations.map((v) => ({ ...v, code: contractViolationCode(v.kind) })),
-      },
-      human: humanLines(missionRel, scope, violations),
-    };
-  });
-}
+      if (violations.length > 0) setExitCode(EXIT_CODE.FAILURE);
+      return {
+        json: {
+          ok: violations.length === 0,
+          mission: missionRel,
+          msn_id: mission.msnId,
+          contract_sha256: mission.contractSha256,
+          scope: scopeJson(scope),
+          violations: violations.map((v) => ({ ...v, code: contractViolationCode(v.kind) })),
+        },
+        human: humanLines(missionRel, scope, violations),
+      };
+    }),
+  );
 
 export interface ContractProposeCliOptions {
   intent: string;
@@ -90,66 +91,70 @@ export interface ContractProposeCliOptions {
   json?: boolean;
 }
 
-export async function runContractPropose(options: ContractProposeCliOptions): Promise<void> {
-  if (!options.intent) {
-    logError("contract propose: provide intent text");
-    setExitCode(EXIT_CODE.USAGE);
-    return;
-  }
-  await runUserCommandAsync({ json: options.json }, async (): Promise<CommandPresentation> => {
-    const workspace = loadWorkspace();
-    const resolved = resolveSkillKeyForLegislation({
-      root: workspace.root,
-      manifest: workspace.manifest,
-      intent: options.intent,
-      skillKey: options.skillKey,
-    });
-    if (!resolved.ok) {
-      throw refusal(GXT_ERROR.INVALID_ARGUMENT, `contract propose: ${resolved.reason}`, { exitCode: 2 });
-    }
-    const proposed = runBridgeSync(proposeContract({
-      root: workspace.root,
-      manifest: workspace.manifest,
-      intent: options.intent,
-      skillKey: resolved.skillKey,
-      paths: options.paths,
-    }), bridgePlatform());
-    const contract = normalizeContract(proposed.contract);
-    runBridgeSync(resolveEffectiveScope({ manifest: workspace.manifest, skillKey: resolved.skillKey, contract }), bridgePlatform());
-    const sha = contractSha256(contract);
-    const human = [formatContractBlock(contract, proposed.gate), "", "Rationale:", ...proposed.rationale.map((r) => `  - ${r}`)];
-    return {
-      json: {
-        ok: true,
-        skill_key: resolved.skillKey,
-        contract,
-        contract_sha256: sha,
-        gate: proposed.gate,
-        rationale: proposed.rationale,
-        block: formatContractBlock(contract, proposed.gate),
-      },
-      human,
-    };
-  });
-}
+export const runContractPropose = (options: ContractProposeCliOptions): CommandEffect =>
+  runCommandEffect(
+    { json: options.json },
+    Effect.gen(function* () {
+      if (!options.intent) {
+        logError("contract propose: provide intent text");
+        setExitCode(EXIT_CODE.USAGE);
+        return;
+      }
+      const workspace = yield* loadWorkspaceEffect();
+      const resolved = yield* Effect.sync(() => resolveSkillKeyForLegislation({
+        root: workspace.root,
+        manifest: workspace.manifest,
+        intent: options.intent,
+        skillKey: options.skillKey,
+      }));
+      if (!resolved.ok) {
+        return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, `contract propose: ${resolved.reason}`, { exitCode: 2 });
+      }
+      const proposed = yield* proposeContract({
+        root: workspace.root,
+        manifest: workspace.manifest,
+        intent: options.intent,
+        skillKey: resolved.skillKey,
+        paths: options.paths,
+      });
+      const contract = normalizeContract(proposed.contract);
+      yield* resolveEffectiveScope({ manifest: workspace.manifest, skillKey: resolved.skillKey, contract });
+      const sha = contractSha256(contract);
+      const human = [formatContractBlock(contract, proposed.gate), "", "Rationale:", ...proposed.rationale.map((r) => `  - ${r}`)];
+      return {
+        json: {
+          ok: true,
+          skill_key: resolved.skillKey,
+          contract,
+          contract_sha256: sha,
+          gate: proposed.gate,
+          rationale: proposed.rationale,
+          block: formatContractBlock(contract, proposed.gate),
+        },
+        human,
+      };
+    }),
+  );
 
 export interface ContractShowCliOptions {
   mission?: string;
   json?: boolean;
 }
 
-export function runContractShow(options: ContractShowCliOptions): void {
-  runUserCommand({ json: options.json }, (): CommandPresentation => {
-    const workspace = loadWorkspace();
-    const missionRel = options.mission?.trim() || runBridgeSync(resolvePinnedMission(workspace.root), bridgePlatform());
-    if (!missionRel) {
-      throw refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry contract show: pass --mission <path> or pin a mission first", { exitCode: 2 });
-    }
-    const mission = runBridgeSync(parseMissionFile(workspace.root, missionRel), bridgePlatform());
-    const contract = mission.contract ?? {};
-    return {
-      json: { ok: true, mission: missionRel, msn_id: mission.msnId, contract, contract_sha256: mission.contractSha256 },
-      human: formatContractBlock(contract, mission.gate ? { command: mission.gate.command, successSubstring: mission.gate.successSubstring } : null),
-    };
-  });
-}
+export const runContractShow = (options: ContractShowCliOptions): CommandEffect =>
+  runCommandEffect(
+    { json: options.json },
+    Effect.gen(function* () {
+      const workspace = yield* loadWorkspaceEffect();
+      const missionRel = options.mission?.trim() || (yield* resolvePinnedMission(workspace.root));
+      if (!missionRel) {
+        return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry contract show: pass --mission <path> or pin a mission first", { exitCode: 2 });
+      }
+      const mission = yield* parseMissionFile(workspace.root, missionRel);
+      const contract = mission.contract ?? {};
+      return {
+        json: { ok: true, mission: missionRel, msn_id: mission.msnId, contract, contract_sha256: mission.contractSha256 },
+        human: formatContractBlock(contract, mission.gate ? { command: mission.gate.command, successSubstring: mission.gate.successSubstring } : null),
+      };
+    }),
+  );

@@ -185,7 +185,7 @@ test("runTmvcGuard: strict mode blocks", async () => {
   }
 });
 
-test("runContextRequest: requires reason and mission", () => {
+test("runContextRequest: requires reason and mission", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ctx-cli-"));
   initGitRepo(dest);
@@ -195,11 +195,11 @@ test("runContextRequest: requires reason and mission", () => {
   process.chdir(dest);
   process.exitCode = undefined;
   try {
-    runContextRequest({ paths: ["README.md"], reason: "" });
+    await runCommand(runContextRequest({ paths: ["README.md"], reason: "" }));
     assert.equal(process.exitCode, 2);
     process.exitCode = undefined;
     fs.unlinkSync(path.join(dest, ".gitagent", "missions", ".active-mission"));
-    runContextRequest({ paths: ["README.md"], reason: "need docs" });
+    await runCommand(runContextRequest({ paths: ["README.md"], reason: "need docs" }));
     assert.equal(process.exitCode, 2);
   } finally {
     process.chdir(prevCwd);
@@ -207,7 +207,7 @@ test("runContextRequest: requires reason and mission", () => {
   }
 });
 
-test("runContextRequest: --stage-worker-log stages only when opted in", () => {
+test("runContextRequest: --stage-worker-log stages only when opted in", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ctx-stage-"));
   initGitRepo(dest);
@@ -217,11 +217,11 @@ test("runContextRequest: --stage-worker-log stages only when opted in", () => {
   process.chdir(dest);
   process.exitCode = undefined;
   try {
-    runContextRequest({
+    await runCommand(runContextRequest({
       paths: ["README.md"],
       reason: "doc update",
       mission: ".gitagent/missions/wave3.yaml",
-    });
+    }));
     assert.equal(process.exitCode, undefined);
     const stagedDefault = execSync("git diff --cached --name-only", {
       cwd: dest,
@@ -229,12 +229,12 @@ test("runContextRequest: --stage-worker-log stages only when opted in", () => {
     }).trim();
     assert.equal(stagedDefault, "");
 
-    runContextRequest({
+    await runCommand(runContextRequest({
       paths: ["docs/X.md"],
       reason: "more docs",
       mission: ".gitagent/missions/wave3.yaml",
       stageExecutorLog: true,
-    });
+    }));
     const stagedOptIn = execSync("git diff --cached --name-only", {
       cwd: dest,
       encoding: "utf8",

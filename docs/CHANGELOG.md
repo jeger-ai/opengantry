@@ -56,6 +56,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 ### From v5.0.0-next.1 (unreleased)
 
 - **An interrupted `gantry npm ci` cleans up (ADR-0064, MSN-0485):** on SIGINT or SIGTERM it stops the npm it runs and removes its temporary folder, then ends by the signal as before. Both could be left behind.
+- **A signal to `gantry runtime exec` stops the worker (ADR-0064, MSN-0486):** on SIGINT or SIGTERM gantry sends the worker SIGTERM, then SIGKILL if it has not ended after 3 seconds, and ends by the signal it got. Before, gantry ended at once and the worker kept running.
 - **The kernel library returns Effects (breaking; ADR-0064, MSN-0483):** `verifyMission` and `loadGovernanceBundle` from `@jeger-ai/opengantry/kernel` are Effects. Replace `await verifyMission(input)` with `await Effect.runPromise(verifyMission(input).pipe(Effect.provide(KernelLive)))`, with the `Effect` and `KernelLive` the kernel exports. It also exports `Exit`, `Layer`, `Cause` and `isRefusal`. `evaluateScope`, `evaluateFunctionScope` and `isPromoteClassFunctionId` are unchanged.
 - **`gantry verify --json-out` is gone (ADR-0064, MSN-0483):** use `gantry verify --json > file`. No doc, template or known caller used it.
 - **`GantryUserError` is gone from `@jeger-ai/opengantry-verify` (breaking; ADR-0064, MSN-0482):** replace `e instanceof GantryUserError` with `isRefusal(e)`. The fields `gxtCode`, `message`, `hint` and `exitCode` are the same, and `e._tag` names the kind of refusal. A copy of the package's `dist/` still runs with only node and git.

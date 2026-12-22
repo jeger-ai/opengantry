@@ -1,0 +1,294 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0486]. Executor must not run until the [MSN-0486] legislation commit + pin.
+#
+# Legislated intent: S5.9b of issue 400 (spec v5.3 phase 5): arch, contract, context-request, runtime, upgrade, init and
+# doctor on Effect; a signal to runtime exec stops the worker (owner decision).
+#
+# Owner request (2026-12-22). No trace rows: the evidence is .gitagent/runs/MSN-0486.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0486
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 18377d44c5d2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0055. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0055 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No signing or network change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0055
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No ingestion, envelope or CI contract change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S5.9b bullet: the seven
+      commands on Effect, prompts as Effects, which bridges stay until S5.9c and
+      S5.9d, and the signal change of runtime exec."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 94f216421ee7
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0486.arch-runtime-init-doctor.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0486.json, packages/git/src/git-staged.ts,
+      packages/missions/src/context-request.ts, src/cli/commands/arch.ts,
+      src/cli/commands/context-request.ts, src/cli/commands/contract.ts,
+      src/cli/commands/doctor.ts, src/cli/commands/hook.ts,
+      src/cli/commands/init.ts, src/cli/commands/runtime.ts,
+      src/cli/commands/upgrade.ts, src/cli/doctor/doctor-core.ts,
+      src/cli/doctor/doctor-substrate.ts, src/cli/doctor/law-file-doctor.ts,
+      src/cli/doctor/sandbox-doctor.ts, src/cli/effect-cli/arch.ts,
+      src/cli/effect-cli/init.ts, src/cli/effect-cli/legislate.ts,
+      src/cli/effect-cli/root.ts, src/cli/effect-cli/runtime.ts,
+      src/cli/flows/prompts.ts, src/cli/flows/verify-presenters.ts,
+      src/cli/init/init-interactive.ts, src/cli/init/init-tutorial.ts,
+      src/cli/init/templates-root.ts, src/cli/mcp/mcp-doctor.ts,
+      src/cli/output/command-boundary.ts, src/cli/tests/arch-command.test.ts,
+      src/cli/tests/context-request.test.ts,
+      src/cli/tests/doctor-sandbox.test.ts,
+      src/cli/tests/doctor-substrate-drift.test.ts,
+      src/cli/tests/doctor.test.ts, src/cli/tests/init.test.ts,
+      src/cli/tests/law-files-dual-read.test.ts,
+      src/cli/tests/org-doctor-offline.test.ts,
+      src/cli/tests/runtime-exec-signal.test.ts,
+      src/cli/tests/upgrade-plan-payload.test.ts, src/cli/tests/upgrade.test.ts.
+      Changed: src/cli/commands/arch.ts, contract.ts, context-request.ts,
+      runtime.ts, upgrade.ts, init.ts and doctor.ts (Effects), hook.ts (calls
+      the contract check directly), src/cli/doctor/ and src/cli/init/ (Effects),
+      src/cli/flows/prompts.ts (prompts are Effects) and verify-presenters.ts
+      (bridges its one prompt), src/cli/output/command-boundary.ts (reportedBy),
+      src/cli/mcp/mcp-doctor.ts (bridges the doctor report), the effect-cli
+      handlers arch, init, legislate, root and runtime;
+      packages/git/src/git-staged.ts and
+      packages/missions/src/context-request.ts (gitStagePath is an Effect); the
+      tests that call these in process;
+      src/cli/tests/runtime-exec-signal.test.ts (new); docs/CHANGELOG.md;
+      ADR-0064 gains the S5.9b bullet; ARCH_BASELINE.json. Changed on a signal
+      only: runtime exec stops its worker. Not changed: output, messages, codes,
+      exit codes, every golden, the public API."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0486.arch-runtime-init-doctor.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0486.json, packages/git/src/git-staged.ts,
+      packages/missions/src/context-request.ts, src/cli/commands/arch.ts,
+      src/cli/commands/context-request.ts, src/cli/commands/contract.ts,
+      src/cli/commands/doctor.ts, src/cli/commands/hook.ts,
+      src/cli/commands/init.ts, src/cli/commands/runtime.ts,
+      src/cli/commands/upgrade.ts, src/cli/doctor/doctor-core.ts,
+      src/cli/doctor/doctor-substrate.ts, src/cli/doctor/law-file-doctor.ts,
+      src/cli/doctor/sandbox-doctor.ts, src/cli/effect-cli/arch.ts,
+      src/cli/effect-cli/init.ts, src/cli/effect-cli/legislate.ts,
+      src/cli/effect-cli/root.ts, src/cli/effect-cli/runtime.ts,
+      src/cli/flows/prompts.ts, src/cli/flows/verify-presenters.ts,
+      src/cli/init/init-interactive.ts, src/cli/init/init-tutorial.ts,
+      src/cli/init/templates-root.ts, src/cli/mcp/mcp-doctor.ts,
+      src/cli/output/command-boundary.ts, src/cli/tests/arch-command.test.ts,
+      src/cli/tests/context-request.test.ts,
+      src/cli/tests/doctor-sandbox.test.ts,
+      src/cli/tests/doctor-substrate-drift.test.ts,
+      src/cli/tests/doctor.test.ts, src/cli/tests/init.test.ts,
+      src/cli/tests/law-files-dual-read.test.ts,
+      src/cli/tests/org-doctor-offline.test.ts,
+      src/cli/tests/runtime-exec-signal.test.ts,
+      src/cli/tests/upgrade-plan-payload.test.ts, src/cli/tests/upgrade.test.ts.
+      Changed: src/cli/commands/arch.ts, contract.ts, context-request.ts,
+      runtime.ts, upgrade.ts, init.ts and doctor.ts (Effects), hook.ts (calls
+      the contract check directly), src/cli/doctor/ and src/cli/init/ (Effects),
+      src/cli/flows/prompts.ts (prompts are Effects) and verify-presenters.ts
+      (bridges its one prompt), src/cli/output/command-boundary.ts (reportedBy),
+      src/cli/mcp/mcp-doctor.ts (bridges the doctor report), the effect-cli
+      handlers arch, init, legislate, root and runtime;
+      packages/git/src/git-staged.ts and
+      packages/missions/src/context-request.ts (gitStagePath is an Effect); the
+      tests that call these in process;
+      src/cli/tests/runtime-exec-signal.test.ts (new); docs/CHANGELOG.md;
+      ADR-0064 gains the S5.9b bullet; ARCH_BASELINE.json. Changed on a signal
+      only: runtime exec stops its worker. Not changed: output, messages, codes,
+      exit codes, every golden, the public API. Owner decisions (2026-12-22,
+      approved in chat): (1) the S5.9b draft as shown; (2) a signal to gantry
+      runtime exec stops the executor (SIGTERM, SIGKILL after 3 s) before gantry
+      ends by that signal. Evidence beyond the goldens: 173 command lines gave
+      the same exit code, output and written files on the build before and
+      after, and the wizard, the overwrite prompt and the tutorial the same
+      terminal output, with a quit at each. No trace rows: the evidence is
+      .gitagent/runs/MSN-0486.json written by gantry verify --record (RULES §3).
+      ADR stamp (2026-12-22, approved in chat): ADR-0045 accept unchanged,
+      ADR-0037 and 0055 not applicable, ADR-0064 accept and amend, and the arch
+      baseline raise (lib +48 lines, +2 exports; git +2 lines; command -4,
+      delivery -17 and missions -4 lines). The init tutorial, which stops at the
+      interrogation in a new repository on the build before too, is fixed in
+      S5.9c."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. contract check, propose and show keep their
+      behaviour and output; no contract or seal change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+interrogation_sha256: 59ee11700be31309daba4337e104a0ac908098404da91d8208205e9547b85894
+declared_paths:
+  - .gitagent/missions/MSN-0486.arch-runtime-init-doctor.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0486.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - packages/git/src/git-staged.ts
+  - packages/missions/src/context-request.ts
+  - src/cli/commands/arch.ts
+  - src/cli/commands/context-request.ts
+  - src/cli/commands/contract.ts
+  - src/cli/commands/doctor.ts
+  - src/cli/commands/hook.ts
+  - src/cli/commands/init.ts
+  - src/cli/commands/runtime.ts
+  - src/cli/commands/upgrade.ts
+  - src/cli/doctor/doctor-core.ts
+  - src/cli/doctor/doctor-substrate.ts
+  - src/cli/doctor/law-file-doctor.ts
+  - src/cli/doctor/sandbox-doctor.ts
+  - src/cli/effect-cli/arch.ts
+  - src/cli/effect-cli/init.ts
+  - src/cli/effect-cli/legislate.ts
+  - src/cli/effect-cli/root.ts
+  - src/cli/effect-cli/runtime.ts
+  - src/cli/flows/prompts.ts
+  - src/cli/flows/verify-presenters.ts
+  - src/cli/init/init-interactive.ts
+  - src/cli/init/init-tutorial.ts
+  - src/cli/init/templates-root.ts
+  - src/cli/mcp/mcp-doctor.ts
+  - src/cli/output/command-boundary.ts
+  - src/cli/tests/arch-command.test.ts
+  - src/cli/tests/context-request.test.ts
+  - src/cli/tests/doctor-sandbox.test.ts
+  - src/cli/tests/doctor-substrate-drift.test.ts
+  - src/cli/tests/doctor.test.ts
+  - src/cli/tests/init.test.ts
+  - src/cli/tests/law-files-dual-read.test.ts
+  - src/cli/tests/org-doctor-offline.test.ts
+  - src/cli/tests/runtime-exec-signal.test.ts
+  - src/cli/tests/upgrade-plan-payload.test.ts
+  - src/cli/tests/upgrade.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0486.arch-runtime-init-doctor.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0486.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - packages/git/src/git-staged.ts
+    - packages/missions/src/context-request.ts
+    - src/cli/commands/arch.ts
+    - src/cli/commands/context-request.ts
+    - src/cli/commands/contract.ts
+    - src/cli/commands/doctor.ts
+    - src/cli/commands/hook.ts
+    - src/cli/commands/init.ts
+    - src/cli/commands/runtime.ts
+    - src/cli/commands/upgrade.ts
+    - src/cli/doctor/doctor-core.ts
+    - src/cli/doctor/doctor-substrate.ts
+    - src/cli/doctor/law-file-doctor.ts
+    - src/cli/doctor/sandbox-doctor.ts
+    - src/cli/effect-cli/arch.ts
+    - src/cli/effect-cli/init.ts
+    - src/cli/effect-cli/legislate.ts
+    - src/cli/effect-cli/root.ts
+    - src/cli/effect-cli/runtime.ts
+    - src/cli/flows/prompts.ts
+    - src/cli/flows/verify-presenters.ts
+    - src/cli/init/init-interactive.ts
+    - src/cli/init/init-tutorial.ts
+    - src/cli/init/templates-root.ts
+    - src/cli/mcp/mcp-doctor.ts
+    - src/cli/output/command-boundary.ts
+    - src/cli/tests/arch-command.test.ts
+    - src/cli/tests/context-request.test.ts
+    - src/cli/tests/doctor-sandbox.test.ts
+    - src/cli/tests/doctor-substrate-drift.test.ts
+    - src/cli/tests/doctor.test.ts
+    - src/cli/tests/init.test.ts
+    - src/cli/tests/law-files-dual-read.test.ts
+    - src/cli/tests/org-doctor-offline.test.ts
+    - src/cli/tests/runtime-exec-signal.test.ts
+    - src/cli/tests/upgrade-plan-payload.test.ts
+    - src/cli/tests/upgrade.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 86796245d6c3ccdc9e64eb280f6b3d971f6956bfd64e6aacc6cd7fd398bbb478
