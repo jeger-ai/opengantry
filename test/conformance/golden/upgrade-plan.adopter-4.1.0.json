@@ -11,9 +11,9 @@
     "schema_version": 1,
     "status": "planned",
     "from_version": "4.1.0",
-    "to_version": "5.0.0-next.3",
-    "mission_rel": ".gitagent/missions/MSN-9000.upgrade-<SEMVER>",
-    "suggested_human_action": "git add .gitagent/missions/MSN-9000.upgrade-<SEMVER>\ngit commit -m \"[MSN-9000] approve substrate upgrade to <SEMVER>\"",
+    "to_version": "5.0.0",
+    "mission_rel": ".gitagent/missions/MSN-9000.upgrade-<SEMVER>.yaml",
+    "suggested_human_action": "git add .gitagent/missions/MSN-9000.upgrade-<SEMVER>.yaml\ngit commit -m \"[MSN-9000] approve substrate upgrade to <SEMVER>\"",
     "planned_writes": [
       ".cursor/hooks/gxt-before-shell.sh",
       ".cursor/hooks/gxt-session-start.sh",
