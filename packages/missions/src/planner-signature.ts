@@ -43,7 +43,9 @@ export function plannerSignerArgs(repoRoot: string, refs: readonly string[]): Ef
     let keys = "";
     for (const ref of refs) {
       const blob = yield* gitRunOk(repoRoot, ["cat-file", "blob", `${ref}:${REL_PLANNER_SIGNING_PUB}`]);
-      if (blob.ok && (keys = blob.stdout)) break;
+      if (!blob.ok) continue;
+      keys = blob.stdout; // an empty file lists nobody; only a missing one is a first setup
+      break;
     }
     const gitDir = (yield* gitRunOk(repoRoot, ["rev-parse", "--absolute-git-dir"])).stdout.trim();
     const file = path.join(gitDir, `gantry-signers-${sha256Hex(keys).slice(0, 16)}`);

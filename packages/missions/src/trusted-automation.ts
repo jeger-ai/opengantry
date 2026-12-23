@@ -56,7 +56,8 @@ export function manifestMsnEnforcedPrefixes(manifest: Manifest): string[] {
 
 /** Git reads here decide eligibility: a failed or cut-short read throws, never "no files" or "0 lines" (MSN-0389). */
 function lines(root: string, args: string[]): Trust<string[]> {
-  return Effect.map(gitOutput(root, args), (out) => out.split(args.includes("-z") ? "\0" : "\n").map((l) => l.trim().replace(/\\/g, "/")).filter(Boolean));
+  // -z lists names as they are: a tab at the end or a backslash belongs to the name.
+  return Effect.map(gitOutput(root, args), (out) => (args.includes("-z") ? out.split("\0") : out.split("\n").map((l) => l.trim())).filter(Boolean));
 }
 
 /** --root: a root commit lists every file it adds, never nothing (MSN-0393). */
@@ -110,10 +111,10 @@ interface StructuralContext {
 /** The npm lockfiles git sees changed, and their added plus deleted lines, for a commit or a range. */
 const LOCKFILE_PATHSPEC = [":(glob)**/package-lock.json", ":(glob)**/npm-shrinkwrap.json"];
 
-function changeArgs(ctx: StructuralContext, what: "--name-only" | "--numstat"): string[] {
+function changeArgs(ctx: StructuralContext, ...what: string[]): string[] {
   return ctx.mode === "commit"
-    ? ["show", what, "--format=", ctx.headSha, "--", ...LOCKFILE_PATHSPEC]
-    : ["diff", what, `${ctx.baseSha ?? ""}...${ctx.headSha}`, "--", ...LOCKFILE_PATHSPEC];
+    ? ["show", ...what, "--format=", ctx.headSha, "--", ...LOCKFILE_PATHSPEC]
+    : ["diff", ...what, `${ctx.baseSha ?? ""}...${ctx.headSha}`, "--", ...LOCKFILE_PATHSPEC];
 }
 
 function parseJsonOrNull(text: string): unknown {
@@ -131,7 +132,7 @@ function parseJsonOrNull(text: string): unknown {
 function dependencyUpdateProblem(root: string, rule: TrustedAutomationRule, files: readonly string[], ctx: StructuralContext): Trust<string | null> {
   return Effect.gen(function* () {
   const before = ctx.mode === "commit" ? `${ctx.headSha}^` : (ctx.baseSha ?? "");
-  for (const file of new Set([...files, ...(yield* lines(root, ["-c", "core.quotePath=false", ...changeArgs(ctx, "--name-only")]))])) {
+  for (const file of new Set([...files, ...(yield* lines(root, changeArgs(ctx, "--name-only", "-z")))])) {
     const kind = dependencyFileKind(file);
     if (!kind) return `${file} is not a package.json or an npm lockfile`;
     const b = yield* blobAt(root, before, file);

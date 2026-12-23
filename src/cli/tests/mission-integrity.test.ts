@@ -139,6 +139,17 @@ test("a forbidden zone fails also when it changed after the record or before a s
     r.commit(EXECUTOR, "[MSN-0001] late");
     assert.match((await r.verdict()).out, /secrets\/k is in forbidden zone/);
   });
+  await t.test("after the record, beside a commit of another mission, in a plain verify", async () => {
+    const r = await recorded();
+    r.write("notes.txt", "other\n");
+    r.commit(EXECUTOR, "[MSN-0002] other");
+    const verify = () => r.cli("verify", "--mission", MISSION, "--base-ref", "main");
+    const control = await verify();
+    assert.equal(control.code, 0, control.out);
+    r.write("secrets/k", "new\n");
+    r.commit(EXECUTOR, "[MSN-0002] late");
+    assert.match((await verify()).out, /secrets\/k is in forbidden zone/);
+  });
   await t.test("before a second stamp, also with a second mission file beside it", async () => {
     const r = repo();
     r.mission();
@@ -303,6 +314,12 @@ test("the perimeter: a key the base does not list is named as such, and a first 
   other.write(REL_PLANNER_SIGNING_PUB, foreign.line);
   signed(other, foreign.file);
   const swapped = await other.perimeter();
+  const nobody = repo();
+  nobody.onMain(() => nobody.write(REL_PLANNER_SIGNING_PUB, ""), "nobody signs");
+  const late = keyed(nobody, "late");
+  nobody.write(REL_PLANNER_SIGNING_PUB, late.line);
+  signed(nobody, late.file);
+  assert.notEqual((await nobody.perimeter()).code, 0, "an empty key file on the base lists nobody; it is no first setup");
   assert.notEqual(swapped.code, 0);
   assert.match(swapped.out, /signed by an SSH key that \.gitagent\/foreman\/PLANNER\.signing\.pub on the base branch does not list/);
 });
@@ -353,6 +370,15 @@ test("trusted automation: the rules come from the base, binary changes have no l
     const v = await r.cli("ci", "msn-range", "--base", "main", "--head", "HEAD");
     assert.notEqual(v.code, 0);
     assert.match(v.out, /not covered by trusted_automation policy/);
+  });
+  await t.test("a name that differs from an allowed one by a tab at its end", async () => {
+    const r = repo();
+    r.onMain(() => r.write(".gitagent/config.yaml", rules(BOT).replace('"src/**"', '"src/a.ts"')), "rules");
+    r.write("src/a.ts\t", "export const a = 2;\n");
+    r.commit(BOT, "fix: a");
+    const v = await r.verdict();
+    assert.notEqual(v.code, 0);
+    assert.match(v.out, /path src\/a\.ts\t outside rule fix allowed_paths/);
   });
   await t.test("two authors who share no rule", async () => {
     const r = repo();
