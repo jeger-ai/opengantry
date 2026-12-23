@@ -1,0 +1,334 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0508]. Executor must not run until the [MSN-0508] legislation commit + pin.
+#
+# Legislated intent: the documented way to a first mission works (issue 400, before the 5.0.0 tag, mission 9 of 9):
+# missions proven by a run record, the mission's own file and record are no drift, the pin is ignored, the tutorial ends
+# recorded, the guide's commands run in a test, and the release notes warn 4.x users of the data loss.
+#
+# Owner request (2026-12-23). No trace rows: the evidence is .gitagent/runs/MSN-0508.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0508
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 6390c6b59d47
+    kind: adr_conflict
+    question: Intent may relate to ADR-0052. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0052 before
+      legislation proceeds.
+    operator_answer: "Accept, unchanged. Evidence is machine-written (A4, A5): new
+      missions carry no PENDING trace row, gantry verify --record writes their
+      run record."
+    adr_refs:
+      - ADR-0052
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The run record is the only evidence of a new
+      mission; trace rows of older missions stay readable.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      .cursor/hooks/gxt-session-start.sh, docs/ARCHITECTURE.md,
+      docs/cage/cage-yaml.md, docs/cage/check.md, docs/cage/policy.md,
+      docs/cage/report.md, docs/cage/watch.md, docs/CHANGELOG.md,
+      docs/concepts/missions.md, docs/concepts/trace-evidence.md,
+      docs/DEVELOPMENT.md, docs/guides/agent-graphs.md, docs/guides/agents.md,
+      docs/guides/ci.md, docs/guides/regulated-teams.md,
+      docs/guides/troubleshooting.md, docs/guides/upgrade-5.md,
+      docs/guides/verify-contract.md, docs/reference/mcp-tools.md,
+      docs/reference/release-notes.md, docs/start/first-mission.md,
+      docs/start/how-it-works.md, docs/start/install.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0508.first-steps.yaml,
+      .gitagent/out-of-scope/ADR-0039-interrogation-gate.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/planner/AGENT-SETUP.md,
+      .gitagent/planner/EXECUTOR_LOG.template.md,
+      .gitagent/planner/MISSION-ARCHITECT.md, .gitagent/runs/MSN-0508.json,
+      packages/git/src/git-service.ts, packages/missions/src/mission/parser.ts,
+      packages/missions/src/mission-verify/interrogation.ts,
+      packages/missions/src/upgrade/upgrade-apply.ts,
+      packages/missions/src/upgrade/upgrade-plan-scaffold.ts, README.md,
+      scripts/lib/asset-catalog-static.mjs, src/cli/commands/init.ts,
+      src/cli/commands/runtime.ts, src/cli/doctor/doctor-substrate.ts,
+      src/cli/flows/legislate.ts, src/cli/flows/mission-arg.ts,
+      src/cli/init/init-tutorial.ts, src/cli/tests/docs-commands.test.ts,
+      src/cli/tests/doctor-substrate-drift.test.ts,
+      src/cli/tests/init-tutorial.test.ts, src/cli/tests/legislate.test.ts,
+      src/cli/tests/mcp-legislation.test.ts,
+      src/cli/tests/upgrade-4-to-5.test.ts,
+      src/cli/tests/verify-interrogation-phase.test.ts, templates/AGENTS.md,
+      templates/.cursor/hooks/gxt-session-start.sh,
+      templates/.cursor/rules/opengantry-gxt-substrate.mdc,
+      templates/docs/ARCHITECTURE.md, templates/.gitagent/missions/README.md,
+      templates/.gitagent/planner/AGENT-SETUP.md,
+      templates/.gitagent/planner/EXECUTOR_LOG.template.md,
+      templates/.gitagent/planner/MISSION-ARCHITECT.md,
+      templates/.gitignore.gxt,
+      templates/integrations/antigravity/.agent/rules/gxt.md,
+      templates/integrations/asset-catalog.json,
+      templates/integrations/claude-code/CLAUDE.md,
+      templates/integrations/cline/.clinerules/gxt.md,
+      templates/integrations/junie/.junie/guidelines.md,
+      templates/integrations/openhands/.openhands/microagents/gxt.md,
+      templates/integrations/recipes/claude-code.md,
+      templates/integrations/recipes/codex-cli.md,
+      templates/integrations/recipes/cursor.md,
+      templates/integrations/recipes/_footer.md,
+      templates/integrations/recipes/opencode.md,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/init.bare-git.json,
+      test/conformance/golden/init.dry-run.bare-git.json,
+      test/conformance/golden/mission-pin.mission-pass.json,
+      test/conformance/golden/upgrade-plan.adopter-4.1.0.json,
+      test/conformance/golden/upgrade-plan-stage.adopter-4.1.0.json. Changed:
+      src/cli/flows/legislate.ts and
+      packages/missions/src/upgrade/upgrade-plan-scaffold.ts (no trace row; the
+      answers file is printed; the mission is validated before it is written),
+      packages/missions/src/mission/parser.ts, mission-verify/interrogation.ts
+      (own file and run record are no drift), upgrade/upgrade-apply.ts and
+      src/cli/doctor/doctor-substrate.ts (next steps),
+      src/cli/commands/runtime.ts and init.ts, src/cli/init/init-tutorial.ts,
+      src/cli/flows/mission-arg.ts, packages/git/src/git-service.ts (git
+      missing); templates/ (.gitignore.gxt, AGENT-SETUP.md in the asset catalog,
+      pointers to files that exist) with their copies under .gitagent/planner
+      and .cursor; docs/ (first mission, install, upgrade guide, evidence, cage,
+      CI, verify contract, release notes, changelog, architecture) and
+      README.md; new src/cli/tests/docs-commands.test.ts; five goldens with
+      their rows in test/conformance/CHANGES-5.0.md. ADR-0039 and ADR-0064.
+      Changed behaviour: new missions carry no PENDING row, so their evidence is
+      the run record. Not changed: missions with trace rows, RULES.md, flags,
+      error codes, exit codes. Owner decisions (2026-12-23, approved in chat):
+      (1) last of nine missions after the review before the tag v5.0.0; (2)
+      legislate and upgrade plan write no PENDING trace row, gantry verify
+      --record writes the evidence; (3) the mission's own file and its run
+      record are no undeclared Tier-3 path; (4) the release notes and the
+      upgrade guide warn 4.x users clearly of the data loss with a scope, whose
+      fix ships for 5.x only; (5) GANTRY_HOOK_LOCAL_BUILD=1 is approved per
+      command for these nine missions; it is never exported; (6) pull requests
+      may merge without cage (macos-latest). ADR stamp (2026-12-23, approved in
+      chat): ADR-0039 and ADR-0064 accept and amend, ADR-0052 and ADR-0061
+      accept unchanged, ADR-0059 not applicable. No baseline raise. No trace
+      rows: the evidence is .gitagent/runs/MSN-0508.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. The intent matches the word plan only
+      (gantry upgrade plan); no adapter for another framework's plan changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: d39f5e3e4d5e86bcd8b3f83bf9276e5494a008d23024cb43d6b8ae1db01effac
+declared_paths:
+  - .cursor/hooks/gxt-session-start.sh
+  - .gitagent/missions/MSN-0508.first-steps.yaml
+  - .gitagent/out-of-scope/ADR-0039-interrogation-gate.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/planner/AGENT-SETUP.md
+  - .gitagent/planner/EXECUTOR_LOG.template.md
+  - .gitagent/planner/MISSION-ARCHITECT.md
+  - .gitagent/runs/MSN-0508.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - README.md
+  - docs/ARCHITECTURE.md
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - docs/cage/cage-yaml.md
+  - docs/cage/check.md
+  - docs/cage/policy.md
+  - docs/cage/report.md
+  - docs/cage/watch.md
+  - docs/concepts/missions.md
+  - docs/concepts/trace-evidence.md
+  - docs/guides/agent-graphs.md
+  - docs/guides/agents.md
+  - docs/guides/ci.md
+  - docs/guides/regulated-teams.md
+  - docs/guides/troubleshooting.md
+  - docs/guides/upgrade-5.md
+  - docs/guides/verify-contract.md
+  - docs/reference/mcp-tools.md
+  - docs/reference/release-notes.md
+  - docs/start/first-mission.md
+  - docs/start/how-it-works.md
+  - docs/start/install.md
+  - packages/git/src/git-service.ts
+  - packages/missions/src/mission-verify/interrogation.ts
+  - packages/missions/src/mission/parser.ts
+  - packages/missions/src/upgrade/upgrade-apply.ts
+  - packages/missions/src/upgrade/upgrade-plan-scaffold.ts
+  - scripts/lib/asset-catalog-static.mjs
+  - src/cli/commands/init.ts
+  - src/cli/commands/runtime.ts
+  - src/cli/doctor/doctor-substrate.ts
+  - src/cli/flows/legislate.ts
+  - src/cli/flows/mission-arg.ts
+  - src/cli/init/init-tutorial.ts
+  - src/cli/tests/docs-commands.test.ts
+  - src/cli/tests/doctor-substrate-drift.test.ts
+  - src/cli/tests/init-tutorial.test.ts
+  - src/cli/tests/legislate.test.ts
+  - src/cli/tests/mcp-legislation.test.ts
+  - src/cli/tests/upgrade-4-to-5.test.ts
+  - src/cli/tests/verify-interrogation-phase.test.ts
+  - templates/.cursor/hooks/gxt-session-start.sh
+  - templates/.cursor/rules/opengantry-gxt-substrate.mdc
+  - templates/.gitagent/missions/README.md
+  - templates/.gitagent/planner/AGENT-SETUP.md
+  - templates/.gitagent/planner/EXECUTOR_LOG.template.md
+  - templates/.gitagent/planner/MISSION-ARCHITECT.md
+  - templates/.gitignore.gxt
+  - templates/AGENTS.md
+  - templates/docs/ARCHITECTURE.md
+  - templates/integrations/antigravity/.agent/rules/gxt.md
+  - templates/integrations/asset-catalog.json
+  - templates/integrations/claude-code/CLAUDE.md
+  - templates/integrations/cline/.clinerules/gxt.md
+  - templates/integrations/junie/.junie/guidelines.md
+  - templates/integrations/openhands/.openhands/microagents/gxt.md
+  - templates/integrations/recipes/_footer.md
+  - templates/integrations/recipes/claude-code.md
+  - templates/integrations/recipes/codex-cli.md
+  - templates/integrations/recipes/cursor.md
+  - templates/integrations/recipes/opencode.md
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/init.bare-git.json
+  - test/conformance/golden/init.dry-run.bare-git.json
+  - test/conformance/golden/mission-pin.mission-pass.json
+  - test/conformance/golden/upgrade-plan-stage.adopter-4.1.0.json
+  - test/conformance/golden/upgrade-plan.adopter-4.1.0.json
+contract:
+  tmvc_roots:
+    - .cursor/hooks/gxt-session-start.sh
+    - .gitagent/missions/MSN-0508.first-steps.yaml
+    - .gitagent/out-of-scope/ADR-0039-interrogation-gate.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/planner/AGENT-SETUP.md
+    - .gitagent/planner/EXECUTOR_LOG.template.md
+    - .gitagent/planner/MISSION-ARCHITECT.md
+    - .gitagent/runs/MSN-0508.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - README.md
+    - docs/ARCHITECTURE.md
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - docs/cage/cage-yaml.md
+    - docs/cage/check.md
+    - docs/cage/policy.md
+    - docs/cage/report.md
+    - docs/cage/watch.md
+    - docs/concepts/missions.md
+    - docs/concepts/trace-evidence.md
+    - docs/guides/agent-graphs.md
+    - docs/guides/agents.md
+    - docs/guides/ci.md
+    - docs/guides/regulated-teams.md
+    - docs/guides/troubleshooting.md
+    - docs/guides/upgrade-5.md
+    - docs/guides/verify-contract.md
+    - docs/reference/mcp-tools.md
+    - docs/reference/release-notes.md
+    - docs/start/first-mission.md
+    - docs/start/how-it-works.md
+    - docs/start/install.md
+    - packages/git/src/git-service.ts
+    - packages/missions/src/mission-verify/interrogation.ts
+    - packages/missions/src/mission/parser.ts
+    - packages/missions/src/upgrade/upgrade-apply.ts
+    - packages/missions/src/upgrade/upgrade-plan-scaffold.ts
+    - scripts/lib/asset-catalog-static.mjs
+    - src/cli/commands/init.ts
+    - src/cli/commands/runtime.ts
+    - src/cli/doctor/doctor-substrate.ts
+    - src/cli/flows/legislate.ts
+    - src/cli/flows/mission-arg.ts
+    - src/cli/init/init-tutorial.ts
+    - src/cli/tests/docs-commands.test.ts
+    - src/cli/tests/doctor-substrate-drift.test.ts
+    - src/cli/tests/init-tutorial.test.ts
+    - src/cli/tests/legislate.test.ts
+    - src/cli/tests/mcp-legislation.test.ts
+    - src/cli/tests/upgrade-4-to-5.test.ts
+    - src/cli/tests/verify-interrogation-phase.test.ts
+    - templates/.cursor/hooks/gxt-session-start.sh
+    - templates/.cursor/rules/opengantry-gxt-substrate.mdc
+    - templates/.gitagent/missions/README.md
+    - templates/.gitagent/planner/AGENT-SETUP.md
+    - templates/.gitagent/planner/EXECUTOR_LOG.template.md
+    - templates/.gitagent/planner/MISSION-ARCHITECT.md
+    - templates/.gitignore.gxt
+    - templates/AGENTS.md
+    - templates/docs/ARCHITECTURE.md
+    - templates/integrations/antigravity/.agent/rules/gxt.md
+    - templates/integrations/asset-catalog.json
+    - templates/integrations/claude-code/CLAUDE.md
+    - templates/integrations/cline/.clinerules/gxt.md
+    - templates/integrations/junie/.junie/guidelines.md
+    - templates/integrations/openhands/.openhands/microagents/gxt.md
+    - templates/integrations/recipes/_footer.md
+    - templates/integrations/recipes/claude-code.md
+    - templates/integrations/recipes/codex-cli.md
+    - templates/integrations/recipes/cursor.md
+    - templates/integrations/recipes/opencode.md
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/init.bare-git.json
+    - test/conformance/golden/init.dry-run.bare-git.json
+    - test/conformance/golden/mission-pin.mission-pass.json
+    - test/conformance/golden/upgrade-plan-stage.adopter-4.1.0.json
+    - test/conformance/golden/upgrade-plan.adopter-4.1.0.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 5410a59fb939594289a34de4873a3997189caefe18d0f3c5444d5cd31fb69b12
