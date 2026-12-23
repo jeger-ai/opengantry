@@ -45,11 +45,11 @@ export function pullOrgPolicy(root: string, workRoot?: string): Effect.Effect<Po
         );
       const init = yield* run(["init"]);
       if (!init.ok) return yield* unpinned(`gantry policy pull: git init failed: ${init.stderr}`);
-      const fetched = yield* run(["fetch", "--depth", "1", pointer.source.url, pointer.pinned_commit.trim() || pointer.source.ref]);
+      const fetched = yield* run(["fetch", "--depth", "1", "--", pointer.source.url, pointer.pinned_commit.trim() || pointer.source.ref]);
       if (!fetched.ok) return yield* unpinned(`gantry policy pull: git fetch failed: ${fetched.stderr}`);
       const head = yield* run(["rev-parse", "FETCH_HEAD"]);
       if (!head.ok || !head.stdout.trim()) return yield* unpinned("policy pull: cannot resolve FETCH_HEAD");
-      const commit = pointer.pinned_commit.trim() || head.stdout.trim();
+      const commit = head.stdout.trim();
       const shown = yield* run(["show", `FETCH_HEAD:${pointer.bundle_path}`]);
       if (!shown.ok) return yield* Effect.fail(refusal(GXT_ERROR.POLICY_DRIFT, `bundle_path ${pointer.bundle_path} missing in policy repo`));
       const bundle = yield* parseOrgPolicyBundle(root, shown.stdout);

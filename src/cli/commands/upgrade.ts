@@ -36,6 +36,7 @@ export const runUpgrade = (options: UpgradeOptions = {}): CommandEffect =>
         } else {
           for (const w of result.warnings ?? []) logWarn(w);
           if (result.status === "applied") logInfo(result.message);
+          else logError(result.message);
           reportMerged(result.merged);
         }
         if (result.status === "blocked") setExitCode(EXIT_CODE.USAGE);

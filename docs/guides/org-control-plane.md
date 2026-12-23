@@ -37,6 +37,7 @@ gantry deps check --since v3.2.6
 
 `.gitagent/foreman/POLICY.pointer.yaml` points at a signed org policy repository, and `gantry policy pull` caches the bundle under `.gitagent/history/policy/` (gitignored). The bundle is a **tighten-only floor**: sets are unioned, risk tiers take the maximum, and signature and telemetry tiers take the stricter value. It can never loosen local rules.
 
+- When the bundle has a `signers` list, `gantry policy pull` needs a commit signature that your own git trusts (`git verify-commit`: your GPG keyring or `gpg.ssh.allowedSignersFile`). It does not compare the signer with the list, and a bundle without the list is accepted unsigned. So check `pinned_commit` when you review a change of the pointer.
 - `gantry policy pull` is the only network path. `gantry policy diff` and `gantry verify` read the pointer and the cache only.
 - A missing pointer means no org policy. A present pointer with a missing cache, a hash mismatch or an invalid signer fails closed (`GXT_POLICY_*`).
 - Do not commit a filled `POLICY.pointer.yaml` until `gantry policy pull` has populated the cache.
@@ -46,6 +47,7 @@ gantry deps check --since v3.2.6
 With `ledger.mode: local` in `.gitagent/config.yaml`, verify, break-glass and policy pull append a digest-only entry to `refs/gxt/ledger`. Git parent links plus an embedded `prev_entry_hash` form the hash chain. A passing verify appends a `receipt` entry `{verify_status: passed, run_record_sha256}`; the digest is the sha256 of the canonical run record and is present when the mission has one. Entries carry no org id or repository hash, so appending needs no org configuration. Dependency checks are not appended; their results are in the verify output. Entries written before 4.0 keep their org fields and older payloads and still verify.
 
 - Appends use compare-and-swap with bounded retries, so parallel CI jobs never fork the chain; running out of retries fails closed (`GXT_LEDGER_CAS_EXHAUSTED`).
+- `gantry ledger verify` exits `1` when the chain is broken, so a CI step can rely on it; `push` and `fetch` exit `1` when git fails.
 - Unsigned entries are checksums, not proofs. `ledger.signature: require` demands signed commits.
 - Entries never contain source or gate output.
 - A break-glass bypass without a `break_glass` ledger row is a failed control.

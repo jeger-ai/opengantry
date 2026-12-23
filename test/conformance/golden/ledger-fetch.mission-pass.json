@@ -6,7 +6,7 @@
     "fetch",
     "--json"
   ],
-  "exit": 0,
+  "exit": 1,
   "stdout": {
     "status": "error",
     "stderr": "fatal: 'origin' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"

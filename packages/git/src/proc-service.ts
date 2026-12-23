@@ -41,7 +41,7 @@ function collect(stream: Stream.Stream<Uint8Array, ProcBroken>, max: number, wha
       acc.size + part.length > max
         ? Effect.fail(new ProcBroken({ command: what, message: `output exceeded maxBuffer (${String(max)} bytes)`, stderr: "" }))
         : Effect.succeed({ size: acc.size + part.length, parts: [...acc.parts, part] }),
-  ).pipe(Effect.map(({ parts }) => new Uint8Array(Buffer.concat(parts))));
+  ).pipe(Effect.map(({ parts }) => bytes(Buffer.concat(parts))));
 }
 
 /** Whether a process is left in the group `pid` leads. */
@@ -161,7 +161,7 @@ export const ProcAsyncLive = Layer.effect(
         const what = described(cmd, args);
         const run = Effect.scoped(
           Effect.gen(function* () {
-            const h = yield* options.group === "on-interrupt" ? spawnScopedNode(cmd, args, options) : spawnIn(cmd, args, options);
+            const h = yield* options.group !== undefined ? spawnScopedNode(cmd, args, options) : spawnIn(cmd, args, options);
             const max = options.maxBuffer ?? DEFAULT_MAX_BUFFER;
             const [stdout, stderr, status] = yield* Effect.all([collect(h.stdout, max, what), collect(h.stderr, max, what), h.exit], { concurrency: "unbounded" });
             return { status, stdout, stderr };

@@ -30,18 +30,19 @@ type ApprovalFailure = Refusal | FsError | ProcBroken;
 /** The contract as edited in $VISUAL, $EDITOR or vi, through a temporary file that is removed again. */
 function editInEditor(contract: MissionContract): Effect.Effect<MissionContract, ApprovalFailure, FsService | ProcService> {
   const editor = process.env.VISUAL?.trim() || process.env.EDITOR?.trim() || "vi";
-  const tmp = path.join(os.tmpdir(), `gantry-contract-${process.pid}.yaml`);
-  return Effect.gen(function* () {
-    const fs = yield* FsService;
-    yield* writeTextInPlace(tmp, YAML.stringify({ contract }));
-    const status = yield* Effect.scoped(
-      Effect.flatMap(Effect.flatMap(Effect.service(ProcService), (proc) => proc.spawnScoped(editor, [tmp], { stdio: ["inherit", "inherit", "inherit"], group: false })), (child) => child.exit),
-      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an editor that did not start or was killed has no exit status, as spawnSync reported it
-    ).pipe(Effect.catchTag("ProcBroken", () => Effect.succeed(null)));
-    if (status !== 0) return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, `editor ${editor} exited ${String(status)}`, { exitCode: 2 });
-    return yield* parseContractYaml(yield* fs.readText(tmp));
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the cleanup of the temporary file is best-effort
-  }).pipe(Effect.ensuring(Effect.ignore(Effect.flatMap(Effect.service(FsService), (fs) => fs.remove(tmp)))));
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const fs = yield* FsService;
+      const tmp = path.join(yield* fs.mkdtempScoped("gantry-contract-", os.tmpdir()), "contract.yaml");
+      yield* writeTextInPlace(tmp, YAML.stringify({ contract }));
+      const status = yield* Effect.scoped(
+        Effect.flatMap(Effect.flatMap(Effect.service(ProcService), (proc) => proc.spawnScoped(editor, [tmp], { stdio: ["inherit", "inherit", "inherit"], group: false })), (child) => child.exit),
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an editor that did not start or was killed has no exit status, as spawnSync reported it
+      ).pipe(Effect.catchTag("ProcBroken", () => Effect.succeed(null)));
+      if (status !== 0) return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, `editor ${editor} exited ${String(status)}`, { exitCode: 2 });
+      return yield* parseContractYaml(yield* fs.readText(tmp));
+    }),
+  );
 }
 
 /** One line from the terminal. The interface is closed before anything else (the editor) reads the terminal. */

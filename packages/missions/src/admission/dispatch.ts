@@ -308,7 +308,7 @@ function privateCopy(buf: Buffer, digest: string, privateDir: string, name: stri
 function holdExecutable(res: SpawnRequest["resourceIdentity"], privateDir: string): { fd: number; remove: () => void } | { detail: string } {
   let fd: number | null = null;
   try {
-    fd = fs.openSync(res.executable.path, C.O_RDONLY | C.O_NOFOLLOW);
+    fd = fs.openSync(res.executable.path, C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK);
     const st = fs.fstatSync(fd);
     const mismatch = !st.isFile() ? `${res.executable.path} is not a regular file` : (st.mode & 0o111) === 0 ? `${res.executable.path} is not executable` : heldMatches(fd, res.executable);
     const buf = mismatch === null ? readHeld(fd, MAX_EXECUTABLE_BYTES) : null;

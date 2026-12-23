@@ -79,20 +79,8 @@ function buildRuntimeExecResult(input: {
   return { ...base, status: "success", exitCode: 0 };
 }
 
-function runtimeErrorResult(
-  executorLogPath: string,
-  flightId: string,
-): RuntimeExecResult {
-  return {
-    status: "runtime_error",
-    exitCode: 2,
-    workerExitCode: null,
-    workerSignal: null,
-    violations: [],
-    contractViolations: [],
-    executorLogPath,
-    flightId,
-  };
+function runtimeErrorResult(executorLogPath: string, flightId: string): RuntimeExecResult {
+  return { status: "runtime_error", exitCode: 2, workerExitCode: null, workerSignal: null, violations: [], contractViolations: [], executorLogPath, flightId };
 }
 
 interface WorkerCaptureResult {
@@ -228,10 +216,7 @@ function beginRuntimeFlight(workspace: Workspace, options: RuntimeExecOptions): 
 }
 
 /** One worker run under the mission's runtime env (MSN-0456: an Effect; after setup any failure is the runtime_error result). */
-export function runRuntimeExec(
-  workspace: Workspace,
-  options: RuntimeExecOptions,
-): Effect.Effect<RuntimeExecResult, Refusal | FsError, ProcService | FsService | GitService> {
+export function runRuntimeExec(workspace: Workspace, options: RuntimeExecOptions): Effect.Effect<RuntimeExecResult, Refusal | FsError, ProcService | FsService | GitService> {
   if (options.workerCommand.length === 0) {
     return Effect.succeed(emptyWorkerCommandResult());
   }
@@ -255,21 +240,34 @@ export function runRuntimeExec(
 }
 
 function workerFlight(flight: RuntimeFlight, options: RuntimeExecOptions): Effect.Effect<RuntimeExecResult, unknown, ProcService | FsService | GitService> {
-  const { resolved, envPayload, repoRoot, forbiddenZones, executorLogPath, cwd, flightId, streamOutput, baseline, writer, telemetryBodyMode } = flight;
-  const timeoutMs = options.timeoutMs;
+  const { envPayload, executorLogPath, cwd, streamOutput, writer, telemetryBodyMode } = flight;
   const [cmd, ...argv] = options.workerCommand;
+  // A cancelled worker is stopped, then judged like any other: what it wrote is in the work tree (MSN-0505).
+  return Effect.uninterruptibleMask((restore) =>
+    restore(
+      captureWorkerProcess({
+        command: cmd!,
+        argv,
+        cwd,
+        env: { ...process.env, ...envPayload, GANTRY_EXECUTOR_LOG: executorLogPath },
+        streamOutput,
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+        writer,
+        telemetryBodyMode,
+      }),
+    ).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: nobody waits for a cancelled run; what the scan found is in the log
+      Effect.onInterrupt(() => Effect.ignoreCause(judgeFlight(flight, options, { code: null, signal: "SIGTERM", timedOut: false }))),
+      Effect.flatMap((exit) => judgeFlight(flight, options, exit)),
+    ),
+  );
+}
+
+/** After the worker: its exit, the forbidden-zone and import scans, and the end of the flight in EXECUTOR_LOG. */
+function judgeFlight(flight: RuntimeFlight, options: RuntimeExecOptions, exit: WorkerCaptureResult): Effect.Effect<RuntimeExecResult, unknown, FsService | GitService> {
+  const { resolved, repoRoot, forbiddenZones, executorLogPath, flightId, baseline, writer } = flight;
   return Effect.gen(function* () {
-    const exit = yield* captureWorkerProcess({
-      command: cmd!,
-      argv,
-      cwd,
-      env: { ...process.env, ...envPayload, GANTRY_EXECUTOR_LOG: executorLogPath },
-      streamOutput,
-      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-      writer,
-      telemetryBodyMode,
-    });
-    if (exit.timedOut) yield* writer.logEvent({ type: "timeout_kill", timeout_ms: timeoutMs ?? null });
+    if (exit.timedOut) yield* writer.logEvent({ type: "timeout_kill", timeout_ms: options.timeoutMs ?? null });
     yield* writer.logEvent({ type: "proc_exit", code: exit.code, signal: exit.signal, timed_out: exit.timedOut });
     const violations = yield* detectForbiddenViolations(baseline, forbiddenZones);
     yield* writer.logEvent({ type: "forbidden_scan", violations, violation_count: violations.length });

@@ -44,6 +44,8 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `help.gantry-cage.bare-git` | MSN-0501 | the cage help does not name test-runner config | it does | MSN-0501: the `runner_config` rule (MSN-0474) was missing from the help |
 | `help.gantry.bare-git` | MSN-0501 | the cage help does not name test-runner config | it does | MSN-0501: the `runner_config` rule (MSN-0474) was missing from the help |
 | `argv.no-arguments.bare-git` | MSN-0501 | the cage help does not name test-runner config | it does | MSN-0501: the root help repeats the cage's description |
+| `ledger-push.mission-pass` | MSN-0505 | exit 0 with `status` `error` | exit 1 with the same document | MSN-0505: a failed `ledger push` fails the command (owner decision) |
+| `ledger-fetch.mission-pass` | MSN-0505 | exit 0 with `status` `error` | exit 1 with the same document | MSN-0505: a failed `ledger fetch` fails the command (owner decision) |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

@@ -34,7 +34,7 @@ The clause "no new `gantry policy` command tree" is **amended**. `gantry policy 
 - Org law is a signed YAML bundle validated by [`.gitagent/planner/ORG-POLICY.schema.yaml`](../planner/ORG-POLICY.schema.yaml).
 - Each spoke pins a bundle via tracked [`.gitagent/foreman/POLICY.pointer.json`](../../templates/.gitagent/foreman/POLICY.pointer.json): `{schema_version, source:{kind:"git", url, ref}, bundle_path, pinned_commit, bundle_sha256}`.
 - The pointer is Planner-owned and **perimeter-protected**. Cache lives under `.gitagent/history/policy/` (gitignored).
-- `gantry policy pull` clones the source at `pinned_commit` (or fetches `ref` then pins), verifies the commit against `signers[]`, hashes the bundle, and writes the cache. Verify fails closed on pointer/cache/sha mismatch (`GXT_POLICY_UNPINNED`, `GXT_POLICY_DRIFT`, `GXT_POLICY_SIGNATURE_INVALID`).
+- `gantry policy pull` clones the source at `pinned_commit` (or fetches `ref` then pins), runs `git verify-commit` on it when the bundle has `signers[]` (corrected by MSN-0505: any signature the user's git trusts passes, the signer is not compared with the list, which comes from the bundle itself), hashes the bundle, and writes the cache. Verify fails closed on pointer/cache/sha mismatch (`GXT_POLICY_UNPINNED`, `GXT_POLICY_DRIFT`, `GXT_POLICY_SIGNATURE_INVALID`).
 
 ### Tighten-only merge
 
