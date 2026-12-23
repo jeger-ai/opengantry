@@ -11,7 +11,6 @@ import {
   listCommitsTouchingPathInRange,
   isPerimeterProtectedPath,
 } from "#missions/perimeter.js";
-import { ensurePlannerAllowedSignersFile } from "#missions/planner-signature.js";
 import { patternCoversPath } from "#core/path-glob.js";
 import type { Manifest } from "#core/manifest.js";
 import { DEFAULT_PERIMETER_PROTECTED, perimeterLaw } from "#missions/scope-law.js";
@@ -184,29 +183,4 @@ test("listCommitsTouchingPathInRange: returns all commits not just last", async 
   if (range.ok) {
     assert.equal(range.commits.length, 2);
   }
-});
-
-test("ensurePlannerAllowedSignersFile: sets gpg.ssh.allowedSignersFile when pub file exists", async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "og-perim-signers-"));
-  fs.mkdirSync(path.join(root, ".gitagent", "foreman"), { recursive: true });
-  fs.writeFileSync(
-    path.join(root, ".gitagent", "foreman", "MANIFEST.json"),
-    JSON.stringify(manifest, null, 2),
-    "utf8",
-  );
-  fs.writeFileSync(
-    path.join(root, ".gitagent", "foreman", "PLANNER.signing.pub"),
-    "# test allowed signers\n",
-    "utf8",
-  );
-  gitInitCommit(root, "init", "teacher@test.local");
-  const result = await runTest(ensurePlannerAllowedSignersFile(root, "HEAD"), PlatformLive);
-  assert.equal(result.present, true);
-  assert.equal(result.configured, true);
-  assert.equal(result.path, path.join(fs.realpathSync(root), ".git/gantry-allowed-signers"));
-  const configured = execSync("git config --get gpg.ssh.allowedSignersFile", {
-    cwd: root,
-    encoding: "utf8",
-  }).trim();
-  assert.equal(configured, result.path);
 });

@@ -253,7 +253,7 @@ export function evaluateAgainstRule(rule: TrustedAutomationRule, change: Trusted
     if (judgePath(allowed, normalizeRepoRelativePath(file)) !== null) return { eligible: false, reason: `path ${file} outside rule ${rule.id} allowed_paths` };
   }
   const counted = rule.structuralKind === "dependency_update" ? change.netLoc - (change.lockfileLoc ?? 0) : change.netLoc;
-  if (counted > rule.maxNetLoc) {
+  if (!(counted <= rule.maxNetLoc)) { // also a binary lockfile, whose count is no number
     return { eligible: false, reason: `net_loc ${String(counted)} exceeds rule ${rule.id} max_net_loc ${String(rule.maxNetLoc)}` };
   }
   const structural = change.structural(rule);

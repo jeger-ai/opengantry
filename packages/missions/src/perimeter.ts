@@ -9,6 +9,7 @@ import { toPosixRel } from "#core/posix-path.js";
 import { commitSubjectHasMsnPrefix, listMsnSubjectCommitsEffect, type MsnCommitRow } from "#git/msn-commits.js";
 import { listCommitChangedPaths } from "./git/git-proof.js";
 import { resolvePlannerEmails } from "./planner-identity.js";
+import { plannerSignerArgs } from "./planner-signature.js";
 import type { Manifest } from "#core/manifest.js";
 import { judgePath, type PathLaw } from "#core/path-law.js";
 import { perimeterLaw } from "./scope-law.js";
@@ -129,8 +130,8 @@ function commitRow(repoRoot: string, hash: string): Effect.Effect<MsnCommitRow |
   });
 }
 
-function signatureStatus(repoRoot: string, hash: string): Effect.Effect<string, never, GitService> {
-  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%G?%GS", hash]), (r) => (r.ok ? (r.stdout.trim() === "U" ? "unlisted" : r.stdout.charAt(0)) : "E"));
+function signatureStatus(repoRoot: string, hash: string, signers: readonly string[]): Effect.Effect<string, never, GitService> {
+  return Effect.map(gitRunOk(repoRoot, [...signers, "log", "-1", "--format=%G?%GS", hash]), (r) => (r.ok ? (r.stdout.trim() === "U" ? "unlisted" : r.stdout.charAt(0)) : "E"));
 }
 
 function isGoodSignature(status: string): boolean {
@@ -168,7 +169,7 @@ function checkProtectedPathCi(
   filePath: string,
   violations: PerimeterViolation[],
   advisories: string[],
-): Effect.Effect<void, never, GitService> {
+): Perimeter<void> {
   return Effect.gen(function* () {
   const range = yield* listCommitsTouchingPathInRange(repoRoot, baseRef, filePath);
   if (!range.ok) {
@@ -189,8 +190,10 @@ function checkProtectedPathCi(
     });
     return;
   }
+  // The base's keys decide; only a repository that has none yet takes its first key file from the range.
+  const signers = yield* plannerSignerArgs(repoRoot, [baseRef, "HEAD"]);
   for (const commit of range.commits) {
-    const sig = yield* signatureStatus(repoRoot, commit);
+    const sig = yield* signatureStatus(repoRoot, commit, signers);
     if (!isGoodSignature(sig)) {
       violations.push({
         path: filePath,

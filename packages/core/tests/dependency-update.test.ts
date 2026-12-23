@@ -68,6 +68,7 @@ test("dependency update: file kinds, the rule's registries, and lockfile lines n
   const change = { files: ["package.json"], actorEmail: "bot@x", netLoc: 900, lockfileLoc: 890, structural: () => ({ ok: true, reason: "" }) };
   assert.equal(evaluateAgainstRule(rule, change).eligible, true, "10 manifest lines; the 890 lockfile lines do not count");
   assert.match(evaluateAgainstRule(rule, { ...change, lockfileLoc: 800 }).reason, /net_loc 100 exceeds rule deps max_net_loc 20/);
+  assert.equal(evaluateAgainstRule(rule, { ...change, netLoc: Infinity, lockfileLoc: Infinity }).eligible, false, "a binary lockfile must not hide the manifest's lines (MSN-0502)");
 });
 
 test("dependency update: a local folder's entry (a file: dependency) may change, not appear, link or resolve elsewhere (MSN-0351)", () => {

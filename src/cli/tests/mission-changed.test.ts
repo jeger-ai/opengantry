@@ -1,15 +1,13 @@
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { getRepoRoot, gitOutput } from "./test-git.js";
+import { getRepoRoot } from "./test-git.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execSync, spawnSync } from "node:child_process";
-import { GIT_CONFIG_ALLOWED_SIGNERS, REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
 import { discoverChangedMissions } from "#missions/mission-changed.js";
-import { ensurePlannerAllowedSignersFile } from "#missions/planner-signature.js";
 import { gitCommit, gitInitCommit, writeManifest } from "./test-fixtures.js";
 import { PLANNER_EMAIL } from "./test-shared.js";
 
@@ -110,22 +108,4 @@ test("gantry mission changed --json: ok payload lists purity-filtered missions",
   assert.equal(payload.status, "ok");
   assert.deepEqual(payload.missions, [keep]);
   assert.equal(payload.purity_msn, "MSN-0028");
-});
-
-test("ensurePlannerAllowedSignersFile: sets gpg.ssh.allowedSignersFile when pub is present", async () => {
-  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-allowed-signers-"));
-  fs.writeFileSync(path.join(dest, "README.md"), "init\n", "utf8");
-  gitInitCommit(dest, "init", PLANNER_EMAIL);
-  const missing = await runTest(ensurePlannerAllowedSignersFile(dest, "HEAD"), PlatformLive);
-  assert.equal(missing.present, false);
-  fs.mkdirSync(path.join(dest, ".gitagent/foreman"), { recursive: true });
-  fs.writeFileSync(path.join(dest, REL_PLANNER_SIGNING_PUB), "planner@test.local ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFake\n", "utf8");
-  assert.equal((await runTest(ensurePlannerAllowedSignersFile(dest, "HEAD"), PlatformLive)).present, false, "keys the base does not have are not trusted");
-  gitOutput(dest, ["add", "."]);
-  gitOutput(dest, ["-c", "commit.gpgsign=false", "commit", "-qm", "keys"]);
-  const set = await runTest(ensurePlannerAllowedSignersFile(dest, "HEAD"), PlatformLive);
-  assert.equal(set.present, true);
-  assert.equal(set.configured, true);
-  assert.equal(set.path, path.join(fs.realpathSync(dest), ".git/gantry-allowed-signers"));
-  assert.equal(gitOutput(dest, ["config", "--get", GIT_CONFIG_ALLOWED_SIGNERS]).trim(), set.path);
 });

@@ -52,7 +52,7 @@ jobs:
       - run: npm install -g @jeger-ai/opengantry
       - name: Verify (SARIF on stdout)
         continue-on-error: true
-        run: gantry verify --mission .gitagent/missions/MSN-NNNN.<slug>.yaml --format sarif > gantry.sarif
+        run: gantry verify --mission .gitagent/missions/MSN-NNNN.<slug>.yaml --base-ref "origin/${{ github.base_ref }}" --format sarif > gantry.sarif
       - name: Upload SARIF
         if: always()
         uses: github/codeql-action/upload-sarif@v3
@@ -68,9 +68,13 @@ The redirect writes stdout to `gantry.sarif`; stderr stays in the Actions log.
 ```yaml
 gantry-verify:
   image: node:24
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: 0
   script:
     - npm install -g @jeger-ai/opengantry
-    - gantry verify --mission .gitagent/missions/MSN-NNNN.<slug>.yaml --format junit > gantry-junit.xml
+    - gantry verify --mission .gitagent/missions/MSN-NNNN.<slug>.yaml --base-ref "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --format junit > gantry-junit.xml
   artifacts:
     when: always
     reports:

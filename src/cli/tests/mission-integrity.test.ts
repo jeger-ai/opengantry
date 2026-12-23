@@ -155,6 +155,35 @@ test("a forbidden zone fails also when it changed after the record or before a s
   });
 });
 
+test("a sync that brings another mission from main: only this mission's own edits are judged", together, async (t) => {
+  for (const attack of [false, true]) {
+    await t.test(attack ? "its own forbidden edit fails" : "control: main's change in the zone passes", async () => {
+      const r = repo();
+      r.git("switch", "-qc", "release", "main");
+      r.write("notes.txt", "release\n");
+      r.commit(EXECUTOR, "docs: release");
+      r.onMain(() => r.write("secrets/other", "from main\n"), "[MSN-0002] other");
+      r.git("update-ref", "refs/remotes/origin/main", "main");
+      r.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+      r.git("switch", "-qC", "pr", "release");
+      r.git("merge", "-q", "--no-edit", "main");
+      r.mission();
+      r.commit(PLANNER, "[MSN-0001] plan");
+      r.write("src/a.ts", "export const a = 2;\n");
+      r.commit(EXECUTOR, "[MSN-0001] work");
+      await r.record();
+      if (attack) {
+        r.write("secrets/k", "new\n");
+        r.commit(EXECUTOR, "[MSN-0001] late");
+      }
+      const v = await r.cli("ci", "verify-missions", "--base", "release", "--head", "HEAD");
+      assert.equal(v.code === 0, !attack, v.out);
+      assert.equal(v.out.includes("secrets/k is in forbidden zone"), attack, v.out);
+      assert.doesNotMatch(v.out, /secrets\/other/);
+    });
+  }
+});
+
 test("a skill without roots: code changed after the record makes the record stale", async () => {
   const r = await recorded("wide");
   const honest = await r.verdict();
@@ -278,6 +307,23 @@ test("the perimeter: a key the base does not list is named as such, and a first 
   assert.match(swapped.out, /signed by an SSH key that \.gitagent\/foreman\/PLANNER\.signing\.pub on the base branch does not list/);
 });
 
+test("without a key file on the base, a key the machine's git config trusts is not the Planner's", { skip: spawnSync("ssh-keygen", ["-?"]).error ? "ssh-keygen not available" : false }, async () => {
+  const r = repo();
+  const file = path.join(r.root, ".git", "ambient");
+  execFileSync("ssh-keygen", ["-qt", "ed25519", "-N", "", "-C", "ambient", "-f", file]);
+  const trusted = path.join(r.root, ".git", "ambient-signers");
+  fs.writeFileSync(trusted, `${PLANNER} ${fs.readFileSync(`${file}.pub`, "utf8")}`);
+  r.git("config", "gpg.ssh.allowedSignersFile", trusted);
+  fs.appendFileSync(path.join(r.root, ".gitagent/planner/RULES.md"), "\nlooser\n");
+  r.git("-c", "gpg.format=ssh", "-c", `user.signingkey=${file}`, "commit", "-qa", "-S", "-m", "[MSN-0001] rules");
+  assert.equal(r.git("log", "-1", "--format=%G?"), "G", "git itself trusts the key");
+  const v = await r.perimeter();
+  assert.notEqual(v.code, 0);
+  assert.match(v.out, /RULES\.md modified in commit \w+, signed by an SSH key that/);
+  assert.equal((await runTest(checkPlannerStampSignature(r.root, r.git("rev-parse", "HEAD"), "main"), PlatformLive)).status, "N");
+  assert.equal(r.git("config", "gpg.ssh.allowedSignersFile"), trusted, "the git config stays as it was");
+});
+
 const BOT = "bot@example.org";
 const rules = (actor: string, kind = "bounded_content", loc = 20): string =>
   `trusted_automation:\n  rules:\n    - {id: fix, allowed_actors: [${actor}], allowed_paths: ["src/**", ".github/workflows/**"], allowed_structural_changes: [${kind}], max_net_loc: ${loc}}\n`;
@@ -307,6 +353,25 @@ test("trusted automation: the rules come from the base, binary changes have no l
     const v = await r.cli("ci", "msn-range", "--base", "main", "--head", "HEAD");
     assert.notEqual(v.code, 0);
     assert.match(v.out, /not covered by trusted_automation policy/);
+  });
+  await t.test("two authors who share no rule", async () => {
+    const r = repo();
+    const second = rules(EXECUTOR, "workflow_version_pin", 5).split("rules:\n")[1]!.replace("id: fix", "id: pin");
+    r.onMain(() => r.write(".gitagent/config.yaml", rules(BOT) + second), "rules");
+    r.write("src/a.ts", "export const a = 2;\n");
+    r.commit(BOT, "fix: a");
+    r.write("src/a.ts", "export const a = 3;\n");
+    r.commit(EXECUTOR, "fix: a again");
+    const v = await r.verdict();
+    assert.notEqual(v.code, 0);
+    assert.match(v.out, /no trusted_automation rule covers .* and the other authors of this range/);
+  });
+  await t.test("a root commit is refused with its reason", async () => {
+    const r = trusted();
+    const v = await r.cli("ci", "trusted-automation", "--commit", r.git("rev-list", "--max-parents=0", "HEAD"));
+    assert.notEqual(v.code, 0);
+    assert.match(v.out, /is a root commit/);
+    assert.doesNotMatch(v.out, /GXT_VERIFY_GIT_FAILED/);
   });
   await t.test("500 lines behind .gitattributes -diff", async () => {
     const r = trusted();

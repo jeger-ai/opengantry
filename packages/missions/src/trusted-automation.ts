@@ -219,10 +219,10 @@ function evaluateWithJudge(
 /** Is this one commit eligible to pass the MSN subject check without a mission? */
 export function evaluateTrustedAutomationCommit(root: string, manifest: Manifest, sha: string, baseSha: string): Trust<TrustedAutomationVerdict> {
   return Effect.gen(function* () {
+    // sha^ does not exist, so there is no policy to read either; a failed read refuses (MSN-0393)
+    if ((yield* gitOutput(root, ["rev-list", "--parents", "-n1", sha])).trim().split(/\s+/).length === 1) return { eligible: false, reason: yield* noParentReason(root, sha) } satisfies TrustedAutomationVerdict;
     const rules = yield* loadTrustedAutomationRules(root, baseSha);
     if (rules.length === 0) return { eligible: false, reason: "no trusted_automation policy configured" } satisfies TrustedAutomationVerdict;
-    // sha^ does not exist; a failed read refuses (MSN-0393)
-    if ((yield* gitOutput(root, ["rev-list", "--parents", "-n1", sha])).trim().split(/\s+/).length === 1) return { eligible: false, reason: yield* noParentReason(root, sha) } satisfies TrustedAutomationVerdict;
     const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
     const files = (yield* commitChangedFiles(root, sha)).filter((f) => isMsnEnforcedPath(f, enforced));
     if (files.length === 0) return { eligible: false, reason: "commit does not touch MSN-enforced paths" } satisfies TrustedAutomationVerdict;
@@ -245,16 +245,19 @@ export function evaluateTrustedAutomationRange(root: string, manifest: Manifest,
     if (enforced.length === 0) return { eligible: false, reason: "range does not touch MSN-enforced paths" } satisfies TrustedAutomationVerdict;
     const commits = yield* lines(root, ["rev-list", "--no-merges", `${baseSha}..${headSha}`]);
     let actorEmail = ""; // the author of the oldest commit on an enforced path, not of an unrelated one
+    let shared = rules; // the rules that cover every such author: one rule judges the whole range
     for (const commit of commits) {
       if (!(yield* commitChangedFiles(root, commit)).some((f) => isMsnEnforcedPath(f, enforcedLaw))) continue;
       const actor = (actorEmail = yield* commitAuthorEmail(root, commit));
       if (rulesForActor(rules, actor).length === 0) {
         return { eligible: false, reason: `commit ${commit.slice(0, 7)}: actor ${actor} not covered by trusted_automation policy` } satisfies TrustedAutomationVerdict;
       }
+      shared = rulesForActor(shared, actor);
+      if (shared.length === 0) return { eligible: false, reason: `commit ${commit.slice(0, 7)}: no trusted_automation rule covers ${actor} and the other authors of this range` } satisfies TrustedAutomationVerdict;
     }
     const netLoc = yield* numstat(root, ["diff", "--numstat", `${baseSha}...${headSha}`]);
     const ctx: StructuralContext = { mode: "range", baseSha, headSha };
     const lockfileLoc = yield* numstat(root, changeArgs(ctx, "--numstat"));
-    return yield* evaluateWithJudge(root, manifest, rules, { files: enforced, actorEmail, netLoc, lockfileLoc }, ctx, "PR diff failed trusted_automation policy checks");
+    return yield* evaluateWithJudge(root, manifest, shared, { files: enforced, actorEmail, netLoc, lockfileLoc }, ctx, "PR diff failed trusted_automation policy checks");
   });
 }

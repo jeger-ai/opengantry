@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import YAML from "yaml";
 import { canonicalJson } from "#core/canonical-json.js";
 import type { ParsedMission } from "#core/mission-types.js";
+import { integrationDefault, ownRange } from "../mission-changed.js";
 import { parseMissionBody } from "../mission/parser.js";
 import { contractSha256, normalizeContract } from "../contract/contract-hash.js";
 import { contractViolationCode, formatContractViolation, scanContractImports } from "../contract/contract-scan.js";
@@ -120,12 +121,17 @@ function judgeChangedPaths(input: ContractPhaseInput, scope: EffectiveScope, sta
     const changed = yield* changedSinceStamp(input, stampHash);
     const { baseRef } = input.options;
     if (!changed || !baseRef) return judged(input, scope, stampHash, changed);
-    // CI knows the range: a forbidden zone it changed before the stamp or after the record fails too. A release or sync
-    // range brings other missions with their files, which this mission's zones do not judge.
+    // CI knows the range: a forbidden zone it changed before the stamp or after the record fails too. What a sync brings
+    // from the default branch is not this mission's; a release range of several missions was judged merge by merge.
+    const known = yield* integrationDefault(input.root, baseRef);
+    const own = ownRange(baseRef, "HEAD", known);
     const range = yield* gitRun(input.root, ["diff", "--name-only", "-z", "--no-renames", `${baseRef}...HEAD`]);
-    const subjects = (yield* gitRun(input.root, ["log", "--no-merges", "--format=%s", `${baseRef}..HEAD`])).stdout;
-    const mixed = [...subjects.matchAll(/\[(MSN-\d{4})\]/g)].some((m) => m[1] !== input.proofMsnId);
-    return judged(input, scope, stampHash, range.ok ? [...new Set([...changed, ...(mixed ? [] : range.stdout.split("\0").filter(Boolean))])] : null);
+    const touched = known === null ? null : yield* gitRun(input.root, ["log", "--format=", "--name-only", "-z", "--no-renames", "--cc", "--no-show-signature", ...own]);
+    const subjects = yield* gitRun(input.root, ["log", "--no-merges", "--format=%s", ...own]);
+    if (!range.ok || !subjects.ok || touched?.ok === false) return judged(input, scope, stampHash, null);
+    if ([...subjects.stdout.matchAll(/\[(MSN-\d{4})\]/g)].some((m) => m[1] !== input.proofMsnId)) return judged(input, scope, stampHash, changed);
+    const mine = touched && new Set(touched.stdout.split("\0"));
+    return judged(input, scope, stampHash, [...new Set([...changed, ...range.stdout.split("\0").filter((p) => p !== "" && (mine?.has(p) ?? true))])]);
   });
 }
 

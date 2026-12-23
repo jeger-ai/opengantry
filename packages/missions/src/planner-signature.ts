@@ -2,7 +2,8 @@ import path from "node:path";
 import { Effect } from "effect";
 import { type FsError, FsService, type GitService } from "#git/services.js";
 import { GIT_CONFIG_ALLOWED_SIGNERS, REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
-import { gitRunOk, trimmedOrNull } from "./git-io.js";
+import { sha256Hex } from "#core/run-record.js";
+import { gitRunOk } from "./git-io.js";
 
 /** `git log --format=%G?` signature letter for a commit. */
 type GitSignatureStatus = "G" | "U" | "B" | "X" | "Y" | "R" | "E" | "N" | string;
@@ -24,41 +25,29 @@ interface PlannerStampSignatureCheck {
   status: GitSignatureStatus;
 }
 
-export function checkPlannerStampSignature(
-  repoRoot: string,
-  commitHash: string,
-  baseRef = "HEAD",
-): Effect.Effect<PlannerStampSignatureCheck, FsError, FsService | GitService> {
+export function checkPlannerStampSignature(repoRoot: string, commitHash: string, baseRef?: string): Effect.Effect<PlannerStampSignatureCheck, FsError, FsService | GitService> {
   return Effect.gen(function* () {
-    const file = yield* writeSigners(repoRoot, baseRef);
-    const status = yield* gitCommitSignatureStatus(repoRoot, commitHash, file === null ? [] : ["-c", `${GIT_CONFIG_ALLOWED_SIGNERS}=${file}`]);
+    // Without a base (a local run) the machine's own git config decides, as in 4.x.
+    const status = yield* gitCommitSignatureStatus(repoRoot, commitHash, baseRef === undefined ? [] : yield* plannerSignerArgs(repoRoot, [baseRef]));
     return { ok: isGoodGitSignatureStatus(status), status };
   });
 }
 
-/** PLANNER.signing.pub as `baseRef` has it, as for bypass notes (MSN-0385), never the range's own; null when it has none. */
-function writeSigners(repoRoot: string, baseRef: string): Effect.Effect<string | null, FsError, FsService | GitService> {
+/**
+ * git options that verify SSH signatures against PLANNER.signing.pub as the first of `refs` that has it holds it, never
+ * the range's own; with none, against no key at all instead of whatever the machine's git config trusts. The file is
+ * named by its content, so checks of different bases never see each other's, and nothing is written to the git config.
+ */
+export function plannerSignerArgs(repoRoot: string, refs: readonly string[]): Effect.Effect<string[], FsError, FsService | GitService> {
   return Effect.gen(function* () {
-    const keys = yield* gitRunOk(repoRoot, ["cat-file", "blob", `${baseRef}:${REL_PLANNER_SIGNING_PUB}`]);
-    if (!keys.ok) return null;
-    const file = path.join((yield* gitRunOk(repoRoot, ["rev-parse", "--absolute-git-dir"])).stdout.trim(), "gantry-allowed-signers");
-    yield* (yield* FsService).writeAtomic(file, keys.stdout);
-    return file;
-  });
-}
-
-interface AllowedSignersConfig {
-  present: boolean;
-  configured: boolean;
-  path: string | null;
-}
-
-/** Point git at the base's PLANNER.signing.pub, or, while the base has none, at the one HEAD adds: a first key needs a way in. */
-export function ensurePlannerAllowedSignersFile(repoRoot: string, baseRef: string): Effect.Effect<AllowedSignersConfig, FsError, FsService | GitService> {
-  return Effect.gen(function* () {
-    const file = (yield* writeSigners(repoRoot, baseRef)) ?? (yield* writeSigners(repoRoot, "HEAD"));
-    if (file === null) return { present: false, configured: false, path: null };
-    const ok = (yield* gitRunOk(repoRoot, ["config", GIT_CONFIG_ALLOWED_SIGNERS, file])).ok;
-    return { present: true, configured: ok && trimmedOrNull(yield* gitRunOk(repoRoot, ["config", "--get", GIT_CONFIG_ALLOWED_SIGNERS])) === file, path: file };
+    let keys = "";
+    for (const ref of refs) {
+      const blob = yield* gitRunOk(repoRoot, ["cat-file", "blob", `${ref}:${REL_PLANNER_SIGNING_PUB}`]);
+      if (blob.ok && (keys = blob.stdout)) break;
+    }
+    const gitDir = (yield* gitRunOk(repoRoot, ["rev-parse", "--absolute-git-dir"])).stdout.trim();
+    const file = path.join(gitDir, `gantry-signers-${sha256Hex(keys).slice(0, 16)}`);
+    yield* (yield* FsService).writeAtomic(file, keys);
+    return ["-c", `${GIT_CONFIG_ALLOWED_SIGNERS}=${file}`];
   });
 }

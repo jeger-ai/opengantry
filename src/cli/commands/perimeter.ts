@@ -5,7 +5,6 @@ import { logError, logInfo, logWarn, setExitCode } from "../output/cli-io.js";
 import { type CommandEffect, runCommandEffect } from "../output/command-boundary.js";
 import type { GitService } from "#git/services.js";
 import { gitRunOk, trimmedOrNull } from "#missions/git-io.js";
-import { ensurePlannerAllowedSignersFile } from "#missions/planner-signature.js";
 import { loadWorkspaceEffect } from "#missions/workspace.js";
 import type { PerimeterViolation } from "#missions/perimeter.js";
 
@@ -30,9 +29,6 @@ export const runPerimeter = (options: PerimeterOptions): CommandEffect =>
     Effect.gen(function* () {
       const { root, manifest } = yield* loadWorkspaceEffect();
       const baseRef = yield* resolveBaseRef(root, options.baseRef);
-      if (options.ci === true) {
-        yield* ensurePlannerAllowedSignersFile(root, baseRef);
-      }
       const result = yield* checkPerimeter(root, manifest, { baseRef, ci: options.ci === true });
 
       if (options.json) {
