@@ -1,3 +1,4 @@
+import { REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
 import path from "node:path";
 import { Effect } from "effect";
 import type { Refusal } from "#core/refusal.js";
@@ -8,6 +9,7 @@ import { toPosixRel } from "#core/posix-path.js";
 import { commitSubjectHasMsnPrefix, listMsnSubjectCommitsEffect, type MsnCommitRow } from "#git/msn-commits.js";
 import { listCommitChangedPaths } from "./git/git-proof.js";
 import { resolvePlannerEmails } from "./planner-identity.js";
+import { plannerSignerArgs } from "./planner-signature.js";
 import type { Manifest } from "#core/manifest.js";
 import { judgePath, type PathLaw } from "#core/path-law.js";
 import { perimeterLaw } from "./scope-law.js";
@@ -65,7 +67,7 @@ function listChangedPathsSinceBase(repoRoot: string, baseRef: string): Effect.Ef
       reason: shallowHistoryReason(baseRef, `base ref "${baseRef}" is missing or unreachable`),
     };
   }
-  const r = yield* gitRun(repoRoot, ["diff", "--name-only", `${baseRef}...HEAD`]);
+  const r = yield* gitRun(repoRoot, ["diff", "--name-only", "-z", "--no-renames", `${baseRef}...HEAD`]);
   if (!r.ok) {
     return {
       ok: false,
@@ -74,8 +76,7 @@ function listChangedPathsSinceBase(repoRoot: string, baseRef: string): Effect.Ef
     };
   }
   const paths = r.stdout
-    .split("\n")
-    .map((line) => line.trim())
+    .split("\0")
     .filter((line) => line.length > 0)
     .map((rel) => toPosixRel(repoRoot, path.join(repoRoot, rel)));
   return { ok: true, paths } satisfies ChangedPathsResult;
@@ -100,7 +101,7 @@ export function listCommitsTouchingPathInRange(
       reason: shallowHistoryReason(baseRef, `base ref "${baseRef}" is missing or unreachable`),
     };
   }
-  const r = yield* gitRun(repoRoot, ["log", "--format=%H", `${baseRef}..HEAD`, "--", repoRelPath]);
+  const r = yield* gitRun(repoRoot, ["--literal-pathspecs", "log", "--format=%H", `${baseRef}..HEAD`, "--", repoRelPath]);
   if (!r.ok) {
     return {
       ok: false,
@@ -121,7 +122,7 @@ function lastCommitTouchingPath(repoRoot: string, repoRelPath: string): Effect.E
 }
 
 function commitRow(repoRoot: string, hash: string): Effect.Effect<MsnCommitRow | null, never, GitService> {
-  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%H%x1f%s%x1f%aE", hash]), (r) => {
+  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%H%x1f%s%x1f%ae", hash]), (r) => {
     if (!r.ok) return null;
     const parts = r.stdout.trim().split("\x1f");
     if (parts.length < 3) return null;
@@ -129,8 +130,8 @@ function commitRow(repoRoot: string, hash: string): Effect.Effect<MsnCommitRow |
   });
 }
 
-function signatureStatus(repoRoot: string, hash: string): Effect.Effect<string, never, GitService> {
-  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%G?", hash]), (r) => (r.ok ? r.stdout.trim() || "N" : "E"));
+function signatureStatus(repoRoot: string, hash: string, signers: readonly string[]): Effect.Effect<string, never, GitService> {
+  return Effect.map(gitRunOk(repoRoot, [...signers, "log", "-1", "--format=%G?%GS", hash]), (r) => (r.ok ? (r.stdout.trim() === "U" ? "unlisted" : r.stdout.charAt(0)) : "E"));
 }
 
 function isGoodSignature(status: string): boolean {
@@ -168,7 +169,7 @@ function checkProtectedPathCi(
   filePath: string,
   violations: PerimeterViolation[],
   advisories: string[],
-): Effect.Effect<void, never, GitService> {
+): Perimeter<void> {
   return Effect.gen(function* () {
   const range = yield* listCommitsTouchingPathInRange(repoRoot, baseRef, filePath);
   if (!range.ok) {
@@ -189,15 +190,15 @@ function checkProtectedPathCi(
     });
     return;
   }
+  // The base's keys decide; only a repository that has none yet takes its first key file from the range.
+  const signers = yield* plannerSignerArgs(repoRoot, [baseRef, "HEAD"]);
   for (const commit of range.commits) {
-    const sig = yield* signatureStatus(repoRoot, commit);
+    const sig = yield* signatureStatus(repoRoot, commit, signers);
     if (!isGoodSignature(sig)) {
       violations.push({
         path: filePath,
         commit,
-        reason:
-          `${GXT_ERROR.PERIMETER_VIOLATION}: protected file ${filePath} modified in unsigned commit ${commit.slice(0, 7)} ` +
-          `(signature status: ${sig}). CI requires verified SSH/GPG signature.`,
+        reason: `${GXT_ERROR.PERIMETER_VIOLATION}: protected file ${filePath} modified in ${sig === "unlisted" ? `commit ${commit.slice(0, 7)}, signed by an SSH key that ${REL_PLANNER_SIGNING_PUB} on the base branch does not list` : `unsigned commit ${commit.slice(0, 7)} (signature status: ${sig})`}. CI requires verified SSH/GPG signature.`,
         advisoryOnly: false,
       });
     }

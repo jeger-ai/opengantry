@@ -20,7 +20,8 @@ import { BrokerSetupError, brokerStateDir } from "../admission/serve.js";
 import { FsService, type GitService } from "#git/services.js";
 import { resolveEffectiveScopeForMission } from "../contract/effective-scope.js";
 import { formatRepoRelative } from "#core/posix-path.js";
-import { errnoOf, gitOk, type MissionVerifyEnv, type MissionVerifyRefusal, present, revParse } from "./io.js";
+import { gitRun, revParse } from "../git-io.js";
+import { errnoOf, type MissionVerifyEnv, type MissionVerifyRefusal, present } from "./io.js";
 import type { RunRecordFailure } from "./failure.js";
 import type { PhaseContext } from "./phase-steps.js";
 
@@ -71,7 +72,7 @@ function missionLawSha256(ctx: PhaseContext): Effect.Effect<string, MissionVerif
 }
 
 function headIsAncestor(root: string, head: string): Effect.Effect<boolean, never, GitService> {
-  return Effect.map(gitOk(root, ["merge-base", "--is-ancestor", head, "HEAD"]), (r) => r.ok);
+  return Effect.map(gitRun(root, ["merge-base", "--is-ancestor", head, "HEAD"]), (r) => r.ok);
 }
 
 /** Working-tree and committed changes under the mission's roots since the record head, the record itself excluded. */
@@ -79,10 +80,9 @@ function changedSinceHead(ctx: PhaseContext, head: string, recordRel: string): E
   return Effect.gen(function* () {
     const scope = yield* resolveEffectiveScopeForMission(ctx.root, ctx.manifest, ctx.mission);
     const roots = scope.tmvcRoots.map((r) => r.trim()).filter((r) => r.length > 0);
-    if (roots.length === 0) return [];
-    const diff = yield* gitOk(ctx.root, ["diff", "--name-only", head, "--", ...roots]);
+    const diff = yield* gitRun(ctx.root, ["diff", "--name-only", "-z", head, "--", ...roots]);
     if (!diff.ok) return [`(git diff failed: ${diff.stderr.trim() || "git diff failed"})`];
-    return diff.stdout.split(/\r?\n/).map((line) => line.trim()).filter((p) => p.length > 0 && p !== recordRel);
+    return diff.stdout.split("\0").filter((p) => p.length > 0 && p !== recordRel);
   });
 }
 
@@ -133,7 +133,7 @@ const exists = (p: string): Effect.Effect<boolean, Unreadable, FsService> =>
 
 function localAdmission(root: string): Effect.Effect<LocalAdmission, never, GitService | FsService> {
   return Effect.gen(function* () {
-    const top = yield* gitOk(root, ["rev-parse", "--absolute-git-dir"]);
+    const top = yield* gitRun(root, ["rev-parse", "--absolute-git-dir"]);
     if (!top.ok || top.stdout.trim() === "") return { kind: "error", problem: "not a git repository" } as const;
     const file = path.join(top.stdout.trim(), ...ADMISSION_JOURNAL_REL.split("/"));
     const dir = path.dirname(file);
@@ -287,7 +287,7 @@ export function evaluateRunRecordPhase(ctx: PhaseContext, msnId: string): Effect
 /** `--record` needs a clean, committed tree so the record's head names the tree the checks ran on. */
 export function assertCleanTreeForRecord(root: string): Effect.Effect<void, MissionVerifyRefusal, GitService> {
   return Effect.gen(function* () {
-    const status = yield* gitOk(root, ["status", "--porcelain"]);
+    const status = yield* gitRun(root, ["status", "--porcelain"]);
     const dirty = status.ok ? status.stdout.trim() : "(git status failed)";
     if (dirty.length === 0) return;
     const shown = dirty.split("\n").slice(0, 5).join("\n");
@@ -309,7 +309,7 @@ export function writeRunRecord(ctx: PhaseContext, msnId: string, gate: RunRecord
   return Effect.gen(function* () {
     yield* assertCleanTreeForRecord(ctx.root);
     const head = yield* revParse(ctx.root, "HEAD");
-    const tree = yield* gitOk(ctx.root, ["rev-parse", "HEAD^{tree}"]);
+    const tree = yield* gitRun(ctx.root, ["rev-parse", "HEAD^{tree}"]);
     if (!head || !tree.ok) return yield* Effect.fail(refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry verify --record needs a commit at HEAD", { exitCode: EXIT_CODE.USAGE }));
     const record: RunRecord = {
       schema: RUN_RECORD_SCHEMA,

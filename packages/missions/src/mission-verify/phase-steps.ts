@@ -8,7 +8,7 @@ import { assertPlannerMissionProof } from "../git/git-proof.js";
 import { resolveGateWorkDir } from "../gate.js";
 import { msnIdOrDefault, type GateSpec, type ParsedMission } from "#core/mission-types.js";
 import { type Manifest } from "#core/manifest.js";
-import { isPendingStatus } from "#core/trace-status.js";
+import { isPassStatus } from "#core/trace-status.js";
 import { verifyTraceEvidenceFreshness } from "../trace-evidence.js";
 import { verifyTraceRows } from "../trace-quote.js";
 import type {
@@ -52,7 +52,7 @@ export function evaluateGitProof(
 ): Effect.Effect<GitProofOutcome, never, GitService | FsService> {
   const gitProofWarnings: string[] = [];
   // Whatever the proof fails or dies with is the git_proof failure, as in 4.x.
-  return assertPlannerMissionProof(root, mission.rawPath, { msnId: mission.msnId ?? undefined, scanDepth: options.scanDepth, warnings: gitProofWarnings }).pipe(
+  return assertPlannerMissionProof(root, mission.rawPath, { msnId: mission.msnId ?? undefined, scanDepth: options.scanDepth, baseRef: options.baseRef, warnings: gitProofWarnings }).pipe(
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: every git-proof failure is the git_proof finding with its message
     Effect.matchCause({
       onFailure: (cause): GitProofOutcome => ({ kind: "fail", failure: gitProofFailure(executorLogPath, errorMessage(Cause.squash(cause))) }),
@@ -140,7 +140,7 @@ export interface PhaseContext {
 export function evaluateTracePhase(input: PhaseContext): Effect.Effect<TracePhaseOutcome, MissionVerifyRefusal, GitService | FsService> {
   return Effect.gen(function* () {
   const { root, manifest, mission, options, executorLogPath } = input;
-  const hasPending = mission.traceRows.some((row) => isPendingStatus(row.status));
+  const hasPending = mission.traceRows.some((row) => !isPassStatus(row.status));
   if (hasPending) {
     return {
       kind: "fail",
@@ -148,7 +148,7 @@ export function evaluateTracePhase(input: PhaseContext): Effect.Effect<TracePhas
         ok: false,
         phase: "trace_pending",
         message:
-          "Trace rows still PENDING — executor must execute, update mission trace row, then verify",
+          "Trace rows still PENDING or FAIL — executor must execute, update mission trace row, then verify",
         exitCode: 1,
         executorLogPath,
         gateCommand: mission.gate?.command,

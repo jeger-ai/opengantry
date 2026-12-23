@@ -6,7 +6,8 @@ import { logError, logInfo, setExitCode } from "../output/cli-io.js";
 import { type CommandEffect, runCommandEffect } from "../output/command-boundary.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
-import { checkMsnRange, checkUpgradeTmp, missionsForRange, resolveSha, type CiCheckResult } from "#missions/ci-checks.js";
+import { checkMsnRange, checkUpgradeTmp, missionsForRange, type CiCheckResult } from "#missions/ci-checks.js";
+import { revParse } from "#missions/git-io.js";
 import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange } from "#missions/trusted-automation.js";
 import type { GitService } from "#git/services.js";
 import { runVerifyCore } from "../flows/verify-run.js";
@@ -24,8 +25,8 @@ function resolveRange(root: string, options: CiRangeOptions): Effect.Effect<{ ba
     if (!baseRef) {
       return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} ci: --base <ref> is required (or BASE_SHA in the environment)`, { hint: "gantry ci <check> --base origin/main --head HEAD", exitCode: 2 });
     }
-    const baseSha = yield* resolveSha(root, baseRef);
-    const headSha = yield* resolveSha(root, headRef);
+    const baseSha = yield* revParse(root, baseRef);
+    const headSha = yield* revParse(root, headRef);
     if (!baseSha) return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} ci: invalid base ref: ${baseRef}`, { exitCode: 2 });
     if (!headSha) return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} ci: invalid head ref: ${headRef}`, { exitCode: 2 });
     return { baseSha, headSha };
@@ -71,7 +72,7 @@ export const runCiTrustedAutomation = (options: CiTrustedAutomationOptions): Com
       const { root, manifest } = yield* loadWorkspaceEffect();
       const commit = options.commit?.trim();
       const verdict = commit
-        ? yield* evaluateTrustedAutomationCommit(root, manifest, (yield* resolveSha(root, commit)) ?? commit)
+        ? yield* evaluateTrustedAutomationCommit(root, manifest, (yield* revParse(root, commit)) ?? commit, `${commit}^`)
         : yield* Effect.flatMap(resolveRange(root, options), ({ baseSha, headSha }) => evaluateTrustedAutomationRange(root, manifest, baseSha, headSha));
       if (verdict.eligible) {
         logInfo(verdict.reason);
@@ -105,7 +106,7 @@ export const runCiVerifyMissions = (options: CiRangeOptions): CommandEffect =>
           if (outcome.release) logInfo(`${CLI_NAME} ci verify-missions: ${outcome.release}`);
           for (const mission of outcome.missions) {
             logInfo(`${CLI_NAME} ci verify-missions: ${CLI_NAME} verify --mission ${mission}`);
-            const result = yield* runVerifyCore({ mission, audience: "verifier" });
+            const result = yield* runVerifyCore({ mission, baseRef: baseSha });
             if (!result.ok) {
               setExitCode(result.exitCode || 1);
               return;

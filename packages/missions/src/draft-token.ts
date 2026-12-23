@@ -11,7 +11,7 @@ import type { GitService } from "#git/services.js";
 import { DEFAULT_GATE_ADAPTER, isGateAdapterId, type GateAdapterId } from "#core/gate-adapter.js";
 import { type MissionContract } from "#core/contract-types.js";
 import { contractSha256, normalizeContract } from "./contract/contract-hash.js";
-import { gitOk } from "./mission-verify/io.js";
+import { gitRunOk } from "./git-io.js";
 
 const DRAFT_TOKEN_TTL_SECONDS_DEFAULT = 600;
 const DRAFT_TOKEN_TTL_SECONDS_MIN = 120;
@@ -93,8 +93,8 @@ const step = <A>(f: () => A): Effect.Effect<A, DraftTokenRefused> =>
 function computeRepoFingerprint(root: string): Effect.Effect<string, never, GitService> {
   const absRoot = path.resolve(root);
   return Effect.gen(function* () {
-    const head = yield* gitOk(absRoot, ["rev-parse", "HEAD"]);
-    const toplevel = yield* gitOk(absRoot, ["rev-parse", "--show-toplevel"]);
+    const head = yield* gitRunOk(absRoot, ["rev-parse", "HEAD"]);
+    const toplevel = yield* gitRunOk(absRoot, ["rev-parse", "--show-toplevel"]);
     const headHash = head.ok ? head.stdout.trim() : "no-head";
     const top = toplevel.ok ? path.resolve(toplevel.stdout.trim()) : absRoot;
     return crypto.createHash("sha256").update(`${top}\0${headHash}`).digest("hex");

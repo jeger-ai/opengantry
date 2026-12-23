@@ -7,7 +7,7 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { execFileSync, execSync } from "node:child_process";
-import { parseBlamePorcelainByLine, UNCOMMITTED_BLAME_COMMIT, verifyTraceEvidenceFreshness } from "#missions/trace-evidence.js";
+import { parseBlamePorcelainByLine, verifyTraceEvidenceFreshness } from "#missions/trace-evidence.js";
 import { verifyTraceRows } from "#missions/trace-quote.js";
 import { copyMissionSchema, gitInitCommit, writeManifest, writeSkillsForManifest } from "./test-fixtures.js";
 
@@ -71,7 +71,7 @@ test("parseBlamePorcelainByLine: uncommitted short header (3-field) maps line", 
     "\t- DoD 1 MSN-0025: evidence line",
   ].join("\n");
   const map = parseBlamePorcelainByLine(sample);
-  assert.equal(map.get(55), UNCOMMITTED_BLAME_COMMIT);
+  assert.equal(map.get(55), "0".repeat(40));
 });
 
 test("verifyTraceEvidenceFreshness: committed quote with no TMVC drift passes", async () => {
@@ -193,9 +193,4 @@ test("verifyTraceEvidenceFreshness: empty tmvc_roots passes", async () => {
     resolved,
   ), PlatformLive);
   assert.equal(result.failures.length, 0);
-});
-
-test("UNCOMMITTED_BLAME_COMMIT is 40 zeros", () => {
-  assert.equal(UNCOMMITTED_BLAME_COMMIT.length, 40);
-  assert.match(UNCOMMITTED_BLAME_COMMIT, /^0+$/);
 });

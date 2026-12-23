@@ -12,7 +12,7 @@ import { type FsService, GitService, type ProcService } from "#git/services.js";
 import { msnIdOrDefault, type ParsedMission } from "#core/mission-types.js";
 import type { VerifyEvaluation } from "./mission-verify/options.js";
 import { appendLedgerIfEnabled, ledgerFailureLine } from "./ledger/ledger-append.js";
-import { trimmedOrNull } from "./git-io.js";
+import { gitRun, revParse, trimmedOrNull } from "./git-io.js";
 
 export const ENV_BYPASS_SECRET = "GANTRY_BYPASS_SECRET";
 const REL_BYPASS_SHA256 = ".gitagent/foreman/BYPASS.sha256";
@@ -43,16 +43,6 @@ type Refused = RefusalOf<typeof GXT_ERROR.BREAK_GLASS_REFUSED>;
 /** Every break-glass failure refuses GXT_BREAK_GLASS_REFUSED at exit 1, as verify gave (MSN-0462 owner decision); the message keeps its legacy name. */
 const refused = (message: string): Effect.Effect<never, Refused> =>
   Effect.fail(refusal(GXT_ERROR.BREAK_GLASS_REFUSED, `${CLI_NAME}: break-glass: ${message}`, { exitCode: EXIT_CODE.FAILURE }));
-
-/** git's run as gitRun read it: a run that did not reach an exit is a failed one with its reason as stderr. */
-function gitRun(root: string, args: string[]): Effect.Effect<{ ok: boolean; stdout: string; stderr: string }, never, GitService> {
-  return Effect.flatMap(Effect.service(GitService), (git) =>
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken git run reads as a failed one, as gitRun did
-    Effect.orElseSucceed(git.run(root, args), () => ({ ok: false, stdout: "", stderr: "git did not run" })),
-  );
-}
-
-const revParse = (root: string, ref: string) => Effect.map(gitRun(root, ["rev-parse", "--verify", `${ref}^{commit}`]), trimmedOrNull);
 
 /** Local default branches; used only in a repository with no remote at all. */
 const LOCAL_DEFAULT_REFS = ["refs/heads/main", "refs/heads/master"];

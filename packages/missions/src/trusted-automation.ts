@@ -24,19 +24,18 @@ import { Effect } from "effect";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
-import { readLawFileAtEffect } from "#git/repo-text.js";
 import { type FsError, type FsService, GitService } from "#git/services.js";
 import { perimeterLawFor } from "./perimeter.js";
-import { parseLawFileDocument } from "#core/law-file.js";
+import { LAW_FILES, parseLawFileDocument, selectLawFileSource } from "#core/law-file.js";
 import { gitOutput, gitRunOk } from "./git-io.js";
 
 /** The trusted-automation reads (MSN-0462): a failed git read refuses GXT_VERIFY_GIT_FAILED at exit 1, as the CI checks gave. */
 type Trust<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
 
-/** The config's trusted_automation rules; a config that does not parse refuses GXT_PARSE_ERROR (exit 1; MSN-0462 owner decision). */
-export function loadTrustedAutomationRules(root: string): Effect.Effect<TrustedAutomationRule[], Refusal | FsError, FsService> {
+/** The trusted_automation rules at `rev`, the base of the range under check, never its head; a config that does not parse refuses GXT_PARSE_ERROR (exit 1; MSN-0462 owner decision). */
+export function loadTrustedAutomationRules(root: string, rev: string): Trust<TrustedAutomationRule[]> {
   return Effect.gen(function* () {
-    const source = yield* readLawFileAtEffect(root, "config");
+    const source = selectLawFileSource(LAW_FILES.config, yield* blobAt(root, rev, LAW_FILES.config.yaml), yield* blobAt(root, rev, LAW_FILES.config.json));
     if (!source) return [];
     let parsed: unknown;
     try {
@@ -57,12 +56,13 @@ export function manifestMsnEnforcedPrefixes(manifest: Manifest): string[] {
 
 /** Git reads here decide eligibility: a failed or cut-short read throws, never "no files" or "0 lines" (MSN-0389). */
 function lines(root: string, args: string[]): Trust<string[]> {
-  return Effect.map(gitOutput(root, args), (out) => out.split("\n").map((l) => l.trim().replace(/\\/g, "/")).filter(Boolean));
+  // -z lists names as they are: a tab at the end or a backslash belongs to the name.
+  return Effect.map(gitOutput(root, args), (out) => (args.includes("-z") ? out.split("\0") : out.split("\n").map((l) => l.trim())).filter(Boolean));
 }
 
 /** --root: a root commit lists every file it adds, never nothing (MSN-0393). */
 function commitChangedFiles(root: string, sha: string): Trust<string[]> {
-  return lines(root, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", sha]);
+  return lines(root, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-z", "-r", sha]);
 }
 
 /** A commit git shows without a parent: a root commit, or in a shallow clone possibly its boundary. */
@@ -79,7 +79,7 @@ function commitAuthorEmail(root: string, sha: string): Effect.Effect<string, nev
 }
 
 function numstat(root: string, args: string[]): Trust<number> {
-  return Effect.map(gitOutput(root, args), parseNumstatTotal);
+  return Effect.map(gitOutput(root, args), (out) => (/^-\t-\t/m.test(out) ? Infinity : parseNumstatTotal(out))); // a file git calls binary has no line count
 }
 
 /** The file at a commit, null only when git lists nothing there; a failed read refuses GXT_VERIFY_GIT_FAILED (exit 1). */
@@ -111,10 +111,10 @@ interface StructuralContext {
 /** The npm lockfiles git sees changed, and their added plus deleted lines, for a commit or a range. */
 const LOCKFILE_PATHSPEC = [":(glob)**/package-lock.json", ":(glob)**/npm-shrinkwrap.json"];
 
-function changeArgs(ctx: StructuralContext, what: "--name-only" | "--numstat"): string[] {
+function changeArgs(ctx: StructuralContext, ...what: string[]): string[] {
   return ctx.mode === "commit"
-    ? ["show", what, "--format=", ctx.headSha, "--", ...LOCKFILE_PATHSPEC]
-    : ["diff", what, `${ctx.baseSha ?? ""}...${ctx.headSha}`, "--", ...LOCKFILE_PATHSPEC];
+    ? ["show", ...what, "--format=", ctx.headSha, "--", ...LOCKFILE_PATHSPEC]
+    : ["diff", ...what, `${ctx.baseSha ?? ""}...${ctx.headSha}`, "--", ...LOCKFILE_PATHSPEC];
 }
 
 function parseJsonOrNull(text: string): unknown {
@@ -132,7 +132,7 @@ function parseJsonOrNull(text: string): unknown {
 function dependencyUpdateProblem(root: string, rule: TrustedAutomationRule, files: readonly string[], ctx: StructuralContext): Trust<string | null> {
   return Effect.gen(function* () {
   const before = ctx.mode === "commit" ? `${ctx.headSha}^` : (ctx.baseSha ?? "");
-  for (const file of new Set([...files, ...(yield* lines(root, changeArgs(ctx, "--name-only")))])) {
+  for (const file of new Set([...files, ...(yield* lines(root, changeArgs(ctx, "--name-only", "-z")))])) {
     const kind = dependencyFileKind(file);
     if (!kind) return `${file} is not a package.json or an npm lockfile`;
     const b = yield* blobAt(root, before, file);
@@ -164,10 +164,10 @@ function judgeRule(root: string, manifest: Manifest, files: readonly string[], c
       const denied = files.find((f) => isSubstrateHardDeniedPath(f, hardDeny));
       return denied ? { ok: false, reason: `rule ${rule.id}: substrate hard-deny path not allowed (${denied})` } : { ok: true, reason: "" };
     }
-    for (const file of files.filter((f) => /\.ya?ml$/i.test(f))) {
+    for (const file of files) {
       const before = yield* blobAt(root, ctx.mode === "commit" ? `${ctx.headSha}^` : (ctx.baseSha ?? ""), file);
       const after = yield* blobAt(root, ctx.headSha, file);
-      if (after === null) continue;
+      if (after === null || !/\.ya?ml$/i.test(file)) return { ok: false, reason: `rule ${rule.id}: not a version pin in a workflow file (${file})` };
       if (before === null) return { ok: false, reason: `rule ${rule.id}: new file not allowed (${file})` };
       const beforeDoc = parseYamlOrNull(before);
       const afterDoc = parseYamlOrNull(after);
@@ -218,12 +218,12 @@ function evaluateWithJudge(
 }
 
 /** Is this one commit eligible to pass the MSN subject check without a mission? */
-export function evaluateTrustedAutomationCommit(root: string, manifest: Manifest, sha: string): Trust<TrustedAutomationVerdict> {
+export function evaluateTrustedAutomationCommit(root: string, manifest: Manifest, sha: string, baseSha: string): Trust<TrustedAutomationVerdict> {
   return Effect.gen(function* () {
-    const rules = yield* loadTrustedAutomationRules(root);
-    if (rules.length === 0) return { eligible: false, reason: "no trusted_automation policy configured" } satisfies TrustedAutomationVerdict;
-    // sha^ does not exist; a failed read refuses (MSN-0393)
+    // sha^ does not exist, so there is no policy to read either; a failed read refuses (MSN-0393)
     if ((yield* gitOutput(root, ["rev-list", "--parents", "-n1", sha])).trim().split(/\s+/).length === 1) return { eligible: false, reason: yield* noParentReason(root, sha) } satisfies TrustedAutomationVerdict;
+    const rules = yield* loadTrustedAutomationRules(root, baseSha);
+    if (rules.length === 0) return { eligible: false, reason: "no trusted_automation policy configured" } satisfies TrustedAutomationVerdict;
     const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
     const files = (yield* commitChangedFiles(root, sha)).filter((f) => isMsnEnforcedPath(f, enforced));
     if (files.length === 0) return { eligible: false, reason: "commit does not touch MSN-enforced paths" } satisfies TrustedAutomationVerdict;
@@ -239,23 +239,26 @@ export function evaluateTrustedAutomationCommit(root: string, manifest: Manifest
 /** Is this PR range eligible to pass without a mission file? */
 export function evaluateTrustedAutomationRange(root: string, manifest: Manifest, baseSha: string, headSha: string): Trust<TrustedAutomationVerdict> {
   return Effect.gen(function* () {
-    const rules = yield* loadTrustedAutomationRules(root);
+    const rules = yield* loadTrustedAutomationRules(root, baseSha);
     if (rules.length === 0) return { eligible: false, reason: "no trusted_automation policy configured" } satisfies TrustedAutomationVerdict;
     const enforcedLaw = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
-    const enforced = (yield* lines(root, ["diff", "--name-only", "--diff-filter=ACMRT", `${baseSha}...${headSha}`])).filter((f) => isMsnEnforcedPath(f, enforcedLaw));
+    const enforced = (yield* lines(root, ["diff", "--name-only", "-z", "--no-renames", `${baseSha}...${headSha}`])).filter((f) => isMsnEnforcedPath(f, enforcedLaw));
     if (enforced.length === 0) return { eligible: false, reason: "range does not touch MSN-enforced paths" } satisfies TrustedAutomationVerdict;
     const commits = yield* lines(root, ["rev-list", "--no-merges", `${baseSha}..${headSha}`]);
+    let actorEmail = ""; // the author of the oldest commit on an enforced path, not of an unrelated one
+    let shared = rules; // the rules that cover every such author: one rule judges the whole range
     for (const commit of commits) {
       if (!(yield* commitChangedFiles(root, commit)).some((f) => isMsnEnforcedPath(f, enforcedLaw))) continue;
-      const actor = yield* commitAuthorEmail(root, commit);
+      const actor = (actorEmail = yield* commitAuthorEmail(root, commit));
       if (rulesForActor(rules, actor).length === 0) {
         return { eligible: false, reason: `commit ${commit.slice(0, 7)}: actor ${actor} not covered by trusted_automation policy` } satisfies TrustedAutomationVerdict;
       }
+      shared = rulesForActor(shared, actor);
+      if (shared.length === 0) return { eligible: false, reason: `commit ${commit.slice(0, 7)}: no trusted_automation rule covers ${actor} and the other authors of this range` } satisfies TrustedAutomationVerdict;
     }
     const netLoc = yield* numstat(root, ["diff", "--numstat", `${baseSha}...${headSha}`]);
-    const actorEmail = commits.length > 0 ? yield* commitAuthorEmail(root, commits[commits.length - 1]!) : "";
     const ctx: StructuralContext = { mode: "range", baseSha, headSha };
     const lockfileLoc = yield* numstat(root, changeArgs(ctx, "--numstat"));
-    return yield* evaluateWithJudge(root, manifest, rules, { files: enforced, actorEmail, netLoc, lockfileLoc }, ctx, "PR diff failed trusted_automation policy checks");
+    return yield* evaluateWithJudge(root, manifest, shared, { files: enforced, actorEmail, netLoc, lockfileLoc }, ctx, "PR diff failed trusted_automation policy checks");
   });
 }

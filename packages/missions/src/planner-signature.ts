@@ -2,15 +2,16 @@ import path from "node:path";
 import { Effect } from "effect";
 import { type FsError, FsService, type GitService } from "#git/services.js";
 import { GIT_CONFIG_ALLOWED_SIGNERS, REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
-import { gitRunOk, trimmedOrNull } from "./git-io.js";
+import { sha256Hex } from "#core/run-record.js";
+import { gitRunOk } from "./git-io.js";
 
 /** `git log --format=%G?` signature letter for a commit. */
 type GitSignatureStatus = "G" | "U" | "B" | "X" | "Y" | "R" | "E" | "N" | string;
 
-function gitCommitSignatureStatus(repoRoot: string, commitRef: string): Effect.Effect<GitSignatureStatus, never, GitService> {
-  return Effect.map(gitRunOk(repoRoot, ["log", "-1", `--format=%G?`, commitRef]), (result) => {
+function gitCommitSignatureStatus(repoRoot: string, commitRef: string, signers: readonly string[]): Effect.Effect<GitSignatureStatus, never, GitService> {
+  return Effect.map(gitRunOk(repoRoot, [...signers, "log", "-1", "--format=%G?%GS", commitRef]), (result) => {
     const status = result.ok ? result.stdout.trim() : "";
-    return status.length > 0 ? status.charAt(0) : "N";
+    return status.length > 0 && status !== "U" ? status.charAt(0) : "N"; // "U" without a signer: an SSH key nobody lists
   });
 }
 
@@ -24,32 +25,31 @@ interface PlannerStampSignatureCheck {
   status: GitSignatureStatus;
 }
 
-export function checkPlannerStampSignature(
-  repoRoot: string,
-  commitHash: string,
-): Effect.Effect<PlannerStampSignatureCheck, never, GitService> {
-  return Effect.map(gitCommitSignatureStatus(repoRoot, commitHash), (status) => ({ ok: isGoodGitSignatureStatus(status), status }));
-}
-
-interface AllowedSignersConfig {
-  present: boolean;
-  configured: boolean;
-  path: string | null;
-}
-
-/** Point git at PLANNER.signing.pub when present so SSH commit signatures verify. */
-export function ensurePlannerAllowedSignersFile(repoRoot: string): Effect.Effect<AllowedSignersConfig, FsError, FsService | GitService> {
+export function checkPlannerStampSignature(repoRoot: string, commitHash: string, baseRef?: string): Effect.Effect<PlannerStampSignatureCheck, FsError, FsService | GitService> {
   return Effect.gen(function* () {
-  const fsys = yield* FsService;
-  if ((yield* fsys.stat(path.join(repoRoot, REL_PLANNER_SIGNING_PUB), { follow: true })) !== "file") {
-    return { present: false, configured: false, path: null };
-  }
-  const ok = (yield* gitRunOk(repoRoot, ["config", GIT_CONFIG_ALLOWED_SIGNERS, REL_PLANNER_SIGNING_PUB])).ok;
-  const current = trimmedOrNull(yield* gitRunOk(repoRoot, ["config", "--get", GIT_CONFIG_ALLOWED_SIGNERS]));
-  return {
-    present: true,
-    configured: ok && current === REL_PLANNER_SIGNING_PUB,
-    path: REL_PLANNER_SIGNING_PUB,
-  };
+    // Without a base (a local run) the machine's own git config decides, as in 4.x.
+    const status = yield* gitCommitSignatureStatus(repoRoot, commitHash, baseRef === undefined ? [] : yield* plannerSignerArgs(repoRoot, [baseRef]));
+    return { ok: isGoodGitSignatureStatus(status), status };
+  });
+}
+
+/**
+ * git options that verify SSH signatures against PLANNER.signing.pub as the first of `refs` that has it holds it, never
+ * the range's own; with none, against no key at all instead of whatever the machine's git config trusts. The file is
+ * named by its content, so checks of different bases never see each other's, and nothing is written to the git config.
+ */
+export function plannerSignerArgs(repoRoot: string, refs: readonly string[]): Effect.Effect<string[], FsError, FsService | GitService> {
+  return Effect.gen(function* () {
+    let keys = "";
+    for (const ref of refs) {
+      const blob = yield* gitRunOk(repoRoot, ["cat-file", "blob", `${ref}:${REL_PLANNER_SIGNING_PUB}`]);
+      if (!blob.ok) continue;
+      keys = blob.stdout; // an empty file lists nobody; only a missing one is a first setup
+      break;
+    }
+    const gitDir = (yield* gitRunOk(repoRoot, ["rev-parse", "--absolute-git-dir"])).stdout.trim();
+    const file = path.join(gitDir, `gantry-signers-${sha256Hex(keys).slice(0, 16)}`);
+    yield* (yield* FsService).writeAtomic(file, keys);
+    return ["-c", `${GIT_CONFIG_ALLOWED_SIGNERS}=${file}`];
   });
 }

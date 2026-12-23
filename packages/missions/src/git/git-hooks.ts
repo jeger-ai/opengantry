@@ -1,21 +1,13 @@
 import path from "node:path";
 import { Effect } from "effect";
 import { type FsError, FsService, GitService } from "#git/services.js";
+import { gitRunOk, trimmedOrNull } from "../git-io.js";
 
 /** Hook reads and config writes (MSN-0460). */
 type Git<A> = Effect.Effect<A, never, GitService>;
 
-/** git's run as gitRunOk read it: a run that did not reach an exit is a failed one. */
-function gitOk(repoRoot: string, args: string[]): Git<{ ok: boolean; stdout: string }> {
-  return Effect.flatMap(Effect.service(GitService), (git) =>
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken git run reads as a failed one, as gitRunOk did
-    Effect.orElseSucceed(Effect.map(git.run(repoRoot, args), (r) => ({ ok: r.ok, stdout: r.stdout })), () => ({ ok: false, stdout: "" })),
-  );
-}
-
-const trimmedOrNull = (r: { ok: boolean; stdout: string }): string | null => (r.ok && r.stdout.trim() ? r.stdout.trim() : null);
-const configGet = (repoRoot: string, key: string): Git<string | null> => Effect.map(gitOk(repoRoot, ["config", "--get", key]), trimmedOrNull);
-const configSet = (repoRoot: string, key: string, value: string): Git<boolean> => Effect.map(gitOk(repoRoot, ["config", key, value]), (r) => r.ok);
+const configGet = (repoRoot: string, key: string): Git<string | null> => Effect.map(gitRunOk(repoRoot, ["config", "--get", key]), trimmedOrNull);
+const configSet = (repoRoot: string, key: string, value: string): Git<boolean> => Effect.map(gitRunOk(repoRoot, ["config", key, value]), (r) => r.ok);
 
 /** Local git config that makes `.githooks/pre-commit` pass `--strict`. */
 export const TMVC_GUARD_STRICT_KEY = "gantry.tmvcGuardStrict";
@@ -36,7 +28,7 @@ type HooksInstallResult =
   | { ok: false; message: string };
 
 function localConfig(repoRoot: string, key: string): Git<string | null> {
-  return Effect.map(gitOk(repoRoot, ["config", "--local", "--get", key]), trimmedOrNull);
+  return Effect.map(gitRunOk(repoRoot, ["config", "--local", "--get", key]), trimmedOrNull);
 }
 
 const preCommitPresent = (repoRoot: string): Effect.Effect<boolean, FsError, FsService> =>
@@ -78,7 +70,7 @@ export function installTmvcStrictHook(repoRoot: string): Effect.Effect<HooksInst
 export function uninstallTmvcStrictHook(repoRoot: string): Git<{ removed: boolean }> {
   return Effect.gen(function* () {
     if ((yield* localConfig(repoRoot, TMVC_GUARD_STRICT_KEY)) === null) return { removed: false };
-    return { removed: (yield* gitOk(repoRoot, ["config", "--local", "--unset", TMVC_GUARD_STRICT_KEY])).ok };
+    return { removed: (yield* gitRunOk(repoRoot, ["config", "--local", "--unset", TMVC_GUARD_STRICT_KEY])).ok };
   });
 }
 
@@ -117,7 +109,7 @@ function closestBase(repoRoot: string, head: string, bases: readonly string[]): 
   return Effect.gen(function* () {
     let best: { base: string; n: number } | null = null;
     for (const base of bases) {
-      const r = yield* gitOk(repoRoot, ["rev-list", "--count", `${base}..${head}`]);
+      const r = yield* gitRunOk(repoRoot, ["rev-list", "--count", `${base}..${head}`]);
       if (!r.ok) continue;
       const n = Number(r.stdout.trim());
       if (!best || n < best.n) best = { base, n };
@@ -129,7 +121,7 @@ function closestBase(repoRoot: string, head: string, bases: readonly string[]): 
 /** Merge-bases with the upstream, `<remote>/HEAD|main|master`, then local main, master (a stale local main loses). */
 function remoteMergeBases(repoRoot: string, head: string, remote: string): Git<string[]> {
   const refs = ["@{upstream}", ...["HEAD", "main", "master"].map((b) => `refs/remotes/${remote}/${b}`), "main", "master"];
-  return Effect.map(Effect.forEach(refs, (o) => gitOk(repoRoot, ["merge-base", head, o])), (found) =>
+  return Effect.map(Effect.forEach(refs, (o) => gitRunOk(repoRoot, ["merge-base", head, o])), (found) =>
     found.filter((r) => r.ok).map((r) => r.stdout.trim()).filter((b) => b.length > 0),
   );
 }
@@ -142,13 +134,13 @@ function remoteMergeBases(repoRoot: string, head: string, remote: string): Git<s
  */
 export function pathsChangedByUnpushedCommits(repoRoot: string, head: string, remote: string): Git<Set<string> | null> {
   return Effect.gen(function* () {
-    const tracking = yield* gitOk(repoRoot, ["for-each-ref", "--format=%(refname)", `refs/remotes/${remote}/`]);
+    const tracking = yield* gitRunOk(repoRoot, ["for-each-ref", "--format=%(refname)", `refs/remotes/${remote}/`]);
     if (!tracking.ok || tracking.stdout.trim() === "") return null;
-    const commits = yield* gitOk(repoRoot, ["rev-list", head, "--not", `--remotes=${remote}`]);
+    const commits = yield* gitRunOk(repoRoot, ["rev-list", head, "--not", `--remotes=${remote}`]);
     if (!commits.ok) return null;
     const out = new Set<string>();
     for (const commit of commits.stdout.split("\n").map((l) => l.trim()).filter(Boolean)) {
-      const r = yield* gitOk(repoRoot, ["diff-tree", "-r", "-c", "--root", "--name-only", "--no-commit-id", "--no-renames", commit]);
+      const r = yield* gitRunOk(repoRoot, ["diff-tree", "-r", "-c", "--root", "--name-only", "--no-commit-id", "--no-renames", commit]);
       if (!r.ok) return null;
       for (const p of r.stdout.split("\n").map((l) => l.trim()).filter(Boolean)) out.add(p);
     }
@@ -161,7 +153,7 @@ export function fallbackPushBase(repoRoot: string, head: string, remote = "origi
   return Effect.gen(function* () {
     const best = yield* closestBase(repoRoot, head, yield* remoteMergeBases(repoRoot, head, remote));
     if (best) return best;
-    return trimmedOrNull(yield* gitOk(repoRoot, ["rev-parse", "--verify", `${head}~1^{commit}`]));
+    return trimmedOrNull(yield* gitRunOk(repoRoot, ["rev-parse", "--verify", `${head}~1^{commit}`]));
   });
 }
 
@@ -179,7 +171,7 @@ export function pushRangesFromRefLines(repoRoot: string, lines: readonly PrePush
       if (line.remoteSha === ZERO_SHA) base = yield* fallbackPushBase(repoRoot, line.localSha, remote);
       else {
         const merged = yield* Effect.filter(yield* remoteMergeBases(repoRoot, line.localSha, remote), (m) =>
-          Effect.map(gitOk(repoRoot, ["merge-base", "--is-ancestor", m, line.remoteSha]), (r) => !r.ok),
+          Effect.map(gitRunOk(repoRoot, ["merge-base", "--is-ancestor", m, line.remoteSha]), (r) => !r.ok),
         );
         base = (yield* closestBase(repoRoot, line.localSha, merged)) ?? line.remoteSha;
       }

@@ -152,7 +152,7 @@ function rootCommitRepo(prefix: string): { dest: string; sha: string } {
 
 test("trusted automation: a root commit is not eligible because every file is added, not because it touches nothing (MSN-0393)", async () => {
   const { dest, sha } = rootCommitRepo("og-fc-root-");
-  const v = await runTest(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), sha), platform());
+  const v = await runTest(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), sha, sha), platform());
   assert.equal(v.eligible, false);
   assert.match(v.reason, /root commit/);
   assert.match(v.reason, /added/);
@@ -161,7 +161,7 @@ test("trusted automation: a root commit is not eligible because every file is ad
 test("trusted automation: a failed parent read is an error, not a root commit (MSN-0393)", async () => {
   const { dest, sha } = rootCommitRepo("og-fc-root-fail-");
   failGit((args) => has("rev-list", "--parents")(gitArgs(args)));
-  await assert.rejects(async () => runTest(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), sha), platform()), isGitError);
+  await assert.rejects(async () => runTest(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), sha, sha), platform()), isGitError);
 });
 
 test("trusted automation: a shallow clone's boundary commit says so, not 'root commit' (MSN-0393 review)", async () => {
@@ -169,7 +169,7 @@ test("trusted automation: a shallow clone's boundary commit says so, not 'root c
   commit(origin, { ".github/workflows/ci.yml": "on: [push]\n" }, "ci: bump", BOT);
   const dest = tmp("og-fc-ta-shallow-");
   git(dest, "clone", "-q", "--depth", "1", `file://${origin}`, ".");
-  const v = await runTest(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), git(dest, "rev-parse", "HEAD")), platform());
+  const v = await runTest(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), git(dest, "rev-parse", "HEAD"), "HEAD"), platform());
   assert.equal(v.eligible, false);
   assert.match(v.reason, /shallow boundary: fetch more history/);
   assert.doesNotMatch(v.reason, /root commit/);

@@ -8,19 +8,6 @@ export type MissionVerifyRefusal = Refusal | FsError | ProcBroken;
 /** The services mission verify runs over. */
 export type MissionVerifyEnv = GitService | FsService | ProcService;
 
-/** A git run as gitRun read it: `ok` false for a failed run and for one that broke. */
-export function gitOk(root: string, args: string[]): Effect.Effect<{ ok: boolean; stdout: string; stderr: string }, never, GitService> {
-  return Effect.flatMap(Effect.service(GitService), (g) => g.run(root, args)).pipe(
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: GitBroken is a service failure, not a refusal; gitRun read it as a failed run in 4.x
-    Effect.catchTag("GitBroken", (e) => Effect.succeed({ ok: false, stdout: "", stderr: e.message })),
-  );
-}
-
-/** The commit `ref` names, or null (as gitRevParse). */
-export function revParse(root: string, ref: string): Effect.Effect<string | null, never, GitService> {
-  return Effect.map(gitOk(root, ["rev-parse", "--verify", `${ref}^{commit}`]), (r) => (r.ok && r.stdout.trim() ? r.stdout.trim() : null));
-}
-
 /** Whether something is at `p` (lstat, never followed); only a missing path is absent, any other error fails. */
 export function present(p: string): Effect.Effect<boolean, FsError, FsService> {
   return Effect.flatMap(Effect.service(FsService), (fs) => Effect.map(fs.stat(p), (k) => k !== null));

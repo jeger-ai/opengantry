@@ -6,16 +6,13 @@ import { EXIT_CODE } from "#core/exit-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import type { FsError, FsService, GitService } from "#git/services.js";
 import { isVerifiableMissionPath } from "./dirty-missions.js";
-import { exists, gitOutput, gitRunOk, trimmedOrNull } from "./git-io.js";
+import { exists, gitOutput, gitRunOk, revParse } from "./git-io.js";
 import { releaseRange, type ReleaseRange } from "./release-range.js";
 
 const MSN_TAG_RE = /\[(MSN-\d{4})\]/g;
 
 /** The changed-missions reads (MSN-0463): a failed git read refuses GXT_VERIFY_GIT_FAILED at exit 1, as the callers gave. */
 type Changed<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
-
-const revParse = (repoRoot: string, ref: string): Effect.Effect<string | null, never, GitService> =>
-  Effect.map(gitRunOk(repoRoot, ["rev-parse", "--verify", `${ref}^{commit}`]), trimmedOrNull);
 
 export function resolveDefaultChangedBaseRef(repoRoot: string): Effect.Effect<string, never, GitService> {
   return Effect.gen(function* () {
@@ -109,8 +106,8 @@ function sameAsDefault(repoRoot: string, headSha: string, defaultSha: string | n
 function listChangedMissionFiles(repoRoot: string, baseSha: string, headSha: string, defaultSha: string | null): Changed<string[]> {
   return Effect.gen(function* () {
     const out: string[] = [];
-    for (const line of (yield* gitOutput(repoRoot, ["diff", "--name-only", "--diff-filter=ACMRT", `${baseSha}...${headSha}`])).split("\n")) {
-      const rel = line.trim().replace(/\\/g, "/");
+    for (const line of (yield* gitOutput(repoRoot, ["diff", "--name-only", "-z", "--diff-filter=ACMRT", `${baseSha}...${headSha}`])).split("\0")) {
+      const rel = line.replace(/\\/g, "/");
       if (!rel || !isVerifiableMissionPath(rel)) continue;
       if (!(yield* exists(path.join(repoRoot, rel)))) continue;
       if (yield* sameAsDefault(repoRoot, headSha, defaultSha, rel)) continue;

@@ -1,6 +1,10 @@
 // MSN-0451 (#400 S3.3a): the contract phase on Effect; git is read through GitService.
 import { Effect } from "effect";
 import YAML from "yaml";
+import { canonicalJson } from "#core/canonical-json.js";
+import type { ParsedMission } from "#core/mission-types.js";
+import { discoverChangedMissions, integrationDefault, ownRange } from "../mission-changed.js";
+import { parseMissionBody } from "../mission/parser.js";
 import { contractSha256, normalizeContract } from "../contract/contract-hash.js";
 import { contractViolationCode, formatContractViolation, scanContractImports } from "../contract/contract-scan.js";
 import type { ContractImportViolation, EffectiveScope, MissionContract } from "#core/contract-types.js";
@@ -12,7 +16,8 @@ import { SHALLOW_HISTORY_HINT } from "../perimeter.js";
 import type { CodedFailure } from "./failure.js";
 import { verifyFinding, type VerifyFinding } from "./finding.js";
 import { readMissionAtCommit, resolvePlannerStampHash } from "./interrogation.js";
-import { gitOk, type MissionVerifyRefusal, revParse } from "./io.js";
+import { gitRun, revParse } from "../git-io.js";
+import { type MissionVerifyRefusal } from "./io.js";
 import type { PhaseContext } from "./phase-steps.js";
 import { missionRunRecord, runRecordRelPath } from "./run-record.js";
 
@@ -58,19 +63,25 @@ function contractFailure(
   };
 }
 
-/** Compare the working-tree contract digest with the digest sealed at the Planner stamp. */
-function checkSeal(input: ContractPhaseInput, stampHash: string): Effect.Effect<ContractPhaseOutcome | null, never, GitService> {
-  return Effect.map(readMissionAtCommit(input.root, stampHash, input.missionRel), (body) => sealOutcome(input, stampHash, body));
+/** What the Planner decided, apart from the contract: anything else in the file (trace rows, comments) may change. */
+const plannerLaw = (m: ParsedMission) => canonicalJson([m.skillKey, m.gate, m.interrogationSha256, m.declaredPaths, m.dependsOn, m.virtualCapture]);
+
+/** Compare the working-tree mission law and contract digest with those at the Planner stamp. */
+function checkSeal(input: ContractPhaseInput, stampHash: string): Effect.Effect<ContractPhaseOutcome | null, MissionVerifyRefusal, GitService | FsService> {
+  return Effect.gen(function* () {
+    const body = yield* readMissionAtCommit(input.root, stampHash, input.missionRel);
+    const outcome = sealOutcome(input, stampHash, body);
+    if (outcome !== null || body === null) return outcome;
+    const stamped = yield* parseMissionBody(input.root, input.mission.rawPath, body);
+    if (plannerLaw(stamped) === plannerLaw(input.mission)) return null;
+    return contractFailure(input, GXT_ERROR.CONTRACT_TAMPERED, `skill, gate, interrogation, declared paths or dependencies changed after Planner stamp ${stampHash}`);
+  });
 }
 
 function sealOutcome(input: ContractPhaseInput, stampHash: string, body: string | null): ContractPhaseOutcome | null {
   if (body === null) {
     if (input.mission.contract === null) return null;
-    return contractFailure(
-      input,
-      GXT_ERROR.CONTRACT_TAMPERED,
-      `cannot read mission at Planner stamp ${stampHash} to verify the contract seal — ${SHALLOW_HISTORY_HINT}`,
-    );
+    return contractFailure(input, GXT_ERROR.CONTRACT_TAMPERED, `cannot read mission at Planner stamp ${stampHash} to verify the contract seal — ${SHALLOW_HISTORY_HINT}`);
   }
   const stamped = stampedContractDigest(body);
   const current = input.mission.contractSha256;
@@ -95,14 +106,29 @@ function changedSinceStamp(input: ContractPhaseInput, stampHash: string): Effect
   return Effect.gen(function* () {
     const recorded = input.mission.traceRows.length > 0 || input.options.record === true ? undefined : (yield* missionRunRecord(input.root, input.proofMsnId))?.head;
     const head = yield* revParse(input.root, typeof recorded === "string" ? recorded : "HEAD");
-    const diff = head ? yield* gitOk(input.root, ["diff", "--name-only", "-z", "--no-renames", `${stampHash}..${head}`]) : null;
+    const diff = head ? yield* gitRun(input.root, ["diff", "--name-only", "-z", "--no-renames", `${stampHash}..${head}`]) : null;
     return diff?.ok ? diff.stdout.split("\0").filter((l) => l.length > 0) : null;
   });
 }
 
 /** The mission's commits under its law (RULES §4): a forbidden zone fails; outside the roots warns, except under `.gitagent/`. */
-function judgeChangedPaths(input: ContractPhaseInput, scope: EffectiveScope, stampHash: string): Effect.Effect<ContractPhaseOutcome, never, GitService | FsService> {
-  return Effect.map(changedSinceStamp(input, stampHash), (changed) => judged(input, scope, stampHash, changed));
+function judgeChangedPaths(input: ContractPhaseInput, scope: EffectiveScope, stampHash: string): Effect.Effect<ContractPhaseOutcome, MissionVerifyRefusal, GitService | FsService> {
+  return Effect.gen(function* () {
+    const changed = yield* changedSinceStamp(input, stampHash);
+    const { baseRef } = input.options;
+    if (!changed || !baseRef) return judged(input, scope, stampHash, changed);
+    // CI knows the range: a forbidden zone it changed before the stamp or after the record fails too. What a sync brings
+    // from the default branch is not this mission's. A release range that passes was judged merge by merge.
+    const known = yield* integrationDefault(input.root, baseRef);
+    const own = ownRange(baseRef, "HEAD", known);
+    const range = yield* gitRun(input.root, ["diff", "--name-only", "-z", "--no-renames", `${baseRef}...HEAD`]);
+    const touched = known === null ? null : yield* gitRun(input.root, ["log", "--format=", "--name-only", "-z", "--no-renames", "--cc", "--no-show-signature", ...own]);
+    if (!range.ok || touched?.ok === false) return judged(input, scope, stampHash, null);
+    const found = yield* discoverChangedMissions(input.root, { baseRef });
+    if (found.kind === "ok" && found.release) return judged(input, scope, stampHash, changed);
+    const mine = touched && new Set(touched.stdout.split("\0"));
+    return judged(input, scope, stampHash, [...new Set([...changed, ...range.stdout.split("\0").filter((p) => p !== "" && (mine?.has(p) ?? true))])]);
+  });
 }
 
 function judged(input: ContractPhaseInput, scope: EffectiveScope, stampHash: string, changed: string[] | null): ContractPhaseOutcome {
@@ -157,6 +183,10 @@ function cageOutcome(input: ContractPhaseInput, violations: readonly ContractImp
 export function evaluateContractPhase(input: ContractPhaseInput): Effect.Effect<ContractPhaseOutcome, MissionVerifyRefusal, GitService | FsService> {
   return Effect.gen(function* () {
     const stampHash = yield* resolvePlannerStampHash(input.root, input.proofMsnId, input.options.scanDepth, input.missionRel);
+    const { baseRef } = input.options;
+    if (stampHash && baseRef && (yield* gitRun(input.root, ["merge-base", "--is-ancestor", stampHash, baseRef])).ok) {
+      return contractFailure(input, GXT_ERROR.MISSION_UNSTAMPED, `the Planner stamp ${stampHash} is older than this pull request; an approval covers one pull request, so have the Planner commit the mission again`);
+    }
     const sealFailure = stampHash ? yield* checkSeal(input, stampHash) : null;
     if (sealFailure) return sealFailure;
 

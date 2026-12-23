@@ -9,7 +9,7 @@ import { GXT_BYPASS_NOTES_REF } from "./break-glass.js";
 import { Effect } from "effect";
 import type { Refusal } from "#core/refusal.js";
 import type { FsError, FsService, GitService } from "#git/services.js";
-import { gitOutput, gitRunOk, trimmedOrNull } from "./git-io.js";
+import { gitOutput, gitRunOk } from "./git-io.js";
 import { discoverChangedMissions, integrationDefault, ownRange, releaseProblems } from "./mission-changed.js";
 import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange, manifestMsnEnforcedPrefixes } from "./trusted-automation.js";
 import type { Manifest } from "#core/manifest.js";
@@ -26,11 +26,7 @@ type Ci<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
 
 /** A git listing the check relies on; a failed or cut-short read refuses, never "no commits" (MSN-0389). */
 function lines(root: string, args: string[]): Ci<string[]> {
-  return Effect.map(gitOutput(root, args), (out) => out.split("\n").map((l) => l.trim()).filter(Boolean));
-}
-
-export function resolveSha(root: string, ref: string): Effect.Effect<string | null, never, GitService> {
-  return Effect.map(gitRunOk(root, ["rev-parse", "--verify", `${ref}^{commit}`]), trimmedOrNull);
+  return Effect.map(gitOutput(root, args), (out) => out.split(args.includes("-z") ? "\0" : "\n").map((l) => l.trim()).filter(Boolean));
 }
 
 /** The commit's gxt-bypass note judged against the base commit's Planner keys (MSN-0385); null when it has none. */
@@ -48,13 +44,13 @@ export function checkMsnRange(root: string, manifest: Manifest, baseSha: string,
     // The Planner keys a bypass note must be signed with come from the base, never from the range under check.
     const signers = yield* gitRunOk(root, ["cat-file", "blob", `${baseSha}:${REL_PLANNER_SIGNING_PUB}`]);
     for (const commit of yield* lines(root, ["rev-list", "--no-merges", `${baseSha}..${headSha}`])) {
-      const touched = yield* lines(root, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", commit]);
+      const touched = yield* lines(root, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-z", "-r", commit]);
       if (!touched.some((f) => isMsnEnforcedPath(f, enforced))) continue;
       const subject = (yield* gitRunOk(root, ["log", "-1", "--format=%s", commit])).stdout.trim();
       if (MSN_SUBJECT_RE.test(subject)) continue;
       const note = yield* bypassNote(root, commit, signers.ok ? signers.stdout : null);
       if (note?.ok) continue;
-      const verdict = yield* evaluateTrustedAutomationCommit(root, manifest, commit);
+      const verdict = yield* evaluateTrustedAutomationCommit(root, manifest, commit, baseSha);
       if (verdict.eligible) {
         out.push(verdict.reason);
         continue;
@@ -151,7 +147,7 @@ export function missionsForRange(root: string, manifest: Manifest, baseSha: stri
 function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha: string, pureSync: boolean): Ci<RangeVerdict> {
   return Effect.gen(function* () {
     const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
-    const diff = yield* lines(root, ["diff", "--name-only", "--diff-filter=ACMRT", `${baseSha}...${headSha}`]);
+    const diff = yield* lines(root, ["diff", "--name-only", "-z", "--no-renames", `${baseSha}...${headSha}`]);
     const needsMission = diff.some((f) => isMsnEnforcedPath(f, enforced));
     const changed = yield* discoverChangedMissions(root, { baseRef: baseSha, headRef: headSha });
     if (pureSync && changed.kind === "ok" && changed.missions.length === 0) {

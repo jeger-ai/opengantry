@@ -25,12 +25,12 @@ Normative keywords **MUST**, **MUST NOT**, and **SHOULD** follow RFC 2119.
 ## 4. Dynamic TMVC (roots + context requests)
 
 - TMVC is anchored by **tmvc_roots** from [`.gitagent/foreman/MANIFEST.yaml`](.gitagent/foreman/MANIFEST.yaml) unless the Planner narrows scope further in the mission **`contract.tmvc_roots`** ([ADR-0045](../out-of-scope/ADR-0045-mission-contracts.md)).
-- The mission `contract` block is **Planner law** under §2. Executors MUST NOT edit `contract` or `contract_sha256`. Drift versus the Planner stamp commit is **Evidence Tampering** under §3 (`GXT_CONTRACT_TAMPERED`).
+- The mission `contract` block is **Planner law** under §2. Executors MUST NOT edit `contract` or `contract_sha256`. Drift versus the Planner stamp commit is **Evidence Tampering** under §3 (`GXT_CONTRACT_TAMPERED`). The same holds for the mission's skill, gate, interrogation, declared paths and dependencies.
 - Effective TMVC = `contract.tmvc_roots` when present, else the skill roots. Effective forbidden zones and banned imports are the **union** of skill, contract, and org policy (tighten-only; §8). `contract.tmvc_roots` MUST be a subset of skill roots (empty skill roots accept Planner-declared roots).
 - Executors MAY discover and edit files only under the **effective** TMVC roots (recursive within each root) unless the mission explicitly allows expansion steps.
 - Any access **outside** the effective TMVC boundary MUST be preceded by a **Context Request** recorded in `EXECUTOR_LOG.md` (path, reason, proposed files). The Verifier MUST accept or reject before such access proceeds.
 - Expansion into any **effective forbidden_zones** path MUST NOT proceed; escalate to Planner or fail closed per mission.
-- **`gantry verify`** judges the paths the mission's commits changed, from the Planner stamp to the run record's head: a change inside an effective forbidden zone fails the mission (`GXT_FORBIDDEN_ZONE`); a change outside the effective roots is a warning (`.gitagent/**` and `EXECUTOR_LOG.md` are not judged against the roots).
+- **`gantry verify`** judges the paths the mission's commits changed, from the Planner stamp to the run record's head: a change inside an effective forbidden zone fails the mission (`GXT_FORBIDDEN_ZONE`); a change outside the effective roots is a warning (`.gitagent/**` and `EXECUTOR_LOG.md` are not judged against the roots). In CI the forbidden zones judge everything the pull request changed, also before the stamp and after the record; what a sync brings from the default branch, and the merges of a release range with several missions, were judged in their own pull requests.
 
 ## 4.5 Interrogation record (legislation gate)
 
@@ -54,6 +54,7 @@ Normative keywords **MUST**, **MUST NOT**, and **SHOULD** follow RFC 2119.
 - Missions verified by **`gantry verify`** MUST live under **`.gitagent/missions/`** (repo-relative).
 - Before the deterministic gate runs, **`gantry verify`** requires **native Git evidence** that the Planner legislated this mission for its MSN:
   - Among the last **200** commits (configurable later), the **newest** commit whose subject begins with **`[MSN-XXXX]`** (matching the mission’s MSN), whose **author email** is listed in **`GANTRY_PLANNER_EMAILS`** (comma-separated allowlist; silent legacy fallback: `GAPMAN_PLANNER_EMAILS`) **and which modifies the mission file** passed to `--mission` is the **Planner stamp** (ADR-0052 step 4; before it, the newest Planner-email `[MSN]` commit had to be the one modifying the file).
+  - **An approval covers one pull request:** in CI the stamp MUST be a commit of the pull request itself. A stamp already on the base branch fails (`GXT_MISSION_UNSTAMPED`); the Planner commits the mission again.
   - A later `[MSN-XXXX]` commit by a Planner email that leaves the mission file alone (an executor sharing the identity, a merge) does not displace the stamp. When no Planner-email `[MSN-XXXX]` commit modifies the file, verify fails (`MISSION_FILE_NOT_MODIFIED_BY_PLANNER`).
 - Architectural ADRs under [`.gitagent/out-of-scope/`](../out-of-scope/) are the record of prior decisions. **Planner** MUST review relevant ADRs when authoring or amending missions. **Triage** (inside `gantry legislate`) MAY emit non-binding `adr_hints` when ADR `match_terms` overlap intent; those hints do **not** change Foreman routing (still manifest-only binary).
 

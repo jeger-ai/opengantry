@@ -51,7 +51,7 @@ export function listMsnSubjectCommitsEffect(
   msnId: string,
   scanDepth?: number,
 ): Effect.Effect<MsnCommitRow[], RefusalOf<typeof GXT_ERROR.VERIFY_GIT_FAILED>, GitService> {
-  const args = ["log", "-z", "--format=%H%x1f%s%x1f%aE", "-n", String(resolveMsnScanDepth(scanDepth))];
+  const args = ["log", "-z", "--format=%H%x1f%s%x1f%ae", "-n", String(resolveMsnScanDepth(scanDepth))];
   const failed = (detail: string) => refusal(GXT_ERROR.VERIFY_GIT_FAILED, `git log failed: ${detail || "unknown"}`, { exitCode: EXIT_CODE.FAILURE });
   return Effect.flatMap(Effect.service(GitService), (git) =>
     git.run(root, args).pipe(

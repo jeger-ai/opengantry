@@ -51,14 +51,11 @@ export function listCommitChangedPaths(root: string, hash: string): Effect.Effec
   return Effect.gen(function* () {
     const git = yield* GitService;
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: git that did not run is the same failed read
-    const r = yield* Effect.catch(git.run(root, ["show", "--name-only", "--pretty=format:", hash]), (e) => Effect.succeed({ ok: false, stdout: "", stderr: e.message }));
+    const r = yield* Effect.catch(git.run(root, ["show", "--name-only", "-z", "--pretty=format:", hash]), (e) => Effect.succeed({ ok: false, stdout: "", stderr: e.message }));
     if (!r.ok) {
       return yield* Effect.fail(refusal(GXT_ERROR.VERIFY_GIT_FAILED, `${CLI_NAME} verify: git-proof: git show failed for ${hash}: ${r.stderr.trim() || "unknown"}`, { exitCode: EXIT_CODE.USAGE }));
     }
-    return r.stdout
-      .split("\n")
-      .map((l) => normalizeChangedPath(l))
-      .filter((l) => l.length > 0);
+    return r.stdout.split("\0").map(normalizeChangedPath).filter((l) => l.length > 0);
   });
 }
 
@@ -98,6 +95,8 @@ export interface PlannerMissionProofOptions {
   scanDepth?: number;
   /** When set, must match parser-resolved mission MSN (avoids re-resolving identity from disk). */
   msnId?: string;
+  /** The range's base: the Planner's signing keys are read there (default HEAD). */
+  baseRef?: string | undefined;
   /** Collects the non-fatal advisories (an unsigned stamp under the warn tier, an arch override); the caller shows them. */
   warnings?: string[];
 }
@@ -106,7 +105,7 @@ function enforcePlannerStampSignature(root: string, stamp: MsnCommitRow, ctx: Gi
   return Effect.gen(function* () {
     const signatureTier = resolvePlannerSignatureTier(yield* loadGxtConfigEffect(root));
     if (signatureTier === "off") return;
-    const sig = yield* checkPlannerStampSignature(root, stamp.hash);
+    const sig = yield* checkPlannerStampSignature(root, stamp.hash, options?.baseRef);
     if (sig.ok) return;
     const detail = `Planner stamp ${stamp.hash} is unsigned (git %G?=${sig.status})`;
     if (signatureTier === "require") {

@@ -293,6 +293,7 @@ test("trusted automation: bounded_content denies substrate paths even when allow
   initCliSampleRepo(dest, ogRoot);
   copyAutomationScripts(dest, ogRoot);
   writeBoundedContentConfig(dest, { allowedPaths: [".gitagent/**", "src/**"] });
+  gitCommit(dest, "policy", PLANNER_EMAIL);
 
   fs.mkdirSync(path.join(dest, ".gitagent/missions"), { recursive: true });
   fs.writeFileSync(path.join(dest, ".gitagent/missions/bot-probe.yaml"), "msn_id: BOT\n", "utf8");
@@ -348,6 +349,7 @@ test("trusted automation: config load rejects mixed structural kinds on one rule
   writeBoundedContentConfig(dest, {
     structuralKinds: ["workflow_version_pin", "bounded_content"],
   });
+  gitCommit(dest, "policy", PLANNER_EMAIL);
 
   fs.writeFileSync(path.join(dest, CLI_SAMPLE_REL), "export const fixture = 4;\n", "utf8");
   gitCommit(dest, "fix: mixed kind config", COPILOT_EMAIL);
@@ -364,6 +366,7 @@ test("trusted automation: config load rejects bounded_content max_net_loc above 
   initCliSampleRepo(dest, ogRoot);
   copyAutomationScripts(dest, ogRoot);
   writeBoundedContentConfig(dest, { maxNetLoc: 101 });
+  gitCommit(dest, "policy", PLANNER_EMAIL);
 
   fs.writeFileSync(path.join(dest, CLI_SAMPLE_REL), "export const fixture = 5;\n", "utf8");
   gitCommit(dest, "fix: hard cap breach", COPILOT_EMAIL);

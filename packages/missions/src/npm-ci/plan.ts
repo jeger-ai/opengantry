@@ -19,6 +19,7 @@ import { type FsError, FsService, GitService } from "#git/services.js";
 import { parseVerifyYaml } from "#verify/contract.js";
 import { judgeDependencies } from "#verify/dependencies.js";
 import { changedFiles, type DiffRefusal } from "#verify/diff.js";
+import { exists, gitRunOk, revParse } from "../git-io.js";
 
 /**
  * The plan of `gantry npm ci` (issue #355 slice 4, ADR-0062 decision 5): trusted inputs and admission, before any
@@ -98,26 +99,12 @@ function readOrNull(abs: string): Effect.Effect<string | null, never, FsService>
   return Effect.flatMap(Effect.service(FsService), (fsys) => Effect.orElseSucceed(fsys.readText(abs), () => null));
 }
 
-const exists = (abs: string): Effect.Effect<boolean, FsError, FsService> => Effect.flatMap(Effect.service(FsService), (fsys) => Effect.map(fsys.stat(abs, { follow: true }), (k) => k !== null));
-
-/** git's run; one that did not reach an exit reads as a failed one, as gitRun's did. */
-function gitTry(top: string, args: string[]): Effect.Effect<{ ok: boolean; stdout: string }, never, GitService> {
-  return Effect.flatMap(Effect.service(GitService), (git) =>
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken git run is a failed read, never a crash
-    Effect.orElseSucceed(git.run(top, args), () => ({ ok: false, stdout: "" })),
-  );
-}
-
-function revParse(top: string, ref: string): Effect.Effect<string | null, never, GitService> {
-  return Effect.map(gitTry(top, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]), (r) => (r.ok ? r.stdout.trim() : null));
-}
-
 type Policy = { policy: DependencyPolicy; verifyYaml: string } | { reason: InstallReason };
 
 /** The `dependencies` section of the base commit's `verify.yaml`, the only authority (ADR-0062 owner decision 2). */
 function basePolicy(top: string, base: string): Effect.Effect<Policy, never, GitService> {
   return Effect.gen(function* () {
-    const r = yield* gitTry(top, ["cat-file", "blob", `${base}:${VERIFY_YAML}`]);
+    const r = yield* gitRunOk(top, ["cat-file", "blob", `${base}:${VERIFY_YAML}`]);
     if (!r.ok) return { reason: installReason("policy_missing", "hold", VERIFY_YAML, `the base commit has no ${VERIFY_YAML}`) };
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an invalid base policy is the policy_invalid reason
     const parsed = yield* Effect.result(parseVerifyYaml(r.stdout));
@@ -131,9 +118,9 @@ function basePolicy(top: string, base: string): Effect.Effect<Policy, never, Git
 /** Digests of every input the admission read: the policy, approvals and signers at base, the lockfile and manifest on disk. */
 function inputsAt(top: string, base: string, policy: DependencyPolicy, verifyYaml: string, lockText: string, manifestText: string | null): Effect.Effect<InstallInputs, never, GitService> {
   return Effect.gen(function* () {
-    const listed = yield* gitTry(top, ["ls-tree", "-r", "-z", "--full-tree", base, "--", ...policy.approvalRefs]);
+    const listed = yield* gitRunOk(top, ["ls-tree", "-r", "-z", "--full-tree", base, "--", ...policy.approvalRefs]);
     const approvals = (listed.ok ? listed.stdout.split("\0").filter(Boolean) : []).map((l) => [l.slice(l.indexOf("\t") + 1), l.slice(0, l.indexOf("\t"))]);
-    const signers = yield* gitTry(top, ["cat-file", "blob", `${base}:${ALLOWED_SIGNERS}`]);
+    const signers = yield* gitRunOk(top, ["cat-file", "blob", `${base}:${ALLOWED_SIGNERS}`]);
     return {
       verify_yaml: sha256(verifyYaml),
       policy_revision: dependencyPolicyRevision(policy),
@@ -182,7 +169,7 @@ interface Located {
 function locate(req: NpmCiRequest): Step<Located | InstallReason> {
   return Effect.gen(function* () {
     const fsys = yield* FsService;
-    const t = yield* gitTry(path.resolve(req.root), ["rev-parse", "--show-toplevel"]);
+    const t = yield* gitRunOk(path.resolve(req.root), ["rev-parse", "--show-toplevel"]);
     if (!t.ok || !t.stdout.trim()) return installReason("not_a_repository", "hold", null, "not inside a git work tree");
     const top = yield* fsys.realPath(t.stdout.trim());
     const base = yield* revParse(top, req.base);
