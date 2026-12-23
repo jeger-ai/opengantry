@@ -1,0 +1,187 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0500]. Executor must not run until the [MSN-0500] legislation commit + pin.
+#
+# Legislated intent: the cage never deletes or overwrites a file of the user's (issue 400, review before the 5.0.0 tag,
+# mission 2 of 9): recovery after a killed session, files that could not be read, a session that failed to start, a
+# forged session record and a full disk.
+#
+# Owner request (2026-12-23). No trace rows: the evidence is .gitagent/runs/MSN-0500.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0500
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 09266262993a
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: delete. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: docs/cage/report.md,
+      docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0500.cage-data-loss.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0500.json, packages/cage/src/cage-host-git.ts,
+      packages/cage/src/cage-journal.ts, packages/cage/src/cage-process.ts,
+      packages/cage/src/cage-push-guard.ts, packages/cage/src/cage-revert.ts,
+      packages/cage/src/cage-run.ts, packages/cage/src/cage-scope.ts,
+      packages/cage/src/cage-snapshot.ts, packages/cage/src/cage-suggest.ts,
+      packages/cage/src/cage-watch-decisions.ts,
+      packages/cage/src/cage-watch-run.ts, packages/cage/src/cage-watch.ts,
+      packages/missions/src/admission/host-credentials.ts,
+      src/cli/tests/admission/host-brokers.test.ts,
+      src/cli/tests/cage-policy.test.ts, src/cli/tests/cage-recovery.test.ts,
+      src/cli/tests/cage-scope.test.ts, src/cli/tests/cage.test.ts,
+      src/cli/tests/cage-watch-decisions.test.ts,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/cage-policy.contract-standalone.json. Changed in
+      packages/cage/src: cage-journal.ts (the journal records rules, targets and
+      unreadable paths; recovery removes an added file only where they covered
+      it; an entry outside the root and a journal of another user are refused),
+      cage-snapshot.ts (unreadable protected paths are remembered and never
+      taken for new files), cage-run.ts and cage-watch-run.ts (a session that
+      fails before it starts leaves no journal), cage-watch.ts (a log that
+      cannot be written stops neither counting nor the halt), cage-suggest.ts
+      (the policy denies writes to the journal); stale header comments of ten
+      cage files go. packages/missions/src/admission/host-credentials.ts loses
+      the OIDC provider that nothing constructs (the config is still refused).
+      New: src/cli/tests/cage-recovery.test.ts; changed tests: cage, cage-scope,
+      cage-watch-decisions, cage-policy, admission/host-brokers. ADR-0064,
+      docs/CHANGELOG.md, docs/cage/report.md;
+      test/conformance/golden/cage-policy.contract-standalone.json with its
+      ledger row; ARCH_BASELINE.json. Changed behaviour: such files are reported
+      as kept instead of being removed; the generated agent policy has one more
+      path; the journal has three optional fields, its version stays 1. Not
+      changed: report schema, exit codes, every other conformance golden,
+      commands and flags. Owner decisions (2026-12-23, approved in chat): (1)
+      second of nine missions after the review before the tag v5.0.0; (2) a file
+      that a killed 4.x session's journal does not cover stays, also when the
+      agent added it; (3) two sessions started at once and the journal after a
+      failed final restore stay open, named in ADR-0064; (4)
+      GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for these nine missions;
+      it is never exported; (5) pull requests may merge without cage
+      (macos-latest). ADR stamp (2026-12-23, approved in chat): ADR-0048 accept
+      unchanged, ADR-0061 accept with the raise, ADR-0064 accept and amend.
+      Baseline raise approved: cage 5,802 to 5,817 lines, set off by 20 lines
+      removed from missions. No trace rows: the evidence is
+      .gitagent/runs/MSN-0500.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The cage restores what it protects; it
+      removes only what it knows to be new.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, with the approved raise. No command or flag is added,
+      and the total of production lines falls.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 78c3557103446538010a8aa90bffcf84aa4c0e316bda4195a6091b09b7d53ad9
+declared_paths:
+  - .gitagent/missions/MSN-0500.cage-data-loss.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0500.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/cage/report.md
+  - packages/cage/src/cage-host-git.ts
+  - packages/cage/src/cage-journal.ts
+  - packages/cage/src/cage-process.ts
+  - packages/cage/src/cage-push-guard.ts
+  - packages/cage/src/cage-revert.ts
+  - packages/cage/src/cage-run.ts
+  - packages/cage/src/cage-scope.ts
+  - packages/cage/src/cage-snapshot.ts
+  - packages/cage/src/cage-suggest.ts
+  - packages/cage/src/cage-watch-decisions.ts
+  - packages/cage/src/cage-watch-run.ts
+  - packages/cage/src/cage-watch.ts
+  - packages/missions/src/admission/host-credentials.ts
+  - src/cli/tests/admission/host-brokers.test.ts
+  - src/cli/tests/cage-policy.test.ts
+  - src/cli/tests/cage-recovery.test.ts
+  - src/cli/tests/cage-scope.test.ts
+  - src/cli/tests/cage-watch-decisions.test.ts
+  - src/cli/tests/cage.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/cage-policy.contract-standalone.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0500.cage-data-loss.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0500.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/cage/report.md
+    - packages/cage/src/cage-host-git.ts
+    - packages/cage/src/cage-journal.ts
+    - packages/cage/src/cage-process.ts
+    - packages/cage/src/cage-push-guard.ts
+    - packages/cage/src/cage-revert.ts
+    - packages/cage/src/cage-run.ts
+    - packages/cage/src/cage-scope.ts
+    - packages/cage/src/cage-snapshot.ts
+    - packages/cage/src/cage-suggest.ts
+    - packages/cage/src/cage-watch-decisions.ts
+    - packages/cage/src/cage-watch-run.ts
+    - packages/cage/src/cage-watch.ts
+    - packages/missions/src/admission/host-credentials.ts
+    - src/cli/tests/admission/host-brokers.test.ts
+    - src/cli/tests/cage-policy.test.ts
+    - src/cli/tests/cage-recovery.test.ts
+    - src/cli/tests/cage-scope.test.ts
+    - src/cli/tests/cage-watch-decisions.test.ts
+    - src/cli/tests/cage.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/cage-policy.contract-standalone.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 757f0eeebb5ddfc0c877f6304ee62ceedefea0cf8121dac7f3020889ec91bfc3
