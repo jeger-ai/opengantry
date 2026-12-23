@@ -1,0 +1,349 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0501]. Executor must not run until the [MSN-0501] legislation commit + pin.
+#
+# Legislated intent: close the gaps in the cage the review found (issue 400, before the 5.0.0 tag, mission 3 of 9):
+# merges that undo a protected change, line breaks in folder names, git init in a scope, force pushes, the work tree's
+# git config, a second SIGTERM and the read guard.
+#
+# Owner request (2026-12-23). No trace rows: the evidence is .gitagent/runs/MSN-0501.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0501
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 0b6762b70e11
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: docs/cage/check.md, docs/cage/index.md,
+      docs/cage/limits.md, docs/cage/read-guard.md, docs/CHANGELOG.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0501.cage-gaps.yaml,
+      .gitagent/out-of-scope/ADR-0050-cage-diff-check.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0501.json, packages/cage/src/cage-check.ts,
+      packages/cage/src/cage-process.ts, packages/cage/src/cage-push-guard.ts,
+      packages/cage/src/cage-revert.ts, packages/cage/src/cage-rules.ts,
+      packages/cage/src/cage-run.ts, packages/cage/src/cage-scope.ts,
+      packages/cage/src/cage-suggest.ts, packages/cage/src/read-guard.ts,
+      packages/core/src/admission.ts, packages/core/src/law-file.ts,
+      packages/core/src/path-glob.ts,
+      packages/core/src/schemas/dependency-install-schema.ts,
+      packages/core/tests/admission-decide.test.ts,
+      packages/core/tests/dependency-install.test.ts,
+      packages/core/tests/law-file.test.ts,
+      packages/missions/src/admission/client.ts,
+      packages/missions/src/break-glass.ts, packages/opengantry-cage/README.md,
+      src/cli/effect-cli/cage.ts,
+      src/cli/tests/admission/broker-process.test.ts,
+      src/cli/tests/admission/broker-scope.test.ts,
+      src/cli/tests/admission/broker.test.ts,
+      src/cli/tests/admission/client-helpers.ts,
+      src/cli/tests/admission/fixtures.ts,
+      src/cli/tests/admission/host-brokers.test.ts,
+      src/cli/tests/admission/host-fixtures.ts,
+      src/cli/tests/admission/relay.test.ts,
+      src/cli/tests/authority-break-glass.test.ts,
+      src/cli/tests/break-glass.test.ts, src/cli/tests/cage-gaps.test.ts,
+      src/cli/tests/cage-policy.test.ts, src/cli/tests/npm-ci.test.ts,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/argv.no-arguments.bare-git.json,
+      test/conformance/golden/cage-policy.contract-standalone.json,
+      test/conformance/golden/help.cage-bin.bare-git.json,
+      test/conformance/golden/help.gantry.bare-git.json,
+      test/conformance/golden/help.gantry-cage.bare-git.json. Changed in
+      packages/cage/src: cage-check.ts and cage-push-guard.ts (paths a merge
+      would undo; no signature text in the listing; a force push over an unknown
+      remote commit), cage-rules.ts and cage-suggest.ts (config.worktree),
+      cage-scope.ts (a nested repository does not stop the check),
+      cage-revert.ts (a second pass after a restored git config),
+      cage-process.ts (traps stay until the scope closes), cage-run.ts (a log
+      that is no file), read-guard.ts (Grep glob, link targets, lower case);
+      packages/core/src/path-glob.ts (globs match line breaks);
+      src/cli/effect-cli/cage.ts (help names test-runner config). Code only
+      tests used leaves the product: helpers of
+      packages/missions/src/admission/client.ts, isBypassSecretAuthorized,
+      readLawFile, dependencyInstallProblem, decisionSeverity; their tests keep
+      them. New: src/cli/tests/cage-gaps.test.ts,
+      src/cli/tests/admission/client-helpers.ts. Docs: cage index, check,
+      limits, read-guard, the slim package's README, CHANGELOG; ADR-0050
+      decision 3 and ADR-0064 amended. Goldens: cage-policy.contract-standalone
+      and the four help screens that show the cage, with ledger rows;
+      ARCH_BASELINE.json. Changed behaviour: cage check, the push guard and the
+      read guard refuse the cases named above. Not changed: report schemas, exit
+      codes, commands and flags."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 1fabdeffaa6e
+    kind: adr_conflict
+    question: Intent may relate to ADR-0056. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0056 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The read guard judges more of what a tool
+      call would read.
+    adr_refs:
+      - ADR-0052
+      - ADR-0056
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Conventions gains the MSN-0501 bullet.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The floor holds in more cases; nothing is relaxed.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Paths are still judged by the one law; its
+      globs now match a line break.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: docs/cage/check.md,
+      docs/cage/index.md, docs/cage/limits.md, docs/cage/read-guard.md,
+      docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0501.cage-gaps.yaml,
+      .gitagent/out-of-scope/ADR-0050-cage-diff-check.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0501.json, packages/cage/src/cage-check.ts,
+      packages/cage/src/cage-process.ts, packages/cage/src/cage-push-guard.ts,
+      packages/cage/src/cage-revert.ts, packages/cage/src/cage-rules.ts,
+      packages/cage/src/cage-run.ts, packages/cage/src/cage-scope.ts,
+      packages/cage/src/cage-suggest.ts, packages/cage/src/read-guard.ts,
+      packages/core/src/admission.ts, packages/core/src/law-file.ts,
+      packages/core/src/path-glob.ts,
+      packages/core/src/schemas/dependency-install-schema.ts,
+      packages/core/tests/admission-decide.test.ts,
+      packages/core/tests/dependency-install.test.ts,
+      packages/core/tests/law-file.test.ts,
+      packages/missions/src/admission/client.ts,
+      packages/missions/src/break-glass.ts, packages/opengantry-cage/README.md,
+      src/cli/effect-cli/cage.ts,
+      src/cli/tests/admission/broker-process.test.ts,
+      src/cli/tests/admission/broker-scope.test.ts,
+      src/cli/tests/admission/broker.test.ts,
+      src/cli/tests/admission/client-helpers.ts,
+      src/cli/tests/admission/fixtures.ts,
+      src/cli/tests/admission/host-brokers.test.ts,
+      src/cli/tests/admission/host-fixtures.ts,
+      src/cli/tests/admission/relay.test.ts,
+      src/cli/tests/authority-break-glass.test.ts,
+      src/cli/tests/break-glass.test.ts, src/cli/tests/cage-gaps.test.ts,
+      src/cli/tests/cage-policy.test.ts, src/cli/tests/npm-ci.test.ts,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/argv.no-arguments.bare-git.json,
+      test/conformance/golden/cage-policy.contract-standalone.json,
+      test/conformance/golden/help.cage-bin.bare-git.json,
+      test/conformance/golden/help.gantry.bare-git.json,
+      test/conformance/golden/help.gantry-cage.bare-git.json. Changed in
+      packages/cage/src: cage-check.ts and cage-push-guard.ts (paths a merge
+      would undo; no signature text in the listing; a force push over an unknown
+      remote commit), cage-rules.ts and cage-suggest.ts (config.worktree),
+      cage-scope.ts (a nested repository does not stop the check),
+      cage-revert.ts (a second pass after a restored git config),
+      cage-process.ts (traps stay until the scope closes), cage-run.ts (a log
+      that is no file), read-guard.ts (Grep glob, link targets, lower case);
+      packages/core/src/path-glob.ts (globs match line breaks);
+      src/cli/effect-cli/cage.ts (help names test-runner config). Code only
+      tests used leaves the product: helpers of
+      packages/missions/src/admission/client.ts, isBypassSecretAuthorized,
+      readLawFile, dependencyInstallProblem, decisionSeverity; their tests keep
+      them. New: src/cli/tests/cage-gaps.test.ts,
+      src/cli/tests/admission/client-helpers.ts. Docs: cage index, check,
+      limits, read-guard, the slim package's README, CHANGELOG; ADR-0050
+      decision 3 and ADR-0064 amended. Goldens: cage-policy.contract-standalone
+      and the four help screens that show the cage, with ledger rows;
+      ARCH_BASELINE.json. Changed behaviour: cage check, the push guard and the
+      read guard refuse the cases named above. Not changed: report schemas, exit
+      codes, commands and flags. Owner decisions (2026-12-23, approved in chat):
+      (1) third of nine missions after the review before the tag v5.0.0; (2)
+      ADR-0050 decision 3 is amended: cage check also lists what a merge would
+      undo; (3) stated as limits, not fixed: submodule git folders, the targets
+      of protected links, processes that outlive the command; open, named in
+      ADR-0064: ps start times under another time zone, a key pressed as a new
+      watch prompt appears, containers without ps; (4) GANTRY_HOOK_LOCAL_BUILD=1
+      is approved per command for these nine missions; it is never exported; (5)
+      pull requests may merge without cage (macos-latest). ADR stamp
+      (2026-12-23, approved in chat): ADR-0045 not applicable, ADR-0048,
+      ADR-0053 and ADR-0056 accept unchanged, ADR-0050 and ADR-0064 accept and
+      amend. Baseline raise approved: cage 5,817 to 5,856 lines and 198 to 199
+      exports, set off by code only tests used that leaves core and missions. No
+      trace rows: the evidence is .gitagent/runs/MSN-0501.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No mission contract or scope rule changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: d159a9f655e7500a285d5845f3d4ebf780d5053dd54afcf1216363953e28ef6e
+declared_paths:
+  - .gitagent/missions/MSN-0501.cage-gaps.yaml
+  - .gitagent/out-of-scope/ADR-0050-cage-diff-check.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0501.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/cage/check.md
+  - docs/cage/index.md
+  - docs/cage/limits.md
+  - docs/cage/read-guard.md
+  - packages/cage/src/cage-check.ts
+  - packages/cage/src/cage-process.ts
+  - packages/cage/src/cage-push-guard.ts
+  - packages/cage/src/cage-revert.ts
+  - packages/cage/src/cage-rules.ts
+  - packages/cage/src/cage-run.ts
+  - packages/cage/src/cage-scope.ts
+  - packages/cage/src/cage-suggest.ts
+  - packages/cage/src/read-guard.ts
+  - packages/core/src/admission.ts
+  - packages/core/src/law-file.ts
+  - packages/core/src/path-glob.ts
+  - packages/core/src/schemas/dependency-install-schema.ts
+  - packages/core/tests/admission-decide.test.ts
+  - packages/core/tests/dependency-install.test.ts
+  - packages/core/tests/law-file.test.ts
+  - packages/missions/src/admission/client.ts
+  - packages/missions/src/break-glass.ts
+  - packages/opengantry-cage/README.md
+  - src/cli/effect-cli/cage.ts
+  - src/cli/tests/admission/broker-process.test.ts
+  - src/cli/tests/admission/broker-scope.test.ts
+  - src/cli/tests/admission/broker.test.ts
+  - src/cli/tests/admission/client-helpers.ts
+  - src/cli/tests/admission/fixtures.ts
+  - src/cli/tests/admission/host-brokers.test.ts
+  - src/cli/tests/admission/host-fixtures.ts
+  - src/cli/tests/admission/relay.test.ts
+  - src/cli/tests/authority-break-glass.test.ts
+  - src/cli/tests/break-glass.test.ts
+  - src/cli/tests/cage-gaps.test.ts
+  - src/cli/tests/cage-policy.test.ts
+  - src/cli/tests/npm-ci.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/argv.no-arguments.bare-git.json
+  - test/conformance/golden/cage-policy.contract-standalone.json
+  - test/conformance/golden/help.cage-bin.bare-git.json
+  - test/conformance/golden/help.gantry-cage.bare-git.json
+  - test/conformance/golden/help.gantry.bare-git.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0501.cage-gaps.yaml
+    - .gitagent/out-of-scope/ADR-0050-cage-diff-check.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0501.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/cage/check.md
+    - docs/cage/index.md
+    - docs/cage/limits.md
+    - docs/cage/read-guard.md
+    - packages/cage/src/cage-check.ts
+    - packages/cage/src/cage-process.ts
+    - packages/cage/src/cage-push-guard.ts
+    - packages/cage/src/cage-revert.ts
+    - packages/cage/src/cage-rules.ts
+    - packages/cage/src/cage-run.ts
+    - packages/cage/src/cage-scope.ts
+    - packages/cage/src/cage-suggest.ts
+    - packages/cage/src/read-guard.ts
+    - packages/core/src/admission.ts
+    - packages/core/src/law-file.ts
+    - packages/core/src/path-glob.ts
+    - packages/core/src/schemas/dependency-install-schema.ts
+    - packages/core/tests/admission-decide.test.ts
+    - packages/core/tests/dependency-install.test.ts
+    - packages/core/tests/law-file.test.ts
+    - packages/missions/src/admission/client.ts
+    - packages/missions/src/break-glass.ts
+    - packages/opengantry-cage/README.md
+    - src/cli/effect-cli/cage.ts
+    - src/cli/tests/admission/broker-process.test.ts
+    - src/cli/tests/admission/broker-scope.test.ts
+    - src/cli/tests/admission/broker.test.ts
+    - src/cli/tests/admission/client-helpers.ts
+    - src/cli/tests/admission/fixtures.ts
+    - src/cli/tests/admission/host-brokers.test.ts
+    - src/cli/tests/admission/host-fixtures.ts
+    - src/cli/tests/admission/relay.test.ts
+    - src/cli/tests/authority-break-glass.test.ts
+    - src/cli/tests/break-glass.test.ts
+    - src/cli/tests/cage-gaps.test.ts
+    - src/cli/tests/cage-policy.test.ts
+    - src/cli/tests/npm-ci.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/argv.no-arguments.bare-git.json
+    - test/conformance/golden/cage-policy.contract-standalone.json
+    - test/conformance/golden/help.cage-bin.bare-git.json
+    - test/conformance/golden/help.gantry-cage.bare-git.json
+    - test/conformance/golden/help.gantry.bare-git.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 8c35e89fa84b68e3b8dd8677455c890531367ac0866661f30763799ad3e0ccb0
