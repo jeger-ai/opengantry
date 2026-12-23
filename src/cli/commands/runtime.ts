@@ -58,10 +58,9 @@ export const runRuntimeEnv = (options: RuntimeEnvCliOptions): CommandEffect =>
         return;
       }
 
-      emitPinnedMissionBanner(resolved, { json: options.json });
-
       const fmt = options.format ?? "shell";
       if (fmt === "text") {
+        emitPinnedMissionBanner(resolved); // the shell form is read by eval
         for (const [k, v] of Object.entries(payload)) {
           logInfo(`${k}=${v}`);
         }

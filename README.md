@@ -53,21 +53,20 @@ npx @jeger-ai/opengantry-cage -- claude -p "…"
 
 ## Then govern agent work with missions
 
-The cage protects a fixed set of paths. Missions add scope checked on every write, work approved before it starts, and evidence a reviewer can check in CI.
+The cage protects a fixed set of paths. Missions add a scope for each task, work approved before it starts, and evidence a reviewer can check in CI. The scope is checked at commit and by `gantry verify`, and while the agent runs under `gantry runtime exec`; it does not stop an IDE agent from writing a file ([Enforcement boundary](docs/concepts/enforcement-boundary.md)).
 
 ```mermaid
 flowchart LR
     A[Planner commits mission YAML] --> B[Executor works in scope]
-    B --> C[Evidence in EXECUTOR_LOG.md]
-    C --> D[gantry verify]
+    B --> D[gantry verify --record]
     D -->|fail| E[findings JSON → agent retries]
-    D -->|pass| F[Merge-ready evidence]
+    D -->|pass| F[Run record, committed]
 ```
 
 - **Scope before execution.** A mission declares the paths an agent may edit and the paths no one may touch, and a Planner commits it before any work starts.
 - **Deterministic verification.** Gates are your shell commands (`npm test`, lint, type checks) with a pass or fail, not an LLM's opinion.
 - **Structured retry input.** On failure, `gantry verify` returns `findings[]` with the file, line and a hint, so an agent can fix the problem instead of guessing from stderr.
-- **Forensic trace.** Every mission ties to `[MSN-NNNN]` commits and verbatim gate output in `EXECUTOR_LOG.md`.
+- **Forensic trace.** Every mission ties to `[MSN-NNNN]` commits: the plan, the work, and a run record that names the tree the checks passed on.
 - **Any domain.** The same graph governs TypeScript import layers and brand or compliance copy.
 
 How it fits together: [How OpenGantry works](docs/start/how-it-works.md).
@@ -78,7 +77,7 @@ Node.js 24.15 or a later 24.x, or Node.js 26 or newer:
 
 ```bash
 npm install -g @jeger-ai/opengantry
-gantry init --tutorial      # scaffold the substrate and walk through a first mission (~3 min)
+gantry init --tutorial      # set the repository up and walk through a first mission
 ```
 
 Then [your first mission](docs/start/first-mission.md) and [wire your agent](docs/guides/agents.md): Cursor, Claude Code, Codex, OpenCode, Junie, Antigravity, Cline, Aider or OpenHands.
@@ -91,9 +90,9 @@ Then [your first mission](docs/start/first-mission.md) and [wire your agent](doc
 |------|----------|
 | Set up | `gantry init`, `gantry init --tutorial`, `gantry planner set "$(git config user.email)"`, `gantry doctor` |
 | Cage | `gantry cage check --base <ref>`, `gantry cage watch`, `gantry cage -- <cmd>`, `gantry cage suggest --write`, `gantry cage policy --agent claude-code`, `gantry-cage read-guard` |
-| Legislate | `gantry legislate "<intent>" --msn MSN-NNNN --skill-key <key> --gate-command "<cmd>"`, `gantry legislate --from-intent "<intent>" --msn MSN-NNNN` |
+| Legislate | `gantry interrogate "<intent>" --skill-key <key> --gate-command "<cmd>"`, `gantry legislate "<intent>" --msn MSN-NNNN --skill-key <key> --gate-command "<cmd>" --interrogation-file <answers>`, `gantry legislate --from-intent "<intent>" --msn MSN-NNNN` |
 | Execute | `gantry mission pin <mission>`, `eval "$(gantry runtime env)"`, `gantry runtime exec --mission <file> -- <cmd>` |
-| Verify | `gantry verify --mission <file>`, `gantry verify --contract [file] --base <ref>`, `--json`, `--format sarif\|junit`, `gantry adapt --from lights-on <plan>` |
+| Verify | `gantry verify --mission <file> --record`, `gantry verify --contract [file] --base <ref>`, `--json`, `--format sarif\|junit`, `gantry adapt --from lights-on <plan>` |
 | Inspect | `gantry doctor`, `gantry mission pin` |
 | Perimeters | `gantry arch check`, `gantry perimeter --ci` |
 | Organization | `gantry policy pull`, `gantry ledger verify`, `gantry deps check`, `gantry ledger list` |

@@ -19,7 +19,8 @@ A mission is a YAML file under `.gitagent/missions/`, named `MSN-NNNN.<slug>.yam
 | `gate_command`, `gate_success_substring`, `gate_adapter` | The shell command that must pass, an optional substring its output must contain, and how its output is parsed ([Verify](verify.md)) |
 | `contract`, `contract_sha256` | The sealed scope: edit roots, forbidden zones, allowed and banned imports ([Scope](scope.md)) |
 | `interrogation`, `interrogation_sha256` | The operator's answers to the gap findings computed before legislation |
-| `trace_rows` | One row per definition-of-done item: a verbatim quote from `EXECUTOR_LOG.md`, its anchor and a status ([Trace evidence](trace-evidence.md)) |
+| `declared_paths` | Files outside the usual risk the mission may touch (`--path`). A changed Tier-3 path that is not listed fails verify; the mission's own file and run record need no entry |
+| `trace_rows` | Empty in new missions: the evidence is the run record `.gitagent/runs/<MSN>.json`. Older missions quote `EXECUTOR_LOG.md` here ([Evidence](trace-evidence.md)) |
 | `depends_on` | Optional missions in other repositories that must be verified first ([Org control plane](../guides/org-control-plane.md)) |
 
 `gantry verify` also accepts Markdown missions; YAML is what `gantry legislate` writes.
@@ -29,7 +30,7 @@ A mission is a YAML file under `.gitagent/missions/`, named `MSN-NNNN.<slug>.yam
 | Role | Rule |
 |------|------|
 | **Planner** | Owns mission law. Writes the mission and commits it before execution. Executors must not change mission law during execution without the Planner legislating again. |
-| **Executor** | Edits only inside the mission scope and records gate output in `EXECUTOR_LOG.md`. |
+| **Executor** | Edits only inside the mission scope, commits as `[MSN-NNNN]` and records the run with `gantry verify --record`. |
 | **Verifier** | Runs `gantry verify`. The agent that ran the gate must not be the one that declares it passed. |
 
 The governance rules every agent reads first live in `.gitagent/planner/RULES.md`.
@@ -39,11 +40,12 @@ The governance rules every agent reads first live in `.gitagent/planner/RULES.md
 `gantry legislate` writes the mission. Before it does, it runs a deterministic gap analysis over the manifest, `TARGET_ARCHITECTURE.yaml` and ADR hints, and it refuses to write while any finding lacks an operator answer:
 
 ```bash
-gantry legislate "Fix login spinner" --msn MSN-0001 --skill-key ui --gate-command "npm test"
+gantry interrogate "ui: fix login spinner" --skill-key ui --gate-command "npm test"   # the open questions, one per call
+gantry legislate "ui: fix login spinner" --msn MSN-0001 --skill-key ui --gate-command "npm test" --interrogation-file answers.json
 gantry legislate --from-intent "Fix login spinner" --msn MSN-0001   # propose the scope from the repository, then approve it
 ```
 
-- `gantry interrogate` (MCP `gxt_interrogate`) runs the same gap analysis on its own, one finding per call, until it returns `clear`. `--interrogation-file` hands the collected answers to `legislate`.
+- `gantry interrogate` (MCP `gxt_interrogate`) runs the same gap analysis on its own, one finding per call, until it returns `clear`. `--interrogation-file` hands the collected answers to `legislate`: a JSON array with `finding_id`, `kind`, `question`, `hypothesis` and your `operator_answer` for each finding, and `adr_refs` (`["ADR-0001"]`) when the finding is Tier-3. When an answer is missing, `legislate` prints the array to complete ([an example](../start/first-mission.md#2-plan-the-mission)).
 - Answers are recorded verbatim in the mission. A placeholder or invented answer counts as evidence tampering.
 - Duplicate `msn_id` values fail closed; `--allow-duplicate` exists only for intentional migrations.
 - In IDE chat, the Mission Architect drafts the mission with MCP tools and asks for approval before writing ([Cursor](../guides/cursor.md)).
@@ -84,7 +86,7 @@ MCP clients use `gxt_propose_contract`.
 
 ## Pin and hand off
 
-`gantry mission pin <file>` makes `verify` and `runtime env` default to that mission; `gantry mission unpin` clears it. A pushed mission with placeholder trace rows passes `gantry verify --pre-push` after the Planner stamp alone, so a remote agent can pick up the work frame. Full verify, gate and evidence, is still required before merge ([Agent graphs](../guides/agent-graphs.md)).
+`gantry mission pin <file>` makes `verify` and `runtime env` default to that mission; `gantry mission unpin` clears it. A pushed mission without a run record yet passes `gantry verify --pre-push` after the Planner stamp alone, so a remote agent can pick up the work frame. Full verify, gate and evidence, is still required before merge ([Agent graphs](../guides/agent-graphs.md)).
 
 ## Risk tiers
 

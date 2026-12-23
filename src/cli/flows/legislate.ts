@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { type FsError, FsService, type GitService } from "#git/services.js";
 import path from "node:path";
 import { CLI_NAME } from "#core/constants.js";
-import { buildLegislativeTraceRows, buildMissionYamlScaffold, extractMsnIdFromMissionPath, isValidMsnId } from "#missions/mission/parser.js";
+import { buildMissionYamlScaffold, extractMsnIdFromMissionPath, isValidMsnId, parseMissionBody } from "#missions/mission/parser.js";
 import { listMissionFiles } from "#missions/mission/resolution.js";
 import { formatRepoRelative, toPosixRel } from "#core/posix-path.js";
 import { logError, logInfo, logWarn } from "../output/cli-io.js";
@@ -103,7 +103,7 @@ function buildYamlMissionBody(opts: {
     msn_id: opts.msn_id,
     skill_key: opts.skill_key,
     gate_command: opts.gate_command,
-    trace_rows: buildLegislativeTraceRows(),
+    trace_rows: [], // judged by its run record (RULES §3)
   };
   if (opts.gate_success_substring !== null) {
     doc.gate_success_substring = opts.gate_success_substring;
@@ -127,7 +127,7 @@ function buildYamlMissionBody(opts: {
   }
   return buildMissionYamlScaffold({
     header:
-      `# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).\n` +
+      `# OpenGantry mission scaffold (Planner: review gate and scope, then commit).\n` +
       `# Legislated intent: ${opts.intent.trim().replace(/\n/g, " ")}\n`,
     doc,
   });
@@ -162,9 +162,9 @@ function resolveInterrogationForLegislate(
     });
 
     if (interrogation.status === "halt") {
-      logError(
-        `legislate: interrogation required — run gantry interrogate and pass --interrogation-file (finding ${interrogation.next_question.finding_id})`,
-      );
+      const { finding_id, kind, question, hypothesis, risk_tier } = interrogation.next_question;
+      const row = { finding_id, kind, question, hypothesis, operator_answer: "<your answer>", ...(risk_tier === "Tier-3" ? { adr_refs: ["ADR-NNNN"] } : {}) };
+      logError(`legislate: interrogation required (finding ${finding_id}): ${question}\nAnswer it in a JSON file and pass --interrogation-file <file>:\n${JSON.stringify([...(options.interrogation?.rows ?? []), row], null, 2)}`);
       return { ok: false };
     }
     if (options.interrogation?.source === "draft_token" && options.interrogation.sha256 !== interrogation.interrogation_sha256) {
@@ -278,6 +278,7 @@ export function runLegislate(options: LegislateOptions): Effect.Effect<Legislate
       ...(src.rows.length > 0 ? { interrogation: src.rows, interrogation_sha256: src.interrogationSha256, declared_paths: src.declaredPaths } : {}),
     });
 
+    yield* parseMissionBody(root, absolute, body); // a mission that every later command would refuse is not written
     yield* (yield* FsService).makeDirectory(path.dirname(absolute));
     yield* writeTextInPlace(absolute, body);
     const missionRel = formatRepoRelative(root, absolute);

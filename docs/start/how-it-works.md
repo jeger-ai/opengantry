@@ -21,10 +21,9 @@ Everything revolves around a **mission**: a YAML file under `.gitagent/missions/
 ```mermaid
 flowchart LR
     A[Planner commits mission YAML] --> B[Executor works in scope]
-    B --> C[Evidence in EXECUTOR_LOG.md]
-    C --> D[gantry verify]
+    B --> D[gantry verify --record]
     D -->|fail| E[findings JSON → agent retries]
-    D -->|pass| F[Merge-ready evidence]
+    D -->|pass| F[Run record, committed]
 ```
 
 Three roles keep the duties separate:
@@ -32,8 +31,8 @@ Three roles keep the duties separate:
 | Role | Who | Does |
 |------|-----|------|
 | **Planner** | A human with an allowlisted Git email, or the Mission Architect in IDE chat drafting for them | Writes the mission with `gantry legislate` and commits it with an `[MSN-NNNN]` subject before any work starts |
-| **Executor** | An agent or a developer | Edits only inside the mission scope and appends verbatim gate output to `EXECUTOR_LOG.md` |
-| **Verifier** | `gantry verify`, separate from whoever edited | Runs the gate, checks the evidence and the Planner commit, and returns pass or structured `findings[]` |
+| **Executor** | An agent or a developer | Edits only inside the mission scope and commits as `[MSN-NNNN]` |
+| **Verifier** | `gantry verify`, separate from whoever edited | Runs the gate, checks the scope and the Planner commit, writes the run record, and returns pass or structured `findings[]` |
 
 ## Terms in plain English
 
@@ -50,10 +49,11 @@ Three roles keep the duties separate:
 
 | File | Role |
 |------|------|
-| `.gitagent/missions/MSN-NNNN.<slug>.yaml` | One mission: scope, `gate_command`, trace rows |
+| `.gitagent/missions/MSN-NNNN.<slug>.yaml` | One mission: scope and `gate_command` |
 | `.gitagent/foreman/MANIFEST.yaml` | Skills, their edit roots, forbidden zones and risk tiers |
 | `.gitagent/planner/RULES.md` | Governance rules every agent reads first |
-| `EXECUTOR_LOG.md` | Verbatim gate output the verifier must find |
+| `.gitagent/runs/MSN-NNNN.json` | The run record: which commit and tree the checks passed on |
+| `EXECUTOR_LOG.md` | Output of `gantry runtime exec`, context requests, and the quotes of older missions |
 | `TARGET_ARCHITECTURE.yaml` | Perimeter rules: import layers for code, patterns for content |
 | `AGENTS.md` | Entry point every agent tool reads: RULES and MANIFEST before acting |
 
@@ -71,7 +71,7 @@ You keep `npm test` and your CI. OpenGantry makes them usable when an agent runs
 |------------------|--------------------------|-----------------|
 | Tests and CI | Structured failure an agent can retry on | `findings[]` envelope |
 | Pull request CI | A declared edit blast radius | Scope and forbidden zones in the mission |
-| Code review | Proof the agent stayed in scope | A Planner commit plus `EXECUTOR_LOG.md` evidence in Git |
+| Code review | Proof the agent stayed in scope | A Planner commit and a run record in Git |
 
 ## Three phases, any domain
 
@@ -86,6 +86,6 @@ Details: [Perimeters and domains](../concepts/perimeters.md).
 
 ## Where the cage fits
 
-[The cage](../cage/index.md) needs none of this: `gantry cage check` fails a pull request whose commits change CI configs, secrets, git hooks or your own protected paths, `gantry cage watch` asks you about every change to those files on disk while you work, and the session cage restores them during scripted agent runs. Missions add what the cage cannot: scope checked on every write, work approved before it starts, and evidence a reviewer can check in CI.
+[The cage](../cage/index.md) needs none of this: `gantry cage check` fails a pull request whose commits change CI configs, secrets, git hooks or your own protected paths, `gantry cage watch` asks you about every change to those files on disk while you work, and the session cage restores them during scripted agent runs. Missions add what the cage cannot: a scope for each task, work approved before it starts, and evidence a reviewer can check in CI.
 
 Install the CLI and run the tutorial next: [Install](install.md).

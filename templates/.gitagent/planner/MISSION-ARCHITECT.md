@@ -97,7 +97,8 @@ gantry legislate "<intent summary>" --msn MSN-NNNN --skill-key <key> \
 
 - Quote `--gate-command` when it contains spaces (e.g. `"npm run test:ui -- --watchAll=false"`).
 - Omit `--gate-success-substring` when exit code 0 alone is sufficient.
-- `legislate` writes `.gitagent/missions/MSN-NNNN.<slug>.yaml` with `status: PENDING` stub trace rows.
+- `legislate` stops at an open question and prints the answers file to complete. The operator answers it; pass the file with `--interrogation-file`.
+- It writes `.gitagent/missions/MSN-NNNN.<slug>.yaml` without trace rows: after the work, `gantry verify --record` writes the run record, and you commit it.
 
 **Stop after handoff.** Do not write application code until the Planner commits and pins the mission.
 

@@ -13,15 +13,23 @@ Install the latest release with `npm install -g @jeger-ai/opengantry`, or pin a 
 
 Install with `npm install -g @jeger-ai/opengantry`. A repository on 4.x is upgraded first: [Upgrade from 4.x to 5](../guides/upgrade-5.md).
 
-- **Runs on Effect:** the CLI, the cage, the verifier and the MCP server are written with [Effect](https://effect.website). `zod`, `commander` and `@clack/prompts` are gone, and `@jeger-ai/opengantry-cage` has no runtime dependencies. Missions, contracts, run records and signatures from 4.x stay valid.
-- **Breaking, command line:** `gantry cage` and `gantry-cage` need `--` before the command (`gantry cage -- npm test`). Every usage error exits 2. Unused flags of `verify`, `runtime exec` and `init` are gone, and `--help` has a new layout.
-- **Breaking, libraries:** the functions of `@jeger-ai/opengantry-verify` that read files, run git or sign return Effects, as do `verifyMission` and `loadGovernanceBundle` from `@jeger-ai/opengantry/kernel`. `isRefusal(e)` replaces `e instanceof GantryUserError`, and `verifyInput` is an Effect Schema.
-- **Signals:** SIGINT and SIGTERM stop what `gantry verify`, `runtime exec`, `npm ci`, `mcp serve` and `admission probe` started, and temporary folders are removed.
-- **Test-runner config is protected:** the cage's `runner_config` rule covers files such as `pytest.ini`, `conftest.py` and `jest.config.*`, and new repositories list them as Tier-3.
-- **Factory verifier:** structured test evidence with the findings `gate_no_tests`, `test_count_drop` and `test_count_unknown`.
-- **Upgrades:** `npx @jeger-ai/opengantry@5` works, an interrupted `gantry upgrade apply` can be run again, and the workflow templates install `@^5`.
-- **Mission check:** a release branch into the default branch is judged merge by merge.
-- **Security fixes** ship for 5.x only.
+Missions, contracts, run records and signatures from 4.x stay valid.
+
+- **Fixes a data loss of 4.x:** with a scope (`--allow-only`, `allow_only:`) the session cage and `cage watch` could delete your ignored files, such as a local database or `*.key`, after an agent edited `.gitignore`. All 4.x versions have this. After a killed session, files the cage could not read, or that changed later, could be lost too. 5.0.0 removes a file only when it knows the file is new.
+- **An agent cannot switch your tests off unseen:** the cage protects test-runner config such as `pytest.ini`, `conftest.py`, `vitest.config.*` and `jest.config.*`. `verify.yaml` sees lines hidden behind `.gitattributes`, more forms of skipped tests and more import forms.
+- **A pull request cannot change what judges it:** the approval seals the whole mission and counts for one pull request, and the rules and the Planner's keys come from the base branch.
+- **The first mission works as documented:** `gantry legislate` prints the answers it needs, new missions are proven by a run record instead of copied log quotes, and `gantry init --tutorial` runs to the end. The guide's commands are tested with every release.
+- **Stopping gantry stops what it started:** Ctrl-C, SIGTERM and a closed terminal end the gate, the agent or the npm run, and temporary folders are removed.
+- **Safer upgrades:** `npx @jeger-ai/opengantry@5` works, and an interrupted `gantry upgrade apply` can be run again.
+- **Fewer dependencies:** the cage package has none at run time, the verify package two. `zod`, `commander` and `@clack/prompts` are no longer direct dependencies; the MCP SDK still brings `zod`.
+- **For factories:** `verifyFactoryCandidate` reads structured test evidence and reports `gate_no_tests`, `test_count_drop` and `test_count_unknown`. A release branch into the default branch is judged merge by merge.
+
+Breaking changes:
+
+- **Command line:** `gantry cage` and `gantry-cage` need `--` before the command (`gantry cage -- npm test`). Every usage error exits 2. A few unused flags of `verify`, `runtime exec` and `init` are gone.
+- **Missions:** each pull request needs its own Planner commit.
+- **Libraries:** OpenGantry now runs on [Effect](https://effect.website). The functions of `@jeger-ai/opengantry-verify` that read files, run git or sign return Effects, as do `verifyMission` and `loadGovernanceBundle` from `@jeger-ai/opengantry/kernel`. `isRefusal(e)` replaces `e instanceof GantryUserError`, and `decodeVerifyInput` replaces `verifyInput.parse`.
+- **Support:** security fixes ship for 5.x only, and so does the fix of the data loss.
 
 ## 5.0.0-next.3 (prerelease)
 

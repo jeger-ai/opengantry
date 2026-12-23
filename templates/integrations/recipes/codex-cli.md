@@ -6,7 +6,7 @@
 - **Session bootstrap (shell wrapper — no project hooks):**
 
 ```bash
-scripts/gxt-pin-mission.sh .gitagent/missions/MSN-0001.<slug>.yaml
+gantry mission pin .gitagent/missions/MSN-0001.<slug>.yaml
 scripts/gxt-shell-agent.sh codex .gitagent/missions/MSN-0001.<slug>.yaml
 # or headless:
 gantry runtime exec --mission .gitagent/missions/MSN-0001.<slug>.yaml -- codex exec "<task>"

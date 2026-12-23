@@ -216,12 +216,12 @@ export const runInit = (options: InitOptions = {}): CommandEffect =>
         if (profile === null) return;
         if (!options.tutorial) logInitNextSteps(profile);
       }
+      yield* mergeFragments(repoRoot, templatesRoot);
       if (options.tutorial) {
         // Lazy-load: init-tutorial and its prompts are only used with --tutorial.
         const { runInitTutorial } = yield* Effect.promise(() => import("../init/init-tutorial.js"));
         yield* runInitTutorial();
       }
-      yield* mergeFragments(repoRoot, templatesRoot);
     }),
   );
 

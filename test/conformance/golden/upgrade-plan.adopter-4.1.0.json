@@ -17,6 +17,9 @@
     "planned_writes": [
       ".cursor/hooks/gxt-before-shell.sh",
       ".cursor/hooks/gxt-session-start.sh",
+      ".cursor/rules/opengantry-gxt-substrate.mdc",
+      ".gitagent/planner/AGENT-SETUP.md",
+      ".gitagent/planner/EXECUTOR_LOG.template.md",
       ".gitagent/planner/MISSION.schema.yaml",
       ".gitagent/planner/ORG-POLICY.schema.yaml",
       ".githooks/post-checkout",
@@ -31,9 +34,7 @@
     "unchanged": [
       ".cursor/hooks.json",
       ".cursor/mcp.json",
-      ".cursor/rules/opengantry-gxt-substrate.mdc",
-      ".cursor/skills/setup-opengantry/SKILL.md",
-      ".gitagent/planner/EXECUTOR_LOG.template.md"
+      ".cursor/skills/setup-opengantry/SKILL.md"
     ],
     "legacy_warning": null,
     "file_changes": [
@@ -47,6 +48,30 @@
       },
       {
         "path": ".cursor/hooks/gxt-session-start.sh",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      },
+      {
+        "path": ".cursor/rules/opengantry-gxt-substrate.mdc",
+        "action": "update",
+        "bytes_before": "<N>",
+        "bytes_after": "<N>",
+        "sha256_before": "<SHA256>",
+        "sha256_after": "<SHA256>"
+      },
+      {
+        "path": ".gitagent/planner/AGENT-SETUP.md",
+        "action": "add",
+        "bytes_before": null,
+        "bytes_after": "<N>",
+        "sha256_before": null,
+        "sha256_after": "<SHA256>"
+      },
+      {
+        "path": ".gitagent/planner/EXECUTOR_LOG.template.md",
         "action": "update",
         "bytes_before": "<N>",
         "bytes_after": "<N>",
@@ -207,6 +232,22 @@
       ],
       "substrate": [
         {
+          "path": ".gitagent/planner/AGENT-SETUP.md",
+          "action": "add",
+          "bytes_before": null,
+          "bytes_after": "<N>",
+          "sha256_before": null,
+          "sha256_after": "<SHA256>"
+        },
+        {
+          "path": ".gitagent/planner/EXECUTOR_LOG.template.md",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        },
+        {
           "path": ".gitagent/planner/MISSION.schema.yaml",
           "action": "update",
           "bytes_before": "<N>",
@@ -223,7 +264,16 @@
           "sha256_after": "<SHA256>"
         }
       ],
-      "other": []
+      "other": [
+        {
+          "path": ".cursor/rules/opengantry-gxt-substrate.mdc",
+          "action": "update",
+          "bytes_before": "<N>",
+          "bytes_after": "<N>",
+          "sha256_before": "<SHA256>",
+          "sha256_after": "<SHA256>"
+        }
+      ]
     }
   },
   "stderr_codes": []

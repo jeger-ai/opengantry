@@ -9,7 +9,7 @@ import YAML from "yaml";
 import { CLI_NAME } from "#core/constants.js";
 import { fromPosix, toPosixRel } from "#core/posix-path.js";
 import { allocateMsn } from "../msn-allocate.js";
-import { buildLegislativeTraceRows, buildMissionYamlScaffold, isValidMsnId } from "../mission/parser.js";
+import { buildMissionYamlScaffold, isValidMsnId } from "../mission/parser.js";
 import type { PlannedWrite } from "../init/init-plan.js";
 import { REL_UPGRADE_TMP, type UpgradePayload } from "./upgrade-plan-types.js";
 
@@ -64,7 +64,7 @@ export function buildUpgradeMissionYaml(opts: {
     gate_command: "gantry doctor",
     gate_success_substring: null,
     upgrade_payload: opts.payload,
-    trace_rows: buildLegislativeTraceRows(),
+    trace_rows: [],
   };
   return buildMissionYamlScaffold({
     header:

@@ -16,7 +16,7 @@ npm install -g @jeger-ai/opengantry
 
 ## Scaffold your repository
 
-The guided path scaffolds the substrate and walks you through a first mission in about three minutes:
+The guided path sets the repository up and walks you through a first mission:
 
 ```bash
 gantry init --tutorial
@@ -41,6 +41,7 @@ For scripts and CI, `gantry init --yes` runs without prompts, and `gantry init -
 | `.gitagent/ARCHITECTURE.pointer.yaml` and `docs/ARCHITECTURE.md` | Where agents find your code layout |
 | `.githooks/` | Pre-commit and pre-push enforcement |
 | IDE pointer files and runtime scripts | For the tools you selected ([Wire any agent](../guides/agents.md)) |
+| `.gitagent/planner/AGENT-SETUP.md` | What an agent does when you ask it to set OpenGantry up |
 | `docs/INTEGRATIONS.md` | Setup notes for humans, composed from the recipes for your tools |
 | `.github/workflows/gxt-validate.yml` | Mission checks on pull requests (skipped with `--no-ci`) |
 
@@ -50,7 +51,21 @@ The manifest is written as `.gitagent/foreman/MANIFEST.yaml`. A repository set u
 
 ## Planner identity
 
-Only commits from an allowlisted Planner email count as mission approval. `gantry planner set` records yours; `GANTRY_PLANNER_EMAILS` (comma-separated) sets the list in the environment. Verify fails with `PLANNER_IDENTITY_UNCONFIGURED` when the list is empty.
+Only commits from an allowlisted Planner email count as mission approval. Verify fails with `PLANNER_IDENTITY_UNCONFIGURED` when the list is empty.
+
+| Where | For |
+|-------|-----|
+| `.gitagent/foreman/PLANNER.allowlist` | **The team and CI.** One email per line, committed. Without it the pull request checks of a fresh clone know no Planner and fail |
+| `.gitagent/foreman/PLANNER.allowlist.local` | You, on this machine. `gantry planner set <email>` writes it, and Git ignores it |
+| `GANTRY_PLANNER_EMAILS` (comma-separated) | A shell or a CI job. Read only when neither file names anyone |
+
+The two files add up. For CI, commit the team file together with the files `gantry init` wrote:
+
+```bash
+git config user.email >> .gitagent/foreman/PLANNER.allowlist
+```
+
+Later changes to it are changes to the law: in a pull request they need a signed commit ([Perimeters](../concepts/perimeters.md)).
 
 ## Hooks
 
@@ -85,33 +100,23 @@ Upgrades use only the installed package; nothing is fetched. Within a major vers
    gantry upgrade plan --stage
    ```
 
-3. Review the staged diff, then Planner-commit the mission YAML only (the staging directory is gitignored):
+3. Review the staged diff, then Planner-commit the mission YAML only (the staging directory is gitignored). The plan prints the mission's real name; it takes the first free id from 9000 on:
 
    ```bash
-   git add .gitagent/missions/MSN-9001.upgrade-vX.Y.Z.yaml
-   git commit -m "[MSN-9001] approve substrate upgrade to vX.Y.Z"
+   git add .gitagent/missions/MSN-9000.upgrade-vX.Y.Z.yaml
+   git commit -m "[MSN-9000] approve substrate upgrade to vX.Y.Z"
    ```
 
-4. Apply and check:
+4. Apply, commit and record. The record is what the pull request check asks for:
 
    ```bash
-   gantry upgrade apply --mission .gitagent/missions/MSN-9001.upgrade-vX.Y.Z.yaml
-   gantry doctor
+   gantry upgrade apply --mission .gitagent/missions/MSN-9000.upgrade-vX.Y.Z.yaml
+   git add -A && git commit -m "[MSN-9000] apply substrate upgrade to vX.Y.Z"
+   gantry verify --mission .gitagent/missions/MSN-9000.upgrade-vX.Y.Z.yaml --record
+   git add .gitagent/runs/MSN-9000.json && git commit -m "[MSN-9000] Run record"
    ```
 
-**To a new major version,** keep the global install on the pinned major until the pin moves: the hooks refuse another major, and they run on the commit in step 3. Run the upgrade itself with the new major through `npx`, then switch the global install:
-
-```bash
-npx -y @jeger-ai/opengantry@5 upgrade plan --stage     # step 2, with the new version
-git add .gitagent/missions/MSN-9001.upgrade-v5.0.0.yaml
-git commit -m "[MSN-9001] approve substrate upgrade to v5.0.0"   # hooks run the global 4.x, which the pin still names
-npx -y @jeger-ai/opengantry@5 upgrade apply --mission .gitagent/missions/MSN-9001.upgrade-v5.0.0.yaml   # moves the pin to 5.0.0
-npm install -g @jeger-ai/opengantry@5                  # before the next commit: the hooks now need 5.x
-git add -A && git commit -m "[MSN-9001] apply substrate upgrade to v5.0.0"
-gantry doctor
-```
-
-What changes for your scripts, CI and library code: [Upgrade from 4.x to 5](../guides/upgrade-5.md). If `apply` is interrupted, or fails before it has written the pin, run the same command again. It writes the pin last and keeps the staged files until then.
+**To a new major version,** keep the global install on the pinned major until the pin moves: the hooks refuse another major, and they run on the commit in step 3. Run the upgrade itself with the new major through `npx`, then switch the global install. The commands, and what changes for your scripts, CI and library code: [Upgrade from 4.x to 5](../guides/upgrade-5.md). If `apply` is interrupted, or fails before it has written the pin, run the same command again. It writes the pin last and keeps the staged files until then.
 
 The global install serves every repository on your machine. Once it is 5.x, the hooks of any other repository still pinned to 4.x refuse (another major) until that repository is upgraded too. Upgrade those repositories in the same sitting, or give the ones you cannot upgrade yet their own install that comes first on `PATH` in that repository (for example a per-repository directory added by direnv), outside the checkout so the hooks accept it.
 

@@ -131,9 +131,9 @@ npm install @jeger-ai/opengantry@latest   # when a newer release exists
 gantry upgrade plan --json          # preview file changes (stable schema_version 1)
 gantry upgrade plan --stage        # stage managed_strict assets + draft MSN-900x mission YAML
 # Review .gitagent/.upgrade-tmp/ diff; commit mission YAML only (tmp is gitignored)
-git add .gitagent/missions/MSN-9001.upgrade-vX.Y.Z.yaml
-git commit -m "[MSN-9001] approve substrate upgrade to vX.Y.Z"
-gantry upgrade apply --mission .gitagent/missions/MSN-9001.upgrade-vX.Y.Z.yaml
+git add .gitagent/missions/MSN-9000.upgrade-vX.Y.Z.yaml
+git commit -m "[MSN-9000] approve substrate upgrade to vX.Y.Z"
+gantry upgrade apply --mission .gitagent/missions/MSN-9000.upgrade-vX.Y.Z.yaml
 gantry doctor
 ```
 

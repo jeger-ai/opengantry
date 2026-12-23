@@ -203,16 +203,23 @@ test("path drift: mission file in stamp commit is excluded", async () => {
   assert.equal(outcome.failure, null);
 });
 
-test("path drift: mission file edited in later executor commit fires", async () => {
+test("path drift: the mission's own file and run record are no drift; its law is sealed by the stamp (MSN-0508)", async () => {
   const { dest, missionRel, msnId } = scaffoldDriftRepo();
   const missionAbs = path.join(dest, missionRel);
   const body = fs.readFileSync(missionAbs, "utf8");
   fs.writeFileSync(missionAbs, `${body}\n# executor edit\n`, "utf8");
-  gitCommit(dest, `[${msnId}] executor self-edit`, EXECUTOR);
+  const record = (msn: string) => {
+    fs.mkdirSync(path.join(dest, ".gitagent/runs"), { recursive: true });
+    fs.writeFileSync(path.join(dest, `.gitagent/runs/${msn}.json`), "{}\n", "utf8");
+    gitCommit(dest, `[${msnId}] record of ${msn}`, EXECUTOR);
+  };
+  record(msnId);
   const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
   const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
-  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
-  assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_PATH_DRIFT);
+  const phase = () => runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
+  assert.equal((await phase()).failure, null);
+  record("MSN-0998");
+  assert.equal((await phase()).failure?.code, GXT_ERROR.INTERROGATION_PATH_DRIFT, "the record of another mission is drift");
 });
 
 test("path drift: an undeclared file under a Tier-3 glob fires, at any depth (MSN-0492)", async () => {

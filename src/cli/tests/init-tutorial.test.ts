@@ -12,9 +12,12 @@ import type { PresentedQuestion } from "#core/interrogation.js";
 import { PlatformLive } from "#git/platform.js";
 import { CANCEL } from "../flows/prompts.js";
 import { runInit } from "../commands/init.js";
-import { answerTutorialQuestions, tutorialMission } from "../init/init-tutorial.js";
+import { answerTutorialQuestions, stampCommands, tutorialMission } from "../init/init-tutorial.js";
 import { runLegislate } from "../flows/legislate.js";
+import { getRepoRoot } from "./test-git.js";
 import { captureConsoleAsync, runCommand } from "./test-shared.js";
+
+const CLI = path.join(getRepoRoot(), "dist/cli/index.js");
 
 async function inNewRepo<T>(body: (root: string) => Promise<T>): Promise<T> {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-init-tutorial-")));
@@ -40,6 +43,23 @@ test("tutorial: the user's answer to the gate question is recorded and legislate
     const result = await runTest(runLegislate({ ...mission, interrogation: { source: "operator_file", rows }, silent: true }), PlatformLive);
     assert.equal(result.ok, true);
     if (result.ok) assert.match(fs.readFileSync(result.missionAbs, "utf8"), /operator_answer: doctor is a safe first gate\n/);
+  });
+});
+
+test("tutorial: after the commands it prints, the mission passes and is recorded (MSN-0508)", async () => {
+  await inNewRepo(async (root) => {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "og-tutorial-bin-"));
+    fs.writeFileSync(path.join(bin, "gantry"), `#!/bin/sh\nexec "${process.execPath}" "${CLI}" "$@"\n`, { mode: 0o755 });
+    const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`, GIT_CONFIG_GLOBAL: os.devNull };
+    const sh = (script: string) => execSync(script, { cwd: root, env, encoding: "utf8", stdio: "pipe" });
+    for (const [k, v] of [["user.email", "planner@example.org"], ["user.name", "Planner"], ["commit.gpgsign", "false"]] as const) sh(`git config ${k} ${v}`);
+    const mission = tutorialMission("logic");
+    const rows = await runTest(answerTutorialQuestions(root, mission, () => Effect.succeed("doctor is a safe first gate")), PlatformLive);
+    const written = await runTest(runLegislate({ ...mission, interrogation: { source: "operator_file", rows: rows! }, silent: true }), PlatformLive);
+    assert.ok(written.ok);
+    for (const command of stampCommands(written.missionRel)) sh(command);
+    sh(`gantry verify --mission ${written.missionRel} --record`);
+    sh(`git add .gitagent/runs && git commit -m "[${mission.msn}] Run record" && gantry verify --mission ${written.missionRel}`);
   });
 });
 

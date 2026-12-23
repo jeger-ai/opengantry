@@ -7,7 +7,7 @@ Humans may prefer `gantry init --tutorial` instead of this headless path.
 ## Preflight
 
 - **cwd:** repository root (Git worktree root).
-- **Node:** 24+ (`node -v`).
+- **Node:** 24.15 or a later 24.x, or 26 and newer (`node -v`).
 - **CLI:** `gantry --version` — if missing, install `@jeger-ai/opengantry` or use https://opengantry.ai/get-started/.
 
 If `.gitagent/foreman/MANIFEST.yaml` exists:
@@ -59,11 +59,7 @@ gantry init --tutorial
 
 Or:
 
-```bash
-gantry legislate "First scoped change" --msn MSN-0001 --skill-key logic --gate-command "npm test"
-```
-
-Planner must `[MSN-0001]` commit the mission YAML before execution. See `docs/ADOPTION.md`.
+follow https://opengantry.ai/docs/start/first-mission/ step by step. `gantry legislate` stops at a question about the gate: put it to the user and record **their** answer, never one of your own. The Planner commits the mission YAML as `[MSN-0001]` before any work.
 
 ## Verify setup
 

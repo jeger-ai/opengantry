@@ -83,7 +83,7 @@ gantry-verify:
 
 ## The pull request mission check
 
-`gantry init` adds `.github/workflows/gxt-validate.yml` unless you pass `--no-ci`. On pull requests, commits that touch `.gitagent/`, `EXECUTOR_LOG.md`, the hooks or that workflow need an `[MSN-NNNN]` subject, unless the commit satisfies a [trusted automation](../concepts/enforcement-boundary.md#trusted-automation) rule or carries a valid break-glass note ([Break-glass](../reference/break-glass.md)). Without a trusted automation config the check fails closed.
+`gantry init` adds `.github/workflows/gxt-validate.yml` unless you pass `--no-ci`. Commit `.gitagent/foreman/PLANNER.allowlist` with it: CI does not have your local allowlist ([Planner identity](../start/install.md#planner-identity)). On pull requests, commits that touch `.gitagent/`, `EXECUTOR_LOG.md`, the hooks or that workflow need an `[MSN-NNNN]` subject, unless the commit satisfies a [trusted automation](../concepts/enforcement-boundary.md#trusted-automation) rule or carries a valid break-glass note ([Break-glass](../reference/break-glass.md)). Without a trusted automation config the check fails closed.
 
 A pull request carries one mission, and its Planner commit is part of that pull request. An approval that is already on the base branch does not count again: the Planner commits the mission file once more. The one exception is a release branch: when the head is the tip of a `release/*` branch on the remote and the base is the default branch, the check judges each pull request merged into it on its own. Each must have brought one mission, stamped by the Planner in that pull request, with a passing run record of exactly the code it merged, without commits after the record or edits in the merge, and nothing may have been pushed to the branch directly. The newest mission is then verified in full. The gates of the older ones do not run again: their run records, which are not signed, stand for them.
 
@@ -119,6 +119,6 @@ To debug an export locally, on a mission whose run record is committed:
 gantry verify --mission .gitagent/missions/MSN-NNNN.<slug>.yaml --export /tmp/envelope.json
 ```
 
-Plane provisioning is documented in [opengantry-plane](https://github.com/jeger-ai/opengantry-plane/blob/main/docs/DEPLOYMENT.md). SARIF and JUnit above are a separate path from the export envelope.
+SARIF and JUnit above are a separate path from the export envelope.
 
 Design notes: [ADR-0027 verify export formats](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0027-verify-export-formats.md), [ADR-0037 CI ingestion contract](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0037-plane-deployment-and-ci-ingestion-contract.md), [ADR-0061 one record](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0061-simplify-before-4-0.md).

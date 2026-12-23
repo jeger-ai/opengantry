@@ -8,7 +8,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import { resolveMissionFilePath, resolvePinnedMission } from "#missions/mission/resolution.js";
 
-export type MissionSource = "flag" | "pin";
+type MissionSource = "flag" | "pin";
 
 export interface ResolvedMissionArg {
   /** Repo-relative POSIX-ish mission path for display and parseMissionFile. */

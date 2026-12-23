@@ -27,7 +27,7 @@ test("runSubstrateDriftDoctorChecks: behind bundled suggests gantry upgrade", as
   await runTest(writeSubstrateVersionFile(dest, "0.8.1", "test"), PlatformLive);
   const r = await run(runSubstrateDriftDoctorChecks(dest, templatesRoot));
   assert.ok(r.lines.some((l) => l.level === "warn" && l.message.includes("behind bundled gantry")));
-  assert.equal(r.nextStep, "gantry upgrade");
+  assert.equal(r.nextStep, "gantry upgrade plan --stage");
   assert.ok(r.lines.some((l) => l.message.includes(bundled)));
 });
 
@@ -79,7 +79,7 @@ test("collectDoctorReport: drift behind sets nextStep gantry upgrade", async () 
     assert.ok(report.lines.some((l) => l.message.includes("behind bundled gantry")));
     // nextStep is first-wins; drift upgrade hint applies when no higher-priority core hint is set
     const driftOnly = await run(runSubstrateDriftDoctorChecks(dest, await run(resolveTemplateRootFromModule)));
-    assert.equal(driftOnly.nextStep, "gantry upgrade");
+    assert.equal(driftOnly.nextStep, "gantry upgrade plan --stage");
   } finally {
     if (prevTeachers === undefined) delete process.env.GANTRY_PLANNER_EMAILS;
     else process.env.GANTRY_PLANNER_EMAILS = prevTeachers;

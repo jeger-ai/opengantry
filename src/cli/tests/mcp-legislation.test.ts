@@ -47,10 +47,7 @@ function scaffoldRepo(): string {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-mcp-leg-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
   fs.mkdirSync(path.join(dest, ".gitagent", "missions"), { recursive: true });
-  fs.copyFileSync(
-    path.join(ogRoot, ".gitagent", "foreman", "MANIFEST.yaml"),
-    path.join(dest, ".gitagent", "foreman", "MANIFEST.yaml"),
-  );
+  for (const law of ["foreman/MANIFEST.yaml", "planner/MISSION.schema.yaml"]) fs.cpSync(path.join(ogRoot, ".gitagent", law), path.join(dest, ".gitagent", law));
   execSync("git init", { cwd: dest, stdio: "pipe" });
   execSync('git config user.email "teacher@example.com"', { cwd: dest, stdio: "pipe" });
   execSync('git config user.name "Fixture"', { cwd: dest, stdio: "pipe" });

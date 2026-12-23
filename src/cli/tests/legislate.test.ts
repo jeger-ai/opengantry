@@ -16,10 +16,7 @@ test("legislate: writes next YAML mission under .gitagent/missions/", async () =
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
-  fs.copyFileSync(
-    path.join(ogRoot, ".gitagent", "foreman", "MANIFEST.yaml"),
-    path.join(dest, ".gitagent", "foreman", "MANIFEST.yaml"),
-  );
+  for (const law of ["foreman/MANIFEST.yaml", "planner/MISSION.schema.yaml"]) fs.cpSync(path.join(ogRoot, ".gitagent", law), path.join(dest, ".gitagent", law));
   fs.mkdirSync(path.join(dest, ".gitagent", "missions"), { recursive: true });
   fs.writeFileSync(
     path.join(dest, ".gitagent", "missions", "prior.yaml"),
@@ -66,10 +63,7 @@ test("legislate: triage escalation exits 2 without --skill-key", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-ex-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
-  fs.copyFileSync(
-    path.join(ogRoot, ".gitagent", "foreman", "MANIFEST.yaml"),
-    path.join(dest, ".gitagent", "foreman", "MANIFEST.yaml"),
-  );
+  for (const law of ["foreman/MANIFEST.yaml", "planner/MISSION.schema.yaml"]) fs.cpSync(path.join(ogRoot, ".gitagent", law), path.join(dest, ".gitagent", law));
   fs.mkdirSync(path.join(dest, ".gitagent", "missions"), { recursive: true });
   execSync("git init", { cwd: dest, stdio: "pipe" });
 
@@ -92,10 +86,7 @@ test("legislate: rejects missing msn", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-no-msn-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
-  fs.copyFileSync(
-    path.join(ogRoot, ".gitagent", "foreman", "MANIFEST.yaml"),
-    path.join(dest, ".gitagent", "foreman", "MANIFEST.yaml"),
-  );
+  for (const law of ["foreman/MANIFEST.yaml", "planner/MISSION.schema.yaml"]) fs.cpSync(path.join(ogRoot, ".gitagent", law), path.join(dest, ".gitagent", law));
   fs.mkdirSync(path.join(dest, ".gitagent", "missions"), { recursive: true });
   execSync("git init", { cwd: dest, stdio: "pipe" });
 
@@ -118,10 +109,7 @@ test("legislate: rejects malformed msn", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-bad-msn-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
-  fs.copyFileSync(
-    path.join(ogRoot, ".gitagent", "foreman", "MANIFEST.yaml"),
-    path.join(dest, ".gitagent", "foreman", "MANIFEST.yaml"),
-  );
+  for (const law of ["foreman/MANIFEST.yaml", "planner/MISSION.schema.yaml"]) fs.cpSync(path.join(ogRoot, ".gitagent", law), path.join(dest, ".gitagent", law));
   fs.mkdirSync(path.join(dest, ".gitagent", "missions"), { recursive: true });
   execSync("git init", { cwd: dest, stdio: "pipe" });
 
@@ -148,10 +136,7 @@ test("legislate: duplicate msn fails closed by default", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-dupe-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
-  fs.copyFileSync(
-    path.join(ogRoot, ".gitagent", "foreman", "MANIFEST.yaml"),
-    path.join(dest, ".gitagent", "foreman", "MANIFEST.yaml"),
-  );
+  for (const law of ["foreman/MANIFEST.yaml", "planner/MISSION.schema.yaml"]) fs.cpSync(path.join(ogRoot, ".gitagent", law), path.join(dest, ".gitagent", law));
   const missionsDir = path.join(dest, ".gitagent", "missions");
   fs.mkdirSync(missionsDir, { recursive: true });
   fs.writeFileSync(
@@ -184,10 +169,7 @@ test("legislate: --allow-duplicate permits duplicate msn", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-dupe-allow-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
-  fs.copyFileSync(
-    path.join(ogRoot, ".gitagent", "foreman", "MANIFEST.yaml"),
-    path.join(dest, ".gitagent", "foreman", "MANIFEST.yaml"),
-  );
+  for (const law of ["foreman/MANIFEST.yaml", "planner/MISSION.schema.yaml"]) fs.cpSync(path.join(ogRoot, ".gitagent", law), path.join(dest, ".gitagent", law));
   const missionsDir = path.join(dest, ".gitagent", "missions");
   fs.mkdirSync(missionsDir, { recursive: true });
   fs.writeFileSync(
@@ -220,14 +202,11 @@ test("legislate: --allow-duplicate permits duplicate msn", async () => {
   }
 });
 
-test("legislate: emits PENDING stub trace row", async () => {
+test("legislate: writes no trace rows; the run record judges the mission (MSN-0508)", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-pending-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
-  fs.copyFileSync(
-    path.join(ogRoot, ".gitagent", "foreman", "MANIFEST.yaml"),
-    path.join(dest, ".gitagent", "foreman", "MANIFEST.yaml"),
-  );
+  for (const law of ["foreman/MANIFEST.yaml", "planner/MISSION.schema.yaml"]) fs.cpSync(path.join(ogRoot, ".gitagent", law), path.join(dest, ".gitagent", law));
   fs.mkdirSync(path.join(dest, ".gitagent", "missions"), { recursive: true });
   execSync("git init", { cwd: dest, stdio: "pipe" });
 
@@ -247,7 +226,7 @@ test("legislate: emits PENDING stub trace row", async () => {
       .readdirSync(path.join(dest, ".gitagent", "missions"))
       .find((f) => f.startsWith("MSN-0777.") && f.endsWith(".yaml"))!;
     const body = fs.readFileSync(path.join(dest, ".gitagent", "missions", created), "utf8");
-    assert.match(body, /status: PENDING/);
+    assert.match(body, /^trace_rows: \[\]/m);
   } finally {
     process.chdir(prevCwd);
     process.exitCode = undefined;
@@ -258,10 +237,7 @@ test("legislate: --gate-command preserves spaces in complex command", async () =
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-gate-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
-  fs.copyFileSync(
-    path.join(ogRoot, ".gitagent", "foreman", "MANIFEST.yaml"),
-    path.join(dest, ".gitagent", "foreman", "MANIFEST.yaml"),
-  );
+  for (const law of ["foreman/MANIFEST.yaml", "planner/MISSION.schema.yaml"]) fs.cpSync(path.join(ogRoot, ".gitagent", law), path.join(dest, ".gitagent", law));
   fs.mkdirSync(path.join(dest, ".gitagent", "missions"), { recursive: true });
   execSync("git init", { cwd: dest, stdio: "pipe" });
 
@@ -316,10 +292,7 @@ async function legislateWithAdapter(tag: string, gateAdapter: "generic" | "eslin
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), `og-leg-adapter-${tag}-`));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
-  fs.copyFileSync(
-    path.join(ogRoot, ".gitagent", "foreman", "MANIFEST.yaml"),
-    path.join(dest, ".gitagent", "foreman", "MANIFEST.yaml"),
-  );
+  for (const law of ["foreman/MANIFEST.yaml", "planner/MISSION.schema.yaml"]) fs.cpSync(path.join(ogRoot, ".gitagent", law), path.join(dest, ".gitagent", law));
   fs.mkdirSync(path.join(dest, ".gitagent", "missions"), { recursive: true });
   execSync("git init", { cwd: dest, stdio: "pipe" });
   const prevCwd = process.cwd();
@@ -361,10 +334,7 @@ test("legislate: typed adapter with compound gate_command is rejected", async ()
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-leg-compound-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
-  fs.copyFileSync(
-    path.join(ogRoot, ".gitagent", "foreman", "MANIFEST.yaml"),
-    path.join(dest, ".gitagent", "foreman", "MANIFEST.yaml"),
-  );
+  for (const law of ["foreman/MANIFEST.yaml", "planner/MISSION.schema.yaml"]) fs.cpSync(path.join(ogRoot, ".gitagent", law), path.join(dest, ".gitagent", law));
   fs.mkdirSync(path.join(dest, ".gitagent", "planner"), { recursive: true });
   fs.copyFileSync(
     path.join(ogRoot, ".gitagent", "planner", "MISSION.schema.yaml"),

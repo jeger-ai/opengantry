@@ -44,9 +44,10 @@ An IDE agent with write access is an untrusted worker inside your management sys
 
 | Artifact | Contents |
 |----------|----------|
-| `.gitagent/missions/MSN-*.yaml` | Declared intent, skill, scope, gate command, trace rows |
+| `.gitagent/missions/MSN-*.yaml` | Declared intent, skill, scope, gate command, the answers given before approval |
 | `git log --grep='MSN-NNNN'` | A greppable mission index with author, time and message |
-| `EXECUTOR_LOG.md` | The execution trace; a PASS needs a verbatim quote from it |
+| `.gitagent/runs/MSN-*.json` | The run record: commit and tree, gate, exit code, digest of the output and of the law |
+| `EXECUTOR_LOG.md` | Output of wrapped agents and context requests; the evidence of older missions with trace rows |
 | `gantry verify` output | Structured phases; failures carry `GXT_*` codes |
 
 ## ISO 42001: AI governance and accountability
@@ -82,9 +83,9 @@ Teams that legislate missions but skip `runtime exec` and merge-time verify keep
 
 1. **Intent.** Product and engineering define the change; the manifest routes it to a skill and risk tier.
 2. **Legislation.** A Planner reviews scope, gates and edit roots and commits `[MSN-NNNN]`.
-3. **Execution.** The executor runs under the pinned mission (`runtime env` or `runtime exec`) and appends gate output to `EXECUTOR_LOG.md`.
+3. **Execution.** The executor runs under the pinned mission (`runtime env` or `runtime exec`), commits the work and records the run.
 4. **Verification.** An independent verifier phase, human or automated per tier, runs `gantry verify` before merge.
-5. **Audit.** The assessor greps `git log --grep='MSN-'` and reads the mission, the log and the verify record.
+5. **Audit.** The assessor greps `git log --grep='MSN-'` and reads the mission, the run record and the log.
 
 ## What to hand an assessor
 
@@ -93,7 +94,7 @@ The minimal evidence bundle for one agent-assisted change:
 ```bash
 git log --grep='MSN-0042' --format=fuller                    # authorization
 cat .gitagent/missions/MSN-0042.<slug>.yaml                   # declared scope
-cat EXECUTOR_LOG.md                                           # execution trace
+cat .gitagent/runs/MSN-0042.json                              # run record
 gantry verify --mission .gitagent/missions/MSN-0042.<slug>.yaml --audience verifier   # verify record
 ```
 

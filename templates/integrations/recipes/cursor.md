@@ -8,7 +8,7 @@
 - **Session bootstrap:**
 
 ```bash
-scripts/gxt-pin-mission.sh .gitagent/missions/MSN-0001.<slug>.yaml
+gantry mission pin .gitagent/missions/MSN-0001.<slug>.yaml
 source scripts/gxt-runtime-env.sh
 ```
 

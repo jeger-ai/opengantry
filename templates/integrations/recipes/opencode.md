@@ -4,7 +4,7 @@
 - **Session bootstrap (shell wrapper — no project hooks):**
 
 ```bash
-scripts/gxt-pin-mission.sh .gitagent/missions/MSN-0001.<slug>.yaml
+gantry mission pin .gitagent/missions/MSN-0001.<slug>.yaml
 scripts/gxt-shell-agent.sh opencode .gitagent/missions/MSN-0001.<slug>.yaml
 ```
 
