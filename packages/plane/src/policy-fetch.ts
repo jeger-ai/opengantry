@@ -45,18 +45,18 @@ export function pullOrgPolicy(root: string, workRoot?: string): Effect.Effect<Po
         );
       const init = yield* run(["init"]);
       if (!init.ok) return yield* unpinned(`gantry policy pull: git init failed: ${init.stderr}`);
-      const fetched = yield* run(["fetch", "--depth", "1", pointer.source.url, pointer.pinned_commit.trim() || pointer.source.ref]);
+      const pin = pointer.pinned_commit.trim();
+      if (pin && !/^[0-9a-f]{40,64}$/i.test(pin)) return yield* unpinned(`${file.rel} pinned_commit ${JSON.stringify(pin)} is not a full commit id; empty it to pin what source.ref names`);
+      const fetched = yield* run(["fetch", "--depth", "1", "--", pointer.source.url, pin || pointer.source.ref]);
       if (!fetched.ok) return yield* unpinned(`gantry policy pull: git fetch failed: ${fetched.stderr}`);
       const head = yield* run(["rev-parse", "FETCH_HEAD"]);
       if (!head.ok || !head.stdout.trim()) return yield* unpinned("policy pull: cannot resolve FETCH_HEAD");
-      const commit = pointer.pinned_commit.trim() || head.stdout.trim();
+      const commit = head.stdout.trim();
       const shown = yield* run(["show", `FETCH_HEAD:${pointer.bundle_path}`]);
       if (!shown.ok) return yield* Effect.fail(refusal(GXT_ERROR.POLICY_DRIFT, `bundle_path ${pointer.bundle_path} missing in policy repo`));
       const bundle = yield* parseOrgPolicyBundle(root, shown.stdout);
       if ((bundle.signers ?? []).length > 0 && !(yield* run(["verify-commit", commit])).ok) {
-        return yield* Effect.fail(
-          refusal(GXT_ERROR.POLICY_SIGNATURE_INVALID, `policy commit ${commit} failed git verify-commit`, { hint: "sign the policy commit with a key listed in signers[]" }),
-        );
+        return yield* Effect.fail(refusal(GXT_ERROR.POLICY_SIGNATURE_INVALID, `policy commit ${commit} failed git verify-commit`, { hint: "sign the policy commit with a key listed in signers[]" }));
       }
       const dest = cachedBundlePath(root, { ...pointer, pinned_commit: commit });
       yield* fs.makeDirectory(path.dirname(dest));

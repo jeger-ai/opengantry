@@ -28,7 +28,7 @@ const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
 const defaultHttpFetcher: HttpFetcher = (url, init) =>
   Effect.tryPromise({
     try: async () => {
-      const response = await fetch(url, init);
+      const response = await fetch(url, { ...init, redirect: "error" }); // a redirect would carry the credential to another host
       return { status: response.status, buf: await response.arrayBuffer(), contentType: response.headers.get("content-type") };
     },
     catch: (e) => new ArchFetchFailed({ message: e instanceof Error ? e.message : String(e) }),

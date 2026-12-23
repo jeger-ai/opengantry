@@ -23,6 +23,7 @@ export function handleExecuteLegislation(draftToken: string): McpTool<ExecuteLeg
     const payload = verified.value;
 
     const legislateOpts: LegislateOptions = {
+      silent: true,
       intent: payload.title,
       msn: payload.msn_id,
       skillKey: payload.skill_key,
@@ -46,9 +47,8 @@ export function handleExecuteLegislation(draftToken: string): McpTool<ExecuteLeg
     const missionRel = formatRepoRelative(root, result.missionAbs);
     const denied = yield* deniedWrite(missionRel);
     if (denied) return denied;
-    const escapedTitle = payload.title.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-    const commitMessage = `[${payload.msn_id}] Legislate ${escapedTitle}`;
-    const suggestedHumanAction = `git add ${missionRel} && git commit -m "${commitMessage}"`;
+    const commitMessage = `[${payload.msn_id}] Legislate ${payload.title}`;
+    const suggestedHumanAction = `git add ${missionRel} && git commit -m '${commitMessage.replace(/'/g, "'\\''")}'`;
 
     return {
       status: "pending_signature",

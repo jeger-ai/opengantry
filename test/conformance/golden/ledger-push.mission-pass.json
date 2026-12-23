@@ -6,7 +6,7 @@
     "push",
     "--json"
   ],
-  "exit": 0,
+  "exit": 1,
   "stdout": {
     "status": "error",
     "stderr": "error: src refspec refs/gxt/ledger does not match any\nerror: failed to push some refs to 'origin'\n"

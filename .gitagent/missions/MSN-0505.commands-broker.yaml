@@ -1,0 +1,212 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0505]. Executor must not run until the [MSN-0505] legislation commit + pin.
+#
+# Legislated intent: commands and the broker do what they say (issue 400, before the 5.0.0 tag, mission 7 of 9): policy
+# pull runs nothing the pointer names, revocations and cancelled runs are not lost, a closed terminal ends the running
+# check, failed ledger commands exit 1, and a blocked upgrade says why.
+#
+# Owner request (2026-12-23). No trace rows: the evidence is .gitagent/runs/MSN-0505.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0505
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 02e7d6b1f235
+    kind: adr_conflict
+    question: Intent may relate to ADR-0043. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0043 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The chain and its rules stay; a broken chain
+      now fails the command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0043
+  - finding_id: 9b42a6bc8d96
+    kind: adr_conflict
+    question: Intent may relate to ADR-0026. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0026 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. arch fetch stays the explicit network path;
+      it follows no redirect.
+    adr_refs:
+      - ADR-0052
+      - ADR-0026
+  - finding_id: bbbb95bd011b
+    kind: adr_conflict
+    question: Intent may relate to ADR-0063. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0063 before
+      legislation proceeds.
+    operator_answer: "Accept, unchanged. The broker keeps its rules: a revocation
+      voids what was requested before it."
+    adr_refs:
+      - ADR-0052
+      - ADR-0063
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No command, flag or record is added.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/guides/org-control-plane.md,
+      docs/guides/upgrade-5.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0505.commands-broker.yaml,
+      .gitagent/out-of-scope/ADR-0042-org-policy-bundle.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0505.json, packages/git/src/cli-platform.ts,
+      packages/git/src/proc-service.ts,
+      packages/missions/src/admission/broker.ts,
+      packages/missions/src/admission/dispatch.ts,
+      packages/missions/src/arch/external/architecture-fetch.ts,
+      packages/missions/src/runtime-exec.ts, packages/plane/src/policy-fetch.ts,
+      packages/plane/src/policy-resolve.ts, packages/verify/src/criticality.ts,
+      src/cli/commands/ledger.ts, src/cli/commands/upgrade.ts,
+      src/cli/flows/approve-prompt.ts, src/cli/mcp/mcp-execute-legislation.ts,
+      src/cli/tests/admission/broker-gaps.test.ts,
+      src/cli/tests/command-gaps.test.ts, test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/ledger-fetch.mission-pass.json,
+      test/conformance/golden/ledger-push.mission-pass.json. Changed:
+      packages/plane/src/policy-fetch.ts and policy-resolve.ts (the url is no
+      option, bundle_path stays inside);
+      packages/missions/src/admission/broker.ts (epoch before the write,
+      interruptible only in reads and the effect, a message effect that never
+      runs) and dispatch.ts (a FIFO is refused);
+      packages/missions/src/runtime-exec.ts (a cancelled run is scanned),
+      arch/external/architecture-fetch.ts (no redirect);
+      packages/git/src/cli-platform.ts (SIGHUP) and proc-service.ts (a group for
+      run, no second copy of the output); packages/verify/src/criticality.ts
+      (the classifier's process group); src/cli/commands/ledger.ts (exit 1),
+      upgrade.ts (the reason), src/cli/mcp/mcp-execute-legislation.ts (nothing
+      on stdout, shell quoting), src/cli/flows/approve-prompt.ts (private
+      temporary folder). New: src/cli/tests/command-gaps.test.ts,
+      src/cli/tests/admission/broker-gaps.test.ts. Goldens
+      ledger-push.mission-pass and ledger-fetch.mission-pass (exit 1) with
+      ledger rows. ADR-0042 (what policy pull checks) and ADR-0064,
+      docs/CHANGELOG.md, docs/guides/org-control-plane.md and upgrade-5.md;
+      ARCH_BASELINE.json. Changed behaviour: the cases above. Not changed:
+      commands, flags, error codes, JSON shapes. Owner decisions (2026-12-23,
+      approved in chat): (1) seventh of nine missions after the review before
+      the tag v5.0.0; (2) gantry ledger verify, push and fetch exit 1 when they
+      fail; (3) ADR-0042 and the guide say what policy pull really checks (git
+      verify-commit), the signer is not compared with the bundle's own list;
+      expected signers in the pointer would be a later feature; (4) open, named
+      in ADR-0064: a stored architecture credential is not bound to a host,
+      Windows gates with double quotes, runtime exec into a closed pipe; (5)
+      GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for these nine missions;
+      it is never exported; (6) pull requests may merge without cage
+      (macos-latest). ADR stamp (2026-12-23, approved in chat): ADR-0026,
+      ADR-0043, ADR-0061 and ADR-0063 accept unchanged, ADR-0042 and ADR-0064
+      accept and amend. Baseline raise approved: git +2, plane +1, command +6
+      and lib +1 lines. No trace rows: the evidence is
+      .gitagent/runs/MSN-0505.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 17c096d8f997125828fcc3e511b601fa41dc5a6bb8c5f48b0bc8a55f6d2f53c8
+declared_paths:
+  - .gitagent/missions/MSN-0505.commands-broker.yaml
+  - .gitagent/out-of-scope/ADR-0042-org-policy-bundle.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0505.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/guides/org-control-plane.md
+  - docs/guides/upgrade-5.md
+  - packages/git/src/cli-platform.ts
+  - packages/git/src/proc-service.ts
+  - packages/missions/src/admission/broker.ts
+  - packages/missions/src/admission/dispatch.ts
+  - packages/missions/src/arch/external/architecture-fetch.ts
+  - packages/missions/src/runtime-exec.ts
+  - packages/plane/src/policy-fetch.ts
+  - packages/plane/src/policy-resolve.ts
+  - packages/verify/src/criticality.ts
+  - src/cli/commands/ledger.ts
+  - src/cli/commands/upgrade.ts
+  - src/cli/flows/approve-prompt.ts
+  - src/cli/mcp/mcp-execute-legislation.ts
+  - src/cli/tests/admission/broker-gaps.test.ts
+  - src/cli/tests/command-gaps.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/ledger-fetch.mission-pass.json
+  - test/conformance/golden/ledger-push.mission-pass.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0505.commands-broker.yaml
+    - .gitagent/out-of-scope/ADR-0042-org-policy-bundle.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0505.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/guides/org-control-plane.md
+    - docs/guides/upgrade-5.md
+    - packages/git/src/cli-platform.ts
+    - packages/git/src/proc-service.ts
+    - packages/missions/src/admission/broker.ts
+    - packages/missions/src/admission/dispatch.ts
+    - packages/missions/src/arch/external/architecture-fetch.ts
+    - packages/missions/src/runtime-exec.ts
+    - packages/plane/src/policy-fetch.ts
+    - packages/plane/src/policy-resolve.ts
+    - packages/verify/src/criticality.ts
+    - src/cli/commands/ledger.ts
+    - src/cli/commands/upgrade.ts
+    - src/cli/flows/approve-prompt.ts
+    - src/cli/mcp/mcp-execute-legislation.ts
+    - src/cli/tests/admission/broker-gaps.test.ts
+    - src/cli/tests/command-gaps.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/ledger-fetch.mission-pass.json
+    - test/conformance/golden/ledger-push.mission-pass.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: fb5eb732d6ba9d67cc95369db46f5b5788085c11028fd31c6160ed98766b96d9

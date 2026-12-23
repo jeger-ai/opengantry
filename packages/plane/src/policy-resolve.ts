@@ -118,6 +118,7 @@ export function parsePolicyPointerDocument(rel: string, parsed: unknown): Effect
   if (typeof rec.bundle_path !== "string" || typeof rec.pinned_commit !== "string" || typeof rec.bundle_sha256 !== "string") {
     return Effect.fail(drift(`${rel} missing bundle_path, pinned_commit, or bundle_sha256`));
   }
+  if (/^[\\/]|(?:^|[\\/])\.\.(?:[\\/]|$)/.test(rec.bundle_path)) return Effect.fail(drift(`${rel} bundle_path must stay inside the policy repository`));
   return Effect.succeed({
     schema_version: POLICY_POINTER_SCHEMA_VERSION,
     source: { kind: "git", url: source.url, ref: source.ref },

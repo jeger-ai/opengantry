@@ -10,7 +10,9 @@ import { runRecordDigest } from "#core/run-record.js";
 import { verifyLedgerChain } from "#plane/ledger-chain.js";
 import { parseMissionFile } from "#missions/mission/parser.js";
 import { resolveMissionArgEffect } from "../flows/mission-arg.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
 import { msnIdOrDefault } from "#core/mission-types.js";
+import { setExitCode } from "../output/cli-io.js";
 import { type CommandEffect, runCommandEffect } from "../output/command-boundary.js";
 
 export const runLedgerAppend = (opts: {
@@ -48,6 +50,7 @@ export const runLedgerVerify = (opts: { json?: boolean; requireSignatures?: bool
     Effect.gen(function* () {
       const { root } = yield* loadWorkspaceEffect();
       const report = yield* verifyLedgerChain(root, LEDGER_REF, { requireSignatures: opts.requireSignatures === true });
+      if (!report.ok) setExitCode(EXIT_CODE.FAILURE);
       return {
         json: report,
         human: [
@@ -88,6 +91,7 @@ export const runLedgerPush = (opts: { json?: boolean }): CommandEffect =>
     Effect.gen(function* () {
       const { root } = yield* loadWorkspaceEffect();
       const r = yield* gitRun(root, ["push", "origin", LEDGER_REF]);
+      if (!r.ok) setExitCode(EXIT_CODE.FAILURE);
       return {
         json: { status: r.ok ? "ok" : "error", stderr: r.stderr },
         human: r.ok ? `gantry ledger push: ${LEDGER_REF}` : `gantry ledger push: ${r.stderr}`,
@@ -101,6 +105,7 @@ export const runLedgerFetch = (opts: { json?: boolean }): CommandEffect =>
     Effect.gen(function* () {
       const { root } = yield* loadWorkspaceEffect();
       const r = yield* gitRun(root, ["fetch", "origin", `${LEDGER_REF}:${LEDGER_REF}`]);
+      if (!r.ok) setExitCode(EXIT_CODE.FAILURE);
       return {
         json: { status: r.ok ? "ok" : "error", stderr: r.stderr },
         human: r.ok ? `gantry ledger fetch: ${LEDGER_REF}` : `gantry ledger fetch: ${r.stderr}`,

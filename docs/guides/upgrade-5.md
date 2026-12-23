@@ -65,6 +65,8 @@ A key with `*` is a glob in 5; in 4.x every key was a path prefix.
 |-----|---|
 | `gantry cage npm test` | `gantry cage -- npm test`. The command always follows `--`, also for `gantry-cage` |
 | Exit 1 for a wrong command line | Exit 2 for an unknown command or option, a missing value or argument, and a wrong `--format`. Exit 1 still means that a check failed |
+| Exit 1 when `.gitagent/foreman/MANIFEST.yaml` is missing | Exit 2 with `GXT_MANIFEST_MISSING` |
+| Exit 0 from `gantry ledger verify`, `push` and `fetch` when they fail | Exit 1 |
 | `gantry -V` | `gantry --version` or `gantry -v` |
 | `gantry verify --json-out <file>` | `gantry verify --json > <file>` |
 | `gantry verify --require-interrogation` | `gantry verify --ci`, or `GANTRY_REQUIRE_INTERROGATION=1` |
@@ -75,10 +77,10 @@ A key with `*` is a glob in 5; in 4.x every key was a path prefix.
 Three changes in behaviour:
 
 - **An approval covers one pull request.** `gantry ci verify-missions` refuses a mission whose Planner commit is already on the base branch. If a mission spans several pull requests, the Planner commits its file again in each.
-- **Signals reach what gantry runs.** On SIGINT or SIGTERM, `gantry verify`, `gantry runtime exec` and `gantry npm ci` stop the command they started, then end by the signal. A command that ignores SIGTERM is killed after 3 seconds.
+- **Signals reach what gantry runs.** On SIGINT, SIGTERM or SIGHUP (a closed terminal), `gantry verify`, `gantry runtime exec` and `gantry npm ci` stop the command they started, then end by the signal. A command that ignores SIGTERM is killed after 3 seconds.
 - **The cage stops when it cannot read the manifest's directory.** In 4.x it ran without the manifest's forbidden zones.
 
-Output of `--json`, SARIF and JUnit, the `GXT_*` codes and the exit codes of checks stay the same. Schema error messages have new wording.
+Output of `--json`, SARIF and JUnit, the `GXT_*` codes and the other exit codes of checks stay the same. Schema error messages have new wording.
 
 ## Libraries
 

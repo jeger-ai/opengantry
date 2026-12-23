@@ -209,7 +209,7 @@ export class FsService extends Context.Service<
     /** A new symbolic link at `path` holding `target` (MSN-0469). */
     readonly makeSymlink: (target: string, path: string) => Effect.Effect<void, FsError>;
     /**
-     * The regular file at `path` held open for the scope (`noFollow`: O_NOFOLLOW | O_NONBLOCK, as the cage's pinned reads
+     * The regular file at `path` held open for the scope (O_NONBLOCK; `noFollow` adds O_NOFOLLOW, as the cage's pinned reads
      * open a leaf); anything but a regular file fails with FsFailed (MSN-0469).
      */
     readonly openRegularScoped: (path: string, options?: { readonly noFollow?: boolean }) => Effect.Effect<RegularFile, FsError, Scope.Scope>;

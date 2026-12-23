@@ -173,7 +173,7 @@ function classifierInput(run: CriticalityRun, verdict: CriticalityVerdict): Effe
 function classify(root: string, c: NonNullable<CriticalityRule["classifier"]>, input: string): Effect.Effect<NonNullable<CriticalityVerdict["classifier"]>, never, ProcService> {
   return Effect.gen(function* () {
     const proc = yield* ProcService;
-    const options = { cwd: root, input, timeout: c.timeoutSeconds * 1000, maxBuffer: 8 * 1024 * 1024, env: withoutGitRepoEnv() };
+    const options = { cwd: root, input, timeout: c.timeoutSeconds * 1000, maxBuffer: 8 * 1024 * 1024, env: withoutGitRepoEnv(), group: true };
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken classifier run is the unknown verdict with its reason, as in 4.x
     const r = yield* Effect.result(proc.run("sh", ["-c", c.run], options));
     if (r._tag === "Failure") {

@@ -21,7 +21,7 @@
  */
 import crypto from "node:crypto";
 import path from "node:path";
-import { Deferred, Effect, Schema, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Schema, Semaphore } from "effect";
 import type { FsService, ProcService } from "#git/services.js";
 import {
   admissionDigest,
@@ -159,7 +159,6 @@ export class AdmissionBroker {
   /** What the `dispatch-intent` record of each unknown attempt bound (`provenance.evidenceDigest`): a create's floor. */
   private readonly intentEvidence = new Map<string, string | null>();
   private readonly reconciling = new Set<string>();
-  /** Messages being handled, a dispatch's effect included: `drain` waits for them before the instance lock is released. */
   /** One handling message per entry, completed when its message is handled (`drain` waits for them). */
   private readonly inflight = new Set<Deferred.Deferred<void>>();
   /**
@@ -519,6 +518,7 @@ export class AdmissionBroker {
       return { kind: "final", response: reply("dispatch", { ok: false, decision, state: "not-dispatched", refusal: "journal_full", receipts: [], result: null, detail: "the admission journal is full or broken; no new dispatch" }) } as const;
     }
     const state = stateOfDecision(decision.decision);
+    const authority = this.authority; // a revocation while the decision is journaled voids this request (MSN-0505)
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a journal refusal is the broker's answer (denial budget, journal_full, journal_unavailable), as the catch was
     const appended = yield* Effect.result(this.journal.append(this.decisionReceipt(r, decision)));
     if (appended._tag === "Failure") {
@@ -535,7 +535,7 @@ export class AdmissionBroker {
       return { kind: "final", response: reply("dispatch", { ok: false, decision, state, refusal: decision.reasonCodes[0] ?? null, receipts: [record.recordDigest], result: null }) };
     }
     const now = this.clock().monoMs;
-    const issued = issuePermit({ request: r, decision, authority: this.authority, clockId: this.brokerId, nowMs: now, ledger: this.ledger });
+    const issued = issuePermit({ request: r, decision, authority, clockId: this.brokerId, nowMs: now, ledger: this.ledger });
     if (!issued.ok) return yield* this.lapse(r, decision, [record.recordDigest], issued.reason);
     this.ledger = issued.ledger;
     const pendingId = randomHex(16);
@@ -572,21 +572,27 @@ export class AdmissionBroker {
    * capability and consume the permit; check and hold the handles; journal the intent with fsync. Only then the effect.
    */
   dispatch(pendingId: string): Effect.Effect<BrokerResponse, never, ProcService | FsService> {
-    return Effect.gen({ self: this }, function* () {
+    // Only the reads and the effect can be interrupted: what a check holds is released, and the journal gets the outcome.
+    return Effect.uninterruptibleMask((restore) => Effect.gen({ self: this }, function* () {
       const p = this.pending.get(pendingId);
       if (p === undefined) return reply("dispatch", { ok: false, state: "not-dispatched", refusal: "permit_unknown", receipts: [], result: null });
       this.pending.delete(pendingId);
       const { request: r, decision, receipts } = p;
       // A host dispatch reads the token and the remote first, before the permit is consumed: a revocation, a policy change
       // or an expiry during those reads refuses below, and the reads change nothing.
-      const host = isHostRequest(r) && this.cfg.hostBrokers !== undefined ? yield* preflightHost(r, p.args, this.cfg.privateDir, this.cfg.hostBrokers) : null;
+      const host = isHostRequest(r) && this.cfg.hostBrokers !== undefined ? yield* restore(preflightHost(r, p.args, this.cfg.privateDir, this.cfg.hostBrokers)) : null;
       const begun = yield* this.lock.withPermits(1)(this.beginDispatch(r, decision, receipts, host, p));
       if (begun.kind === "final") return begun.response;
       const check = begun.check;
       const base = this.decisionReceipt(r, decision);
-      const outcome = yield* Effect.ensuring(check.run, check.release);
-      return yield* this.lock.withPermits(1)(this.finishDispatch(r, decision, receipts, base, check, outcome));
-    });
+      // A cancelled effect gets its outcome too: failed when it never began, unknown when it may have happened.
+      let began = false;
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the cause is passed on once the outcome is journaled
+      const ran = yield* Effect.exit(Effect.ensuring(restore(Effect.suspend(() => ((began = true), check.run))), check.release));
+      const cancelled = (): DispatchOutcome => ({ state: began ? "unknown" : "failed", ambiguity: began ? "lost-acknowledgement" : null, evidenceDigest: null, detail: began ? "cancelled while it ran" : "cancelled before it began", result: {} });
+      const response = yield* this.lock.withPermits(1)(this.finishDispatch(r, decision, receipts, base, check, Exit.isSuccess(ran) ? ran.value : cancelled()));
+      return Exit.isSuccess(ran) ? response : yield* Effect.failCause(ran.cause);
+    }));
   }
 
   /**
@@ -718,13 +724,12 @@ export class AdmissionBroker {
 
   /** One untrusted message from the socket. Anything that is not a known, well-formed message is refused. */
   handle(message: unknown): Effect.Effect<BrokerResponse, never, ProcService | FsService> {
-    if (this.closing) return Effect.succeed(reply("error", { ok: false, refusal: "authority_changed", detail: "broker is stopping" }));
-    const done = Deferred.makeUnsafe<void>();
-    this.inflight.add(done);
-    return Effect.ensuring(
-      this.handleMessage(message),
-      Effect.andThen(Deferred.succeed(done, undefined), Effect.sync(() => this.inflight.delete(done))),
-    );
+    return Effect.suspend(() => {
+      if (this.closing) return Effect.succeed(reply("error", { ok: false, refusal: "authority_changed", detail: "broker is stopping" }));
+      const done = Deferred.makeUnsafe<void>();
+      this.inflight.add(done);
+      return Effect.ensuring(this.handleMessage(message), Effect.andThen(Deferred.succeed(done, undefined), Effect.sync(() => this.inflight.delete(done))));
+    });
   }
 
   /**
