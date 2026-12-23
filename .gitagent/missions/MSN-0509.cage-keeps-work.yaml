@@ -111,6 +111,7 @@ declared_paths:
   - packages/cage/src/cage-scope-raw.ts
   - packages/cage/src/cage-scope.ts
   - packages/cage/src/cage-snapshot.ts
+  - packages/cage/src/cage-suggest.ts
   - packages/cage/src/cage-watch-decisions.ts
   - packages/cage/src/cage-watch-run.ts
   - packages/cage/src/cage-watch.ts
@@ -138,6 +139,7 @@ contract:
     - packages/cage/src/cage-scope-raw.ts
     - packages/cage/src/cage-scope.ts
     - packages/cage/src/cage-snapshot.ts
+    - packages/cage/src/cage-suggest.ts
     - packages/cage/src/cage-watch-decisions.ts
     - packages/cage/src/cage-watch-run.ts
     - packages/cage/src/cage-watch.ts
@@ -153,4 +155,4 @@ contract:
     - .github/workflows/
     - TARGET_ARCHITECTURE.yaml
   allow_dynamic_specifiers: true
-contract_sha256: 527f8b8d284223a0bd3f3ef2bb685cf4b9987bc475516f462e715850f85dad5d
+contract_sha256: 4ae38087959715d6c3cb1ea4a10e35b3036c1c50c35e816cca50fce256928ad3
