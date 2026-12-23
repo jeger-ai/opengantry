@@ -1,5 +1,3 @@
-// MSN-0469 (#400 S4.2b): the snapshot as Effects over FsService under the pinned paths of cage-write-path; the scope
-// tree is an Effect too since MSN-0471 (S4.3b). The sync names stay as bridges for the tests.
 import { Effect } from "effect";
 import crypto from "node:crypto";
 import path from "node:path";
@@ -42,6 +40,8 @@ export interface CageSnapshot {
   entries: Map<string, CageEntry>;
   /** The scope tree the out-of-scope entries came from; null without a scope. */
   scopeTree: string | null;
+  /** Protected files and folders that were there but could not be read: what shows up there later is not new. */
+  unreadable: string[];
 }
 
 export interface CageSnapshotOptions {
@@ -73,6 +73,7 @@ interface CaptureContext {
   opts: CageSnapshotOptions;
   budget: number;
   entries: Map<string, CageEntry>;
+  unreadable: string[];
   /** Files and bytes in the protected set, counted against `opts.limits`. */
   scanned: { files: number; bytes: number; over: boolean; seen: Set<string> };
   /**
@@ -98,6 +99,9 @@ function countScan(abs: string, st: FileInfo, ctx: CaptureContext): boolean {
 }
 
 type Snap<A> = Effect.Effect<A, FsError, FsService>;
+
+/** A failed read leaves `abs` out of the snapshot; unless it is simply gone, the snapshot remembers that. */
+const missed = (ctx: CaptureContext, abs: string) => (e: FsError): Effect.Effect<void> => Effect.sync(() => void (e._tag !== "NotFound" && ctx.unreadable.push(abs)));
 
 /** What is at `abs` (not followed) and a symlink's target, under the pinned parent; null when nothing is there. */
 function lstatPinned(abs: string): Snap<{ info: FileInfo; target: string | null } | null> {
@@ -164,23 +168,23 @@ function captureEntry(abs: string, ctx: CaptureContext, outsideRoot: CagePathRul
   if (!resolved) return Effect.void;
   return readEntry(abs, rel, resolved, ctx).pipe(
     Effect.map((entry) => void (entry && ctx.entries.set(abs, entry))),
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: vanished or unreadable between listing and reading is not part of this snapshot, as the catch was
-    Effect.catch(() => Effect.void),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: vanished is not part of this snapshot; unreadable is remembered, so it is never taken for a new file
+    Effect.catch(missed(ctx, abs)),
   );
 }
 
 /** Visit files and symlinks under `absDir` without following directory symlinks. */
-function walkTree(absDir: string, skipDirs: ReadonlySet<string> | null, visit: (abs: string) => Effect.Effect<void, never, FsService>): Effect.Effect<void, never, FsService> {
+function walkTree(ctx: CaptureContext, absDir: string, skipDirs: ReadonlySet<string> | null, visit: (abs: string) => Effect.Effect<void, never, FsService>): Effect.Effect<void, never, FsService> {
   return Effect.gen(function* () {
     const fsys = yield* FsService;
     const entries = yield* Effect.scoped(Effect.flatMap(pinnedCageDirectory(absDir, false), (pinned) => fsys.readDirectoryEntries(pinned))).pipe(
-      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a directory that cannot be listed adds nothing, as the catch was
-      Effect.catch(() => Effect.succeed([])),
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a directory that cannot be listed adds nothing and is remembered as unreadable
+      Effect.catch((e) => Effect.as(missed(ctx, absDir)(e), [])),
     );
     for (const d of entries) {
       const child = path.join(absDir, d.name);
       if (d.kind === "directory") {
-        if (!skipDirs?.has(d.name)) yield* walkTree(child, skipDirs, visit);
+        if (!skipDirs?.has(d.name)) yield* walkTree(ctx, child, skipDirs, visit);
         continue;
       }
       if (d.kind === "file" || d.kind === "symlink") yield* visit(child);
@@ -190,11 +194,11 @@ function walkTree(absDir: string, skipDirs: ReadonlySet<string> | null, visit: (
 
 function captureTarget(abs: string, rule: CageRuleId, mode: CageRuleMode, ctx: CaptureContext): Effect.Effect<void, never, FsService> {
   return Effect.gen(function* () {
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a target that cannot be read is not captured, as the catch was
-    const st = yield* Effect.catch(lstatPinned(abs), () => Effect.succeed(null));
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a target that cannot be read is not captured, and is remembered as unreadable
+    const st = yield* Effect.catch(lstatPinned(abs), (e) => Effect.as(missed(ctx, abs)(e), null));
     if (!st) return;
     const outsideRoot: CagePathRule = { rule, source: cageRuleSource(rule), mode, overridden: false };
-    if (st.info.kind === "directory") return yield* walkTree(abs, null, (child) => captureEntry(child, ctx, outsideRoot));
+    if (st.info.kind === "directory") return yield* walkTree(ctx, abs, null, (child) => captureEntry(child, ctx, outsideRoot));
     yield* captureEntry(abs, ctx, outsideRoot);
   });
 }
@@ -290,13 +294,14 @@ export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions
       opts,
       budget: opts.maxTotalBytes,
       entries: new Map(),
+      unreadable: [],
       scanned: { files: 0, bytes: 0, over: false, seen: new Set() },
       caps: { tooLarge: [], wantedBytes: 0 },
     };
     for (const target of plan.targets) yield* captureTarget(target.abs, target.rule, target.mode, ctx);
     // Areas decide out-of-scope files below (blob ids, no bytes); the scan only captures what a rule covers.
     const rulesOnly = { ...plan.law, areas: [] };
-    yield* walkTree(plan.root, CAGE_SCAN_SKIP_DIRS, (abs) => captureScanned(abs, ctx, rulesOnly));
+    yield* walkTree(ctx, plan.root, CAGE_SCAN_SKIP_DIRS, (abs) => captureScanned(abs, ctx, rulesOnly));
     if (ctx.scanned.over) return yield* Effect.fail(limitsError(ctx));
     if (ctx.opts.keepBytes) {
       if (ctx.caps.tooLarge.length > 0) return yield* Effect.fail(fileTooLargeError(ctx));
@@ -304,7 +309,7 @@ export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions
     }
     // Last, so rule-held paths keep their in-memory entry; the scope covers everything else git would track.
     const scopeTree = plan.scope ? yield* captureScope(plan, opts, ctx.entries) : null;
-    return { entries: ctx.entries, scopeTree };
+    return { entries: ctx.entries, scopeTree, unreadable: ctx.unreadable };
   });
 }
 
@@ -351,12 +356,14 @@ export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapsho
       else if (b && a && entryChanged(b, a)) kind = "modified";
       if (!kind) continue;
       const ref = (b ?? a)!;
+      // The cage removes only what it knows to be new: a file the baseline could not read is reported and left alone.
+      const known = kind !== "added" || !before.unreadable.some((u) => abs === u || abs.startsWith(u + path.sep));
       changes.push({
         abs,
         rel: ref.rel,
         kind,
         rule: ref.rule,
-        mode: ref.mode,
+        mode: known ? ref.mode : "report",
         overridden: ref.overridden,
         before: yield* hydrate(b, "before"),
         after: yield* hydrate(a, "after"),
@@ -366,4 +373,3 @@ export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapsho
   });
 }
 
-// The sync forms stay for the tests.

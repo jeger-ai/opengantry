@@ -1,0 +1,168 @@
+/**
+ * MSN-0500 (review before 5.0.0): the cage never deletes or overwrites a file of the user's. It removes a file only when
+ * it knows the file is new, a session that never started leaves nothing behind, and a journal cannot name any path it likes.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { runTest } from "#core/testing/run-test.js";
+import { CagePlatformLive, PlatformLive } from "#git/platform.js";
+import { gitChildEnv } from "#git/git-env.js";
+import { recoverCageJournalEffect, resolveCageJournalDirEffect } from "#cage/cage-journal.js";
+import { startCageWatch } from "#cage/cage-watch.js";
+import { buildCagePlanEffect } from "#cage/cage-rules.js";
+import { takeCageSnapshotEffect } from "#cage/cage-snapshot.js";
+import { FsFailed } from "#git/services.js";
+import { Effect } from "effect";
+import { getRepoRoot } from "./test-git.js";
+
+const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
+const POSIX_ONLY = { skip: process.platform === "win32" };
+const NOT_ROOT = { skip: process.platform === "win32" || process.getuid?.() === 0 };
+const SNAP = { keepBytes: true, maxFileBytes: 5 * 1024 * 1024, maxTotalBytes: 64 * 1024 * 1024 };
+
+function repo(prefix: string, files: Record<string, string>): string {
+  const dest = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  spawnSync("git", ["init", "-q"], { cwd: dest, env: gitChildEnv() });
+  for (const [rel, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dest, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dest, rel), body);
+  }
+  return dest;
+}
+const read = (dest: string, rel: string): string => fs.readFileSync(path.join(dest, rel), "utf8");
+const cage = (dest: string, args: string[], extra: NodeJS.ProcessEnv = {}) =>
+  spawnSync(process.execPath, [CLI, "cage", "--no-watch", ...args], { cwd: dest, encoding: "utf8", env: gitChildEnv(extra) });
+
+/** A session cage killed with SIGKILL while its command runs; its journal is left behind. */
+async function killedSession(dest: string): Promise<string> {
+  const dir = await runTest(resolveCageJournalDirEffect(dest), PlatformLive);
+  const child = spawn(process.execPath, [CLI, "cage", "--no-watch", "--", process.execPath, "-e", "require('fs').writeFileSync('started',''); setInterval(() => {}, 1000)"], { cwd: dest, env: gitChildEnv(), stdio: "ignore" });
+  const gone = new Promise((resolve) => child.once("exit", resolve));
+  for (let i = 0; i < 400 && !(fs.existsSync(path.join(dest, "started")) && read(dir, "pids.json").includes('"pid"')); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(fs.existsSync(path.join(dest, "started")), "the session's command runs");
+  child.kill("SIGKILL");
+  await gone;
+  return dir;
+}
+
+/** Rewrite the journal's manifest and its hash, as another version (or an attacker who may write there) would. */
+function rewrite(dir: string, change: (m: Record<string, unknown>) => void): void {
+  const file = path.join(dir, "journal.json");
+  const m = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
+  change(m);
+  const body = JSON.stringify(m);
+  fs.writeFileSync(file, body);
+  fs.writeFileSync(path.join(dir, "journal.sha256"), `${crypto.createHash("sha256").update(body).digest("hex")}\n`);
+}
+
+test("recovery: files a 4.x session never covered survive the first run of 5, and what it covered is restored", POSIX_ONLY, async () => {
+  const dest = repo("og-recover-4x-", { ".github/workflows/ci.yml": "on: push\n", "pyproject.toml": "a = 1\n", "web/vitest.config.ts": "export {}\n" });
+  const dir = await killedSession(dest);
+  // 4.x knew no runner_config rule and recorded neither its rules nor its targets.
+  rewrite(dir, (m) => {
+    delete m.law;
+    delete m.targets;
+    delete m.unreadable;
+    m.entries = (m.entries as { rule: string }[]).filter((e) => e.rule !== "runner_config");
+  });
+  fs.writeFileSync(path.join(dest, "pyproject.toml"), "a = 1\nb = 2 # uncommitted\n");
+  fs.writeFileSync(path.join(dest, ".github/workflows/ci.yml"), "on: evil\n");
+  const r = cage(dest, ["--", process.execPath, "-e", ""]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(read(dest, "pyproject.toml"), "a = 1\nb = 2 # uncommitted\n");
+  assert.equal(read(dest, "web/vitest.config.ts"), "export {}\n");
+  assert.equal(read(dest, ".github/workflows/ci.yml"), "on: push\n", "a covered change is still undone");
+});
+
+test("recovery: a hooks path set after the kill keeps its files; a workflow added under the recorded rules goes", POSIX_ONLY, async () => {
+  const dest = repo("og-recover-husky-", { ".github/workflows/ci.yml": "on: push\n" });
+  const dir = await killedSession(dest);
+  fs.mkdirSync(path.join(dest, ".husky"));
+  fs.writeFileSync(path.join(dest, ".husky", "pre-commit"), "npm test\n");
+  fs.writeFileSync(path.join(dest, ".github/workflows/new.yml"), "on: push\n");
+  spawnSync("git", ["config", "core.hooksPath", ".husky"], { cwd: dest, env: gitChildEnv() });
+  // .git/config is covered, so recovery puts it back; read the new hooks path into today's plan first, as a changed baseline would.
+  rewrite(dir, (m) => void (m.entries = (m.entries as { rel: string }[]).map((e) => (e.rel === ".git/config" ? null : e)).filter(Boolean)));
+  rewrite(dir, (m) => void (m.unreadable = [path.join(dest, ".git", "config")]));
+  const recovery = await runTest(recoverCageJournalEffect(dest, dir, SNAP), PlatformLive);
+  const outcome = Object.fromEntries(recovery!.restored.map((c) => [c.rel, c.outcome]));
+  assert.equal(outcome[".github/workflows/new.yml"], "removed");
+  assert.equal(outcome[".husky/pre-commit"], "kept");
+  assert.equal(read(dest, ".husky/pre-commit"), "npm test\n");
+});
+
+test("session: a protected file or folder that could not be read at the start is reported, never removed", NOT_ROOT, () => {
+  const dest = repo("og-unreadable-", { ".env": "TOKEN=mine\n", "conf/.env.local": "TOKEN=too\n" });
+  fs.chmodSync(path.join(dest, ".env"), 0o000);
+  fs.chmodSync(path.join(dest, "conf"), 0o000);
+  const r = cage(dest, ["--json", "--", "sh", "-c", "chmod 600 .env; chmod 755 conf"]);
+  assert.equal(read(dest, ".env"), "TOKEN=mine\n");
+  assert.equal(read(dest, "conf/.env.local"), "TOKEN=too\n");
+  const report = JSON.parse(r.stdout) as { changes: { path: string; outcome: string }[] };
+  assert.deepEqual(report.changes.map((c) => [c.path, c.outcome]), [[".env", "kept"], ["conf/.env.local", "kept"]]);
+  const control = cage(dest, ["--json", "--", "sh", "-c", "echo x > conf/.env.new"]);
+  assert.deepEqual((JSON.parse(control.stdout) as typeof report).changes.map((c) => [c.path, c.outcome]), [["conf/.env.new", "removed"]], "a file that is new is still removed");
+});
+
+test("session: one that fails before its command runs leaves no journal, so later edits stay", POSIX_ONLY, async () => {
+  const dest = repo("og-nostart-", { ".env": "TOKEN=old\n" });
+  const failed = cage(dest, ["--", "sh", "-c", "touch ran"], { TMPDIR: path.join(dest, "no-such-dir") });
+  assert.notEqual(failed.status, 0);
+  assert.equal(fs.existsSync(path.join(dest, "ran")), false);
+  assert.equal(fs.existsSync(await runTest(resolveCageJournalDirEffect(dest), PlatformLive)), false, "no journal");
+  fs.writeFileSync(path.join(dest, ".env"), "TOKEN=later\n");
+  assert.equal(cage(dest, ["--", process.execPath, "-e", ""]).status, 0);
+  assert.equal(read(dest, ".env"), "TOKEN=later\n");
+});
+
+test("recovery: a forged journal writes nowhere outside the root, and another user's journal is not read", POSIX_ONLY, async (t) => {
+  const dest = repo("og-forged-", { ".env": "TOKEN=x\n" });
+  const victim = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "og-victim-")), "bashrc");
+  fs.writeFileSync(victim, "mine\n");
+  const dir = await killedSession(dest);
+  const intact = fs.readFileSync(path.join(dir, "journal.json"), "utf8");
+  const refused = { gxtCode: "GXT_CAGE_JOURNAL_CORRUPT" };
+  for (const forge of [{ abs: victim }, { abs: victim, rel: path.relative(dest, victim) }]) {
+    rewrite(dir, (m) => void Object.assign(m, JSON.parse(intact)));
+    rewrite(dir, (m) => void Object.assign((m.entries as { rel: string }[]).find((e) => e.rel === ".env")!, forge));
+    await assert.rejects(runTest(recoverCageJournalEffect(dest, dir, SNAP), PlatformLive), refused);
+    assert.equal(fs.readFileSync(victim, "utf8"), "mine\n");
+  }
+  rewrite(dir, (m) => void Object.assign(m, JSON.parse(intact)));
+  const uid = process.getuid!();
+  const mocked = t.mock.method(process as { getuid: () => number }, "getuid", () => uid + 1);
+  await assert.rejects(runTest(recoverCageJournalEffect(dest, dir, SNAP), PlatformLive), refused);
+  mocked.mock.restore();
+  assert.ok(await runTest(recoverCageJournalEffect(dest, dir, SNAP), PlatformLive), "the untouched journal recovers");
+});
+
+test("watch: a session log that cannot be written stops neither the restores, nor the count, nor the halt", { ...POSIX_ONLY, timeout: 30_000 }, async (t) => {
+  const names = Array.from({ length: 12 }, (_, i) => `.env.${String(i)}`);
+  const dest = repo("og-logfull-", Object.fromEntries(names.map((n) => [n, "old\n"])));
+  const stderr = t.mock.method(process.stderr, "write", () => true);
+  const halts: string[] = [];
+  const summary = await runTest(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const plan = yield* buildCagePlanEffect(dest);
+        const baseline = yield* takeCageSnapshotEffect(plan, SNAP);
+        const log = { path: "/dev/full", append: () => Effect.fail(new FsFailed({ path: "/dev/full", message: "ENOSPC: no space left on device" })) };
+        const watcher = yield* startCageWatch({ plan, baseline, snapshotOptions: SNAP, intervalMs: 20, log, contestLimit: 1, onHalt: (h) => void halts.push(h.path), bell: () => {} });
+        for (const n of names) fs.writeFileSync(path.join(dest, n), "evil\n");
+        while (names.some((n) => read(dest, n) !== "old\n")) yield* Effect.promise(() => new Promise((r) => setTimeout(r, 10)));
+        fs.writeFileSync(path.join(dest, names[0]!), "again\n");
+        while (halts.length === 0) yield* Effect.promise(() => new Promise((r) => setTimeout(r, 10)));
+        return yield* watcher.stop;
+      }),
+    ),
+    CagePlatformLive,
+  );
+  assert.equal(summary.restored.size, 12, "every restored file is counted");
+  assert.deepEqual(halts, [names[0]]);
+  assert.ok(stderr.mock.calls.some((c) => String(c.arguments[0]).includes("cannot write the session log (ENOSPC")), "stderr says so");
+});

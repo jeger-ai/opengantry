@@ -231,7 +231,7 @@ test("cage watch runner: refuses without a terminal and while another cage sessi
   await assert.rejects(runTest(runCageWatchEffect({ cwd: root, input: notTty }), CagePlatformLive), (e: Error & { gxtCode?: string; exitCode?: number }) => e.gxtCode === "GXT_CAGE_WATCH_NO_TTY" && e.exitCode === 2);
 
   const plan = await runTest(buildCagePlanEffect(root), PlatformLive);
-  const live = await runTest(writeCageJournalEffect(await runTest(resolveCageJournalDirEffect(root), PlatformLive), root, await runTest(takeCageSnapshotEffect(plan, SNAP), PlatformLive), []), PlatformLive);
+  const live = await runTest(writeCageJournalEffect(await runTest(resolveCageJournalDirEffect(root), PlatformLive), root, await runTest(takeCageSnapshotEffect(plan, SNAP), PlatformLive), plan), PlatformLive);
   try {
     await assert.rejects(runTest(runCageWatchEffect({ cwd: root, input: new FakeTty(), notify: false }), CagePlatformLive), (e: Error & { gxtCode?: string }) => e.gxtCode === "GXT_CAGE_SESSION_ACTIVE");
   } finally {

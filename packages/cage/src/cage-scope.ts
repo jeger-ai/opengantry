@@ -1,5 +1,3 @@
-// MSN-0471 (#400 S4.3b): the scope's git runs through GitService, the trusted host's git through ProcService, and the
-// temporary index is a scoped directory. The trusted raw scan (cage-scope-raw) stays on node:fs (owner decision).
 import { Effect, type Scope } from "effect";
 import path from "node:path";
 import { GXT_ERROR, type GxtErrorCode } from "#core/error-codes.js";

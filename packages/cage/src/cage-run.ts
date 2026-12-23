@@ -1,4 +1,4 @@
-import { Effect, type Scope } from "effect";
+import { Effect, Exit, type Scope } from "effect";
 import type { Refusal } from "#core/refusal.js";
 import { type FsError, type FsService, GitService, type ProcService } from "#git/services.js";
 import { hostCageLock, trustedCageGit } from "./cage-host-git.js";
@@ -188,6 +188,7 @@ function runSession(
   plan: CagePlan,
   before: CageSnapshot,
   journal: CageJournal,
+  onSpawn: () => void,
 ): Effect.Effect<CageSessionResult, FsError, CageScopeIo | Scope.Scope> {
   return Effect.gen(function* () {
     const log = s.watch || s.pushGuard ? yield* openCageSessionLogEffect() : null;
@@ -205,6 +206,7 @@ function runSession(
     });
     // The session marker lets setup-only commands (cage suggest) refuse to run inside the cage.
     const graceMs = opts.haltGraceMs ?? CAGE_DEFAULT_HALT_GRACE_MS;
+    onSpawn();
     const child = yield* startCaged(opts.command, s.cwd, { ...guard?.env, [CAGE_SESSION_ENV]: "1" }, { graceMs, interactive: opts.interactive });
     // Journal the command and its descendants so a kill -9 on the wrapper can be cleaned up next time.
     yield* journal.refreshPids(child.pid);
@@ -261,7 +263,7 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
     const scopeIndex = plan.scope ? yield* cageScopeIndex(s.root) : undefined;
     const snap = { ...s.snap, scopeIndex };
     const before = yield* takeCageSnapshotEffect(plan, { ...snap, limits });
-    const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan.overrides, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+    const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
     // Everything the session had to restore is restored: the journal has served its purpose. A trusted host keeps it
     // when a required restore failed, for recovery.
     const settle = (live: CageWatchSummary | null) =>
@@ -273,7 +275,12 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
         yield* journal.dispose;
         return changes;
       });
-    const session = yield* Effect.scoped(runSession(opts, { ...s, snap }, plan, before, journal)).pipe(
+    let spawned = false;
+    const session = yield* Effect.scoped(runSession(opts, { ...s, snap }, plan, before, journal, () => void (spawned = true))).pipe(
+      // The setup failed before the command ran, so nothing was changed: drop the journal rather than have a later run
+      // restore this baseline over edits made since.
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the setup failure itself still fails the run; only the journal removal is best effort
+      Effect.onExit((exit) => (Exit.isFailure(exit) && !spawned ? Effect.ignore(journal.dispose) : Effect.void)),
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an interrupted session restores as a trapped signal does; a failed restore keeps the journal for recovery
       Effect.onInterrupt(() => Effect.ignore(settle(null))),
     );

@@ -1,5 +1,3 @@
-// MSN-0467 (#400 S4.1, A4.1): the caged command, the ps listing and the Windows taskkill run through ProcService; the
-// command lives in a Scope that also holds the signal traps.
 import { Effect, type Scope } from "effect";
 import os from "node:os";
 import { ProcBroken, ProcService, type ProcHandle } from "#git/services.js";

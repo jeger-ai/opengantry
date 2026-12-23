@@ -1,6 +1,3 @@
-// MSN-0468 (#400 S4.2a): the journal on Effect: its files through FsService, the ps listings through ProcService, the
-// git dir through GitService, started_at from Clock. The sync names stay as bridges for the tests; recovery yields
-// the plan as an Effect (MSN-0473).
 import { Clock, Effect } from "effect";
 import crypto from "node:crypto";
 import os from "node:os";
@@ -9,15 +6,17 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { FsService, GitService, ProcService, type FsError } from "#git/services.js";
 import { trustedCageGit } from "./cage-host-git.js";
+import { judgePath, type PathLaw } from "#core/path-law.js";
 import { errorMessage } from "#core/user-error.js";
 import { resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect, type CageResolvedChange } from "./cage-revert.js";
 import { pinnedCageParent } from "./cage-write-path.js";
-import { buildCagePlanEffect } from "./cage-rules.js";
+import { buildCagePlanEffect, type CagePlan } from "./cage-rules.js";
 import { listCageScopeTree } from "./cage-scope.js";
 import {
   addCageScopeEntries,
   diffCageSnapshotsEffect,
   takeCageSnapshotEffect,
+  type CageChange,
   type CageEntry,
   type CageSnapshot,
   type CageSnapshotOptions,
@@ -77,6 +76,10 @@ interface JournalManifest {
   scope_tree?: string;
   /** Paths present at startup whose deletion the operator accepted. */
   scope_deleted?: string[];
+  /** The session's rules and targets: recovery removes a new file only where they covered it. Absent before 5.0. */
+  law?: PathLaw;
+  targets?: string[];
+  unreadable?: string[];
   entries: JournalEntry[];
 }
 
@@ -258,7 +261,7 @@ export function writeCageJournalEffect(
   dir: string,
   root: string,
   baseline: CageSnapshot,
-  overrides: readonly string[],
+  plan: CagePlan,
   opts: { lockDeps?: boolean; allowOnly?: readonly string[] } = {},
 ): Effect.Effect<CageJournal, FsError, FsService | ProcService> {
   return Effect.gen(function* () {
@@ -272,7 +275,10 @@ export function writeCageJournalEffect(
       root: path.resolve(root),
       wrapper: wrapper!,
       started_at: new Date(yield* Clock.currentTimeMillis).toISOString(),
-      overrides: [...overrides],
+      overrides: [...plan.overrides],
+      law: plan.law,
+      targets: plan.targets.map((t) => t.abs),
+      unreadable: baseline.unreadable,
       lock_deps: opts.lockDeps === true,
       ...(opts.allowOnly && opts.allowOnly.length > 0 ? { allow_only: [...opts.allowOnly] } : {}),
       ...(baseline.scopeTree ? { scope_tree: baseline.scopeTree } : {}),
@@ -331,6 +337,8 @@ function loadBaseline(dir: string, m: JournalManifest): Effect.Effect<CageSnapsh
   return Effect.gen(function* () {
     const entries = new Map<string, CageEntry>();
     for (const e of m.entries) {
+      // The hash proves no tampering, only that the files belong together: a forged entry must not name any path it likes.
+      if (e.abs !== path.resolve(m.root, e.rel) || (e.rel.startsWith("../") && e.rule !== "git_control")) return yield* Effect.fail(corrupt(dir, `entry ${e.rel} points outside this root`));
       let bytes: Buffer | null = null;
       if (e.blob) {
         const stored = yield* bytesIfPresent(path.join(dir, BLOBS_DIR, e.sha256));
@@ -341,7 +349,7 @@ function loadBaseline(dir: string, m: JournalManifest): Effect.Effect<CageSnapsh
       const { blob: _blob, git_oid: oid, ...rest } = e;
       entries.set(e.abs, { ...rest, bytes, ...(oid ? { git: { root: m.root, oid } } : {}) });
     }
-    return { entries, scopeTree: m.scope_tree ?? null };
+    return { entries, scopeTree: m.scope_tree ?? null, unreadable: m.unreadable ?? [] };
   });
 }
 
@@ -395,6 +403,9 @@ function restoreJournalConfig(root: string, dir: string, baseline: CageSnapshot)
  */
 export function recoverCageJournalEffect(root: string, dir: string, snap: CageSnapshotOptions): Journaled<CageRecovery | null> {
   return Effect.gen(function* () {
+    // Outside git the folder lies in the shared temp dir under a predictable name: another user may have made it.
+    const owner = (yield* (yield* FsService).info(dir))?.uid ?? -1;
+    if (owner !== -1 && process.getuid && owner !== process.getuid()) return yield* Effect.fail(corrupt(dir, "it belongs to another user"));
     const m = yield* readManifest(dir, root);
     if (!m) return null;
     if (yield* isTrackedAlive(m.wrapper)) {
@@ -411,7 +422,12 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
     if (m.scope_tree && plan.scope) addCageScopeEntries(plan, baseline.entries, yield* listCageScopeTree(root, m.scope_tree));
     for (const rel of m.scope_deleted ?? []) baseline.entries.delete(path.join(root, rel));
     const current = yield* takeCageSnapshotEffect(plan, { ...snap, keepBytes: false, scopeBaselineTree: m.scope_tree });
-    const restored = yield* resolveCageChangesEffect(yield* diffCageSnapshotsEffect(baseline, current), { reportOnly: false });
+    // Today's plan may cover more than the session's did (a new built-in rule, zone or hooks path): such a file has no
+    // baseline entry but is not new, so it stays (MSN-0500). A journal of 4.x names no rules: nothing is removed.
+    const covered = (c: CageChange): boolean =>
+      c.rel.startsWith("../") ? (m.targets ?? []).some((t) => c.abs === t || c.abs.startsWith(t + path.sep)) : m.law !== undefined && judgePath(m.law, c.rel) !== null;
+    const changes = (yield* diffCageSnapshotsEffect(baseline, current)).map((c) => (c.kind === "added" && !covered(c) ? { ...c, mode: "report" as const } : c));
+    const restored = yield* resolveCageChangesEffect(changes, { reportOnly: false });
     const failed = restored.filter((change) => change.outcome === "revert_failed" || change.outcome === "detect_only");
     if (failed.length) return yield* Effect.fail(recoveryFailed(dir, failed.map((change) => `${change.rel}: ${change.errorCode ?? change.outcome}`).join(", ")));
     yield* (yield* FsService).remove(dir, { recursive: true });

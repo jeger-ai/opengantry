@@ -7,6 +7,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import type { GitService } from "#git/services.js";
 import { GANTRY_STATE_HOME_REL, SECRET_ANYWHERE_PATTERNS, SECRET_HOME_PATTERNS } from "#core/secret-paths.js";
+import { CAGE_JOURNAL_DIR } from "./cage-journal.js";
 import { CAGE_CONFIG_FILE, normalizeCageRelPath, type CageProtectEntry } from "./cage-config.js";
 import { CAGE_SCAN_SKIP_DIRS, buildCagePlanEffect, cageGit, classifyCagePath, type CagePlan, type CagePlanIo } from "./cage-rules.js";
 
@@ -257,8 +258,7 @@ function linkedGitDirJournal(givenRoot: string): Effect.Effect<[string, string][
     const gitDir = physicalPath(r.stdout.trim());
     const rel = path.relative(physicalPath(givenRoot), gitDir);
     if (rel === ".git") return [];
-    const abs = path.join(gitDir, ADMISSION_GIT_REL).split(path.sep).join("/");
-    return [[`/${abs}`, abs]];
+    return [ADMISSION_GIT_REL, CAGE_JOURNAL_DIR].map((dir) => path.join(gitDir, dir).split(path.sep).join("/")).map((abs) => [`/${abs}`, abs]);
   });
 }
 
@@ -277,7 +277,7 @@ export function cageAgentPolicyEffect(givenRoot: string, agent: string | undefin
     if (bad !== undefined) return yield* Effect.fail(invalid(`contract forbidden path ${JSON.stringify(bad)} is not root-relative`));
     const rules = (yield* buildCagePlanEffect(givenRoot)).law.rules.filter((r) => r.effect === "deny").flatMap((r) => r.patterns);
     // Git control as a main checkout lays it out; a linked worktree's git dir is outside the project, where the sandbox denies writes.
-    const write = [...rules, ...forbiddenPaths.map((p) => normalizeCageRelPath(p)!), ".git/config", ".git/hooks", `.git/${ADMISSION_GIT_REL}`];
+    const write = [...rules, ...forbiddenPaths.map((p) => normalizeCageRelPath(p)!), ".git/config", ".git/hooks", `.git/${ADMISSION_GIT_REL}`, `.git/${CAGE_JOURNAL_DIR}`];
     const sorted = (xs: string[]): string[] => [...new Set(xs)].sort(byCodePoint);
     // The per-user state dir holds the draft-token key and replay ledger (MSN-0381): no read, no write from the sandbox.
     // The admission journal (ADR-0063 slice 3) is broker state as well: no read, no write, in a main or a linked worktree.

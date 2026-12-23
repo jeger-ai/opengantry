@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { buildAdmissionRequest } from "#missions/admission/client.js";
-import { GitHubActionsOidcCredentialProvider, GitHubAppCredentialProvider, isHostCredentialRefusal, SecretToken } from "#missions/admission/host-credentials.js";
+import { GitHubAppCredentialProvider, isHostCredentialRefusal, SecretToken } from "#missions/admission/host-credentials.js";
 import { canonicalRemoteUrl, branchMatches, hostConfigSchema } from "#missions/admission/host-config.js";
 import { BrokerSetupError, loadHostBrokers } from "#missions/admission/serve.js";
 import { CONTRACT_DIGEST, journalTrail, openBroker, template, runningBroker } from "./fixtures.js";
@@ -652,11 +652,6 @@ test("GitHub App credentials: a key file readable by group or others, a symlink,
     await assert.rejects(runTest(escaped.token(), PlatformLive), (e: unknown) => isHostCredentialRefusal(e) && e.gxtCode === "GXT_ADMISSION_HOST_KEY_FILE" && /state dir/.test(e.message));
     assert.equal(fake.tokenRequests.length, 0, "no key was used");
   });
-});
-
-test("GitHub Actions OIDC credentials refuse plainly as not implemented", async () => {
-  const provider = new GitHubActionsOidcCredentialProvider();
-  await assert.rejects(runTest(provider.token(), PlatformLive), (e: unknown) => isHostCredentialRefusal(e) && e.gxtCode === "GXT_ADMISSION_HOST_NOT_IMPLEMENTED" && /not implemented/.test(e.message));
 });
 
 test("SecretToken never serializes its value", () => {

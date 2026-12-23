@@ -1,5 +1,3 @@
-// MSN-0469 (#400 S4.2b): restores as Effects over FsService under the pinned parent (cage-write-path). The sync bridge
-// went with its last caller (MSN-0471, S4.3b).
 import { Effect } from "effect";
 import path from "node:path";
 import { errorMessage } from "#core/user-error.js";

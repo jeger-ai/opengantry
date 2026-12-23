@@ -1,5 +1,3 @@
-// MSN-0467 (#400 S4.1, A4.1): the reviewed-config read and the host lock run git and flock through ProcService; the
-// host state itself is still read synchronously by trustedCageGit (owner decision: it ports with its callers).
 import { Effect, type Scope } from "effect";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
