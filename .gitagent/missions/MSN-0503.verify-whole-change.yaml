@@ -1,0 +1,206 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0503]. Executor must not run until the [MSN-0503] legislation commit + pin.
+#
+# Legislated intent: verify.yaml sees the whole change (issue 400, before the 5.0.0 tag, mission 5 of 9): no hidden
+# lines, literal paths, tests and imports compared with the merge base, every form of an import, more forms of a
+# skipped test, failed tests in a test gate, and byte order marks as in 4.x.
+#
+# Owner request (2026-12-23). No trace rows: the evidence is .gitagent/runs/MSN-0503.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0503
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Decision 2: the counts are compared with the
+      merge base, and more forms of a skipped test are markers."
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The export formats and rule ids stay.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/guides/verify-contract.md,
+      docs/reference/factory-acceptance.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0503.verify-whole-change.yaml,
+      .gitagent/out-of-scope/ADR-0058-test-integrity.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/out-of-scope/ADR-0065-test-evidence.md,
+      .gitagent/runs/MSN-0503.json, packages/core/src/import-scanner.ts,
+      packages/core/src/law.ts, packages/core/src/specifier.ts,
+      packages/git/src/fs-service.ts, packages/verify/src/checks.ts,
+      packages/verify/src/contract.ts, packages/verify/src/dependencies.ts,
+      packages/verify/src/diff.ts, packages/verify/src/factory-verify.ts,
+      packages/verify/src/run.ts, packages/verify/src/test-integrity.ts,
+      src/cli/tests/factory-acceptance.test.ts,
+      src/cli/tests/verify-hidden-changes.test.ts. Changed in
+      packages/verify/src: diff.ts (the change is read as text, paths are
+      literal, media files count no lines), run.ts (merge base; several merge
+      bases refuse; a null result), checks.ts (a null baseline), contract.ts and
+      dependencies.ts (literal paths), test-integrity.ts (more skip markers),
+      factory-verify.ts (failed tests); packages/core/src/import-scanner.ts
+      (import patterns after the grammar, regular expressions);
+      packages/git/src/fs-service.ts (a byte order mark stays). New:
+      src/cli/tests/verify-hidden-changes.test.ts; changed:
+      src/cli/tests/factory-acceptance.test.ts (its fixture had one failed test
+      in every report). ADR-0058, ADR-0064 and ADR-0065 amended,
+      docs/CHANGELOG.md, docs/guides/verify-contract.md,
+      docs/reference/factory-acceptance.md; ARCH_BASELINE.json if a count
+      changes. Changed behaviour: verify --contract reports the cases above;
+      binary files that are not media count lines; the factory verifier refuses
+      a test gate with failed tests. Not changed: commands, flags, error codes,
+      exit codes, result schemas, goldens. Owner decisions (2026-12-23, approved
+      in chat): (1) fifth of nine missions after the review before the tag
+      v5.0.0; (2) ADR-0065 is amended: a test gate whose report counts failed
+      tests is gate_unsatisfied, whatever the runner calls passed; (3) media
+      files, fonts and archives count no lines, other binary files do; (4)
+      several merge bases refuse; (5) open, named in ADR-0064: the criticality
+      classifier sees git's own diff, an assertion inside a string counts; (6)
+      GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for these nine missions;
+      it is never exported; (7) pull requests may merge without cage
+      (macos-latest). ADR stamp (2026-12-23, approved in chat): ADR-0059 not
+      applicable, ADR-0027, ADR-0047 and ADR-0051 accept unchanged, ADR-0058,
+      ADR-0064 and ADR-0065 accept and amend. No baseline raise. No trace rows:
+      the evidence is .gitagent/runs/MSN-0503.json written by gantry verify
+      --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plan adapter changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: df92f9563ab9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0051. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0051 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The contract, approvals and baseline still
+      come from the base commit; what is compared with the change is the merge
+      base the diff already used.
+    adr_refs:
+      - ADR-0052
+      - ADR-0051
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No config format changes; a byte order mark
+      in a contract is kept as 4.x kept it.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: f1cf2d4255c5baab25b103fee827f4e7a1e6a6db591d2f88a4581831527421b0
+declared_paths:
+  - .gitagent/missions/MSN-0503.verify-whole-change.yaml
+  - .gitagent/out-of-scope/ADR-0058-test-integrity.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/out-of-scope/ADR-0065-test-evidence.md
+  - .gitagent/runs/MSN-0503.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/guides/verify-contract.md
+  - docs/reference/factory-acceptance.md
+  - packages/core/src/import-scanner.ts
+  - packages/core/src/law.ts
+  - packages/core/src/specifier.ts
+  - packages/git/src/fs-service.ts
+  - packages/verify/src/checks.ts
+  - packages/verify/src/contract.ts
+  - packages/verify/src/dependencies.ts
+  - packages/verify/src/diff.ts
+  - packages/verify/src/factory-verify.ts
+  - packages/verify/src/run.ts
+  - packages/verify/src/test-integrity.ts
+  - src/cli/tests/factory-acceptance.test.ts
+  - src/cli/tests/verify-hidden-changes.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0503.verify-whole-change.yaml
+    - .gitagent/out-of-scope/ADR-0058-test-integrity.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/out-of-scope/ADR-0065-test-evidence.md
+    - .gitagent/runs/MSN-0503.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/guides/verify-contract.md
+    - docs/reference/factory-acceptance.md
+    - packages/core/src/import-scanner.ts
+    - packages/core/src/law.ts
+    - packages/core/src/specifier.ts
+    - packages/git/src/fs-service.ts
+    - packages/verify/src/checks.ts
+    - packages/verify/src/contract.ts
+    - packages/verify/src/dependencies.ts
+    - packages/verify/src/diff.ts
+    - packages/verify/src/factory-verify.ts
+    - packages/verify/src/run.ts
+    - packages/verify/src/test-integrity.ts
+    - src/cli/tests/factory-acceptance.test.ts
+    - src/cli/tests/verify-hidden-changes.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: d50db6fb4c1779663c8aac4fc439dddd5345dbffbf846c3f47cce09a048dc2d9
