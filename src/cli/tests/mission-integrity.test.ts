@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { PlatformLive } from "#git/platform.js";
 import { runTest } from "#core/testing/run-test.js";
+import { interrogationSha256, type InterrogationRow } from "#core/interrogation.js";
 import { parseBlamePorcelainByLine } from "#missions/trace-evidence.js";
 import { checkPlannerStampSignature } from "#missions/planner-signature.js";
 import { REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
@@ -145,6 +146,103 @@ test("a mission approved in an earlier pull request does not cover the next one;
   await r.record();
   const again = await r.verdict();
   assert.equal(again.code, 0, again.out);
+});
+
+test("an approval used up by a squash or rebase merge does not cover the next pull request (MSN-0510)", together, async (t) => {
+  for (const how of ["merge", "squash", "rebase"] as const) {
+    await t.test(how, async () => {
+      const r = await recorded();
+      r.git("switch", "-q", "main");
+      if (how === "merge") r.git("merge", "-q", "--no-ff", "-m", "Merge pr", "pr");
+      else if (how === "squash") {
+        r.git("merge", "-q", "--squash", "pr");
+        r.git("commit", "-qm", "[MSN-0001] all of it");
+      } else {
+        r.write("notes.txt", "main moved on\n");
+        r.commit(PLANNER, "docs");
+        r.git("cherry-pick", "main~1..pr");
+      }
+      r.git("switch", "-q", "pr");
+      r.write("src/more.ts", "export const more = 1;\n");
+      r.commit(EXECUTOR, "[MSN-0001] more");
+      await r.record();
+      const reused = await r.verdict();
+      assert.notEqual(reused.code, 0, how);
+      assert.match(reused.out, /older than this pull request|merge bases|mission/);
+      if (how === "merge") return;
+      r.git("merge", "-q", "-X", "ours", "--no-edit", "main");
+      fs.appendFileSync(path.join(r.root, MISSION), "# approved again\n");
+      r.commit(PLANNER, "[MSN-0001] plan again");
+      await r.record();
+      const again = await r.verdict();
+      assert.equal(again.code, 0, again.out);
+    });
+  }
+});
+
+test("the seal covers the answers themselves, and a mission withdrawn by the Planner stays withdrawn (MSN-0510)", together, async (t) => {
+  const answered = async (): Promise<Repo> => {
+    const r = repo();
+    const row = { finding_id: "aaaaaaaaaaaa", kind: "missing_test_criteria", question: "q", hypothesis: "h", operator_answer: "yes, on the record" };
+    r.write(MISSION, `msn_id: MSN-0001\nskill_key: app\ngate_command: sh check.sh\ngate_success_substring: OK\ntrace_rows: []\ninterrogation:\n  - ${JSON.stringify(row)}\ninterrogation_sha256: ${interrogationSha256([row as InterrogationRow])}\n`);
+    r.commit(PLANNER, "[MSN-0001] plan");
+    r.write("src/a.ts", "export const a = 2;\n");
+    r.commit(EXECUTOR, "[MSN-0001] work");
+    return r;
+  };
+  await t.test("control: answered and untouched", async () => {
+    const r = await answered();
+    await r.record();
+    const v = await r.verdict();
+    assert.equal(v.code, 0, v.out);
+  });
+  await t.test("rows deleted, digest kept", async () => {
+    const r = await answered();
+    const file = path.join(r.root, MISSION);
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(/interrogation:\n {2}- .*\n/, ""));
+    r.commit(EXECUTOR, "[MSN-0001] tidy");
+    assert.match((await r.verdict()).out, /interrogation, declared paths or dependencies changed after Planner stamp/);
+  });
+  await t.test("withdrawn, then brought back with another gate", async () => {
+    const r = await answered();
+    r.git("rm", "-q", MISSION);
+    r.commit(PLANNER, "[MSN-0001] withdrawn");
+    r.mission("wide", "echo OK");
+    r.commit(EXECUTOR, "[MSN-0001] back");
+    const v = await r.verdict();
+    assert.notEqual(v.code, 0);
+    assert.match(v.out, /it was withdrawn there/);
+  });
+});
+
+test("a submodule in a forbidden zone is seen, whatever .gitmodules says (MSN-0510)", async () => {
+  const lib = new Repo(fs.mkdtempSync(path.join(os.tmpdir(), "og-integrity-lib-")));
+  lib.git("init", "-qb", "main");
+  lib.write("f", "1\n");
+  lib.commit(PLANNER, "one");
+  const one = lib.git("rev-parse", "HEAD");
+  lib.write("f", "2\n");
+  lib.commit(PLANNER, "two");
+  const two = lib.git("rev-parse", "HEAD");
+  const r = repo();
+  const pin = (sha: string): string => r.git("update-index", "--add", "--cacheinfo", `160000,${sha},secrets/lib`);
+  r.git("switch", "-q", "main");
+  r.write(".gitmodules", '[submodule "lib"]\n\tpath = secrets/lib\n\turl = ../lib\n');
+  r.git("add", ".gitmodules");
+  pin(one);
+  r.git("commit", "-qm", "lib");
+  r.git("switch", "-qC", "pr", "main");
+  r.mission();
+  r.git("add", MISSION);
+  r.git("commit", "-qm", "[MSN-0001] plan", `--author=x <${PLANNER}>`);
+  r.write(".gitmodules", '[submodule "lib"]\n\tpath = secrets/lib\n\turl = ../lib\n\tignore = all\n');
+  r.write("src/a.ts", "export const a = 2;\n");
+  r.git("add", ".gitmodules", "src");
+  pin(two);
+  r.git("commit", "-qm", "[MSN-0001] work", `--author=x <${EXECUTOR}>`);
+  const v = await r.cli("verify", "--mission", MISSION, "--base-ref", "main");
+  assert.notEqual(v.code, 0);
+  assert.match(v.out, /secrets\/lib is in forbidden zone/);
 });
 
 test("a forbidden zone fails also when it changed after the record or before a second stamp", together, async (t) => {
@@ -323,6 +421,16 @@ test("the perimeter: a key the base does not list is named as such, and a first 
   const added = await first.perimeter();
   assert.equal(added.code, 0, added.out);
 
+  // The same key with a change of the law beside it: the range would bring the key and the law it is judged by (MSN-0510).
+  const both = repo();
+  const mine = keyed(both, "mine");
+  both.write(REL_PLANNER_SIGNING_PUB, mine.line);
+  fs.appendFileSync(path.join(both.root, ".gitagent/planner/RULES.md"), "\nlooser\n");
+  signed(both, mine.file);
+  const self = await both.perimeter();
+  assert.notEqual(self.code, 0);
+  assert.match(self.out, /a first key file comes in with a pull request that changes no other protected file/);
+
   const other = repo();
   const [listed, foreign] = [keyed(other, "listed"), keyed(other, "foreign")];
   other.onMain(() => other.write(REL_PLANNER_SIGNING_PUB, listed.line), "keys");
@@ -394,6 +502,15 @@ test("trusted automation: the rules come from the base, binary changes have no l
     const v = await r.verdict();
     assert.notEqual(v.code, 0);
     assert.match(v.out, /path src\/a\.ts\t outside rule fix allowed_paths/);
+  });
+  await t.test("500 lines moved in from elsewhere (MSN-0510)", async () => {
+    const r = repo();
+    r.onMain(() => (r.write(".gitagent/config.yaml", rules(BOT)), r.write("docs/big.txt", "x\n".repeat(500))), "rules");
+    r.git("mv", "docs/big.txt", "src/big.ts");
+    r.commit(BOT, "fix: a");
+    const v = await r.verdict();
+    assert.notEqual(v.code, 0);
+    assert.match(v.out, /exceeds rule fix max_net_loc/);
   });
   await t.test("two authors who share no rule", async () => {
     const r = repo();

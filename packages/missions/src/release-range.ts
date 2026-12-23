@@ -73,18 +73,17 @@ function recordProblem(root: string, msn: string, mission: string, merge: string
   });
 }
 
-/** One merge of the release branch: its mission file, or, for a merge without a mission, the merges in it that git alone did not make. */
+/** One merge of the release branch: its mission file, and the merges in it that git alone did not make. */
 function judgeMerge(root: string, merge: string, base: string, head: string, known: string, warnings: string[]): Release<{ mission?: string; problem?: string | null; edited?: string[] }> {
   return Effect.gen(function* () {
     const subjects = yield* lines(root, ["log", "--no-merges", "--format=%h %s", `${base}..${merge}`, `^${known}`]);
-    if (subjects.length === 0) {
-      const edited: string[] = [];
-      for (const m of yield* lines(root, ["rev-list", "--merges", `${base}..${merge}`, `^${known}`])) {
-        const c = yield* compareMerge(root, m);
-        if (!c.clean) edited.push(c.compared ? c.line : `${c.line}; it changed: ${(yield* lines(root, ["diff", "--name-only", "--no-renames", `${m}^1`, m])).join(", ")}`);
-      }
-      return { edited };
+    const edited: string[] = [];
+    // The merge itself when it brings no mission, and in any case the merges inside the pull request.
+    for (const m of yield* lines(root, ["rev-list", "--merges", `${base}..${subjects.length === 0 ? merge : head}`, `^${known}`])) {
+      const c = yield* compareMerge(root, m);
+      if (!c.clean) edited.push(c.compared ? c.line : `${c.line}; it changed: ${(yield* lines(root, ["diff", "--name-only", "--no-renames", `${m}^1`, m])).join(", ")}`);
     }
+    if (subjects.length === 0) return { edited };
     const ids = [...new Set(subjects.map((s) => SUBJECT_MSN.exec(s)?.[1] ?? null))];
     const msn = ids[0];
     if (ids.length !== 1 || !msn) return { problem: `carries commits of ${ids.map((id) => (id === null ? "no mission" : `[${id}]`)).join(", ")}` };
@@ -95,7 +94,7 @@ function judgeMerge(root: string, merge: string, base: string, head: string, kno
     if (files.length > 1) return { problem: `[${msn}] brings ${files.length} mission files: ${files.join(", ")}` };
     if (extractMsnIdFromMissionBody((yield* read(root, ["show", `${merge}:${mission}`])) ?? "", path.extname(mission)) !== msn) return { problem: `[${msn}]: ${mission} names another mission` };
     if (!(yield* stampedInRange(root, msn, mission, base, head, warnings))) return { mission, problem: `[${msn}]: ${mission} has no Planner stamp among its own commits` };
-    return { mission, problem: yield* recordProblem(root, msn, mission, merge, base, head) };
+    return { edited, mission, problem: yield* recordProblem(root, msn, mission, merge, base, head) };
   });
 }
 

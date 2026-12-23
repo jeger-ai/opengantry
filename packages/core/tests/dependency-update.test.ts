@@ -43,10 +43,34 @@ test("dependency update: lockfile entries that are new or changed resolve to an 
   assert.match(lockfileUpdateProblem(base, lock({ ...bumped.packages, "node_modules/b/node_modules/x": { version: "1.0.0", inBundle: true, resolved: "https://evil.example/x.tgz" } }), NPM) ?? "", /outside the allowed registries/);
 });
 
+test("dependency update: no value may name another source or package, in package.json or in a lockfile entry (MSN-0510)", () => {
+  for (const ok of ["^1.1.0", "1.x || >=2 <3", "~1.0", "*", "latest", "1.0.0-beta.1+build"]) assert.equal(manifestUpdateProblem(pkg({ a: "^1.0.0" }), pkg({ a: ok })), null, ok);
+  for (const bad of ["https://evil.example/a.tgz", "git+https://evil.example/a.git", "github:x/a", "x/a", "file:../a", "npm:other@1.0.0"]) {
+    assert.match(manifestUpdateProblem(pkg({ a: "^1.0.0" }), pkg({ a: bad })) ?? "", /names a source or another package/, bad);
+  }
+  assert.equal(manifestUpdateProblem(pkg({ a: "npm:@s/b@1.0.0", c: "file:../c" }), pkg({ a: "npm:@s/b@1.1.0", c: "file:../c" })), null, "an alias keeps its package, and what was there stays");
+
+  const root = { name: "app", version: "1.0.0", dependencies: { a: "^1.0.0" } };
+  const base = lock({ "": root, "node_modules/a": reg("a", "1.0.0"), "node_modules/b": reg("b", "1.0.0"), "../lib": { version: "1.0.0", dependencies: { x: "file:../x" } } });
+  const change = (key: string, entry: Record<string, unknown>): string | null => lockfileUpdateProblem(base, lock({ ...(base.packages as Record<string, unknown>), [key]: entry }), NPM);
+  assert.equal(change("node_modules/a", { ...reg("a", "1.1.0"), dependencies: { b: "^1.0.0" } }), null);
+  assert.match(change("node_modules/a", { ...reg("a", "1.0.0"), dependencies: { b: "https://evil.example/b.tgz" } }) ?? "", /node_modules\/a: dependencies\.b names a source/);
+  assert.match(change("../lib", { version: "1.0.1", dependencies: { x: "file:../x", b: "git+https://evil.example/b.git" } }) ?? "", /dependencies\.b names a source/);
+  assert.equal(change("../lib", { version: "1.0.1", dependencies: { x: "file:../x" } }), null, "a folder it already named");
+  assert.match(change("node_modules/b", { version: "1.0.0", inBundle: true, dependencies: { a: "https://evil.example/a.tgz" } }) ?? "", /dependencies\.a names a source/, "bundled or not");
+  assert.match(change("node_modules/b", reg("evil", "1.0.0")) ?? "", /resolves to another package/);
+  assert.match(change("node_modules/b", { ...reg("evil", "1.0.0"), name: "evil" }) ?? "", /is another package now/);
+  assert.equal(change("node_modules/a/node_modules/w-cjs", { ...reg("w", "1.0.0"), name: "w" }), null, "a new alias a package brings");
+  assert.equal(change("node_modules/@s/p", { version: "1.0.0", resolved: "https://registry.npmjs.org/@s%2fp/-/p-1.0.0.tgz", integrity: "sha512-x" }), null);
+  const mirror = ["https://npm.example.com/approved/"];
+  const escaped = { version: "1.0.1", resolved: "https://npm.example.com/approved/../other/b/-/b-1.0.1.tgz", integrity: "sha512-x" };
+  assert.match(lockfileUpdateProblem(base, lock({ ...(base.packages as Record<string, unknown>), "node_modules/b": escaped }), mirror) ?? "", /outside the allowed registries/);
+});
+
 test("dependency update: lockfileVersion 2's legacy dependencies tree is checked too (MSN-0347)", () => {
   const v2 = (resolved: string) => lock({ "": { name: "app", version: "1.0.0", dependencies: { a: "^1.0.0" } }, "node_modules/a": reg("a", "1.0.1") }, {
     lockfileVersion: 2,
-    dependencies: { a: { version: "1.0.1", resolved, integrity: "sha512-x", dependencies: { t: { version: "1.0.0", resolved, integrity: "sha512-y" } } } },
+    dependencies: { a: { version: "1.0.1", resolved, integrity: "sha512-x", dependencies: { t: { version: "1.0.0", resolved: resolved.replace(/a\/-\/a/, "t/-/t"), integrity: "sha512-y" } } } },
   });
   const before = { ...v2("https://registry.npmjs.org/a/-/a-1.0.0.tgz"), dependencies: { a: { version: "1.0.0", resolved: "https://registry.npmjs.org/a/-/a-1.0.0.tgz", integrity: "sha512-o" } } };
   assert.equal(lockfileUpdateProblem(before, v2("https://registry.npmjs.org/a/-/a-1.0.1.tgz"), NPM), null);

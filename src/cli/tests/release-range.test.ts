@@ -254,3 +254,27 @@ test("a range with several merge bases fails: its change could undo work on main
   assert.equal(verdict.kind, "fail");
   assert.match(verdict.message ?? "", /2 merge bases.*merge the base branch into this branch first/);
 });
+
+test("release range: a hand-edited merge inside a mission's pull request is named; it can undo a fix of main (MSN-0510)", async () => {
+  const release = async (undo: boolean): Promise<string> => {
+    const { judge } = releaseRepo((d) => {
+      pullRequest(d, "MSN-0001");
+      git(d, "checkout", "-q", "main");
+      write(d, "docs.txt", "fixed on main\n");
+      commit(d, "docs on main");
+      git(d, "checkout", "-q", "-b", "with-main", "release/9.0");
+      git(d, "merge", "-q", "--no-ff", ...(undo ? ["-s", "ours"] : []), "-m", "Merge main", "main");
+      write(d, missionRel("MSN-0002"), "msn_id: MSN-0002\nskill_key: app\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows: []\n");
+      const head = commit(d, "[MSN-0002] work");
+      write(d, ".gitagent/runs/MSN-0002.json", JSON.stringify({ schema: "opengantry.run-record.v1", kind: "verify", msn_id: "MSN-0002", mission_path: missionRel("MSN-0002"), head, tree: git(d, "rev-parse", `${head}^{tree}`), status: "PASS" }));
+      commit(d, "[MSN-0002] Run record.");
+      git(d, "checkout", "-q", "release/9.0");
+      git(d, "merge", "-q", "--no-ff", "-m", "Merge pull request from with-main", "with-main");
+    });
+    const verdict = await judge();
+    assert.equal(verdict.kind, "verify", JSON.stringify(verdict));
+    return verdict.release ?? "";
+  };
+  assert.match(await release(true), /not merged by git alone[^]*differs from git's automatic merge in: docs\.txt/);
+  assert.doesNotMatch(await release(false), /not merged by git alone/);
+});

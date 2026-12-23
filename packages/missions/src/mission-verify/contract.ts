@@ -59,7 +59,7 @@ function contractFailure(input: ContractPhaseInput, code: GxtErrorCode, message:
 }
 
 /** What the Planner decided, apart from the contract: anything else in the file (trace rows, comments) may change. */
-const plannerLaw = (m: ParsedMission) => canonicalJson([m.skillKey, m.gate, m.interrogationSha256, m.declaredPaths, m.dependsOn, m.virtualCapture]);
+const plannerLaw = (m: ParsedMission) => canonicalJson([m.skillKey, m.gate, m.interrogation, m.interrogationSha256, m.declaredPaths, m.dependsOn, m.virtualCapture]);
 
 /** Compare the working-tree mission law and contract digest with those at the Planner stamp. */
 function checkSeal(input: ContractPhaseInput, stampHash: string): Effect.Effect<ContractPhaseOutcome | null, MissionVerifyRefusal, GitService | FsService> {
@@ -76,8 +76,7 @@ function checkSeal(input: ContractPhaseInput, stampHash: string): Effect.Effect<
 
 function sealOutcome(input: ContractPhaseInput, stampHash: string, body: string | null): ContractPhaseOutcome | null {
   if (body === null) {
-    if (input.mission.contract === null) return null;
-    return contractFailure(input, GXT_ERROR.CONTRACT_TAMPERED, `cannot read mission at Planner stamp ${stampHash} to verify the contract seal — ${SHALLOW_HISTORY_HINT}`);
+    return contractFailure(input, GXT_ERROR.CONTRACT_TAMPERED, `cannot read the mission at Planner stamp ${stampHash}: it was withdrawn there, or ${SHALLOW_HISTORY_HINT}`);
   }
   const stamped = stampedContractDigest(body);
   const current = input.mission.contractSha256;
@@ -180,8 +179,11 @@ export function evaluateContractPhase(input: ContractPhaseInput): Effect.Effect<
   return Effect.gen(function* () {
     const stampHash = yield* resolvePlannerStampHash(input.root, input.proofMsnId, input.options.scanDepth, input.missionRel);
     const { baseRef } = input.options;
-    if (stampHash && baseRef && (yield* gitRun(input.root, ["merge-base", "--is-ancestor", stampHash, baseRef])).ok) {
-      return contractFailure(input, GXT_ERROR.MISSION_UNSTAMPED, `the Planner stamp ${stampHash} is older than this pull request; an approval covers one pull request, so have the Planner commit the mission again`);
+    // A squash or rebase merge leaves the stamp commit off the base, but not the file it approved.
+    const landed = stampHash && baseRef ? yield* readMissionAtCommit(input.root, baseRef, input.missionRel) : null;
+    const reused = landed !== null && landed === (yield* readMissionAtCommit(input.root, stampHash!, input.missionRel));
+    if (stampHash && baseRef && (reused || (yield* gitRun(input.root, ["merge-base", "--is-ancestor", stampHash, baseRef])).ok)) {
+      return contractFailure(input, GXT_ERROR.MISSION_UNSTAMPED, `the Planner stamp ${stampHash} is older than this pull request; an approval covers one pull request, so have the Planner change the mission file (a comment line is enough) and commit it again`);
     }
     const sealFailure = stampHash ? yield* checkSeal(input, stampHash) : null;
     if (sealFailure) return sealFailure;

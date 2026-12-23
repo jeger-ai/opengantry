@@ -4,7 +4,7 @@ import { canonicalJson, isObj } from "./canonical-json.js";
  * The `dependency_update` structural kind of trusted automation (ADR-0057): what a dependency bot may change without
  * a mission. A `package.json` may only change the version strings of dependencies it already declares; an npm lockfile
  * may change freely, but every install entry that is new or changed must resolve to an allowed registry with an
- * integrity hash, and a local folder's entry may change but not appear.
+ * integrity hash and the entry's own package, and a local folder's entry may change but not appear.
  * So a bot can bump, and nothing can add a package, a script, a git or tarball dependency, or another registry.
  */
 
@@ -23,6 +23,10 @@ export function dependencyFileKind(path: string): DependencyFileKind | null {
   return null;
 }
 
+/** A version range or tag, or an `npm:` alias of one; a URL, git, file or owner/repo spec is none. */
+const REGISTRY_SPEC = /^(?:npm:(?:@[\w.-]+\/)?[\w.-]+@)?[\w.+*^~<>=| -]*$/;
+const aliasOf = (spec: string): string => /^npm:.*@/.exec(spec)?.[0] ?? "";
+
 function same(a: Json, b: Json): boolean {
   return canonicalJson(a) === canonicalJson(b);
 }
@@ -40,7 +44,10 @@ function sectionProblem(where: string, before: Json, after: Json): string | null
   for (const name of Object.keys(after)) {
     const b = before[name];
     const a = after[name];
-    if (typeof b === "string" && typeof a === "string") continue;
+    if (typeof b === "string" && typeof a === "string") {
+      if (a === b || (REGISTRY_SPEC.test(a) && aliasOf(a) === aliasOf(b))) continue;
+      return `${where}.${name}: ${a} names a source or another package, not a version`;
+    }
     const nested = sectionProblem(`${where}.${name}`, b, a);
     if (nested) return nested;
   }
@@ -62,15 +69,31 @@ export function manifestUpdateProblem(before: Json, after: Json): string | null 
   return null;
 }
 
-function entryProblem(where: string, entry: Json, registries: readonly string[]): string | null {
+/** npm downloads what an entry's own dependencies name when the locked package does not fit: no new source there either. */
+function edgeProblem(where: string, before: Json, entry: Record<string, Json>): string | null {
+  for (const section of DEPENDENCY_SECTIONS) {
+    const [was, now] = [isObj(before) ? before[section] : undefined, entry[section]];
+    for (const [name, spec] of Object.entries(isObj(now) ? now : {})) {
+      if (typeof spec === "string" && !REGISTRY_SPEC.test(spec) && (!isObj(was) || was[name] !== spec)) return `${where}: ${section}.${name} names a source, not a version (${spec})`;
+    }
+  }
+  return null;
+}
+
+function entryProblem(where: string, name: string, before: Json, entry: Json, registries: readonly string[]): string | null {
   if (!isObj(entry)) return `${where}: not an object`;
+  if (isObj(before) && before.name !== entry.name) return `${where}: is another package now`;
   if (entry.link === true) return `${where}: a new or changed link to a local package`;
-  if (entry.inBundle === true && entry.resolved === undefined) return null; // npm installs the tarball an entry names, bundled or not
+  if (entry.inBundle === true && entry.resolved === undefined) return edgeProblem(where, before, entry); // npm installs the tarball an entry names, bundled or not
   const resolved = entry.resolved;
   if (typeof resolved !== "string") return `${where}: no resolved URL`;
-  if (!registries.some((r) => resolved.startsWith(r))) return `${where}: resolves outside the allowed registries (${resolved})`;
+  const url = URL.canParse(resolved) ? new URL(resolved).href : "";
+  if (!registries.some((r) => url.startsWith(r))) return `${where}: resolves outside the allowed registries (${resolved})`;
+  const pkg = typeof entry.name === "string" ? entry.name : name;
+  // npm's own layout is <registry>/<package>/-/<file>; a registry with another one names no package to compare.
+  if (url.includes("/-/") && !url.replaceAll(/%2f/gi, "/").replaceAll("%40", "@").includes(`/${pkg}/-/`)) return `${where}: resolves to another package (${resolved})`;
   if (typeof entry.integrity !== "string" || entry.integrity.length === 0) return `${where}: no integrity hash`;
-  return null;
+  return edgeProblem(where, before, entry);
 }
 
 /** A `packages` key that is a folder on disk (a `file:` dependency or workspace source), not an install location. */
@@ -87,7 +110,7 @@ function localPackageProblem(key: string, before: Json, after: Json): string | n
   if (before === undefined) return `${key}: a new local package`;
   if (!isObj(after)) return `${key}: not an object`;
   if (after.link === true || typeof after.resolved === "string") return `${key}: a local package that now links or resolves elsewhere`;
-  return null;
+  return edgeProblem(key, before, after);
 }
 
 /** lockfileVersion 2's legacy `dependencies` tree: every new or changed entry, at any depth. */
@@ -101,7 +124,7 @@ function legacyProblem(where: string, before: Json, after: Json, registries: rea
     const { dependencies: nested, requires: _requires, ...own } = isObj(entry) ? entry : {};
     const { dependencies: _oldNested, requires: _oldRequires, ...oldOwn } = isObj(old) ? old : {};
     if (!same(own, oldOwn)) {
-      const problem = entryProblem(here, entry, registries);
+      const problem = entryProblem(here, name, old, entry, registries);
       if (problem) return problem;
     }
     const deeper = legacyProblem(here, isObj(old) ? old.dependencies : undefined, nested, registries);
@@ -125,7 +148,7 @@ export function lockfileUpdateProblem(before: Json, after: Json, registries: rea
   if (root) return `the root entry: ${root}`;
   for (const [key, entry] of Object.entries(ap)) {
     if (key === "" || same(bp[key], entry)) continue;
-    const problem = isLocalPackage(key) ? localPackageProblem(key, bp[key], entry) : entryProblem(key, entry, registries);
+    const problem = isLocalPackage(key) ? localPackageProblem(key, bp[key], entry) : entryProblem(key, key.slice(key.lastIndexOf("node_modules/") + "node_modules/".length), bp[key], entry, registries);
     if (problem) return problem;
   }
   return legacyProblem("dependencies", before.dependencies, after.dependencies, registries);

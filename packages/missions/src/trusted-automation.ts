@@ -229,7 +229,7 @@ export function evaluateTrustedAutomationCommit(root: string, manifest: Manifest
     if (files.length === 0) return { eligible: false, reason: "commit does not touch MSN-enforced paths" } satisfies TrustedAutomationVerdict;
     const actorEmail = yield* commitAuthorEmail(root, sha);
     if (rulesForActor(rules, actorEmail).length === 0) return { eligible: false, reason: `actor ${actorEmail} not covered by trusted_automation policy` } satisfies TrustedAutomationVerdict;
-    const netLoc = yield* numstat(root, ["show", "--numstat", "--format=", sha]);
+    const netLoc = yield* numstat(root, ["show", "--numstat", "--no-renames", "--format=", sha]);
     const ctx: StructuralContext = { mode: "commit", baseSha: null, headSha: sha };
     const lockfileLoc = yield* numstat(root, changeArgs(ctx, "--numstat"));
     return yield* evaluateWithJudge(root, manifest, rules, { files, actorEmail, netLoc, lockfileLoc }, ctx, `commit ${sha} failed trusted_automation policy checks`);
@@ -256,7 +256,7 @@ export function evaluateTrustedAutomationRange(root: string, manifest: Manifest,
       shared = rulesForActor(shared, actor);
       if (shared.length === 0) return { eligible: false, reason: `commit ${commit.slice(0, 7)}: no trusted_automation rule covers ${actor} and the other authors of this range` } satisfies TrustedAutomationVerdict;
     }
-    const netLoc = yield* numstat(root, ["diff", "--numstat", `${baseSha}...${headSha}`]);
+    const netLoc = yield* numstat(root, ["diff", "--numstat", "--no-renames", `${baseSha}...${headSha}`]);
     const ctx: StructuralContext = { mode: "range", baseSha, headSha };
     const lockfileLoc = yield* numstat(root, changeArgs(ctx, "--numstat"));
     return yield* evaluateWithJudge(root, manifest, shared, { files: enforced, actorEmail, netLoc, lockfileLoc }, ctx, "PR diff failed trusted_automation policy checks");
