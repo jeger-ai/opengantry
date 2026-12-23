@@ -2288,3 +2288,7 @@ MSN-0502, first CI run of #522 (owner decisions, 2026-12-23, approved in chat): 
 ## MSN-0504 — The release-branch rule is exact (issue #400, review before 5.0.0, 6 of 9)
 
 MSN-0504 at 72c89d2f. The rule of MSN-0494 said that every merge has a mission and a record while it skipped hand-edited syncs, failed after a later rename of a mission and after the release was merged, took the first of two mission files, let an old stamp cover a later edit, and did not see a commit with an empty message; two merge bases gave an empty change for every range. src/cli/tests/release-range.test.ts: eight new cases, all failing on ca0b9ae8. On the real range of 5.0 (#518, 73 merges) the rule passes, also after the merge, and names the one hand-edited sync (#447).
+
+## MSN-0503 — verify.yaml sees the whole change (issue #400, review before 5.0.0, 5 of 9)
+
+MSN-0503 at 1d13520e. Lines hid from verify.yaml behind .gitattributes, a NUL byte, a sparse checkout or a file name git reads as a pathspec; a route with brackets was charged for its neighbour; a test added on main in the meantime was blamed on the branch; two merge bases gave an empty change; import $ from, import{x}from"y" and several forms of a skipped test were not seen; failed tests passed a test gate (new in 5.0); a contract with a byte order mark had another digest than in 4.x (new in 5.0). src/cli/tests/verify-hidden-changes.test.ts: seven of its eight tests fail on ca0b9ae8, the eighth is a control (images count no lines).

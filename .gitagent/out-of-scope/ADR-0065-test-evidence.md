@@ -24,7 +24,7 @@ The #435 review showed that a test suite can be switched off without touching a 
 ## Decision
 
 1. **The runner reports counts; OpenGantry parses no test output.** An evidence row may carry `report: { collected, executed, passed, failed, skipped }`, non-negative integers with `executed = passed + failed` and `collected >= executed + skipped`. CI or Hangar normalizes JUnit XML or the runner's own summary into it. Core adds no XML dependency (spec v5.4 decision 3; core imports only `effect` and `yaml`). A report that breaks the two equations is invalid input.
-2. **The authorization names the test gates.** `authorization.testGates`, a subset of `gates`, names the gates whose evidence must carry a report. A test gate without one is `gate_unsatisfied`. Other gates keep `passed` alone, and an input without `testGates` is judged exactly as before.
+2. **The authorization names the test gates.** `authorization.testGates`, a subset of `gates`, names the gates whose evidence must carry a report. A test gate without one is `gate_unsatisfied`. So is one whose report counts failed tests, whatever `passed` says (amended by MSN-0503). Other gates keep `passed` alone, and an input without `testGates` is judged exactly as before.
 3. **Rule R1, nothing ran:** a test gate whose report has `executed === 0` reports `gate_no_tests`.
 4. **Rule R2, the count ratchet:**
    - `baseEvidence` carries each test gate's report at `policy.base`, from the same trusted runner; a row counts only when its `candidate` is `policy.base`.

@@ -219,7 +219,7 @@ test("A2.19: a test gate needs a report; R1 nothing ran; R2 a drop needs a testC
   const f = fixture(t);
   f.write(label, "Preferences");
   const input = f.input(f.commit());
-  const report = (executed: number) => ({ collected: executed + 2, executed, passed: executed - 1, failed: 1, skipped: 2 });
+  const report = (executed: number) => ({ collected: executed + 2, executed, passed: executed, failed: 0, skipped: 2 });
   const judge = async (baseExecuted: number, executed: number, mutate: (v: VerifyInput) => void = () => {}) => {
     const v = structuredClone(input);
     v.authorization.testGates = [gate];
@@ -235,6 +235,7 @@ test("A2.19: a test gate needs a report; R1 nothing ran; R2 a drop needs a testC
   assert.deepEqual(await judge(10, 12), [], "more tests: eligible");
   assert.deepEqual(await judge(10, 10, v => { delete v.evidence[0]!.report; }), ["gate_unsatisfied"], "a test gate without a report");
   assert.deepEqual(await judge(10, 10, v => { v.evidence[0]!.passed = false; }), ["gate_unsatisfied"], "reported once, not judged further");
+  assert.deepEqual(await judge(10, 10, v => { v.evidence[0]!.report = { collected: 10, executed: 10, passed: 5, failed: 5, skipped: 0 }; }), ["gate_unsatisfied"], "failed tests, whatever the runner calls passed (MSN-0503)");
   assert.deepEqual(await judge(0, 0), ["gate_no_tests"], "R1: nothing ran");
   assert.deepEqual(await judge(10, 8), ["test_count_drop"], "R2: fewer tests than at the base");
   assert.deepEqual(await judge(10, 8, floor(8)), [], "an approved floor at or below the count");

@@ -23,11 +23,11 @@ export interface AddedLine {
 export type DiffRefusal = RefusalOf<typeof GXT_ERROR.VERIFY_GIT_FAILED>;
 type Diff<A> = Effect.Effect<A, DiffRefusal | FsError, GitService | FsService>;
 
-/** git's stdout; a failed run refuses GXT_VERIFY_GIT_FAILED with git's first stderr line. */
+/** git's stdout, every path taken as it is written; a failed run refuses GXT_VERIFY_GIT_FAILED with git's first stderr line. */
 export function gitText(root: string, args: string[]): Effect.Effect<string, DiffRefusal, GitService> {
   const failed = (stderr: string) =>
     refusal(GXT_ERROR.VERIFY_GIT_FAILED, `verify: git ${args.join(" ")} failed: ${stderr.trim().split("\n")[0] ?? ""}`, { exitCode: EXIT_CODE.USAGE });
-  return Effect.flatMap(Effect.service(GitService), (g) => g.run(root, args, { maxBuffer: 512 * 1024 * 1024 })).pipe(
+  return Effect.flatMap(Effect.service(GitService), (g) => g.run(root, ["--literal-pathspecs", ...args], { maxBuffer: 512 * 1024 * 1024 })).pipe(
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: GitBroken is a service failure, not a refusal; a run without an exit code was a failed gitRun in 4.x
     Effect.catchTag("GitBroken", (e) => Effect.fail(failed(e.message))),
     Effect.flatMap((r) => (r.ok ? Effect.succeed(r.stdout) : Effect.fail(failed(r.stderr)))),
@@ -75,19 +75,6 @@ export function changedFiles(root: string, base: string, worktree: boolean): Eff
 
 const absOf = (root: string, rel: string): string => path.join(root, ...rel.split("/"));
 
-/** The files of `files` that exist (as fs.existsSync saw them: a path it cannot reach is absent). */
-function present(root: string, files: readonly string[]): Diff<string[]> {
-  return Effect.flatMap(Effect.service(FsService), (fs) =>
-    Effect.filter(files, (f) =>
-      fs.realPath(absOf(root, f)).pipe(
-        Effect.as(true),
-        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a file error is a service failure, not a refusal; a path existsSync could not see was absent in 4.x
-        Effect.catch(() => Effect.succeed(false)),
-      ),
-    ),
-  );
-}
-
 function fileLines(root: string, rel: string): Diff<string[]> {
   return Effect.flatMap(Effect.service(FsService), (fs) => fs.readText(absOf(root, rel))).pipe(
     Effect.map((text) => {
@@ -95,24 +82,25 @@ function fileLines(root: string, rel: string): Diff<string[]> {
       if (out.at(-1) === "") out.pop();
       return out;
     }),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a new link that leads nowhere has no lines
+    Effect.catchTag("NotFound", () => Effect.succeed([])),
   );
 }
+
+/** Files without lines worth counting; every other file is read as text, whatever .gitattributes or a NUL byte says. */
+const MEDIA = /\.(?:png|jpe?g|gif|webp|avif|ico|bmp|tiff?|pdf|woff2?|ttf|otf|eot|mp[34]|mov|webm|wav|ogg|zip|gz|tgz|bz2|xz|7z)$/i;
+
+const patch = (root: string, base: string, worktree: boolean, files: readonly string[]): Effect.Effect<string, DiffRefusal, GitService> =>
+  gitText(root, ["diff", "--text", "-U0", "--no-color", "--no-renames", "--no-ext-diff", "--no-textconv", range(base, worktree), "--", ...files]);
 
 /** Lines added to `files` (deletions never count); an untracked file counts in full. */
 export function countAddedLines(root: string, base: string, files: readonly string[], worktree: boolean): Diff<number> {
   return Effect.gen(function* () {
-    const here = yield* present(root, files);
-    if (here.length === 0) return 0;
-    const untracked = worktree ? new Set(yield* untrackedFiles(root)) : new Set<string>();
-    const tracked = here.filter((f) => !untracked.has(f));
-    let added = 0;
-    if (tracked.length > 0) {
-      // With -z and no renames each record is "added<TAB>deleted<TAB>path"; binary files report "-".
-      for (const row of zlines(yield* gitText(root, ["diff", "--numstat", "-z", "--no-renames", range(base, worktree), "--", ...tracked]))) {
-        added += Number(row.split("\t")[0]) || 0;
-      }
-    }
-    for (const f of here.filter((x) => untracked.has(x))) added += (yield* fileLines(root, f)).length;
+    const untracked = new Set(worktree ? yield* untrackedFiles(root) : []);
+    const counted = files.filter((f) => !MEDIA.test(f));
+    const tracked = counted.filter((f) => !untracked.has(f));
+    let added = tracked.length === 0 ? 0 : parseUnifiedZero("", yield* patch(root, base, worktree, tracked)).length;
+    for (const f of counted.filter((x) => untracked.has(x))) added += (yield* fileLines(root, f)).length;
     return added;
   });
 }
@@ -146,16 +134,12 @@ function parseUnifiedZero(file: string, diff: string): AddedLine[] {
 /** Every added line of `files` with its line number in the new version. */
 export function addedLinesOf(root: string, base: string, files: readonly string[], worktree: boolean): Diff<AddedLine[]> {
   return Effect.gen(function* () {
-    const here = yield* present(root, files);
-    if (here.length === 0) return [];
-    const untracked = worktree ? new Set(yield* untrackedFiles(root)) : new Set<string>();
+    const untracked = new Set(worktree ? yield* untrackedFiles(root) : []);
     // One diff per file: the file name comes from the list, never from a (possibly quoted) diff header.
     const out: AddedLine[] = [];
-    for (const f of here.filter((x) => !untracked.has(x))) {
-      out.push(...parseUnifiedZero(f, yield* gitText(root, ["diff", "-U0", "--no-color", "--no-renames", "--no-ext-diff", range(base, worktree), "--", f])));
-    }
-    for (const f of here.filter((x) => untracked.has(x))) {
-      (yield* fileLines(root, f)).forEach((text, i) => out.push({ file: f, line: i + 1, text }));
+    for (const f of files) {
+      if (untracked.has(f)) (yield* fileLines(root, f)).forEach((text, i) => out.push({ file: f, line: i + 1, text }));
+      else out.push(...parseUnifiedZero(f, yield* patch(root, base, worktree, [f])));
     }
     return out;
   });

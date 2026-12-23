@@ -99,19 +99,20 @@ const baselineError = (code: typeof GXT_ERROR.VERIFY_BASELINE_INVALID | typeof G
  * A baseline (`opengantry.verify-baseline.v1` with `contract_sha256`, or `gate_sha256` for a JSON gate contract) must
  * name the sha256 of the contract in force; a baseline for another contract is refused. */
 export function parseVerifyBaseline(text: string, file: string, contractSha256: string): Effect.Effect<VerifyBaselineFailures, BaselineRefusal> {
-  type Raw = { checks?: Record<string, { failures?: unknown }>; contract_sha256?: unknown; gate_sha256?: unknown };
+  type Raw = { checks?: Record<string, { failures?: unknown } | null>; contract_sha256?: unknown; gate_sha256?: unknown };
   return Effect.try({
     try: () => JSON.parse(text) as Raw,
     catch: (err) => baselineError(GXT_ERROR.VERIFY_BASELINE_INVALID, `${file} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`),
   }).pipe(
     Effect.flatMap((raw) => {
+      if (raw === null || typeof raw !== "object") return Effect.fail(baselineError(GXT_ERROR.VERIFY_BASELINE_INVALID, `${file} is not a JSON object`));
       const forSha = raw.contract_sha256 ?? raw.gate_sha256;
       if (forSha !== contractSha256) {
         return Effect.fail(baselineError(GXT_ERROR.VERIFY_BASELINE_STALE, `${file} was written for another version of the contract (sha256 ${String(forSha).slice(0, 12)})`));
       }
       const out: VerifyBaselineFailures = {};
       for (const [name, entry] of Object.entries(raw.checks ?? {})) {
-        out[name] = Array.isArray(entry.failures) ? entry.failures.filter((f): f is string => typeof f === "string") : [];
+        out[name] = Array.isArray(entry?.failures) ? entry.failures.filter((f): f is string => typeof f === "string") : [];
       }
       return Effect.succeed(out);
     }),

@@ -265,7 +265,7 @@ export const FsAsyncLive = Layer.effect(
         }),
       );
     return FsService.of({
-      readText: (path) => fsys.readFileString(path).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      readText: (path) => fsys.readFile(path).pipe(Effect.map((b) => Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString("utf8")), Effect.mapError((e) => fromPlatform(path, e))), // keeps a byte order mark, as readFileSync does
       readBytes: (path) =>
         fsys.readFile(path).pipe(
           // A plain Uint8Array over the same bytes, as the sync layer returns (node's reader gives a Buffer).

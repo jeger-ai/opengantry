@@ -7,13 +7,7 @@ export interface ImportMeta {
   snippet: string;
 }
 
-export type ImportSiteKind =
-  | "static"
-  | "export_from"
-  | "dynamic_import"
-  | "require"
-  | "dynamic_import_expr"
-  | "require_expr";
+export type ImportSiteKind = "static" | "export_from" | "dynamic_import" | "require" | "dynamic_import_expr" | "require_expr";
 
 export interface ImportSite {
   kind: ImportSiteKind;
@@ -24,9 +18,13 @@ export interface ImportSite {
   snippet: string;
 }
 
-const IMPORT_RE =
-  /import\s+(?:type\s+)?(?:[\w*{}\s,]+)\s+from\s+["']([^"']+)["']|import\s+["']([^"']+)["']/g;
-const EXPORT_FROM_RE = /export\s+(?:type\s+)?(?:[\w*{}\s,]+)\s+from\s+["']([^"']+)["']/g;
+const ID = String.raw`(?:[\p{ID_Continue}$]|\\u[\da-fA-F{}]+)+`;
+const NAMED = String.raw`\{(?:[^{}"']|"[^"\n]*"|'[^'\n]*')*\}`;
+const NAMESPACE = String.raw`\*\s*as\s+${ID}`;
+const FROM = String.raw`\s*\bfrom\s*["']([^"']+)["']`;
+/** An import or export clause as the grammar has it, with or without spaces; the specifier is the first group. */
+const IMPORT_RE = new RegExp(String.raw`\bimport(?:\s+(?:type|defer|source)\b)??\s*(?:${ID}\s*(?:,\s*(?:${NAMED}|${NAMESPACE}))?|${NAMED}|${NAMESPACE})${FROM}|\bimport\s*["']([^"']+)["']`, "gu");
+const EXPORT_FROM_RE = new RegExp(String.raw`\bexport(?:\s+type\b)?\s*(?:\*(?:\s*as\s+(?:${ID}|"[^"\n]*"|'[^'\n]*'))?|${NAMED})${FROM}`, "gu");
 const DYNAMIC_IMPORT_RE = /\bimport\s*\(\s*([^)]*?)\s*\)/g;
 const REQUIRE_RE = /\brequire\s*\(\s*([^)]*?)\s*\)/g;
 const LITERAL_ARG_RE = /^(["'])([^"'\n]+)\1$/;
@@ -97,12 +95,24 @@ function stepTemplate(s: BlankState, c: string, n1: string | undefined): void {
   keep(s, 1);
 }
 
+const REGEX_BEFORE = /(?:^|[(,=:[!&|?{};+\-*%~^>]|\b(?:return|typeof|case|in|of|delete|void|throw|do|else|await|yield))\s*$/;
+const REGEX_LITERAL = /\/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n]){0,500}\]|[^/\\\n[])+\//y;
+
+/** Length of the regular expression literal at `i`, or 0. */
+function regexAt(src: string, i: number): number {
+  REGEX_LITERAL.lastIndex = i;
+  return REGEX_LITERAL.exec(src)?.[0].length ?? 0;
+}
+
 function stepCode(s: BlankState, c: string, n1: string | undefined): void {
   if (c === "/" && (n1 === "/" || n1 === "*")) {
     blank(s, 2);
     s.mode = n1 === "/" ? "line" : "block";
     return;
   }
+  // A regular expression after an operator, a bracket or a keyword: `/[/*]/` starts no comment, `/"/` no string.
+  const regex = c === "/" && (REGEX_BEFORE.test(s.out.slice(Math.max(0, s.i - 24), s.i).join("")) ? regexAt(s.src, s.i) : 0);
+  if (regex) return keep(s, regex);
   if (c === "'") s.mode = "sq";
   else if (c === '"') s.mode = "dq";
   else if (c === "`") s.mode = "tmpl";
@@ -171,13 +181,7 @@ function literalSpecifier(arg: string): string | null {
   return template ? template[1]! : null;
 }
 
-function collectCallSites(
-  source: string,
-  re: RegExp,
-  literalKind: "dynamic_import" | "require",
-  exprKind: "dynamic_import_expr" | "require_expr",
-  out: ImportSite[],
-): void {
+function collectCallSites(source: string, re: RegExp, literalKind: "dynamic_import" | "require", exprKind: "dynamic_import_expr" | "require_expr", out: ImportSite[]): void {
   re.lastIndex = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(source)) !== null) {
@@ -245,19 +249,19 @@ function parseNamedBindingParts(raw: string): string[] {
 
 export function extractBindingsFromSnippet(snippet: string): string[] {
   const bindings: string[] = [];
-  const mixed = /^import\s+(?:type\s+)?(\w+)\s*,\s*\{([^}]+)\}/.exec(snippet);
+  const mixed = /^import\s+(?:type\s+)?([\w$]+)\s*,\s*\{([^}]+)\}/.exec(snippet);
   if (mixed) {
     bindings.push(mixed[1]!);
     bindings.push(...parseNamedBindingParts(mixed[2]!));
     return bindings;
   }
-  const mixedNs = /^import\s+(?:type\s+)?(\w+)\s*,\s*\*\s+as\s+(\w+)/.exec(snippet);
+  const mixedNs = /^import\s+(?:type\s+)?([\w$]+)\s*,\s*\*\s*as\s+([\w$]+)/.exec(snippet);
   if (mixedNs) return [mixedNs[1]!, mixedNs[2]!];
-  const named = /^import\s+(?:type\s+)?\{([^{}]+)\}/.exec(snippet);
+  const named = /^import\s*(?:type\s*)?\{([^{}]+)\}/.exec(snippet);
   if (named) return parseNamedBindingParts(named[1]!);
-  const def = /import\s+(\w+)\s+from/.exec(snippet);
+  const def = /import\s+([\w$]+)\s+from/.exec(snippet);
   if (def) return [def[1]!];
-  const ns = /import\s+\*\s+as\s+(\w+)/.exec(snippet);
+  const ns = /import\s*\*\s*as\s+([\w$]+)/.exec(snippet);
   if (ns) return [ns[1]!];
   return ["__gxtImportLayer"];
 }
