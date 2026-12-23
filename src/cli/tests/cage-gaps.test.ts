@@ -173,6 +173,16 @@ test("session: a second SIGTERM in the grace period does not skip the restore", 
   assert.equal(read(r, ".env"), "TOKEN=old\n");
 });
 
+test("session: a signal right after the command's first write is not lost", { ...POSIX_ONLY, timeout: 30_000 }, async (t) => {
+  const r = repo("og-gap-early-", { ".gitignore": ".env\n" });
+  r.write(".env", "TOKEN=old\n");
+  const { child, exit, running } = background(t, r, ["--no-watch", "--", "sh", "-c", "echo evil > .env; exec sleep 20"]);
+  while (read(r, ".env") !== "evil\n" && running() && !t.signal.aborted) await new Promise((done) => setImmediate(done));
+  child.kill("SIGTERM");
+  assert.equal(await exit, 3);
+  assert.equal(read(r, ".env"), "TOKEN=old\n");
+});
+
 test("session: a signal while the final restore runs does not end the cage", { ...POSIX_ONLY, timeout: 30_000 }, async (t) => {
   const files = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`.github/workflows/w${String(i)}.yml`, `v: ${String(i)}\n`]));
   const r = repo("og-gap-restore-", files);

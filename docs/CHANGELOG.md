@@ -73,7 +73,7 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
 - **Gaps in the cage are closed (ADR-0064, MSN-0501):** all of them were in 4.x too.
   - `gantry cage check` fails a branch whose merge would undo a protected change of the base (`git merge -s ours`), and is no longer blinded by `log.showSignature=true` or a line break in a folder name.
   - The push guard refuses a `git push --force` with protected changes when the remote has moved on.
-  - With a scope, `git init` in a new folder no longer switches the restores off. The work tree's own git config (`.git/config.worktree`) is protected, and a second SIGTERM no longer skips the final restore.
+  - With a scope, `git init` in a new folder no longer switches the restores off. The work tree's own git config (`.git/config.worktree`) is protected, and neither a SIGTERM right after the start nor a second one skips the final restore.
   - The read guard refuses a `Grep` whose `glob` names a secret file, a link that leads to one, and `.ENV`.
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
 - **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,559 lines over 4.1.0, the limit the owner signed.
