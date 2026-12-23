@@ -90,6 +90,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node scripts/conformance-ledger-check.mjs "$BASE_SHA"
 
+      - name: Install ripgrep
+        if: matrix.node == '24'
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
+
       # MSN-0499: what npm run validate checks beyond the steps above; the publish job runs it, so a pull request must too
       # (src/cli/tests/ci-runs-validate.test.ts compares the two).
       - name: Whole-tree law, net lines, mirrored files, docs, calls and naming
