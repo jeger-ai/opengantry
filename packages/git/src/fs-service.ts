@@ -89,7 +89,7 @@ const makeSymlinkNode = (target: string, path: string): Effect.Effect<void, FsEr
 const HASH_CHUNK_BYTES = 1024 * 1024;
 
 function openRegularNode(path: string, options: { readonly noFollow?: boolean } = {}): Effect.Effect<RegularFile, FsError, Scope.Scope> {
-  const flags = options.noFollow === true ? fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK : fs.constants.O_RDONLY;
+  const flags = fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | (options.noFollow === true ? fs.constants.O_NOFOLLOW : 0); // a FIFO opens at once
   const open = attempt(path, () => fs.openSync(path, flags));
   return Effect.flatMap(
     Effect.acquireRelease(open, (fd) => Effect.sync(() => fs.closeSync(fd)).pipe(Effect.ignore)),

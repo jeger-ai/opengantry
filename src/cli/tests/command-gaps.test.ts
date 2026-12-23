@@ -9,7 +9,7 @@ import path from "node:path";
 import { Effect, Fiber } from "effect";
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { ProcService } from "#git/services.js";
+import { FsService, ProcService } from "#git/services.js";
 import { textIfPresent } from "#missions/contract/contract-io.js";
 import { pullOrgPolicy } from "#plane/policy-fetch.js";
 import { LEDGER_REF, REL_POLICY_POINTER_JSON } from "#core/constants.js";
@@ -169,6 +169,9 @@ test("a FIFO where a config file belongs does not stop the scan", { skip: proces
   const fifo = path.join(tmp("fifo"), "tsconfig.json");
   execFileSync("mkfifo", [fifo]);
   assert.equal(await runTest(textIfPresent(fifo), PlatformLive), null);
+  // Swapped in after the kind was read: the open itself does not wait for a writer.
+  const opened = await runTest(Effect.result(Effect.scoped(Effect.flatMap(Effect.service(FsService), (f) => f.openRegularScoped(fifo)))), PlatformLive);
+  assert.equal(opened._tag, "Failure");
 });
 
 test("a command in its own group that does not take its input fails the run", { skip: process.platform === "win32" }, async () => {
