@@ -20,8 +20,12 @@ import {
 } from "../src/dependency-install.js";
 import { parseNpmLockfile, type NpmGraph } from "../src/dependency-graph.js";
 import { inspectNpmTarball, nodeTarProblem, type TarballContents } from "../src/dependency-tarball.js";
-import { dependencyInstallProblem } from "../src/schemas/dependency-install-schema.js";
+import { dependencyInstallSchema } from "../src/schemas/dependency-install-schema.js";
+import { firstProblems } from "../src/schemas/issues.js";
 import { admissionCapabilityReport } from "../src/admission-capabilities.js";
+
+/** Why a value is not a valid `opengantry.dependency-install.v1` receipt, or null when it is. */
+const dependencyInstallProblem = (value: unknown): string | null => firstProblems(dependencyInstallSchema, value, "(receipt)");
 
 /** Issue #355 slice 4 (MSN-0387): the pure half of `gantry npm ci`. */
 

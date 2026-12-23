@@ -242,7 +242,7 @@ export function cageSyncStep<A>(f: () => A): Effect.Effect<A, Refusal> {
 const gitPathAbs = (root: string, args: string[]): Effect.Effect<string | null, never, GitService> =>
   Effect.map(cageGit(root, ["rev-parse", "--path-format=absolute", ...args]), (r) => (r.ok && r.stdout.trim() ? r.stdout.trim() : null));
 
-/** `.git/config`, `.git/hooks/`, and the active `core.hooksPath` when it differs. */
+/** `.git/config`, the work tree's `config.worktree`, `.git/hooks/`, and the active `core.hooksPath` when it differs. */
 function gitControlTargets(root: string): Effect.Effect<string[], never, GitService> {
   return Effect.gen(function* () {
     const host = trustedCageGit(root);
@@ -251,7 +251,8 @@ function gitControlTargets(root: string): Effect.Effect<string[], never, GitServ
     if (!common) return [];
     const out = [path.join(common, "config"), path.join(common, "hooks")];
     const activeHooks = yield* gitPathAbs(root, ["--git-path", "hooks"]);
-    if (activeHooks) out.push(activeHooks);
+    const worktreeConfig = yield* gitPathAbs(root, ["--git-path", "config.worktree"]);
+    for (const p of [activeHooks, worktreeConfig]) if (p) out.push(p);
     return [...new Set(out.map((p) => path.resolve(p)))];
   });
 }

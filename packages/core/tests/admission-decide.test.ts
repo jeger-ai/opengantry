@@ -1,11 +1,14 @@
 /** decide(): fixed evaluation order, deny by default, unproven capability refuses, advisory only tightens (MSN-0384). */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { admissionDigest, decide, decisionDigest, decisionSeverity, requestDigest } from "../src/admission.js";
+import { admissionDigest, decide, decisionDigest, requestDigest } from "../src/admission.js";
 import { admissionCapabilityReport } from "../src/admission-capabilities.js";
 import { ADMISSION_FAMILIES, admissionDecisionSchema, type AdmissionPolicy } from "../src/schemas/admission-schema.js";
 import { schemaProblems } from "../src/schemas/issues.js";
 import { CTX, DECIDED_AT, policy, request } from "./admission-fixtures.js";
+
+/** Strictness of a decision value: advisory input may only tighten it. */
+const decisionSeverity = (d: "allow" | "held" | "deny" | "unsupported"): number => ({ allow: 0, held: 1, deny: 2, unsupported: 2 })[d];
 
 const CAPS = admissionCapabilityReport();
 const ctx = CTX;

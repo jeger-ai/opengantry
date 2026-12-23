@@ -15,7 +15,8 @@ import { BrokerSocketLive } from "#git/broker-socket-live.js";
 import { BrokerSocket, SocketFailed } from "#git/services.js";
 import { BrokerSocketTest } from "#git/testing/broker-socket-test.js";
 import { admissionJournalPath } from "#missions/admission/journal-file.js";
-import { sendBrokerMessage, sendBrokerRaw } from "#missions/admission/client.js";
+import { sendBrokerRaw } from "#missions/admission/client.js";
+import { sendBrokerMessage } from "./client-helpers.js";
 import { BrokerSetupError } from "#missions/admission/serve.js";
 import { CONTRACT_DIGEST, brokerRepo, openBroker, spawnMessage, writePolicy, runningBroker } from "./fixtures.js";
 

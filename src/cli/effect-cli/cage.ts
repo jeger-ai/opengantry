@@ -30,7 +30,7 @@ const sessionInput = {
 };
 
 const CAGE_HELP =
-  "Zero-config: run a command and restore changes to CI configs, .env secrets, git hooks/config, manifest forbidden zones and .cage.yaml protect entries while it runs and at exit (lockfiles reported, restored with --lock-deps); refuses git pushes of protected paths from inside the session";
+  "Zero-config: run a command and restore changes to CI configs, test-runner config, .env secrets, git hooks/config, manifest forbidden zones and .cage.yaml protect entries while it runs and at exit (lockfiles reported, restored with --lock-deps); refuses git pushes of protected paths from inside the session";
 
 /** The cage session under `name`: `gantry cage` and the gantry-cage bin are the same command. */
 const session = <const Name extends string>(name: Name) =>

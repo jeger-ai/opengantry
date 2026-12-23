@@ -139,9 +139,26 @@ export interface PushGuardViolation {
  * paths it brought in from the merged branch (MSN-0267).
  */
 export function changedPathsInRangeEffect(root: string, range: readonly string[]): Effect.Effect<string[] | null, never, GitService> {
-  return Effect.map(gitStdout(root, ["log", "--format=", "--name-only", "-z", "--no-renames", "--cc", ...range]), (out) =>
+  return Effect.map(gitStdout(root, ["log", "--no-show-signature", "--format=", "--name-only", "-z", "--no-renames", "--cc", ...range]), (out) =>
     out === null ? null : [...new Set(out.split("\0").filter(Boolean))],
   );
+}
+
+/**
+ * Paths whose content at `head` would differ from `base` after a merge although no commit of the range lists them: a
+ * merge that kept its own old copy of a file `base` had changed (`git merge -s ours`) matches one parent, so `--cc`
+ * says nothing. Judged from every merge base, because a criss-cross history has more than one; null when git fails.
+ */
+export function undonePathsEffect(root: string, base: string, head: string): Effect.Effect<string[] | null, never, GitService> {
+  const names = (...range: string[]) => Effect.map(gitStdout(root, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", ...range]), (out) => (out === null ? null : out.split("\0").filter(Boolean)));
+  return Effect.gen(function* () {
+    const differs = yield* names(base, head);
+    const bases = (yield* gitStdout(root, ["merge-base", "--all", base, head]))?.split("\n").filter(Boolean) ?? [];
+    const since = yield* Effect.forEach(bases, (b) => names(b, head));
+    if (differs === null || since.includes(null)) return null;
+    const changed = new Set(since.flatMap((s) => s ?? []));
+    return differs.filter((p) => changed.has(p));
+  });
 }
 
 /** Parse pre-push stdin (`<local ref> <local sha> <remote ref> <remote sha>` per line) and list protected paths. */
@@ -151,7 +168,9 @@ export function findPushViolationsEffect(plan: CagePlan, prePushStdin: string): 
     for (const line of prePushStdin.split(/\r?\n/)) {
       const [, localSha, , remoteSha] = line.trim().split(/\s+/);
       if (!localSha || !remoteSha || ZERO_SHA.test(localSha)) continue;
-      for (const rel of (yield* changedPathsInRangeEffect(plan.root, outgoingRange(localSha, remoteSha))) ?? []) {
+      // A remote commit that is not here (a force push after the remote moved on) names no range: judge every unpushed commit.
+      const paths = (yield* changedPathsInRangeEffect(plan.root, outgoingRange(localSha, remoteSha))) ?? (yield* changedPathsInRangeEffect(plan.root, [localSha, "--not", "--remotes"]));
+      for (const rel of paths ?? []) {
         const rule = pushGuardRule(plan, rel);
         if (rule) hits.set(rel, rule);
       }

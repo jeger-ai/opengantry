@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LAW_FILES, lawFileToYaml, readLawFile, selectLawFileSource, type LawFileId } from "../src/law-file.js";
+import { LAW_FILES, lawFileToYaml, selectLawFileSource, type LawFileId } from "../src/law-file.js";
 import { parseManifestSource } from "../src/manifest.js";
 import { parseGxtConfigSource } from "../src/config.js";
 import { parseStrictYaml } from "../src/strict-yaml.js";
@@ -24,7 +24,7 @@ test("every law file: YAML first, the 3.x JSON as fallback, equal documents allo
     assert.equal(selectLawFileSource(file, yaml, json)?.kind, "yaml", id);
     assert.throws(() => selectLawFileSource(file, yaml, JSON.stringify({ a: 2 })), new RegExp(`gantry migrate ${id}|both exist and differ`), id);
     const files: Record<string, string> = { [file.json]: json };
-    assert.equal(readLawFile(file, (rel) => files[rel] ?? null)?.kind, "json", id);
+    assert.equal(selectLawFileSource(file, files[file.yaml] ?? null, files[file.json] ?? null)?.kind, "json", id);
     assert.ok(yaml.startsWith(`# ${file.purpose}\n`), id);
   }
 });

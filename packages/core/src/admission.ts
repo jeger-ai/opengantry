@@ -97,10 +97,6 @@ export function capabilityLevelSatisfies(level: AdmissionLevel, required: "preve
   return LEVEL_SATISFIES[required].includes(level);
 }
 
-const SEVERITY: Record<AdmissionDecisionValue, number> = { allow: 0, held: 1, deny: 2, unsupported: 2 };
-/** Strictness of a decision value: allow < held < deny = unsupported. Used to check that advisory input only tightens. */
-export const decisionSeverity = (d: AdmissionDecisionValue): number => SEVERITY[d];
-
 /** Approvals come from existing authority (Planner stamp, org floor), verified by the broker before this call. */
 export interface AdmissionApproval {
   requestDigest: string;

@@ -218,7 +218,15 @@ export function captureCageScopeTree(root: string, indexFile: string, opts: { pe
   const trusted = trustedCageGit(root);
   if (trusted) return captureTrusted(trusted, indexFile, opts);
   return Effect.gen(function* () {
-    yield* git(root, ["add", "-A", "--", "."], { indexFile });
+    // A nested repository without a commit (`git init` in a new folder) cannot be added and must not stop the check;
+    // anything else git could not add would hide a change, so it still fails.
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure stands unless the leftovers are only such folders
+    yield* Effect.catch(git(root, ["add", "-A", "--ignore-errors", "--", "."], { indexFile }), (failed) =>
+      Effect.flatMap(git(root, ["ls-files", "-z", "--modified", "--others", "--exclude-standard"], { indexFile }), (left) => {
+        const rest = left.toString("utf8").split("\0").filter(Boolean);
+        return rest.length > 0 && rest.every((p) => p.endsWith("/")) ? Effect.void : Effect.fail(failed);
+      }),
+    );
     const tree = (yield* git(root, ["write-tree"], { indexFile })).toString("utf8").trim();
     const key = `${root}\0${tree}`;
     let files = listings.get(key);

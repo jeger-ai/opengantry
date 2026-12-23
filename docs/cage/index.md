@@ -61,7 +61,8 @@ At the end it prints one report and exits `3` if it restored anything, `4` if it
 |------|-------|
 | CI configs | `.github/workflows/`, `.gitlab-ci.yml`, `.circleci/`, `azure-pipelines.yml` |
 | Secrets | `.env`, `.env.*` except `.env.example` |
-| Git control | `.git/config`, `.git/hooks/`, the active `core.hooksPath` |
+| Git control | `.git/config`, `.git/config.worktree`, `.git/hooks/`, the active `core.hooksPath` |
+| Test-runner config | `pyproject.toml`, `conftest.py`, `pytest.ini`, `vitest.config.*`, `jest.config.*` and [more](protected-paths.md), in any folder |
 | The rules themselves | `.cage.yaml`, and manifest `forbidden_zones` when the repository has a manifest |
 | Your paths | `.cage.yaml` `protect:` entries |
 

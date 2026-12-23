@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { judgeSecretPath } from "#core/secret-paths.js";
 
@@ -71,11 +72,21 @@ function shellPaths(command: string): string[] {
   return out;
 }
 
+/** The file a path leads to through links; the path itself when it does not exist. */
+function linkTarget(abs: string): string {
+  try {
+    return fs.realpathSync(abs);
+  } catch {
+    return abs;
+  }
+}
+
 function denials(paths: readonly string[], env: ReadGuardEnv, cwd: string): ReadGuardOutcome["denied"] {
   const out: ReadGuardOutcome["denied"] = [];
   for (const p of paths) {
     const abs = absolute(p, env, cwd);
-    const judged = judgeSecretPath(abs, env.home);
+    // Also as the file system may see it: where a link leads, and in lower case (macOS opens .env for .ENV).
+    const judged = [abs, linkTarget(abs)].map((x) => judgeSecretPath(x, env.home) ?? judgeSecretPath(x.toLowerCase(), env.home.toLowerCase())).find(Boolean);
     if (judged) out.push({ path: abs, rule: judged.rule });
   }
   return out;
@@ -91,7 +102,10 @@ function claudeCode(input: HookInput, env: ReadGuardEnv): ReadGuardOutcome {
   const toolInput = (typeof input.tool_input === "object" && input.tool_input !== null ? input.tool_input : {}) as HookInput;
   const cwd = str(input.cwd) ?? env.cwd;
   const field = CLAUDE_PATH_FIELDS[tool];
-  const paths = tool === "Bash" ? shellPaths(str(toolInput.command) ?? "") : field ? [str(toolInput[field])].filter((p): p is string => p !== null) : [];
+  // Grep reads what its glob names, a gitignored .env too; `.env*` is judged as `.env`.
+  const glob = tool === "Grep" ? str(toolInput.glob) : null;
+  const named = [field ? str(toolInput[field]) : null, glob, glob?.replace(/\*+$/, "") ?? null].filter((p): p is string => !!p);
+  const paths = tool === "Bash" ? shellPaths(str(toolInput.command) ?? "") : named;
   const denied = denials(paths, env, cwd);
   if (denied.length === 0) return { stdout: "", stderr: "", exitCode: 0, denied };
   const decision = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason(denied) } };

@@ -99,7 +99,7 @@ export function resolveCageRoot(cwd: string): Effect.Effect<string, Refusal, Git
 }
 
 function countRefusedPushes(log: CageSessionLog | null): number {
-  if (!log || !fs.existsSync(log.path)) return 0;
+  if (!log || !fs.statSync(log.path, { throwIfNoEntry: false })?.isFile()) return 0;
   return fs.readFileSync(log.path, "utf8").split("\n").filter((l) => l.includes('"event":"push_refused"')).length;
 }
 

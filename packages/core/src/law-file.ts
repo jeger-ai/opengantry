@@ -69,9 +69,6 @@ export interface LawFileSource {
   text: string;
 }
 
-/** A repository-relative path's text, or null when the file is absent. */
-type ReadRepoText = (rel: string) => string | null;
-
 /** The document as written: strict YAML or JSON. */
 export function parseLawFileDocument(source: LawFileSource): unknown {
   return source.kind === "yaml" ? parseStrictYaml(source.text) : JSON.parse(source.text);
@@ -92,11 +89,6 @@ export function selectLawFileSource(file: LawFile, yaml: string | null, json: st
     }
   }
   return yaml !== null ? { rel: file.yaml, kind: "yaml", text: yaml } : { rel: file.json, kind: "json", text: json as string };
-}
-
-/** The law file as the reader sees it: the working tree, a git revision, a test fixture. */
-export function readLawFile(file: LawFile, read: ReadRepoText): LawFileSource | null {
-  return selectLawFileSource(file, read(file.yaml), read(file.json));
 }
 
 /** The deterministic YAML form: a comment header, then the document. */

@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { gitChildEnv } from "#git/git-env.js";
-import { ENV_BYPASS_SECRET, bypassAuthorization, isBypassSecretAuthorized } from "#missions/break-glass.js";
+import { ENV_BYPASS_SECRET, bypassAuthorization } from "#missions/break-glass.js";
 
 const ANCHOR = path.join(".gitagent", "foreman", "BYPASS.sha256");
 const TEAM = "team-secret-held-by-the-planner";
@@ -62,9 +62,9 @@ const verdictCode = async (dest: string, secret: string | undefined): Promise<st
 test("break-glass: a working-tree anchor edit does not grant bypass (the old attack)", async () => {
   const dest = repo("og-auth-bg-wt-");
   writeAnchor(dest, MINE);
-  assert.equal(await withSecret(MINE, async () => runTest(isBypassSecretAuthorized(dest), PlatformLive)), false);
+  assert.equal(await withSecret(MINE, async () => (await runTest(bypassAuthorization(dest), PlatformLive)).ok), false);
   assert.equal(await verdictCode(dest, MINE), "BYPASS_SECRET_INVALID");
-  assert.equal(await withSecret(TEAM, async () => runTest(isBypassSecretAuthorized(dest), PlatformLive)), true, "the committed anchor still authorizes the team secret");
+  assert.equal(await withSecret(TEAM, async () => (await runTest(bypassAuthorization(dest), PlatformLive)).ok), true, "the committed anchor still authorizes the team secret");
 });
 
 test("break-glass: an anchor committed on the branch under review does not grant bypass", async () => {

@@ -157,12 +157,8 @@ export function startCaged(
       Effect.map((code): CageProcessResult => ({ code, signal: null, spawnError: null })),
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a command killed by a signal is the signal result, as the exit event gave it
       Effect.catch((e: ProcBroken) => Effect.succeed<CageProcessResult>({ code: null, signal: e.signal ?? null, spawnError: null })),
-      Effect.tap(() =>
-        Effect.sync(() => {
-          exited = true;
-          untrap();
-        }),
-      ),
+      // The traps stay until the scope closes: a second signal during the grace period must not skip the restore.
+      Effect.tap(() => Effect.sync(() => void (exited = true))),
     );
     const finished = Effect.runPromise(exit);
     const result: CageChild = {
