@@ -2,7 +2,7 @@ import { Effect, type Scope } from "effect";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FsService, GitService, type FsError } from "#git/services.js";
-import { trustedCageGit } from "./cage-host-git.js";
+import { cageGit, trustedCageGit } from "./cage-host-git.js";
 import { classifyCagePath, serializeCagePlan, type CagePlan, type CageRuleId } from "./cage-rules.js";
 
 /** Standard client-side git hooks; each session wrapper chains to the repo's real hook of the same name. */
@@ -55,14 +55,8 @@ function activeHooksDir(root: string): Effect.Effect<string | null, never, GitSe
   );
 }
 
-/** Stdout of a git run that exited 0; null when it did not, or could not run. */
-function gitStdout(root: string, args: string[]): Effect.Effect<string | null, never, GitService> {
-  return Effect.flatMap(Effect.service(GitService), (g) => g.run(root, args)).pipe(
-    Effect.map((r) => (r.ok ? r.stdout : null)),
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: git that cannot run is a failed run, as gitRun reported it
-    Effect.catch(() => Effect.succeed(null)),
-  );
-}
+/** Stdout of a git run that exited 0, else null. */
+const gitStdout = (root: string, args: string[]) => Effect.map(cageGit(root, args), (r) => (r.ok ? r.stdout : null));
 
 /** The CLI entry the session pre-push hook calls: `dist/cli/index.js`, from this module at `dist/packages/cage/src/`. */
 function cliEntry(): string {
@@ -139,9 +133,30 @@ export interface PushGuardViolation {
  * paths it brought in from the merged branch (MSN-0267).
  */
 export function changedPathsInRangeEffect(root: string, range: readonly string[]): Effect.Effect<string[] | null, never, GitService> {
-  return Effect.map(gitStdout(root, ["log", "--format=", "--name-only", "-z", "--no-renames", "--cc", ...range]), (out) =>
+  return Effect.map(gitStdout(root, ["log", "--no-show-signature", "--format=", "--name-only", "-z", "--no-renames", "--cc", ...range]), (out) =>
     out === null ? null : [...new Set(out.split("\0").filter(Boolean))],
   );
+}
+
+/**
+ * Paths whose content at `head` would differ from `base` after a merge although no commit of the range lists them: a
+ * merge that kept its own old copy of a file `base` had changed (`git merge -s ours`) matches one parent, so `--cc`
+ * says nothing. Judged from every merge base, then by git's own merge where git has it (2.38); null when git fails.
+ */
+export function undonePathsEffect(root: string, base: string, head: string): Effect.Effect<string[] | null, never, GitService> {
+  const names = (...range: string[]) => Effect.map(gitStdout(root, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", ...range]), (out) => (out === null ? null : out.split("\0").filter(Boolean)));
+  return Effect.gen(function* () {
+    const differs = yield* names(base, head);
+    // Exit 1 is git's answer "no common commit"; any other failure is no answer.
+    const found = yield* cageGit(root, ["merge-base", "--all", base, head]);
+    const bases = found.stdout.split("\n").filter(Boolean);
+    const since = yield* Effect.forEach(bases, (b) => names(b, head));
+    if (differs === null || since.includes(null) || (!found.ok && found.status !== 1)) return null;
+    const merged = yield* cageGit(root, ["merge-tree", "--write-tree", "--no-messages", "--name-only", base, head]);
+    const tree = /^[0-9a-f]{40,64}$/m.exec(merged.stdout)?.[0];
+    const [changed, left] = [new Set(since.flatMap((s) => s ?? [])), new Set(tree === undefined ? differs : ((yield* names(base, tree)) ?? differs))];
+    return differs.filter((p) => changed.has(p) && left.has(p));
+  });
 }
 
 /** Parse pre-push stdin (`<local ref> <local sha> <remote ref> <remote sha>` per line) and list protected paths. */
@@ -151,7 +166,9 @@ export function findPushViolationsEffect(plan: CagePlan, prePushStdin: string): 
     for (const line of prePushStdin.split(/\r?\n/)) {
       const [, localSha, , remoteSha] = line.trim().split(/\s+/);
       if (!localSha || !remoteSha || ZERO_SHA.test(localSha)) continue;
-      for (const rel of (yield* changedPathsInRangeEffect(plan.root, outgoingRange(localSha, remoteSha))) ?? []) {
+      // A remote commit that is not here (a force push after the remote moved on) names no range: judge every unpushed commit.
+      const paths = (yield* changedPathsInRangeEffect(plan.root, outgoingRange(localSha, remoteSha))) ?? (yield* changedPathsInRangeEffect(plan.root, [localSha, "--not", "--remotes"]));
+      for (const rel of paths ?? []) {
         const rule = pushGuardRule(plan, rel);
         if (rule) hits.set(rel, rule);
       }

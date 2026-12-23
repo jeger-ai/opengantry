@@ -1,7 +1,7 @@
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
 import { createInterface } from "node:readline";
-import { buildAdmissionRequest, sendBrokerMessage } from "#missions/admission/client.js";
+import { buildAdmissionRequest, sendBrokerMessage } from "./admission/client-helpers.js";
 import { CONTRACT_DIGEST, digestOf, template, writePolicy } from "./admission/fixtures.js";
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
@@ -12,7 +12,8 @@ import https from "node:https";
 import type { AddressInfo } from "node:net";
 import { spawn, spawnSync } from "node:child_process";
 import type { DependencyInstallReceipt } from "#core/dependency-install.js";
-import { dependencyInstallProblem } from "#core/schemas/dependency-install-schema.js";
+import { dependencyInstallSchema } from "#core/schemas/dependency-install-schema.js";
+import { firstProblems } from "#core/schemas/issues.js";
 import { nodeTarProblem } from "#core/dependency-tarball.js";
 import { getRepoRoot } from "./test-git.js";
 import { executeNpmCi } from "#missions/npm-ci/execute.js";
@@ -20,6 +21,9 @@ import { fetchTarball } from "#missions/npm-ci/fetch.js";
 import { isolatedNpm, resolveNpm } from "#missions/npm-ci/npm.js";
 import { planNpmCi } from "#missions/npm-ci/plan.js";
 import { findNamed, git, lockfile, makeCert, makeRepo, manifest, npmTarball, npmTarHold, npmVersion, otherNpmVersion, sri, sync, live, startRegistry, tarballPath, write, type Cert, type Pkg, type Registry } from "./npm-ci-fixtures.js";
+
+/** Why a value is not a valid `opengantry.dependency-install.v1` receipt, or null when it is. */
+const dependencyInstallProblem = (value: unknown): string | null => firstProblems(dependencyInstallSchema, value, "(receipt)");
 
 /**
  * Issue #355 slice 4 (MSN-0387): `gantry npm ci`, end to end against a local https registry that records every

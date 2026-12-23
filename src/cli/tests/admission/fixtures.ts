@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { admissionDigest } from "#core/admission.js";
 import { gitChildEnv } from "#git/git-env.js";
 import { AdmissionBroker, type BrokerClock, type BrokerResponse, type RequestTemplate } from "#missions/admission/broker.js";
-import { buildAdmissionRequest, posixFileRef, sha256File } from "#missions/admission/client.js";
+import { buildAdmissionRequest, posixFileRef, sha256File } from "./client-helpers.js";
 import { environmentNamesDigest } from "#missions/admission/dispatch.js";
 import { AdmissionJournalFile, admissionJournalPath } from "#missions/admission/journal-file.js";
 

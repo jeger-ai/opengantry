@@ -128,11 +128,6 @@ export function bypassAuthorization(repoRoot: string): Effect.Effect<BypassVerdi
   });
 }
 
-/** True when GANTRY_BYPASS_SECRET matches the BYPASS.sha256 anchor committed at the trusted base. */
-export function isBypassSecretAuthorized(repoRoot: string): Effect.Effect<boolean, never, GitService> {
-  return Effect.map(bypassAuthorization(repoRoot), (v) => v.ok);
-}
-
 function assertBypassSecretAuthorized(repoRoot: string): Effect.Effect<void, Refused, GitService> {
   return Effect.flatMap(bypassAuthorization(repoRoot), (verdict) => (verdict.ok ? Effect.void : refused(`${verdict.code} — ${verdict.message}`)));
 }

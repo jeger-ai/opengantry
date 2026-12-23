@@ -41,7 +41,7 @@ export function signalExitCode(signal: NodeJS.Signals): number {
 }
 
 /** Signals the wrapper traps: it must outlive the command to restore, so none of them may kill the cage. */
-const TRAPPED_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+export const TRAPPED_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 /**
  * Descendants of `pid` via one `ps` listing (POSIX; empty on Windows or when `ps` fails). Enumerated
@@ -117,6 +117,14 @@ export function startCaged(
     const interactive = opts.interactive ?? process.stdin.isTTY === true;
     const proc = yield* Effect.service(ProcService);
     const context = yield* Effect.context<ProcService>();
+    // Trapped before the command starts, so a signal in between is not lost: it is handled once the command runs.
+    let early: NodeJS.Signals | null = null;
+    let onSignal = (sig: NodeJS.Signals): void => void (early ??= sig);
+    const trap = (sig: NodeJS.Signals): void => onSignal(sig);
+    yield* Effect.acquireRelease(
+      Effect.sync(() => TRAPPED_SIGNALS.forEach((sig) => process.on(sig, trap))),
+      () => Effect.sync(() => TRAPPED_SIGNALS.forEach((sig) => process.off(sig, trap))),
+    );
     const spawned = yield* proc.spawnScoped(command!, args, { cwd, env, stdio: ["inherit", "inherit", "inherit"], group: false }).pipe(
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a command that cannot start is the spawnError result, as before
       Effect.catch((e: ProcBroken) => Effect.succeed(e)),
@@ -150,19 +158,12 @@ export function startCaged(
       return pending;
     };
 
-    const untrap = (): void => {
-      for (const sig of TRAPPED_SIGNALS) process.off(sig, onSignal);
-    };
     const exit: Effect.Effect<CageProcessResult> = spawned.exit.pipe(
       Effect.map((code): CageProcessResult => ({ code, signal: null, spawnError: null })),
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a command killed by a signal is the signal result, as the exit event gave it
       Effect.catch((e: ProcBroken) => Effect.succeed<CageProcessResult>({ code: null, signal: e.signal ?? null, spawnError: null })),
-      Effect.tap(() =>
-        Effect.sync(() => {
-          exited = true;
-          untrap();
-        }),
-      ),
+      // The traps stay until the scope closes: a second signal during the grace period must not skip the restore.
+      Effect.tap(() => Effect.sync(() => void (exited = true))),
     );
     const finished = Effect.runPromise(exit);
     const result: CageChild = {
@@ -172,21 +173,15 @@ export function startCaged(
       terminate: (graceMs) => Effect.promise(() => chain(graceMs)),
       settled: Effect.promise(() => pending),
     };
-    function onSignal(sig: NodeJS.Signals): void {
+    onSignal = (sig) => {
       if (sig === "SIGINT" && interactive) return;
       result.trappedSignal ??= sig;
       void chain(opts.graceMs);
-    }
+    };
+    if (early) onSignal(early);
     // Closing the scope while the command runs (an interrupt) ends the whole enumerated tree, not just the command
     // (MSN-0468, A4.2); after a normal exit this does nothing.
     yield* Effect.addFinalizer(() => Effect.promise(() => chain(opts.graceMs)));
-    // Released with the scope too, so a session that ends any other way never leaves a trap behind.
-    yield* Effect.acquireRelease(
-      Effect.sync(() => {
-        for (const sig of TRAPPED_SIGNALS) process.on(sig, onSignal);
-      }),
-      () => Effect.sync(untrap),
-    );
     return result;
   });
 }

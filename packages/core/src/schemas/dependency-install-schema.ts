@@ -6,7 +6,6 @@
  * schema version, not a different value.
  */
 import { Schema } from "effect";
-import { firstProblems } from "./issues.js";
 import { verifyDependenciesSchema } from "./verify-dependencies-schema.js";
 
 const sha256 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
@@ -67,8 +66,3 @@ export const dependencyInstallSchema = Schema.Struct({
 });
 
 export type DependencyInstallReceiptSchema = typeof dependencyInstallSchema.Type;
-
-/** Why a value is not a valid `opengantry.dependency-install.v1` receipt, or null when it is. */
-export function dependencyInstallProblem(value: unknown): string | null {
-  return firstProblems(dependencyInstallSchema, value, "(receipt)");
-}

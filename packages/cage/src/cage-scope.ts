@@ -218,7 +218,15 @@ export function captureCageScopeTree(root: string, indexFile: string, opts: { pe
   const trusted = trustedCageGit(root);
   if (trusted) return captureTrusted(trusted, indexFile, opts);
   return Effect.gen(function* () {
-    yield* git(root, ["add", "-A", "--", "."], { indexFile });
+    // A nested repository without a commit (`git init` in a new folder) cannot be added and must not stop the check;
+    // anything else git could not add would hide a change, so it still fails.
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure stands unless the leftovers are only such folders
+    yield* Effect.catch(git(root, ["add", "-A", "--ignore-errors", "--", "."], { indexFile }), (failed) =>
+      Effect.flatMap(git(root, ["ls-files", "-z", "--modified", "--others", "--exclude-standard"], { indexFile }), (left) => {
+        const rest = left.toString("utf8").split("\0").filter(Boolean);
+        return rest.length > 0 && rest.every((p) => p.endsWith("/")) ? Effect.void : Effect.fail(failed);
+      }),
+    );
     const tree = (yield* git(root, ["write-tree"], { indexFile })).toString("utf8").trim();
     const key = `${root}\0${tree}`;
     let files = listings.get(key);
@@ -228,6 +236,21 @@ export function captureCageScopeTree(root: string, indexFile: string, opts: { pe
       listings.set(key, files);
     }
     return { tree, files };
+  });
+}
+
+/** What git leaves out now (ignored paths, folders with their own repository), absolute: visible later, it is not new. */
+export function cageScopeOmitted(root: string, indexFile: string): ScopeStep<string[]> {
+  return Effect.gen(function* () {
+    const trusted = trustedCageGit(root);
+    const list = function* (...args: string[]) {
+      const out = trusted ? yield* trustedScopeGit(trusted, indexFile, ["ls-files", "-z", ...args]) : (yield* git(root, ["ls-files", "-z", ...args], { indexFile })).toString("utf8");
+      return out.split("\0").filter(Boolean);
+    };
+    const ignored = yield* list("--others", "--ignored", "--exclude-standard", "--directory");
+    const loose = (yield* list("--others", "--exclude-standard")).filter((l) => l.endsWith("/"));
+    const linked = (yield* list("--stage")).filter((l) => l.startsWith("160000 ")).map((l) => l.slice(l.indexOf("\t") + 1));
+    return [...ignored, ...loose, ...linked].map((p) => path.resolve(root, p));
   });
 }
 

@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { CONTRACT_DIGEST, brokerRepo, journalTrail, manualClock, openBroker, spawnMessage, template, writeMessage, writePolicy } from "./fixtures.js";
-import { buildAdmissionRequest, posixFileRef } from "#missions/admission/client.js";
+import { buildAdmissionRequest, posixFileRef } from "./client-helpers.js";
 import { Schema } from "effect";
 import { brokerArgsSchemas, checkProcessSpawn, checkWorkspaceWrite, type DispatchCheck, type WriteIo } from "#missions/admission/dispatch.js";
 

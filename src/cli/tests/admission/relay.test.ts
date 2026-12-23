@@ -13,7 +13,7 @@ import path from "node:path";
 import net from "node:net";
 import { gitChildEnv } from "#git/git-env.js";
 import type { BrokerResponse, RequestTemplate } from "#missions/admission/broker.js";
-import { buildAdmissionRequest, posixFileRef, sha256File } from "#missions/admission/client.js";
+import { buildAdmissionRequest, posixFileRef, sha256File } from "./client-helpers.js";
 import { admissionJournalPath } from "#missions/admission/journal-file.js";
 import { relayAdmissionMessage, type AdmissionRelayResult } from "#missions/admission/relay.js";
 import { callGxtTool } from "../../mcp/mcp-tools-register.js";

@@ -13,7 +13,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildAdmissionRequest } from "#missions/admission/client.js";
+import { buildAdmissionRequest } from "./client-helpers.js";
 import { GitHubAppCredentialProvider, isHostCredentialRefusal, SecretToken } from "#missions/admission/host-credentials.js";
 import { canonicalRemoteUrl, branchMatches, hostConfigSchema } from "#missions/admission/host-config.js";
 import { BrokerSetupError, loadHostBrokers } from "#missions/admission/serve.js";

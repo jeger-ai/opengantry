@@ -1,3 +1,4 @@
+import { cageGit } from "./cage-host-git.js";
 import { Effect } from "effect";
 import fs from "node:fs";
 import os from "node:os";
@@ -9,7 +10,7 @@ import type { GitService } from "#git/services.js";
 import { GANTRY_STATE_HOME_REL, SECRET_ANYWHERE_PATTERNS, SECRET_HOME_PATTERNS } from "#core/secret-paths.js";
 import { CAGE_JOURNAL_DIR } from "./cage-journal.js";
 import { CAGE_CONFIG_FILE, normalizeCageRelPath, type CageProtectEntry } from "./cage-config.js";
-import { CAGE_SCAN_SKIP_DIRS, buildCagePlanEffect, cageGit, classifyCagePath, type CagePlan, type CagePlanIo } from "./cage-rules.js";
+import { CAGE_SCAN_SKIP_DIRS, buildCagePlanEffect, classifyCagePath, type CagePlan, type CagePlanIo } from "./cage-rules.js";
 
 /**
  * The developer-run setup steps. `gantry cage suggest` proposes `.cage.yaml` protect entries from static heuristics;
@@ -277,7 +278,7 @@ export function cageAgentPolicyEffect(givenRoot: string, agent: string | undefin
     if (bad !== undefined) return yield* Effect.fail(invalid(`contract forbidden path ${JSON.stringify(bad)} is not root-relative`));
     const rules = (yield* buildCagePlanEffect(givenRoot)).law.rules.filter((r) => r.effect === "deny").flatMap((r) => r.patterns);
     // Git control as a main checkout lays it out; a linked worktree's git dir is outside the project, where the sandbox denies writes.
-    const write = [...rules, ...forbiddenPaths.map((p) => normalizeCageRelPath(p)!), ".git/config", ".git/hooks", `.git/${ADMISSION_GIT_REL}`, `.git/${CAGE_JOURNAL_DIR}`];
+    const write = [...rules, ...forbiddenPaths.map((p) => normalizeCageRelPath(p)!), ".git/config", ".git/config.worktree", ".git/hooks", `.git/${ADMISSION_GIT_REL}`, `.git/${CAGE_JOURNAL_DIR}`];
     const sorted = (xs: string[]): string[] => [...new Set(xs)].sort(byCodePoint);
     // The per-user state dir holds the draft-token key and replay ledger (MSN-0381): no read, no write from the sandbox.
     // The admission journal (ADR-0063 slice 3) is broker state as well: no read, no write, in a main or a linked worktree.

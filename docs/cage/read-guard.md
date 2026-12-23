@@ -54,7 +54,7 @@ The same command answers both: it reads the agent's hook input and replies in th
 | `secret_file` (anywhere) | `.env`, `.env.*` except `.env.example`, `.git/config`, `.git-credentials`, private SSH keys (`id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`) |
 | `home_credentials` (your home directory) | `.ssh/`, `.aws/`, `.azure/`, `.gnupg/`, `.config/gcloud/`, `.config/gh/hosts.yml`, `.kube/config`, `.docker/config.json`, `.netrc`, `.npmrc`, `.pypirc`, `.git-credentials` |
 
-In Claude Code it judges the file of `Read`, `Edit`, `MultiEdit` and the notebook tools, the folder `Grep` searches, and every word of a `Bash` command that looks like a path (`cat .env`, `--env-file=.env`, `~/.aws`, `$HOME/.ssh/…`). In Cursor it judges each file read and each word of a terminal command. A refused call is not run; the agent gets the reason and can ask you for the value it needs. `.env` uses the same patterns as the cage's [secrets rule](protected-paths.md).
+In Claude Code it judges the file of `Read`, `Edit`, `MultiEdit` and the notebook tools, the folder `Grep` searches and the files its `glob` names, where a link leads, and every word of a `Bash` command that looks like a path (`cat .env`, `--env-file=.env`, `~/.aws`, `$HOME/.ssh/…`). In Cursor it judges each file read and each word of a terminal command. A refused call is not run; the agent gets the reason and can ask you for the value it needs. `.env` uses the same patterns as the cage's [secrets rule](protected-paths.md).
 
 Input that is not a hook call is refused (exit `2`), so a broken setup fails closed rather than open.
 

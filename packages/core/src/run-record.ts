@@ -45,8 +45,8 @@ export interface RunRecord {
   admission_journal?: RunRecordAdmissionJournal;
 }
 
-export function sha256Hex(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
+export function sha256Hex(data: string | Uint8Array): string {
+  return createHash("sha256").update(data).digest("hex");
 }
 
 /** Digest of a record in canonical form (the envelope payload bytes): the ledger receipt entry's run_record_sha256. */

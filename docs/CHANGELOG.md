@@ -69,6 +69,12 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - Also in 4.x: a protected file that could not be read at the start was deleted once it became readable, and a session that failed to start made the next run overwrite your later edits.
 - **A cage journal cannot be forged to write elsewhere (ADR-0064, MSN-0500):** an entry outside the repository or a journal of another user is refused with `GXT_CAGE_JOURNAL_CORRUPT`, and `gantry cage policy` denies the agent's sandbox writes to it. Generate the settings again to get the new rule.
 - **A full disk no longer confuses the session cage (ADR-0064, MSN-0500):** when its log cannot be written, the report still names every restored file, and a halt still stops the command.
+- **A scope no longer deletes your ignored files (ADR-0064, MSN-0501):** with `--allow-only` or `allow_only`, an agent that removed a line from `.gitignore` made git list your ignored files (`data/`, a local database, `*.key`), and the cage deleted them as new. The same happened to a folder with its own repository that lost its `.git`. The cage now remembers at the start what git does not list and never removes it. Also in 4.x.
+- **Gaps in the cage are closed (ADR-0064, MSN-0501):** all of them were in 4.x too.
+  - `gantry cage check` fails a branch whose merge would undo a protected change of the base (`git merge -s ours`), and is no longer blinded by `log.showSignature=true` or a line break in a folder name.
+  - The push guard refuses a `git push --force` with protected changes when the remote has moved on.
+  - With a scope, `git init` in a new folder no longer switches the restores off. The work tree's own git config (`.git/config.worktree`) is protected, and neither a SIGTERM right after the start nor a second one skips the final restore.
+  - The read guard refuses a `Grep` whose `glob` names a secret file, a link that leads to one, and `.ENV`.
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
 - **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,559 lines over 4.1.0, the limit the owner signed.
 

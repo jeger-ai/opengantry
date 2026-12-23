@@ -3,7 +3,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import fs from "node:fs";
 import path from "node:path";
-import { ProcService } from "#git/services.js";
+import { GitService, ProcService } from "#git/services.js";
 
 /** Set by the launcher only in the host wrapper's environment. */
 export const CAGE_HOST_STATE_ENV = "GANTRY_CAGE_HOST_STATE";
@@ -96,3 +96,10 @@ export function hostCageLock(cwd: string): Effect.Effect<void, Refusal, ProcServ
     if (status !== 0) return yield* Effect.die(new Error("cage: cannot acquire exclusive host state lock"));
   });
 }
+
+/** A git run in `root`; one that git could not start or that broke is a failed run, its reason in `stderr`. */
+export const cageGit = (root: string, args: readonly string[]): Effect.Effect<{ ok: boolean; status: number | null; stdout: string; stderr: string }, never, GitService> =>
+  Effect.flatMap(Effect.service(GitService), (g) =>
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken git run is a failed run, as gitRun reported it
+    Effect.catch(g.run(root, args), (e) => Effect.succeed({ ok: false, status: null, stdout: "", stderr: e.message })),
+  );

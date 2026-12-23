@@ -30,6 +30,9 @@ Every form of the cage prints its limits in its report. Read them before you rel
 - The push guard only covers `git push` run inside the session, and `git push --no-verify` skips it.
 - The session cage restores the working tree, not commits or a remote. A refused or committed change stays in local history; `cage check` in CI is what catches it there.
 - With `--no-watch`, writes are detected only after the command exits, and background processes that outlive the command can still write after that check.
+- A background process that outlives the command can still write after the last check, also with the watch on.
+- A protected link is restored as a link. The file it points to is protected only if a rule names that file: with `.git/hooks/pre-commit` linked to `scripts/pre-commit`, protect `scripts/pre-commit` in `.cage.yaml`.
+- The git folders of submodules (`.git/modules/`) are not protected, and a scope does not look into submodules or other nested repositories.
 - After `kill -9` on the cage, the tampered files and the agent's processes stay as they are until the next session in that repository cleans them up ([Session report](report.md#interrupted-sessions)).
 
 ## No form sees everything

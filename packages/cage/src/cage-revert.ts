@@ -64,9 +64,9 @@ function revertChange(change: CageChange, pinned: string): Effect.Effect<CageOut
   });
 }
 
-/** A `.gitignore` the cage put back: files it had hidden from a scope are visible again. */
+/** A `.gitignore` or git config the cage put back: files it had hidden from a scope are visible again. */
 export function restoredGitignore(c: CageResolvedChange): boolean {
-  return (c.outcome === "reverted" || c.outcome === "removed") && path.posix.basename(c.rel) === ".gitignore";
+  return (c.outcome === "reverted" || c.outcome === "removed") && (c.rule === "git_control" || path.posix.basename(c.rel) === ".gitignore");
 }
 
 export function resolveCageChangesEffect(

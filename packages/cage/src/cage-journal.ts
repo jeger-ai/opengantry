@@ -1,5 +1,5 @@
 import { Clock, Effect } from "effect";
-import crypto from "node:crypto";
+import { sha256Hex } from "#core/run-record.js";
 import os from "node:os";
 import path from "node:path";
 import { GXT_ERROR } from "#core/error-codes.js";
@@ -8,7 +8,7 @@ import { FsService, GitService, ProcService, type FsError } from "#git/services.
 import { trustedCageGit } from "./cage-host-git.js";
 import { judgePath, type PathLaw } from "#core/path-law.js";
 import { errorMessage } from "#core/user-error.js";
-import { resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect, type CageResolvedChange } from "./cage-revert.js";
+import { resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect, type CageResolvedChange, restoredGitignore } from "./cage-revert.js";
 import { pinnedCageParent } from "./cage-write-path.js";
 import { buildCagePlanEffect, type CagePlan } from "./cage-rules.js";
 import { listCageScopeTree } from "./cage-scope.js";
@@ -80,6 +80,7 @@ interface JournalManifest {
   law?: PathLaw;
   targets?: string[];
   unreadable?: string[];
+  omitted?: string[];
   entries: JournalEntry[];
 }
 
@@ -109,10 +110,6 @@ export interface CageRecovery {
 }
 
 type Journaled<A> = Effect.Effect<A, Refusal | FsError, FsService | ProcService | GitService>;
-
-function sha256Hex(data: Uint8Array | string): string {
-  return crypto.createHash("sha256").update(data).digest("hex");
-}
 
 /** Write `<name>` and its `<name minus .json>.sha256` sidecar (each a temp file, then a rename; mode 0600). */
 function writeHashed(dir: string, name: string, value: unknown): Effect.Effect<void, FsError, FsService> {
@@ -279,6 +276,7 @@ export function writeCageJournalEffect(
       law: plan.law,
       targets: plan.targets.map((t) => t.abs),
       unreadable: baseline.unreadable,
+      omitted: baseline.omitted,
       lock_deps: opts.lockDeps === true,
       ...(opts.allowOnly && opts.allowOnly.length > 0 ? { allow_only: [...opts.allowOnly] } : {}),
       ...(baseline.scopeTree ? { scope_tree: baseline.scopeTree } : {}),
@@ -349,7 +347,7 @@ function loadBaseline(dir: string, m: JournalManifest): Effect.Effect<CageSnapsh
       const { blob: _blob, git_oid: oid, ...rest } = e;
       entries.set(e.abs, { ...rest, bytes, ...(oid ? { git: { root: m.root, oid } } : {}) });
     }
-    return { entries, scopeTree: m.scope_tree ?? null, unreadable: m.unreadable ?? [] };
+    return { entries, scopeTree: m.scope_tree ?? null, unreadable: m.unreadable ?? [], omitted: m.omitted ?? [] };
   });
 }
 
@@ -421,13 +419,18 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
     const plan = yield* buildCagePlanEffect(root, { overrides: m.overrides, lockDeps: m.lock_deps === true, allowOnly: m.allow_only });
     if (m.scope_tree && plan.scope) addCageScopeEntries(plan, baseline.entries, yield* listCageScopeTree(root, m.scope_tree));
     for (const rel of m.scope_deleted ?? []) baseline.entries.delete(path.join(root, rel));
-    const current = yield* takeCageSnapshotEffect(plan, { ...snap, keepBytes: false, scopeBaselineTree: m.scope_tree });
     // Today's plan may cover more than the session's did (a new built-in rule, zone or hooks path): such a file has no
     // baseline entry but is not new, so it stays (MSN-0500). A journal of 4.x names no rules: nothing is removed.
     const covered = (c: CageChange): boolean =>
       c.rel.startsWith("../") ? (m.targets ?? []).some((t) => c.abs === t || c.abs.startsWith(t + path.sep)) : m.law !== undefined && judgePath(m.law, c.rel) !== null;
-    const changes = (yield* diffCageSnapshotsEffect(baseline, current)).map((c) => (c.kind === "added" && !covered(c) ? { ...c, mode: "report" as const } : c));
-    const restored = yield* resolveCageChangesEffect(changes, { reportOnly: false });
+    const pass = Effect.flatMap(takeCageSnapshotEffect(plan, { ...snap, keepBytes: false, scopeBaselineTree: m.scope_tree }), (current) =>
+      Effect.flatMap(diffCageSnapshotsEffect(baseline, current), (changes) =>
+        resolveCageChangesEffect(changes.map((c) => (c.kind === "added" && !covered(c) ? { ...c, mode: "report" as const } : c)), { reportOnly: false }),
+      ),
+    );
+    const restored = yield* pass;
+    // As at the end of a session: a restored `.gitignore` or git config can show files this scan could not see.
+    if (plan.scope && restored.some(restoredGitignore)) restored.push(...(yield* pass).filter((c) => !restored.some((r) => r.abs === c.abs)));
     const failed = restored.filter((change) => change.outcome === "revert_failed" || change.outcome === "detect_only");
     if (failed.length) return yield* Effect.fail(recoveryFailed(dir, failed.map((change) => `${change.rel}: ${change.errorCode ?? change.outcome}`).join(", ")));
     yield* (yield* FsService).remove(dir, { recursive: true });

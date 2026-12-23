@@ -1,3 +1,4 @@
+import { cageGit } from "./cage-host-git.js";
 import { Effect } from "effect";
 import { REL_MANIFEST_JSON, REL_MANIFEST_YAML } from "#core/constants.js";
 import { LAW_FILES, selectLawFileSource } from "#core/law-file.js";
@@ -6,12 +7,11 @@ import type { GxtErrorCode } from "#core/error-codes.js";
 import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { GitService } from "#git/services.js";
 import { CAGE_CONFIG_FILE, EMPTY_CAGE_CONFIG, parseCageConfigText, type CageConfig } from "./cage-config.js";
-import { changedPathsInRangeEffect } from "./cage-push-guard.js";
+import { changedPathsInRangeEffect, undonePathsEffect } from "./cage-push-guard.js";
 import { cageScopeReport } from "./cage-report.js";
 import {
   assembleCagePlan,
   cageManifestZones,
-  cageGit,
   cageSyncStep,
   canonicalCageRoot,
   classifyCagePath,
@@ -22,10 +22,10 @@ import {
   type CageRuleSource,
 } from "./cage-rules.js";
 
-export const CAGE_CHECK_SCHEMA = "gantry.cage-check.v1" as const;
+const CAGE_CHECK_SCHEMA = "gantry.cage-check.v1" as const;
 
 /** What `gantry cage check` cannot see; printed with every result. */
-export const CAGE_CHECK_LIMITS: readonly string[] = [
+const CAGE_CHECK_LIMITS: readonly string[] = [
   "Checks committed history in base..head only: uncommitted and untracked changes are not seen.",
   "Rules come from the base commit: .cage.yaml or manifest changes in the range apply once they are merged.",
   "Paths under .git are never committed; git control shows up only for a core.hooksPath inside the repo.",
@@ -154,7 +154,7 @@ export function buildCagePlanAtCommit(root: string, rev: string, opts: CagePlanO
   });
 }
 
-/** Classify every path changed by commits in base..head with the rules committed at base. */
+/** Classify every path changed by commits in base..head, or undone by one of its merges, with the rules committed at base. */
 export function runCageCheckEffect(opts: CageCheckOptions): Effect.Effect<CageCheckReport, Refusal, GitService> {
   return Effect.gen(function* () {
     const root = yield* repoRoot(opts.cwd ?? process.cwd());
@@ -162,12 +162,13 @@ export function runCageCheckEffect(opts: CageCheckOptions): Effect.Effect<CageCh
     const head = yield* resolveRef(root, "--head", opts.head ?? "HEAD");
     const plan = yield* buildCagePlanAtCommit(root, base, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
     const range = [`${base}..${head}`];
-    const paths = yield* changedPathsInRangeEffect(root, range);
-    if (paths === null) return yield* Effect.fail(checkError("GXT_CAGE_CHECK_REF_INVALID", `git log ${base.slice(0, 12)}..${head.slice(0, 12)} failed`));
+    const listed = yield* changedPathsInRangeEffect(root, range);
+    const undone = yield* undonePathsEffect(root, base, head);
+    if (listed === null || undone === null) return yield* Effect.fail(checkError("GXT_CAGE_CHECK_REF_INVALID", `git log ${base.slice(0, 12)}..${head.slice(0, 12)} failed`));
     const count = yield* cageGit(root, ["rev-list", "--count", ...range]);
 
     const changes: CageCheckChange[] = [];
-    for (const rel of paths) {
+    for (const rel of new Set([...listed, ...undone])) {
       const hit = classifyCagePath(plan, rel, { overrides: false });
       if (hit) changes.push({ path: rel, rule: hit.rule, source: hit.source, mode: hit.mode });
     }

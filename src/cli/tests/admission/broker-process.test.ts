@@ -15,7 +15,8 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { getRepoRoot } from "../test-git.js";
 import { gitChildEnv } from "#git/git-env.js";
 import type { BrokerResponse, RequestTemplate } from "#missions/admission/broker.js";
-import { buildAdmissionRequest, posixFileRef, sendBrokerMessage, sendBrokerRaw, sha256File } from "#missions/admission/client.js";
+import { sendBrokerRaw } from "#missions/admission/client.js";
+import { buildAdmissionRequest, posixFileRef, sendBrokerMessage, sha256File } from "./client-helpers.js";
 import { environmentNamesDigest } from "#missions/admission/dispatch.js";
 import { admissionJournalPath } from "#missions/admission/journal-file.js";
 import { BrokerMessageReader } from "#missions/admission/serve.js";
@@ -23,7 +24,7 @@ import { CONTRACT_DIGEST, brokerRepo, journalTrail, resolveExecutable, writePoli
 
 const OG = getRepoRoot();
 const CLI = path.join(OG, "dist", "cli", "index.js");
-const CLIENT = path.join(OG, "dist", "packages", "missions", "src", "admission", "client.js");
+const CLIENT = path.join(OG, "dist", "cli", "tests", "admission", "client-helpers.js");
 
 const socketDirs = new Set<string>();
 

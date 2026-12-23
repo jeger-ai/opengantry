@@ -27,7 +27,7 @@ export function globToRegExp(glob: string): RegExp {
     } else if (c === "?") re += "[^/]";
     else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   }
-  const out = new RegExp(`^${re}$`);
+  const out = new RegExp(`^${re}$`, "s"); // `.` also matches a line break: a folder name may hold one
   compiled.set(g, out);
   return out;
 }
