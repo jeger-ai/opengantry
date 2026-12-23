@@ -86,6 +86,13 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - The `trusted_automation` rules and the Planner's signing keys are read from the base branch. Check that `.gitagent/foreman/PLANNER.signing.pub` lists the SSH key you sign with: until now `gantry perimeter --ci` accepted any key. `.gitagent/config.*`, the Planner's files and the policy pointer are always protected; `perimeter_protected` in the manifest adds to the built-in list.
   - Deleted and moved files, and names such as `café.ts`, need a mission like any other. `.mailmap` no longer turns another author into the Planner, and an SSH signature by a key you do not list does not count.
   - A bot cannot hide its line count behind `.gitattributes`, and a bundled npm package with its own download address is checked like any other.
+- **More ways around an approval are closed (ADR-0064, MSN-0510):** all of them were in 4.x too.
+  - A dependency update by a bot may only change versions. In `package.json` and in a lockfile entry, a URL, a git address, a folder or another package in place of a version is refused, and so is an entry that resolves to another package or leaves the registry's path with `..`. **Check your repository if you let a bot merge without review.**
+  - After a squash or rebase merge, an old approval no longer covers a second pull request. This needs the mission file on the base branch exactly as it was approved: trace rows filled in later, or a comment, hide the reuse.
+  - `ignore = all` in `.gitmodules` no longer hides a submodule from the mission checks, `verify.yaml` and `cage check`.
+  - Deleting the recorded answers from a mission, or bringing back a mission the Planner withdrew, fails as a changed mission.
+  - Without `PLANNER.signing.pub` on the base branch, a pull request that adds the first key may change no other protected file. Land the key first.
+  - Files moved from elsewhere count their lines for `trusted_automation`, and leaving a Tier-3 path by a move is seen.
 - **CI says why a mission failed (ADR-0064, MSN-0502):** `gantry ci verify-missions` prints the reason and the next step. With `planner_signature: require` it uses `PLANNER.signing.pub` without extra setup, and trace rows work in repositories with SHA-256 ids.
 - **Release branches are judged more exactly (ADR-0064, MSN-0504):** this corrects the rule that is new in 5.0.
   - A merge of the default branch that somebody edited by hand is named with its files. Before, the check said that every merge had a mission and a run record.

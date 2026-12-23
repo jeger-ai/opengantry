@@ -51,7 +51,7 @@ export function listCommitChangedPaths(root: string, hash: string): Effect.Effec
   return Effect.gen(function* () {
     const git = yield* GitService;
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: git that did not run is the same failed read
-    const r = yield* Effect.catch(git.run(root, ["show", "--name-only", "-z", "--pretty=format:", hash]), (e) => Effect.succeed({ ok: false, stdout: "", stderr: e.message }));
+    const r = yield* Effect.catch(git.run(root, ["show", "--name-only", "-z", "--no-renames", "--pretty=format:", hash]), (e) => Effect.succeed({ ok: false, stdout: "", stderr: e.message }));
     if (!r.ok) {
       return yield* Effect.fail(refusal(GXT_ERROR.VERIFY_GIT_FAILED, `${CLI_NAME} verify: git-proof: git show failed for ${hash}: ${r.stderr.trim() || "unknown"}`, { exitCode: EXIT_CODE.USAGE }));
     }

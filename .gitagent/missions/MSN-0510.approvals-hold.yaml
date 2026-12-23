@@ -1,0 +1,231 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0510]. Executor must not run until the [MSN-0510] legislation commit + pin.
+#
+# Legislated intent: approvals hold (issue 400, second review before the 5.0.0 tag, mission 2 of 5): a bot's dependency
+# update changes versions only, a squash merge uses an approval up, the seal covers the recorded answers, submodule
+# changes are always seen, and a first Planner key comes in alone.
+#
+# Owner request (2026-12-23). No trace rows: the evidence is .gitagent/runs/MSN-0510.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0510
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: Accept, amend. A first key file comes in only when it is the
+      only protected file the pull request changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0023
+  - finding_id: 8168f2fefafe
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      docs/guides/ci.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0510.approvals-hold.yaml,
+      .gitagent/out-of-scope/ADR-0023-planner-stamp-signing.md,
+      .gitagent/out-of-scope/ADR-0057-dependency-update-automation.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0510.json, packages/core/src/dependency-update.ts,
+      packages/core/tests/dependency-update.test.ts,
+      packages/git/src/git-service.ts, packages/missions/src/git/git-proof.ts,
+      packages/missions/src/mission-verify/contract.ts,
+      packages/missions/src/perimeter.ts,
+      packages/missions/src/release-range.ts,
+      packages/missions/src/trusted-automation.ts,
+      src/cli/tests/mission-integrity.test.ts,
+      src/cli/tests/release-range.test.ts. Changed:
+      packages/core/src/dependency-update.ts (values must be versions; an entry
+      keeps its package), packages/git/src/git-service.ts
+      (--ignore-submodules=untracked for diff, diff-tree, log and show),
+      packages/missions/src/mission-verify/contract.ts (a used-up stamp after a
+      squash merge, the interrogation rows in the seal, a withdrawn mission),
+      perimeter.ts (a first key file comes in alone), git/git-proof.ts and
+      trusted-automation.ts (no rename detection), release-range.ts (hand-edited
+      merges inside a mission's pull request are named). Tests
+      mission-integrity, release-range and dependency-update. ADR-0023,
+      ADR-0057, ADR-0064, docs/guides/ci.md, docs/CHANGELOG.md;
+      ARCH_BASELINE.json. Not changed: commands, flags, error codes, exit codes,
+      goldens, RULES.md."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Reject applicability. Test integrity does not change; the match
+      is by wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: 876976182e3c
+    kind: adr_conflict
+    question: Intent may relate to ADR-0044. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0044 before
+      legislation proceeds.
+    operator_answer: Reject applicability. Cross-repository mission dependencies do
+      not change; the match is by the word dependency.
+    adr_refs:
+      - ADR-0052
+      - ADR-0044
+  - finding_id: b4974aa295c5
+    kind: adr_conflict
+    question: Intent may relate to ADR-0057. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0057 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Values in package.json and in a lockfile entry's
+      own dependencies must be versions; an entry keeps its package.
+    adr_refs:
+      - ADR-0052
+      - ADR-0057
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/guides/ci.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0510.approvals-hold.yaml,
+      .gitagent/out-of-scope/ADR-0023-planner-stamp-signing.md,
+      .gitagent/out-of-scope/ADR-0057-dependency-update-automation.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0510.json, packages/core/src/dependency-update.ts,
+      packages/core/tests/dependency-update.test.ts,
+      packages/git/src/git-service.ts, packages/missions/src/git/git-proof.ts,
+      packages/missions/src/mission-verify/contract.ts,
+      packages/missions/src/perimeter.ts,
+      packages/missions/src/release-range.ts,
+      packages/missions/src/trusted-automation.ts,
+      src/cli/tests/mission-integrity.test.ts,
+      src/cli/tests/release-range.test.ts. Changed:
+      packages/core/src/dependency-update.ts (values must be versions; an entry
+      keeps its package), packages/git/src/git-service.ts
+      (--ignore-submodules=untracked for diff, diff-tree, log and show),
+      packages/missions/src/mission-verify/contract.ts (a used-up stamp after a
+      squash merge, the interrogation rows in the seal, a withdrawn mission),
+      perimeter.ts (a first key file comes in alone), git/git-proof.ts and
+      trusted-automation.ts (no rename detection), release-range.ts (hand-edited
+      merges inside a mission's pull request are named). Tests
+      mission-integrity, release-range and dependency-update. ADR-0023,
+      ADR-0057, ADR-0064, docs/guides/ci.md, docs/CHANGELOG.md;
+      ARCH_BASELINE.json. Not changed: commands, flags, error codes, exit codes,
+      goldens, RULES.md. Owner decisions (2026-12-23, approved in chat): (1)
+      second of five missions after the second review before the tag v5.0.0; (2)
+      a first Planner key is accepted only in a pull request that changes no
+      other protected file; (3) a dependency update may change versions only;
+      (4) an approval is used up by a squash or rebase merge too; (5) three
+      neighbours are included: withdrawn missions, moved files, hand-edited
+      merges inside a mission's pull request; (6) GANTRY_HOOK_LOCAL_BUILD=1 is
+      approved per command for MSN-0509 to MSN-0513; it is never exported; (7)
+      pull requests may merge without cage (macos-latest). ADR stamp
+      (2026-12-23, approved in chat): ADR-0023, ADR-0057 and ADR-0064 accept and
+      amend, ADR-0044, ADR-0058 and ADR-0059 not applicable. Baseline raise
+      approved: core 6,755 to 6,778 and git 1,667 to 1,674 lines. No trace rows:
+      the evidence is .gitagent/runs/MSN-0510.json written by gantry verify
+      --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plan adapter changes; the match is by wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 53d7d61851178ad33682740d82f6a3959bc0067b1dde05bb33d9f1b6288cfb32
+declared_paths:
+  - .gitagent/missions/MSN-0510.approvals-hold.yaml
+  - .gitagent/out-of-scope/ADR-0023-planner-stamp-signing.md
+  - .gitagent/out-of-scope/ADR-0057-dependency-update-automation.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0510.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/guides/ci.md
+  - packages/core/src/dependency-update.ts
+  - packages/core/tests/dependency-update.test.ts
+  - packages/git/src/git-service.ts
+  - packages/missions/src/git/git-proof.ts
+  - packages/missions/src/mission-verify/contract.ts
+  - packages/missions/src/perimeter.ts
+  - packages/missions/src/release-range.ts
+  - packages/missions/src/trusted-automation.ts
+  - src/cli/tests/mission-integrity.test.ts
+  - src/cli/tests/release-range.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0510.approvals-hold.yaml
+    - .gitagent/out-of-scope/ADR-0023-planner-stamp-signing.md
+    - .gitagent/out-of-scope/ADR-0057-dependency-update-automation.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0510.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/guides/ci.md
+    - packages/core/src/dependency-update.ts
+    - packages/core/tests/dependency-update.test.ts
+    - packages/git/src/git-service.ts
+    - packages/missions/src/git/git-proof.ts
+    - packages/missions/src/mission-verify/contract.ts
+    - packages/missions/src/perimeter.ts
+    - packages/missions/src/release-range.ts
+    - packages/missions/src/trusted-automation.ts
+    - src/cli/tests/mission-integrity.test.ts
+    - src/cli/tests/release-range.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: a5549914cbe5c68e6041eb2cb1300262c3253e9cdbf3ebc5da309b5c8b6fd631

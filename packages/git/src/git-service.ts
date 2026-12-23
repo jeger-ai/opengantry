@@ -9,6 +9,13 @@ import { GitBroken, GitFailed, type GitRunOptions, type GitRunResult, GitService
 
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("utf8");
 
+const DIFFS = new Set(["diff", "diff-tree", "log", "show"]);
+/** `ignore = all` in .gitmodules, a file of the change under review, hides a submodule from git's diffs unless the call says otherwise. */
+function showSubmodules(args: ReadonlyArray<string>): ReadonlyArray<string> {
+  const at = args.findIndex((a, i) => !a.startsWith("-") && args[i - 1] !== "-c");
+  return DIFFS.has(args[at] ?? "") ? [...args.slice(0, at + 1), "--ignore-submodules=untracked", ...args.slice(at + 1)] : args;
+}
+
 export const GitServiceLive = Layer.effect(
   GitService,
   Effect.gen(function* () {
@@ -18,7 +25,7 @@ export const GitServiceLive = Layer.effect(
       const env = gitChildEnv(options.env);
       if (options.indexFile) env.GIT_INDEX_FILE = options.indexFile;
       return proc
-        .run("git", ["-C", root, ...args], { env, maxBuffer: options.maxBuffer ?? DEFAULT_MAX_BUFFER, ...(options.input !== undefined ? { input: options.input } : {}) })
+        .run("git", ["-C", root, ...showSubmodules(args)], { env, maxBuffer: options.maxBuffer ?? DEFAULT_MAX_BUFFER, ...(options.input !== undefined ? { input: options.input } : {}) })
         .pipe(
           // As gitRunBytes: the broken reason, then whatever git wrote to stderr.
           Effect.mapError((e) => new GitBroken({ args, message: e.stderr ? `${e.message}\n${e.stderr}` : e.message })),

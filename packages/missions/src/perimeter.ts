@@ -88,11 +88,7 @@ type CommitsInRangeResult =
   | { ok: false; code: string; reason: string };
 
 /** All commits in baseRef..HEAD that touched repoRelPath (newest first). */
-export function listCommitsTouchingPathInRange(
-  repoRoot: string,
-  baseRef: string,
-  repoRelPath: string,
-): Effect.Effect<CommitsInRangeResult, never, GitService> {
+export function listCommitsTouchingPathInRange(repoRoot: string, baseRef: string, repoRelPath: string): Effect.Effect<CommitsInRangeResult, never, GitService> {
   return Effect.gen(function* () {
   if (!(yield* resolves(repoRoot, baseRef))) {
     return {
@@ -169,6 +165,7 @@ function checkProtectedPathCi(
   filePath: string,
   violations: PerimeterViolation[],
   advisories: string[],
+  signers: readonly string[],
 ): Perimeter<void> {
   return Effect.gen(function* () {
   const range = yield* listCommitsTouchingPathInRange(repoRoot, baseRef, filePath);
@@ -190,15 +187,13 @@ function checkProtectedPathCi(
     });
     return;
   }
-  // The base's keys decide; only a repository that has none yet takes its first key file from the range.
-  const signers = yield* plannerSignerArgs(repoRoot, [baseRef, "HEAD"]);
   for (const commit of range.commits) {
     const sig = yield* signatureStatus(repoRoot, commit, signers);
     if (!isGoodSignature(sig)) {
       violations.push({
         path: filePath,
         commit,
-        reason: `${GXT_ERROR.PERIMETER_VIOLATION}: protected file ${filePath} modified in ${sig === "unlisted" ? `commit ${commit.slice(0, 7)}, signed by an SSH key that ${REL_PLANNER_SIGNING_PUB} on the base branch does not list` : `unsigned commit ${commit.slice(0, 7)} (signature status: ${sig})`}. CI requires verified SSH/GPG signature.`,
+        reason: `${GXT_ERROR.PERIMETER_VIOLATION}: protected file ${filePath} modified in ${sig === "unlisted" ? `commit ${commit.slice(0, 7)}, signed by an SSH key that ${REL_PLANNER_SIGNING_PUB} on the base branch does not list (a first key file comes in with a pull request that changes no other protected file)` : `unsigned commit ${commit.slice(0, 7)} (signature status: ${sig})`}. CI requires verified SSH/GPG signature.`,
         advisoryOnly: false,
       });
     }
@@ -289,9 +284,13 @@ export function checkPerimeter(
   const violations: PerimeterViolation[] = [];
   const advisories: string[] = [];
 
+  // The base's keys decide. A repository without a key file takes its first one from a range that changes nothing else
+  // protected; otherwise that range would bring the key and the law it is judged by.
+  const first = protectedChanged.every((p) => p === REL_PLANNER_SIGNING_PUB);
+  const signers = options.ci === true ? yield* plannerSignerArgs(repoRoot, first ? [options.baseRef, "HEAD"] : [options.baseRef]) : [];
   for (const filePath of protectedChanged) {
     if (options.ci === true) {
-      yield* checkProtectedPathCi(repoRoot, options.baseRef, filePath, violations, advisories);
+      yield* checkProtectedPathCi(repoRoot, options.baseRef, filePath, violations, advisories, signers);
     } else {
       yield* checkProtectedPathLocal(repoRoot, filePath, plannerEmails, violations, advisories);
     }
