@@ -39,13 +39,18 @@ interface PullRequest {
   /** Runs in the merge before it is committed. */
   edit?: (dir: string) => void;
   author?: string;
+  /** The msn_id in the mission file, when it is not the file's own. */
+  declares?: string;
+  /** One more file of the work commit. */
+  also?: string;
 }
 
 /** One pull request into release/9.0: mission and work, run record, merge commit. */
 function pullRequest(dir: string, msn: string, pr: PullRequest = {}): void {
   git(dir, "checkout", "-q", "-b", `pr-${msn}`, "release/9.0");
-  write(dir, missionRel(msn), `msn_id: ${msn}\nskill_key: app\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows: []\n`);
+  write(dir, missionRel(msn), `msn_id: ${pr.declares ?? msn}\nskill_key: app\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows: []\n`);
   write(dir, `src/${msn}.txt`, `${msn}\n`);
+  if (pr.also) write(dir, pr.also, "mine\n");
   const head = commit(dir, `[${msn}] work`, pr.author);
   if (pr.record !== null) {
     const record = { schema: "opengantry.run-record.v1", kind: "verify", msn_id: msn, mission_path: missionRel(msn), head, tree: git(dir, "rev-parse", `${head}^{tree}`), status: "PASS" };
@@ -57,6 +62,17 @@ function pullRequest(dir: string, msn: string, pr: PullRequest = {}): void {
   git(dir, "merge", "-q", "--no-ff", "--no-commit", `pr-${msn}`);
   pr.edit?.(dir);
   commit(dir, `Merge pull request from pr-${msn}`);
+}
+
+/** MSN-0002 and the release branch both add src/MSN-0002.txt; the merge commits git's tree with the conflict markers. */
+function conflicted(dir: string): void {
+  pullRequest(dir, "MSN-0002");
+  const pr = git(dir, "rev-parse", "pr-MSN-0002");
+  git(dir, "reset", "-q", "--hard", "HEAD~1");
+  pullRequest(dir, "MSN-0004", { also: "src/MSN-0002.txt" });
+  const tree = spawnSync("git", ["merge-tree", "--write-tree", "--no-messages", "HEAD", pr], { cwd: dir, env: gitChildEnv(), encoding: "utf8" });
+  assert.equal(tree.status, 1, "git reports a conflict");
+  git(dir, "reset", "-q", "--hard", git(dir, "commit-tree", tree.stdout.split("\n")[0]!, "-p", "HEAD", "-p", pr, "-m", "Merge pull request from pr-MSN-0002"));
 }
 
 /** A second pull request for MSN-0001 that changes its mission file, by `author`, with a record of its own. */
@@ -130,6 +146,8 @@ const BAD: [name: string, build: (dir: string) => void, problem: RegExp][] = [
   ["a record for another mission file", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, mission_path: ".gitagent/missions/MSN-0002.loose.yaml" }) }), /run record is for \.gitagent\/missions\/MSN-0002\.loose\.yaml/],
   ["two mission files of one id", (d) => pullRequest(d, "MSN-0002", { after: (r) => (write(r, ".gitagent/missions/MSN-0002.loose.yaml", "msn_id: MSN-0002\n"), void commit(r, "[MSN-0002] more")) }), /\[MSN-0002\] brings 2 mission files/],
   ["an old mission edited without a new stamp", (d) => followUp(d, OTHER_EMAIL), /MSN-0001\.work\.yaml has no Planner stamp among its own commits/],
+  ["a mission file that names another mission", (d) => pullRequest(d, "MSN-0002", { declares: "MSN-0077" }), /MSN-0002\.work\.yaml names another mission/],
+  ["a mission's merge committed with git's conflict in it", (d) => conflicted(d), /\[MSN-0002\]: the merge was edited by hand/],
   ["a mission no Planner stamped", (d) => pullRequest(d, "MSN-0002", { author: OTHER_EMAIL }), /MSN-0002\.work\.yaml has no Planner stamp/],
 ];
 for (const [name, build, problem] of BAD) {
@@ -174,18 +192,24 @@ test("release range: a mission the Planner renamed later keeps the older merge v
 test("release range: the same answer after the release was merged, and from another checkout (MSN-0504)", async () => {
   const { dir, judge } = releaseRepo((d) => {
     pullRequest(d, "MSN-0001");
+    git(d, "checkout", "-q", "main");
+    write(d, "docs.txt", "main\n");
+    commit(d, "docs on main");
     syncMain(d);
     pullRequest(d, "MSN-0002");
   });
-  const [base, tip] = [git(dir, "rev-parse", "main"), git(dir, "rev-parse", "HEAD")];
+  // The base of the event may be older than the sync, whose commits need no mission.
+  const [older, base, tip] = [git(dir, "rev-parse", "main~2"), git(dir, "rev-parse", "main"), git(dir, "rev-parse", "HEAD")];
   assert.equal((await judge()).kind, "verify");
   git(dir, "checkout", "-q", "main");
   const changed = await withPlannerEnv(() => runTest(discoverChangedMissions(dir, { baseRef: "main", headRef: "release/9.0" }), PlatformLive));
   assert.equal(changed.kind, "ok", "judged from main's checkout");
   git(dir, "merge", "-q", "--no-ff", "-m", "Release 9.0", "release/9.0");
   git(dir, "update-ref", "refs/remotes/origin/main", "main");
-  const rerun = await withPlannerEnv(async () => runTest(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), base, tip), PlatformLive));
-  assert.equal(rerun.kind, "verify", JSON.stringify(rerun));
+  for (const from of [base, older]) {
+    const rerun = await withPlannerEnv(async () => runTest(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), from, tip), PlatformLive));
+    assert.equal(rerun.kind, "verify", JSON.stringify(rerun));
+  }
 });
 
 test("release range: a sync somebody edited by hand passes and is named with its files (MSN-0504)", async () => {
@@ -209,8 +233,8 @@ test("release range: a sync somebody edited by hand passes and is named with its
     assert.equal(verdict.kind, "verify", JSON.stringify(verdict));
     return verdict.release ?? "";
   };
-  assert.match(await release(true), /3 merges, 2 with one stamped mission .*, 1 without a mission;[^]*edited by hand[^]*differs from git's automatic merge in: src\/evil\.txt/);
-  assert.doesNotMatch(await release(false), /edited by hand/);
+  assert.match(await release(true), /3 merges, 2 with one stamped mission .*, 1 without a mission;[^]*not merged by git alone[^]*differs from git's automatic merge in: src\/evil\.txt/);
+  assert.doesNotMatch(await release(false), /not merged by git alone/);
 });
 
 test("a range with several merge bases fails: its change could undo work on main and still look empty (MSN-0504)", async () => {

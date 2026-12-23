@@ -9,6 +9,7 @@ import type { Refusal } from "#core/refusal.js";
 import type { FsError, FsService, GitService } from "#git/services.js";
 import { isVerifiableMissionPath } from "./dirty-missions.js";
 import { stampedInRange } from "./git/git-proof.js";
+import { extractMsnIdFromMissionBody } from "./mission/parser.js";
 import { gitOutput, gitRunOk } from "./git-io.js";
 
 /**
@@ -22,6 +23,8 @@ export interface ReleaseRange {
   missions: string[];
   problems: string[];
   edited: string[];
+  /** Unsigned stamps under the warn tier. */
+  warnings: string[];
 }
 
 type Release<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
@@ -32,7 +35,7 @@ const SUBJECT_MSN = /^\S+ \[(MSN-\d{4})\]/;
 const lines = (root: string, args: string[]): Release<string[]> => Effect.map(gitOutput(root, args), (out) => out.split("\n").map((l) => l.trim()).filter(Boolean));
 const read = (root: string, args: string[]) => Effect.map(gitRunOk(root, args), (r) => (r.ok ? r.stdout.trim() : null));
 
-/** A merge against git's automatic merge of its parents; `clean`: the same tree. */
+/** A merge against git's automatic merge of its parents; `clean`: git merged without a conflict, to the same tree. */
 export function compareMerge(root: string, merge: string): Release<{ clean: boolean; compared: boolean; line: string }> {
   return Effect.gen(function* () {
     const [, ...parents] = (yield* lines(root, ["rev-list", "--parents", "-n", "1", merge]))[0]!.split(" ");
@@ -44,7 +47,7 @@ export function compareMerge(root: string, merge: string): Release<{ clean: bool
     const differ = yield* lines(root, ["diff-tree", "-r", "--name-only", "--no-renames", tree, merge]);
     const conflicts = auto.ok ? "" : `; git's merge conflicted in: ${conflicted.join(", ") || "(paths not listed)"}`;
     const verdict = differ.length === 0 ? "equals git's automatic merge of its parents" : `differs from git's automatic merge in: ${differ.join(", ")}`;
-    return { clean: differ.length === 0, compared: true, line: `  merge ${short} ${verdict}${conflicts}` };
+    return { clean: auto.ok && differ.length === 0, compared: true, line: `  merge ${short} ${verdict}${conflicts}` };
   });
 }
 
@@ -70,13 +73,17 @@ function recordProblem(root: string, msn: string, mission: string, merge: string
   });
 }
 
-/** One merge of the release branch: its mission file, or, for a merge without a mission, the merges in it that were edited by hand. */
-function judgeMerge(root: string, merge: string, base: string, head: string, known: string): Release<{ mission?: string; problem?: string | null; edited?: string[] }> {
+/** One merge of the release branch: its mission file, or, for a merge without a mission, the merges in it that git alone did not make. */
+function judgeMerge(root: string, merge: string, base: string, head: string, known: string, warnings: string[]): Release<{ mission?: string; problem?: string | null; edited?: string[] }> {
   return Effect.gen(function* () {
     const subjects = yield* lines(root, ["log", "--no-merges", "--format=%h %s", `${base}..${merge}`, `^${known}`]);
     if (subjects.length === 0) {
-      const compared = yield* Effect.forEach(yield* lines(root, ["rev-list", "--merges", `${base}..${merge}`, `^${known}`]), (m) => compareMerge(root, m));
-      return { edited: compared.filter((c) => !c.clean).map((c) => c.line) };
+      const edited: string[] = [];
+      for (const m of yield* lines(root, ["rev-list", "--merges", `${base}..${merge}`, `^${known}`])) {
+        const c = yield* compareMerge(root, m);
+        if (!c.clean) edited.push(c.compared ? c.line : `${c.line}; it changed: ${(yield* lines(root, ["diff", "--name-only", "--no-renames", `${m}^1`, m])).join(", ")}`);
+      }
+      return { edited };
     }
     const ids = [...new Set(subjects.map((s) => SUBJECT_MSN.exec(s)?.[1] ?? null))];
     const msn = ids[0];
@@ -86,7 +93,8 @@ function judgeMerge(root: string, merge: string, base: string, head: string, kno
     const mission = files[0];
     if (mission === undefined) return { problem: `[${msn}] brings no mission file` };
     if (files.length > 1) return { problem: `[${msn}] brings ${files.length} mission files: ${files.join(", ")}` };
-    if (!(yield* stampedInRange(root, msn, mission, `${base}..${head}`, known))) return { mission, problem: `[${msn}]: ${mission} has no Planner stamp among its own commits` };
+    if (extractMsnIdFromMissionBody((yield* read(root, ["show", `${merge}:${mission}`])) ?? "", path.extname(mission)) !== msn) return { problem: `[${msn}]: ${mission} names another mission` };
+    if (!(yield* stampedInRange(root, msn, mission, base, head, warnings))) return { mission, problem: `[${msn}]: ${mission} has no Planner stamp among its own commits` };
     return { mission, problem: yield* recordProblem(root, msn, mission, merge, base, head) };
   });
 }
@@ -97,11 +105,15 @@ export function releaseRange(root: string, baseSha: string, headSha: string, def
     if (defaultSha === null || !(yield* gitRunOk(root, ["merge-base", "--is-ancestor", baseSha, defaultSha])).ok) return null;
     const branch = (yield* lines(root, ["for-each-ref", "--points-at", headSha, "--format=%(refname)", RELEASE_REFS]))[0];
     if (branch === undefined) return null;
-    // Once the default branch holds the release (a rerun after the merge), the base says what was there before.
-    const known = (yield* gitRunOk(root, ["merge-base", "--is-ancestor", headSha, defaultSha])).ok ? baseSha : defaultSha;
+    // Once the default branch holds the release (a rerun after the merge), what it held before: the first parent of the
+    // commit on it that brought the release in, or the base when no such merge exists (a fast-forward).
+    const after = (yield* gitRunOk(root, ["merge-base", "--is-ancestor", headSha, defaultSha])).ok;
+    const brought = after ? (yield* lines(root, ["rev-list", "--first-parent", "--ancestry-path", "--parents", `${headSha}..${defaultSha}`])).at(-1)?.split(" ")[1] : defaultSha;
+    const known = brought === undefined || brought === headSha ? baseSha : brought;
     const steps = yield* lines(root, ["rev-list", "--first-parent", "--parents", `${baseSha}..${headSha}`, `^${known}`]);
     const problems: string[] = [];
     const edited: string[] = [];
+    const warnings: string[] = [];
     const missions: string[] = [];
     for (const step of steps) {
       const [merge = "", base, head, ...more] = step.split(" ");
@@ -110,11 +122,11 @@ export function releaseRange(root: string, baseSha: string, headSha: string, def
         problems.push(`${at} is on the release branch without a pull request's merge`);
         continue;
       }
-      const judged = yield* judgeMerge(root, merge, base, head, known);
+      const judged = yield* judgeMerge(root, merge, base, head, known, warnings);
       if (judged.problem) problems.push(`merge ${at} ${judged.problem}`);
       if (judged.mission !== undefined) missions.push(judged.mission);
       edited.push(...(judged.edited ?? []));
     }
-    return { branch: branch.slice("refs/remotes/".length), merges: steps.length, carried: missions.length, missions: missions.slice(0, 1), problems, edited };
+    return { branch: branch.slice("refs/remotes/".length), merges: steps.length, carried: missions.length, missions: missions.slice(0, 1), problems, edited, warnings };
   });
 }

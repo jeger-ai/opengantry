@@ -128,7 +128,8 @@ export function missionsForRange(root: string, manifest: Manifest, baseSha: stri
 function releaseSummary(r: ReleaseRange): string {
   const syncs = r.merges - r.carried;
   const summary = `${r.branch}: ${r.merges} merges, ${r.carried} with one stamped mission and its passing run record${syncs > 0 ? `, ${syncs} without a mission` : ""}; the newest mission is verified in full`;
-  return r.edited.length === 0 ? summary : [`${summary}\n  edited by hand, so review them; no run record covers them:`, ...r.edited].join("\n");
+  const edited = r.edited.length === 0 ? [] : ["  not merged by git alone, so review them; no run record covers them:", ...r.edited];
+  return [summary, ...edited, ...r.warnings.map((w) => `  ${w}`)].join("\n");
 }
 
 function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha: string, pureSync: boolean): Ci<RangeVerdict> {

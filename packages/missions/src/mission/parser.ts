@@ -61,7 +61,7 @@ function tryParseYamlFrontmatter(body: string): Record<string, unknown> | null {
 /**
  * Parser-owned mission MSN resolution (YAML, frontmatter, markdown template lines).
  */
-function extractMsnIdFromMissionBody(body: string, extLower: string): string | null {
+export function extractMsnIdFromMissionBody(body: string, extLower: string): string | null {
   if (extLower === ".yaml" || extLower === ".yml") {
     try {
       const doc = YAML.parse(body) as unknown;
