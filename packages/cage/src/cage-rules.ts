@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { trustedCageGit } from "./cage-host-git.js";
+import { cageGit, trustedCageGit } from "./cage-host-git.js";
 import fs from "node:fs";
 import path from "node:path";
 import { toPosixRel } from "#core/posix-path.js";
@@ -215,19 +215,6 @@ export function canonicalCageRoot(root: string): string {
   }
 }
 
-/**
- * git in `root` through GitService (MSN-0473), read as the sync `gitRun` was: a run that git could not start or that broke
- * is a failed run, its reason in `stderr`.
- */
-export function cageGit(root: string, args: readonly string[]): Effect.Effect<{ ok: boolean; stdout: string; stderr: string }, never, GitService> {
-  return Effect.service(GitService).pipe(
-    Effect.flatMap((g) => g.run(root, args)),
-    Effect.map((r) => ({ ok: r.ok, stdout: r.stdout, stderr: r.stderr })),
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken git run is a failed run, as gitRun reported it
-    Effect.catchTag("GitBroken", (e) => Effect.succeed({ ok: false, stdout: "", stderr: e.message })),
-  );
-}
-
 /** A step of the still synchronous rule code: a refusal it throws fails, anything else stays the defect it was. */
 export function cageSyncStep<A>(f: () => A): Effect.Effect<A, Refusal> {
   return Effect.suspend(() => {
@@ -246,7 +233,7 @@ const gitPathAbs = (root: string, args: string[]): Effect.Effect<string | null, 
 function gitControlTargets(root: string): Effect.Effect<string[], never, GitService> {
   return Effect.gen(function* () {
     const host = trustedCageGit(root);
-    if (host) return [...new Set([path.join(host.commonDir, "config"), path.join(host.commonDir, "hooks"), host.hooksDir])];
+    if (host) return [...new Set([path.join(host.commonDir, "config"), path.join(host.worktreeGitDir, "config.worktree"), path.join(host.commonDir, "hooks"), host.hooksDir])];
     const common = yield* gitPathAbs(root, ["--git-common-dir"]);
     if (!common) return [];
     const out = [path.join(common, "config"), path.join(common, "hooks")];

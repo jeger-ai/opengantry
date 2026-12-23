@@ -1,3 +1,4 @@
+import { cageGit } from "./cage-host-git.js";
 import { Effect } from "effect";
 import fs from "node:fs";
 import os from "node:os";
@@ -9,7 +10,7 @@ import type { GitService } from "#git/services.js";
 import { GANTRY_STATE_HOME_REL, SECRET_ANYWHERE_PATTERNS, SECRET_HOME_PATTERNS } from "#core/secret-paths.js";
 import { CAGE_JOURNAL_DIR } from "./cage-journal.js";
 import { CAGE_CONFIG_FILE, normalizeCageRelPath, type CageProtectEntry } from "./cage-config.js";
-import { CAGE_SCAN_SKIP_DIRS, buildCagePlanEffect, cageGit, classifyCagePath, type CagePlan, type CagePlanIo } from "./cage-rules.js";
+import { CAGE_SCAN_SKIP_DIRS, buildCagePlanEffect, classifyCagePath, type CagePlan, type CagePlanIo } from "./cage-rules.js";
 
 /**
  * The developer-run setup steps. `gantry cage suggest` proposes `.cage.yaml` protect entries from static heuristics;

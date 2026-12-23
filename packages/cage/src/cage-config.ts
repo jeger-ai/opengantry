@@ -3,7 +3,7 @@ import { withCageReadFile } from "./cage-write-path.js";
 import { GitService, type ProcService } from "#git/services.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
-import { trustedCageGit, hostCageConfigCommitted } from "./cage-host-git.js";
+import { cageGit, trustedCageGit, hostCageConfigCommitted } from "./cage-host-git.js";
 import fs from "node:fs";
 import path from "node:path";
 import { parseDocument } from "yaml";
@@ -200,14 +200,10 @@ export function cageConfigCommittedEffect(root: string): Effect.Effect<boolean |
       const contents = withCageReadFile(path.join(root, CAGE_CONFIG_FILE), (fd) => fs.readFileSync(fd));
       return yield* hostCageConfigCommitted(host, CAGE_CONFIG_FILE, contents);
     }
-    const git = yield* GitService;
-    // A git that cannot run reads as unknown, as a failed gitRun did.
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken git run is "not known", never "committed"
-    const run = (args: string[]) => git.run(root, args).pipe(Effect.catchTag("GitBroken", () => Effect.succeed(null)));
-    const tracked = yield* run(["ls-files", "--", CAGE_CONFIG_FILE]);
-    if (!tracked?.ok) return null;
+    const tracked = yield* cageGit(root, ["ls-files", "--", CAGE_CONFIG_FILE]);
+    if (!tracked.ok) return null;
     if (!tracked.stdout.trim()) return false;
-    const status = yield* run(["status", "--porcelain", "--", CAGE_CONFIG_FILE]);
-    return status?.ok ? status.stdout.trim() === "" : null;
+    const status = yield* cageGit(root, ["status", "--porcelain", "--", CAGE_CONFIG_FILE]);
+    return status.ok ? status.stdout.trim() === "" : null;
   });
 }

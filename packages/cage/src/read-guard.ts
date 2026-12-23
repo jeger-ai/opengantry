@@ -103,7 +103,8 @@ function claudeCode(input: HookInput, env: ReadGuardEnv): ReadGuardOutcome {
   const cwd = str(input.cwd) ?? env.cwd;
   const field = CLAUDE_PATH_FIELDS[tool];
   // Grep reads what its glob names, a gitignored .env too; `.env*` is judged as `.env`.
-  const glob = tool === "Grep" ? str(toolInput.glob) : null;
+  const grepGlob = tool === "Grep" ? str(toolInput.glob) : null;
+  const glob = grepGlob?.startsWith("!") ? null : grepGlob; // `!.env` leaves the file out
   const named = [field ? str(toolInput[field]) : null, glob, glob?.replace(/(?<!\*)\*+$/, "") ?? null].filter((p): p is string => !!p);
   const paths = tool === "Bash" ? shellPaths(str(toolInput.command) ?? "") : named;
   const denied = denials(paths, env, cwd);

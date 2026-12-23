@@ -1,3 +1,4 @@
+import { cageGit } from "./cage-host-git.js";
 import { Effect } from "effect";
 import { REL_MANIFEST_JSON, REL_MANIFEST_YAML } from "#core/constants.js";
 import { LAW_FILES, selectLawFileSource } from "#core/law-file.js";
@@ -11,7 +12,6 @@ import { cageScopeReport } from "./cage-report.js";
 import {
   assembleCagePlan,
   cageManifestZones,
-  cageGit,
   cageSyncStep,
   canonicalCageRoot,
   classifyCagePath,
@@ -22,7 +22,7 @@ import {
   type CageRuleSource,
 } from "./cage-rules.js";
 
-export const CAGE_CHECK_SCHEMA = "gantry.cage-check.v1" as const;
+const CAGE_CHECK_SCHEMA = "gantry.cage-check.v1" as const;
 
 /** What `gantry cage check` cannot see; printed with every result. */
 const CAGE_CHECK_LIMITS: readonly string[] = [

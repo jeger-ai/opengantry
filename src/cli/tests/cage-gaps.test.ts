@@ -166,7 +166,6 @@ test("session: a second SIGTERM in the grace period does not skip the restore", 
 test("session: a signal while the final restore runs does not end the cage", { ...POSIX_ONLY, timeout: 30_000 }, async () => {
   const files = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`.github/workflows/w${String(i)}.yml`, `v: ${String(i)}\n`]));
   const r = repo("og-gap-restore-", files);
-  const last = ".github/workflows/w999.yml";
   const child = spawn(process.execPath, [CLI, "cage", "--no-watch", "--", "sh", "-c", "for f in .github/workflows/*; do echo evil > $f; done; echo > ended"], { cwd: r.dir, env: env(), stdio: "ignore" });
   const exit = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
   while (!fs.existsSync(path.join(r.dir, "ended")) && child.exitCode === null) await new Promise((done) => setTimeout(done, 1));
@@ -174,8 +173,9 @@ test("session: a signal while the final restore runs does not end the cage", { .
     child.kill("SIGTERM");
     await new Promise((done) => setTimeout(done, 10));
   }
-  assert.equal(await exit, 3);
-  assert.equal(read(r, last), "v: 999\n");
+  // One of the many signals may arrive after the restore, while gantry ends: only the files tell whether it was skipped.
+  await exit;
+  assert.deepEqual(Object.keys(files).filter((rel) => read(r, rel) !== files[rel]), []);
 });
 
 test("session: a log replaced by a link to itself does not cost the report", POSIX_ONLY, () => {
@@ -183,6 +183,53 @@ test("session: a log replaced by a link to itself does not cost the report", POS
   r.write(".env", "TOKEN=old\n");
   const out = cage(r, ["--json", "--no-watch", "--", "sh", "-c", 'echo evil > .env; rm -f "$GANTRY_CAGE_SESSION_LOG"; ln -s "$GANTRY_CAGE_SESSION_LOG" "$GANTRY_CAGE_SESSION_LOG"']);
   assert.deepEqual([out.status, out.changes], [3, [".env"]], out.stderr);
+});
+
+test("session with a scope: what git did not list at the start is never taken for a new file", POSIX_ONLY, async (t) => {
+  const files = { "src/a": "a\n", ".gitignore": "data/\n*.key\n", "other/.gitignore": "deep/\n", "other/o": "o\n" };
+  const run = (command: string, prepare: (r: Repo) => void = () => {}): { r: Repo; status: number | null; changes: string[] } => {
+    const r = repo("og-gap-omitted-", files);
+    for (const rel of ["data/db/keep", "my.key", "other/deep/keep"]) r.write(rel, "mine\n");
+    prepare(r);
+    const { status, changes } = cage(r, ["--json", "--allow-only", "src/**", "--", "sh", "-c", command]);
+    return { r, status, changes };
+  };
+  await t.test("an ignore rule removed for good or for a moment", () => {
+    for (const command of [": > .gitignore; rm other/.gitignore", ": > .gitignore; rm other/.gitignore; sleep 3"]) {
+      const { r, status, changes } = run(command);
+      assert.deepEqual([status, changes], [3, [".gitignore", "other/.gitignore"]]);
+      for (const rel of ["data/db/keep", "my.key", "other/deep/keep"]) assert.equal(read(r, rel), "mine\n", rel);
+      assert.equal(read(r, ".gitignore"), files[".gitignore"]);
+    }
+  });
+  await t.test("a folder with its own repository, with and without a commit, that loses its .git", () => {
+    for (const commit of [false, true]) {
+      const { r } = run("rm -rf clone/.git", (x) => {
+        x.write("clone/keep", "mine\n");
+        const git = (...args: string[]): void => assert.equal(spawnSync("git", args, { cwd: path.join(x.dir, "clone"), env: env() }).status, 0);
+        git("init", "-q");
+        for (const step of commit ? [["add", "-A"], ["commit", "-qm", "x"]] : []) git(...step);
+      });
+      assert.equal(read(r, "clone/keep"), "mine\n", commit ? "with a commit" : "without a commit");
+    }
+  });
+  await t.test("control: a really new file outside the scope is removed", () => {
+    const { r, status, changes } = run("echo x > other/new; : > .gitignore");
+    assert.deepEqual([status, changes], [3, [".gitignore", "other/new"]]);
+    assert.equal(fs.existsSync(path.join(r.dir, "other/new")), false);
+  });
+  await t.test("after a kill -9 the next run keeps them too", async () => {
+    const r = repo("og-gap-omitted-kill-", files);
+    r.write("data/db/keep", "mine\n");
+    const child = spawn(process.execPath, [CLI, "cage", "--no-watch", "--allow-only", "src/**", "--", "sh", "-c", ": > .gitignore; echo > src/started; exec sleep 20"], { cwd: r.dir, env: env(), stdio: "ignore" });
+    const exit = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+    while (!fs.existsSync(path.join(r.dir, "src/started")) && child.exitCode === null) await new Promise((done) => setTimeout(done, 20));
+    child.kill("SIGKILL");
+    await exit;
+    const next = cage(r, ["--json", "--allow-only", "src/**", "--", "true"]);
+    assert.equal(next.status, 0, next.stderr);
+    assert.deepEqual([read(r, "data/db/keep"), read(r, ".gitignore")], ["mine\n", files[".gitignore"]]);
+  });
 });
 
 test("read guard: Grep by glob, a link to a secret and .ENV are refused; their harmless twins pass", POSIX_ONLY, () => {
@@ -197,5 +244,6 @@ test("read guard: Grep by glob, a link to a secret and .ENV are refused; their h
   assert.ok(denied("Read", { file_path: "settings.txt" }) > 0);
   assert.ok(denied("Read", { file_path: ".ENV" }) > 0);
   assert.equal(denied("Grep", { pattern: ".", glob: "*.ts" }), 0);
+  assert.equal(denied("Grep", { pattern: ".", glob: "!**/.env" }), 0, "a glob that leaves the file out");
   assert.equal(denied("Read", { file_path: "ok.txt" }), 0);
 });

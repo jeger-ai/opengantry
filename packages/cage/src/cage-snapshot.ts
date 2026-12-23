@@ -8,7 +8,7 @@ import { type FileInfo, type FsError, FsService } from "#git/services.js";
 import { cageReadsNoFollow, pinnedCageDirectory, pinnedCageParent } from "./cage-write-path.js";
 import { judgePath } from "#core/path-law.js";
 import { CAGE_SCAN_SKIP_DIRS, cageRuleSource, classifyCagePath, type CagePathRule, type CagePlan, type CageRuleId, type CageRuleMode } from "./cage-rules.js";
-import { assertCageScopeGitRoot, cageScopeIndex, captureCageScopeTree, readCageScopeBlob, type CageScopeFile, type CageScopeIo } from "./cage-scope.js";
+import { assertCageScopeGitRoot, cageScopeIndex, cageScopeOmitted, captureCageScopeTree, readCageScopeBlob, type CageScopeFile, type CageScopeIo } from "./cage-scope.js";
 
 /** Baseline caps so an oversized or hostile protected set cannot stall the session. */
 export const CAGE_MAX_TARGETS = 5000;
@@ -40,6 +40,8 @@ export interface CageSnapshot {
   entries: Map<string, CageEntry>;
   /** The scope tree the out-of-scope entries came from; null without a scope. */
   scopeTree: string | null;
+  /** What git left out of the scope tree (cageScopeOmitted): never taken for new files. */
+  omitted: string[];
   /** Protected files and folders that were there but could not be read: what shows up there later is not new. */
   unreadable: string[];
 }
@@ -268,7 +270,7 @@ export function addCageScopeEntries(plan: CagePlan, entries: Map<string, CageEnt
   }
 }
 
-function captureScope(plan: CagePlan, opts: CageSnapshotOptions, entries: Map<string, CageEntry>): Effect.Effect<string, Refusal | FsError, CageScopeIo> {
+function captureScope(plan: CagePlan, opts: CageSnapshotOptions, entries: Map<string, CageEntry>): Effect.Effect<{ tree: string; omitted: string[] }, Refusal | FsError, CageScopeIo> {
   return Effect.scoped(
     Effect.gen(function* () {
       if (opts.keepBytes) yield* assertCageScopeGitRoot(plan.root);
@@ -278,7 +280,7 @@ function captureScope(plan: CagePlan, opts: CageSnapshotOptions, entries: Map<st
         ...(opts.scopeBaselineTree ? { baselineTree: opts.scopeBaselineTree } : {}),
       });
       addCageScopeEntries(plan, entries, files);
-      return tree;
+      return { tree, omitted: opts.keepBytes ? yield* cageScopeOmitted(plan.root, index) : [] };
     }),
   );
 }
@@ -304,8 +306,8 @@ export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions
       if (ctx.caps.wantedBytes > ctx.opts.maxTotalBytes) return yield* Effect.fail(budgetError(ctx));
     }
     // Last, so rule-held paths keep their in-memory entry; the scope covers everything else git would track.
-    const scopeTree = plan.scope ? yield* captureScope(plan, opts, ctx.entries) : null;
-    return { entries: ctx.entries, scopeTree, unreadable: ctx.unreadable };
+    const scope = plan.scope ? yield* captureScope(plan, opts, ctx.entries) : null;
+    return { entries: ctx.entries, scopeTree: scope?.tree ?? null, omitted: scope?.omitted ?? [], unreadable: ctx.unreadable };
   });
 }
 
@@ -352,6 +354,7 @@ export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapsho
       else if (b && a && entryChanged(b, a)) kind = "modified";
       if (!kind) continue;
       const ref = (b ?? a)!;
+      if (kind === "added" && ref.git && before.omitted.some((o) => abs === o || abs.startsWith(o + path.sep))) continue;
       // The cage removes only what it knows to be new: a file the baseline could not read is reported and left alone.
       const known = kind !== "added" || !before.unreadable.some((u) => abs === u || abs.startsWith(u + path.sep));
       changes.push({

@@ -239,6 +239,21 @@ export function captureCageScopeTree(root: string, indexFile: string, opts: { pe
   });
 }
 
+/** What git leaves out now (ignored paths, folders with their own repository), absolute: visible later, it is not new. */
+export function cageScopeOmitted(root: string, indexFile: string): ScopeStep<string[]> {
+  return Effect.gen(function* () {
+    const trusted = trustedCageGit(root);
+    const list = function* (...args: string[]) {
+      const out = trusted ? yield* trustedScopeGit(trusted, indexFile, ["ls-files", "-z", ...args]) : (yield* git(root, ["ls-files", "-z", ...args], { indexFile })).toString("utf8");
+      return out.split("\0").filter(Boolean);
+    };
+    const ignored = yield* list("--others", "--ignored", "--exclude-standard", "--directory");
+    const loose = (yield* list("--others", "--exclude-standard")).filter((l) => l.endsWith("/"));
+    const linked = (yield* list("--stage")).filter((l) => l.startsWith("160000 ")).map((l) => l.slice(l.indexOf("\t") + 1));
+    return [...ignored, ...loose, ...linked].map((p) => path.resolve(root, p));
+  });
+}
+
 /** The files of a tree recorded earlier (journal recovery). */
 export function listCageScopeTree(root: string, tree: string): Effect.Effect<CageScopeFile[], Refusal, GitService> {
   const trusted = trustedCageGit(root);

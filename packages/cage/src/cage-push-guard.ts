@@ -2,7 +2,7 @@ import { Effect, type Scope } from "effect";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FsService, GitService, type FsError } from "#git/services.js";
-import { trustedCageGit } from "./cage-host-git.js";
+import { cageGit, trustedCageGit } from "./cage-host-git.js";
 import { classifyCagePath, serializeCagePlan, type CagePlan, type CageRuleId } from "./cage-rules.js";
 
 /** Standard client-side git hooks; each session wrapper chains to the repo's real hook of the same name. */
@@ -55,12 +55,8 @@ function activeHooksDir(root: string): Effect.Effect<string | null, never, GitSe
   );
 }
 
-/** A git run; null when git could not run. */
-const gitRun = (root: string, args: string[]) =>
-  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: git that cannot run is a failed run, as gitRun reported it
-  Effect.orElseSucceed(Effect.flatMap(Effect.service(GitService), (g) => g.run(root, args)), () => null);
 /** Stdout of a git run that exited 0, else null. */
-const gitStdout = (root: string, args: string[]): Effect.Effect<string | null, never, GitService> => Effect.map(gitRun(root, args), (r) => (r?.ok ? r.stdout : null));
+const gitStdout = (root: string, args: string[]) => Effect.map(cageGit(root, args), (r) => (r.ok ? r.stdout : null));
 
 /** The CLI entry the session pre-push hook calls: `dist/cli/index.js`, from this module at `dist/packages/cage/src/`. */
 function cliEntry(): string {
@@ -152,12 +148,12 @@ export function undonePathsEffect(root: string, base: string, head: string): Eff
   return Effect.gen(function* () {
     const differs = yield* names(base, head);
     // Exit 1 is git's answer "no common commit"; any other failure is no answer.
-    const found = yield* gitRun(root, ["merge-base", "--all", base, head]);
-    const bases = found?.stdout.split("\n").filter(Boolean) ?? [];
+    const found = yield* cageGit(root, ["merge-base", "--all", base, head]);
+    const bases = found.stdout.split("\n").filter(Boolean);
     const since = yield* Effect.forEach(bases, (b) => names(b, head));
-    if (differs === null || since.includes(null) || found === null || (!found.ok && found.status !== 1)) return null;
-    const merged = yield* gitRun(root, ["merge-tree", "--write-tree", "--no-messages", "--name-only", base, head]);
-    const tree = /^[0-9a-f]{40,64}$/m.exec(merged?.stdout ?? "")?.[0];
+    if (differs === null || since.includes(null) || (!found.ok && found.status !== 1)) return null;
+    const merged = yield* cageGit(root, ["merge-tree", "--write-tree", "--no-messages", "--name-only", base, head]);
+    const tree = /^[0-9a-f]{40,64}$/m.exec(merged.stdout)?.[0];
     const [changed, left] = [new Set(since.flatMap((s) => s ?? [])), new Set(tree === undefined ? differs : ((yield* names(base, tree)) ?? differs))];
     return differs.filter((p) => changed.has(p) && left.has(p));
   });
