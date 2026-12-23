@@ -62,18 +62,25 @@ interrogation:
       .gitagent/out-of-scope/ADR-0064-effect-migration.md,
       .gitagent/planner/AGENT-SETUP.md,
       .gitagent/planner/EXECUTOR_LOG.template.md,
-      .gitagent/planner/MISSION-ARCHITECT.md, .gitagent/runs/MSN-0508.json,
-      packages/git/src/git-service.ts, packages/missions/src/mission/parser.ts,
+      .gitagent/planner/MISSION-ARCHITECT.md, .gitagent/planner/RULES.md,
+      .gitagent/runs/MSN-0508.json, packages/git/src/git-service.ts,
+      packages/missions/src/mission/parser.ts,
+      packages/missions/src/mission-verify/contract.ts,
+      packages/missions/src/mission-verify/engine.ts,
       packages/missions/src/mission-verify/interrogation.ts,
+      packages/missions/src/mission-verify/run-record.ts,
       packages/missions/src/upgrade/upgrade-apply.ts,
       packages/missions/src/upgrade/upgrade-plan-scaffold.ts, README.md,
       scripts/lib/asset-catalog-static.mjs, src/cli/commands/init.ts,
       src/cli/commands/runtime.ts, src/cli/doctor/doctor-substrate.ts,
       src/cli/flows/legislate.ts, src/cli/flows/mission-arg.ts,
-      src/cli/init/init-tutorial.ts, src/cli/tests/docs-commands.test.ts,
+      src/cli/init/init-tutorial.ts,
+      src/cli/tests/admission/journal-file.test.ts,
+      src/cli/tests/docs-commands.test.ts,
       src/cli/tests/doctor-substrate-drift.test.ts,
       src/cli/tests/init-tutorial.test.ts, src/cli/tests/legislate.test.ts,
       src/cli/tests/mcp-legislation.test.ts,
+      src/cli/tests/mission-integrity.test.ts,
       src/cli/tests/upgrade-4-to-5.test.ts,
       src/cli/tests/verify-interrogation-phase.test.ts, templates/AGENTS.md,
       templates/.cursor/hooks/gxt-session-start.sh,
@@ -82,7 +89,7 @@ interrogation:
       templates/.gitagent/planner/AGENT-SETUP.md,
       templates/.gitagent/planner/EXECUTOR_LOG.template.md,
       templates/.gitagent/planner/MISSION-ARCHITECT.md,
-      templates/.gitignore.gxt,
+      templates/.gitagent/planner/RULES.md, templates/.gitignore.gxt,
       templates/integrations/antigravity/.agent/rules/gxt.md,
       templates/integrations/asset-catalog.json,
       templates/integrations/claude-code/CLAUDE.md,
@@ -94,6 +101,7 @@ interrogation:
       templates/integrations/recipes/cursor.md,
       templates/integrations/recipes/_footer.md,
       templates/integrations/recipes/opencode.md,
+      templates/integrations/recipes/_preamble.md,
       test/conformance/CHANGES-5.0.md,
       test/conformance/golden/init.bare-git.json,
       test/conformance/golden/init.dry-run.bare-git.json,
@@ -115,16 +123,22 @@ interrogation:
       README.md; new src/cli/tests/docs-commands.test.ts; five goldens with
       their rows in test/conformance/CHANGES-5.0.md. ADR-0039 and ADR-0064.
       Changed behaviour: new missions carry no PENDING row, so their evidence is
-      the run record. Not changed: missions with trace rows, RULES.md, flags,
-      error codes, exit codes. Owner decisions (2026-12-23, approved in chat):
-      (1) last of nine missions after the review before the tag v5.0.0; (2)
-      legislate and upgrade plan write no PENDING trace row, gantry verify
-      --record writes the evidence; (3) the mission's own file and its run
-      record are no undeclared Tier-3 path; (4) the release notes and the
-      upgrade guide warn 4.x users clearly of the data loss with a scope, whose
-      fix ships for 5.x only; (5) GANTRY_HOOK_LOCAL_BUILD=1 is approved per
-      command for these nine missions; it is never exported; (6) pull requests
-      may merge without cage (macos-latest). ADR stamp (2026-12-23, approved in
+      the run record. After the review:
+      packages/missions/src/mission-verify/contract.ts, engine.ts and
+      run-record.ts, RULES.md §4 with its template, the recipe _preamble.md. Not
+      changed: missions approved with trace rows, flags, error codes, exit
+      codes. Owner decisions (2026-12-23, approved in chat): (1) last of nine
+      missions after the review before the tag v5.0.0; (2) legislate and upgrade
+      plan write no PENDING trace row, gantry verify --record writes the
+      evidence; (3) the mission's own file and its run record are no undeclared
+      Tier-3 path; (4) the release notes and the upgrade guide warn 4.x users
+      clearly of the data loss with a scope, whose fix ships for 5.x only; (5)
+      GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for these nine missions;
+      it is never exported; (6) pull requests may merge without cage
+      (macos-latest). (7) after the review of #528: trace rows added to a
+      mission approved without them are tampering, with the words in RULES.md §4
+      and its template; eight more files are in scope for the review fixes,
+      approved with a new Planner commit. ADR stamp (2026-12-23, approved in
       chat): ADR-0039 and ADR-0064 accept and amend, ADR-0052 and ADR-0061
       accept unchanged, ADR-0059 not applicable. No baseline raise. No trace
       rows: the evidence is .gitagent/runs/MSN-0508.json written by gantry
@@ -166,7 +180,7 @@ interrogation:
     adr_refs:
       - ADR-0052
       - ADR-0039
-interrogation_sha256: d39f5e3e4d5e86bcd8b3f83bf9276e5494a008d23024cb43d6b8ae1db01effac
+interrogation_sha256: ac209b9dc7359883243c2b4d25a5586e9866fed5b9f7694ac3fd08b6fad15fa7
 declared_paths:
   - .cursor/hooks/gxt-session-start.sh
   - .gitagent/missions/MSN-0508.first-steps.yaml
@@ -175,6 +189,7 @@ declared_paths:
   - .gitagent/planner/AGENT-SETUP.md
   - .gitagent/planner/EXECUTOR_LOG.template.md
   - .gitagent/planner/MISSION-ARCHITECT.md
+  - .gitagent/planner/RULES.md
   - .gitagent/runs/MSN-0508.json
   - ARCH_BASELINE.json
   - EXECUTOR_LOG.md
@@ -202,7 +217,10 @@ declared_paths:
   - docs/start/how-it-works.md
   - docs/start/install.md
   - packages/git/src/git-service.ts
+  - packages/missions/src/mission-verify/contract.ts
+  - packages/missions/src/mission-verify/engine.ts
   - packages/missions/src/mission-verify/interrogation.ts
+  - packages/missions/src/mission-verify/run-record.ts
   - packages/missions/src/mission/parser.ts
   - packages/missions/src/upgrade/upgrade-apply.ts
   - packages/missions/src/upgrade/upgrade-plan-scaffold.ts
@@ -213,11 +231,13 @@ declared_paths:
   - src/cli/flows/legislate.ts
   - src/cli/flows/mission-arg.ts
   - src/cli/init/init-tutorial.ts
+  - src/cli/tests/admission/journal-file.test.ts
   - src/cli/tests/docs-commands.test.ts
   - src/cli/tests/doctor-substrate-drift.test.ts
   - src/cli/tests/init-tutorial.test.ts
   - src/cli/tests/legislate.test.ts
   - src/cli/tests/mcp-legislation.test.ts
+  - src/cli/tests/mission-integrity.test.ts
   - src/cli/tests/upgrade-4-to-5.test.ts
   - src/cli/tests/verify-interrogation-phase.test.ts
   - templates/.cursor/hooks/gxt-session-start.sh
@@ -226,6 +246,7 @@ declared_paths:
   - templates/.gitagent/planner/AGENT-SETUP.md
   - templates/.gitagent/planner/EXECUTOR_LOG.template.md
   - templates/.gitagent/planner/MISSION-ARCHITECT.md
+  - templates/.gitagent/planner/RULES.md
   - templates/.gitignore.gxt
   - templates/AGENTS.md
   - templates/docs/ARCHITECTURE.md
@@ -236,6 +257,7 @@ declared_paths:
   - templates/integrations/junie/.junie/guidelines.md
   - templates/integrations/openhands/.openhands/microagents/gxt.md
   - templates/integrations/recipes/_footer.md
+  - templates/integrations/recipes/_preamble.md
   - templates/integrations/recipes/claude-code.md
   - templates/integrations/recipes/codex-cli.md
   - templates/integrations/recipes/cursor.md
@@ -255,6 +277,7 @@ contract:
     - .gitagent/planner/AGENT-SETUP.md
     - .gitagent/planner/EXECUTOR_LOG.template.md
     - .gitagent/planner/MISSION-ARCHITECT.md
+    - .gitagent/planner/RULES.md
     - .gitagent/runs/MSN-0508.json
     - ARCH_BASELINE.json
     - EXECUTOR_LOG.md
@@ -282,7 +305,10 @@ contract:
     - docs/start/how-it-works.md
     - docs/start/install.md
     - packages/git/src/git-service.ts
+    - packages/missions/src/mission-verify/contract.ts
+    - packages/missions/src/mission-verify/engine.ts
     - packages/missions/src/mission-verify/interrogation.ts
+    - packages/missions/src/mission-verify/run-record.ts
     - packages/missions/src/mission/parser.ts
     - packages/missions/src/upgrade/upgrade-apply.ts
     - packages/missions/src/upgrade/upgrade-plan-scaffold.ts
@@ -293,11 +319,13 @@ contract:
     - src/cli/flows/legislate.ts
     - src/cli/flows/mission-arg.ts
     - src/cli/init/init-tutorial.ts
+    - src/cli/tests/admission/journal-file.test.ts
     - src/cli/tests/docs-commands.test.ts
     - src/cli/tests/doctor-substrate-drift.test.ts
     - src/cli/tests/init-tutorial.test.ts
     - src/cli/tests/legislate.test.ts
     - src/cli/tests/mcp-legislation.test.ts
+    - src/cli/tests/mission-integrity.test.ts
     - src/cli/tests/upgrade-4-to-5.test.ts
     - src/cli/tests/verify-interrogation-phase.test.ts
     - templates/.cursor/hooks/gxt-session-start.sh
@@ -306,6 +334,7 @@ contract:
     - templates/.gitagent/planner/AGENT-SETUP.md
     - templates/.gitagent/planner/EXECUTOR_LOG.template.md
     - templates/.gitagent/planner/MISSION-ARCHITECT.md
+    - templates/.gitagent/planner/RULES.md
     - templates/.gitignore.gxt
     - templates/AGENTS.md
     - templates/docs/ARCHITECTURE.md
@@ -316,6 +345,7 @@ contract:
     - templates/integrations/junie/.junie/guidelines.md
     - templates/integrations/openhands/.openhands/microagents/gxt.md
     - templates/integrations/recipes/_footer.md
+    - templates/integrations/recipes/_preamble.md
     - templates/integrations/recipes/claude-code.md
     - templates/integrations/recipes/codex-cli.md
     - templates/integrations/recipes/cursor.md
@@ -331,4 +361,4 @@ contract:
     - .github/workflows/
     - TARGET_ARCHITECTURE.yaml
   allow_dynamic_specifiers: true
-contract_sha256: 5410a59fb939594289a34de4873a3997189caefe18d0f3c5444d5cd31fb69b12
+contract_sha256: c878fdc81fced285fe6863f4b8731797ceb6f59e41ae1d832620db530811a4ab
