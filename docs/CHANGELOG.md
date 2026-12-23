@@ -86,6 +86,13 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - A merge of the default branch that somebody edited by hand is named with its files. Before, the check said that every merge had a mission and a run record.
   - Each merged pull request needs its own Planner commit and exactly one mission file. A mission the Planner renames later no longer breaks the release, and a check that runs again after the merge gives the same answer.
   - A pull request whose branch and base were merged into each other fails when Git finds several starting points: merge the base branch once more. Its change could look empty and still undo a fix. This passed in 4.x too.
+- **`verify.yaml` sees the whole change (ADR-0064, MSN-0503):** most of these passed in 4.x too.
+  - Size and rules read every line, also behind `*.ts -diff` in `.gitattributes`, in a file with a NUL byte and in a sparse checkout. Images, fonts and archives still count no lines. Other binary files count now: put them in `size.exclude`.
+  - `pages/[id].ts` is no longer charged for lines of `pages/i.ts`, and a pull request is no longer blamed for a test that was added on the base branch in the meantime.
+  - Import rules see `import $ from`, `import{x}from"y"` and names with any letter. The `tests` section counts more forms of a skipped test, for example `t.skip()`, `{ skip: "reason" }` and `pytestmark`.
+  - When branch and base were merged into each other, so that git has two starting points, verify asks you to merge the base once more. Such a merge could undo a fix without showing a change.
+- **Failed tests fail a test gate (ADR-0065, MSN-0503):** the factory verifier no longer accepts a report with failed tests because the runner exited 0.
+- **Results and baselines of 4.x stay valid for a contract with a byte order mark (ADR-0064, MSN-0503).**
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
 - **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,559 lines over 4.1.0, the limit the owner signed.
 

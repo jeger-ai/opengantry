@@ -43,6 +43,7 @@ checks:
 ```
 
 - **Paths.** A pattern without wildcards is the path or a folder above it (`.` is everything). `*` matches within one path segment, `**` across any depth, `?` one character.
+- **Text.** Size and rules read every changed file as text, whatever `.gitattributes` says. Media files, fonts and archives count no lines; put other binary files in `size.exclude`.
 - **Strict.** Unknown keys, wrong types, duplicate check names, invalid regular expressions and YAML aliases stop verify with exit `2` (`GXT_VERIFY_CONTRACT_INVALID`).
 - **JSON gate contract.** A `.json` contract is a `gate.json` (`schema: opengantry.gate.v1`), the form a tool that generates contracts writes. It is read as it is and maps field for field (`cmd` to `run`, `self_check` to `quick_run`, `approach` to `why`). `cage_protect` and `part` are noted and ignored. The older schema name `commitly.gate.v1` is still read.
 
@@ -71,7 +72,7 @@ python_paths: [src]                        # roots for absolute Python imports (
 
 ## Tests that judge the change
 
-An agent that cannot make a test pass can make it stop failing: delete it, add `.skip` or `.only`, assert `expect(true)`, or swallow the error in an empty `catch`. A `tests` section compares the changed test files at the base and at the head:
+An agent that cannot make a test pass can make it stop failing: delete it, add `.skip` or `.only`, assert `expect(true)`, or swallow the error in an empty `catch`. A `tests` section compares the changed test files with the commit your branch started from (with `--worktree`: the base):
 
 ```yaml
 tests:
@@ -82,11 +83,11 @@ tests:
 The run fails when, over all changed test files together:
 
 - the number of assertions goes down (`expect(…)`, `assert(…)`, `assert.equal(…)`; Python `assert`, `self.assert…(…)`, `pytest.raises(…)`), apart from files under `allow_reduction`;
-- skip or focus markers are added (`.skip`, `.only`, `.todo`, `xit`, `fdescribe`, `{ only: true }`; `@pytest.mark.skip`, `skipif`, `xfail`, `@unittest.skip`, `pytest.skip(…)`);
+- skip or focus markers are added (`.skip`, `.only`, `.todo`, `.skipIf`, `.runIf`, `.fails`, `.fixme`, `t.skip()`, `xit`, `fdescribe`, `{ only: true }`, `{ skip: "reason" }`; `pytest.mark.skip`, `skipif` and `xfail` as a decorator or `pytestmark`, `@unittest.skip`, `pytest.skip(…)`, `importorskip`, `skipTest`, `raise SkipTest`, `__test__ = False`);
 - trivially true assertions are added (`expect(true)`, `assert.ok(true)`; `assert True`);
 - empty catch blocks are added (`catch {}`, `.catch(() => {})`; `except …: pass`).
 
-Totals are compared, so splitting, moving or renaming a test file passes. Comments are ignored. The result lists each changed test file's counts at the base and at the head; SARIF reports `verify/test-assertions`, `verify/test-markers`, `verify/test-tautologies` and `verify/test-empty-catches` on the file. JS/TS and Python files are read; other test files are listed as skipped. Custom assertion helpers (`assertThat`, `should`) are not counted: it raises the bar, it does not replace review. For coverage, run your coverage tool as a check.
+Totals are compared, so splitting or moving a test file passes. Comments are ignored. The result lists the counts per file; SARIF reports `verify/test-assertions`, `verify/test-markers`, `verify/test-tautologies` and `verify/test-empty-catches` on the file. JS/TS and Python are read; others are listed as skipped. Custom assertion helpers (`assertThat`, `should`) are not counted, an assertion inside a string is: it raises the bar, it does not replace review.
 
 ## From another framework's plan
 
@@ -178,7 +179,7 @@ When a check already fails at the base, run `--baseline` once there and commit `
 |------|---------|
 | `0` | Every path, the size, every rule and every check passed (`--check-result`: the result is verified) |
 | `1` | At least one problem; each is listed on stderr as `verify: PROBLEM …` |
-| `2` | Could not run: not a git work tree, no or an unknown base (a committed contract needs `--base`), an invalid or unreadable contract, a tracked contract that the base does not have, an invalid baseline or one for another contract version, `--format sarif` or `junit` (not available for contracts yet) |
+| `2` | Could not run: not a git work tree, no or an unknown base (a committed contract needs `--base`), an invalid or unreadable contract, a tracked contract that the base does not have, several merge bases (merge the base into your branch once more), an invalid baseline or one for another contract version |
 
 ## The result
 
@@ -233,12 +234,12 @@ To see the problems as code-scanning alerts on the pull request, write SARIF and
 
 SARIF has one result per changed path outside `allowed_paths` (`verify/outside-allowed-paths`) or under `forbidden_paths` (`verify/forbidden-path`), per added line a rule, import rule or layer forbids (`verify/rule`, `verify/import`, `verify/layer`, at that line), and one on the contract for the size budget (`verify/size`), each failing check (`verify/check`) and an uncommitted tree (`verify/uncommitted`). JUnit has a case for scope and size, one per rule, import rule, layer and check, and an `uncommitted` case when the run refused the tree. Neither holds file contents or command output.
 
-Make the job a required status check to block merges on it. Run [`gantry cage check`](../cage/check.md) in the same pipeline: verify judges only what the contract says, and the cage covers CI configs, `.env` files and git hooks.
+Make the job a required check to block merges. Run [`gantry cage check`](../cage/check.md) in the same pipeline: verify judges only what the contract says, and the cage covers CI configs, `.env` files and git hooks.
 
 ## Limits
 
-- Checks run whatever the contract says, with the permissions of the job. That is why the contract comes from the base commit or from outside the repository.
-- An unsigned result is bound to a commit and a contract by sha256 only: `--check-result` catches stale results, not forged ones. Sign it with `--sign` and check it with `--allowed-signers` (or `--sign keyless` and `--certificate-identity`) when the result travels between machines.
+- Checks run whatever the contract says, with the permissions of the job, so the contract comes from the base commit or from outside the repository.
+- An unsigned result is bound by sha256 only: `--check-result` catches stale results, not forged ones. Sign it with `--sign` and check it with `--allowed-signers` (or `--sign keyless` and `--certificate-identity`) when the result travels between machines.
 - Checking a keyless signature fetches the Sigstore trust root; without network access it fails.
 - Import, layer and test-integrity checks read JS/TS and Python; other languages need regex `rules`.
 

@@ -59,7 +59,7 @@ function checkHandoff(input: VerifyInput, report: (code: string, subject: string
   for (const gate of authorization.gates) {
     const receipts = input.evidence.filter(e => e.gate === gate && e.candidate === candidate && e.record === job.record);
     const receipt = receipts.length === 1 && receipts[0]?.passed ? receipts[0] : undefined;
-    if (receipt === undefined || (testGates.has(gate) && receipt.report === undefined)) report("gate_unsatisfied", gate);
+    if (receipt === undefined || (testGates.has(gate) && (receipt.report === undefined || receipt.report.failed > 0))) report("gate_unsatisfied", gate);
     else if (receipt.report !== undefined && testGates.has(gate)) checkTestCounts(input, gate, receipt.report.executed, report);
   }
 }

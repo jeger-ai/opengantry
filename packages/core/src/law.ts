@@ -361,12 +361,7 @@ function structuralFinding(file: string, ruleId: string, detail: string, line = 
  * maximum); every counted file may not exceed the per-file ceiling (B7). The baseline row of a layer without one
  * is the current count, so a new layer starts at its own size.
  */
-export function evaluateBudgets(
-  structural: StructuralLaw,
-  arch: ArchLaw,
-  files: readonly CountedFile[],
-  baseline: Readonly<Record<string, LayerCounts>>,
-): LayerFinding[] {
+export function evaluateBudgets(structural: StructuralLaw, arch: ArchLaw, files: readonly CountedFile[], baseline: Readonly<Record<string, LayerCounts>>): LayerFinding[] {
   const out: LayerFinding[] = [];
   for (const rule of structural.budgetRules) {
     const counts = countLayers(arch, files, rule.exclude);

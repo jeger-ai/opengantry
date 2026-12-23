@@ -118,6 +118,8 @@ interface Prepared {
   root: string;
   loaded: LoadedVerifyContract;
   base: string;
+  /** Where the change left the base: the merge base, or the base itself with --worktree. */
+  fork: string;
   head: string;
   dirty: boolean;
   inherited: VerifyContractResult["inherited"];
@@ -182,8 +184,11 @@ function prepare(opts: VerifyContractOptions): Verify<Prepared> {
         refusal(GXT_ERROR.VERIFY_GIT_FAILED, e._tag === "GitFailed" ? e.message : `gantry: git status --porcelain failed: ${e.message.trim().split("\n")[0] || "exit null"}`, { exitCode: EXIT_CODE.USAGE }),
       ),
     );
+    // Committed work is measured from the merge base, so what the change is compared with is that commit too.
+    const forks = opts.mode === "worktree" ? [] : ((yield* gitStdout(root, ["merge-base", "--all", base, head])) ?? "").split("\n").filter(Boolean);
+    if (forks.length > 1) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASE_INVALID, `the base and HEAD have ${String(forks.length)} merge bases, so the change cannot be told apart`, "Merge the base branch into this branch first."));
     const { contract, inherited } = yield* withRepositoryLaw(root, base, loaded);
-    return { root, loaded: { ...loaded, contract }, base, head, dirty: status.trim() !== "", inherited };
+    return { root, loaded: { ...loaded, contract }, base, fork: forks[0] ?? base, head, dirty: status.trim() !== "", inherited };
   });
 }
 
@@ -355,9 +360,9 @@ function judgeDependencySection(p: Prepared, changed: string[], worktree: boolea
   });
 }
 
-/** The head tree (the working tree with --worktree) and the base tree. */
+/** The head tree (the working tree with --worktree) and the tree the change started from. */
 function trees(p: Prepared, worktree: boolean): Verify<[SourceTree, SourceTree]> {
-  return Effect.all([worktree ? diskSourceTree(p.root) : gitSourceTree(p.root, p.head), gitSourceTree(p.root, p.base)]);
+  return Effect.all([worktree ? diskSourceTree(p.root) : gitSourceTree(p.root, p.head), gitSourceTree(p.root, p.fork)]);
 }
 
 function judgeTests(p: Prepared, changed: string[], worktree: boolean, problems: string[]): Verify<VerifyContractResult["tests"]> {
@@ -430,6 +435,7 @@ export function checkVerifyResult(
       Effect.mapError(unreadable),
     );
     const result = yield* Effect.try({ try: () => JSON.parse(text) as Partial<VerifyContractResult>, catch: unreadable });
+    if (result === null || typeof result !== "object") return yield* Effect.fail(unreadable("not a JSON object"));
     const problems = [
       result.schema !== VERIFY_RESULT_SCHEMA && result.schema !== VERIFY_RESULT_SCHEMA_V2 && `not a ${VERIFY_RESULT_SCHEMA} or ${VERIFY_RESULT_SCHEMA_V2} result`,
       result.status !== "pass" && `the result says ${String(result.status)}`,

@@ -45,9 +45,9 @@ const JS_EXT = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];
 const JS: Record<TestMetric, RegExp[]> = {
   assertions: [/\bexpect\s*\(/g, /\bassert\s*(?:\.\s*[A-Za-z_$][\w$]*\s*)?\(/g],
   markers: [
-    /\b(?:describe|it|test|context|suite)\s*\.\s*(?:only|skip|todo)\s*\(/g,
+    /\b(?:describe|it|test|context|suite|t)\s*\.\s*(?:only|skip|todo|skipIf|runIf|fails|fixme)\s*[.(`]/g,
     /\b(?:xit|xdescribe|xtest|fit|fdescribe)\s*\(/g,
-    /\b(?:skip|only|todo)\s*:\s*true\b/g,
+    /\b(?:skip|only|todo)\s*:\s*(?:true\b|["'`])/g,
   ],
   tautologies: [/\b(?:expect|assert(?:\s*\.\s*ok)?)\s*\(\s*(?:true|1)\s*\)/g],
   empty_catches: [/\bcatch\b(?:\s*\([^)]*\))?\s*\{\s*\}/g, /\.catch\s*\(\s*\(\s*\w*\s*\)\s*=>\s*\{\s*\}\s*\)/g],
@@ -55,7 +55,11 @@ const JS: Record<TestMetric, RegExp[]> = {
 
 const PY: Record<TestMetric, RegExp[]> = {
   assertions: [/^[ \t]*assert\b/gm, /\bself\.assert\w*\s*\(/g, /\bpytest\.raises\s*\(/g],
-  markers: [/@pytest\.mark\.(?:skip|skipif|xfail)\b/g, /@unittest\.(?:skip|skipIf|skipUnless|expectedFailure)\b/g, /\bpytest\.skip\s*\(/g],
+  markers: [
+    /\bpytest\.mark\.(?:skip|skipif|xfail)\b/g,
+    /@unittest\.(?:skip|skipIf|skipUnless|expectedFailure)\b/g,
+    /\bpytest\.(?:skip|importorskip|xfail)\s*\(|\bskipTest\s*\(|\braise\s+(?:unittest\.)?SkipTest\b|^\s*__test__\s*=\s*False\b/gm,
+  ],
   tautologies: [/^[ \t]*assert[ \t]+(?:True|1)[ \t]*$/gm],
   empty_catches: [/\bexcept\b[^:\n]*:\s*pass\b/g],
 };

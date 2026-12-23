@@ -302,7 +302,7 @@ function baselineGraph(ctx: Ctx, lock: string, base: NpmGraphResult | null): Eff
     if (want === null) return null;
     if (base?.status === "ok" && base.graph.digest === want) return base;
     const { root, base: rev, policy } = ctx.input;
-    const log = yield* gitTry(root, ["log", `-n${String(BASELINE_HISTORY)}`, "--format=%H", rev, "--", lock]);
+    const log = yield* gitTry(root, ["--literal-pathspecs", "log", `-n${String(BASELINE_HISTORY)}`, "--format=%H", rev, "--", lock]);
     for (const commit of log.ok ? log.stdout.split("\n").filter(Boolean) : []) {
       const g = graphOf(yield* readBlob(root, commit, lock), yield* readBlob(root, commit, join(dirOf(lock), "package.json")), policy.limits);
       if (g?.status === "ok" && g.graph.digest === want) return g;

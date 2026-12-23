@@ -452,7 +452,7 @@ function trackedRel(root: string, abs: string): Effect.Effect<string | null, Dif
   const rel = path.relative(root, abs).split(path.sep).join("/");
   if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return Effect.succeed(null);
   // A failed listing is not "untracked" (MSN-0389).
-  return Effect.map(gitListing(root, ["ls-files", "-z", "--", rel]), (listed) => (listed.includes(rel) ? rel : null));
+  return Effect.map(gitListing(root, ["--literal-pathspecs", "ls-files", "-z", "--", rel]), (listed) => (listed.includes(rel) ? rel : null));
 }
 
 /** The contract at the base commit, or null when git cannot read it there (a failed or broken read, as gitRun's `ok`). */

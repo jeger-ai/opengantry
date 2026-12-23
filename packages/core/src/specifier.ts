@@ -64,11 +64,7 @@ function resolveRelative(importerRepoRel: string, spec: string): string {
  * repo-relative path (extension left as written; directory prefix checks do not need it). Alias
  * specifiers that match no tsconfig path are treated as bare packages.
  */
-export function classifySpecifier(
-  spec: string,
-  importerRepoRel: string,
-  tsconfigPaths: TsconfigPaths | null,
-): SpecifierClass {
+export function classifySpecifier(spec: string, importerRepoRel: string, tsconfigPaths: TsconfigPaths | null): SpecifierClass {
   if (spec.startsWith(".")) {
     return { kind: "relative", specifier: spec, resolvedRepoRel: resolveRelative(importerRepoRel, spec) };
   }
