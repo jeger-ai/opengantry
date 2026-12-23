@@ -45,16 +45,16 @@ The cage has no MCP tool: `gantry cage check`, `gantry cage watch`, `gantry cage
 External runtimes such as workers, daemons and custom middleware can call OpenGantry in process instead of through the CLI:
 
 ```javascript
-import { Effect, KernelLive, evaluateScope, isRefusal, verifyMission } from "@jeger-ai/opengantry/kernel";
+import { Effect, KernelLive, evaluateScope, isRefusal, verifyMissionEffect } from "@jeger-ai/opengantry/kernel";
 
-const payload = await Effect.runPromise(verifyMission({ repoRoot, missionRelPath }).pipe(Effect.provide(KernelLive)));
+const payload = await Effect.runPromise(verifyMissionEffect({ repoRoot, missionRelPath }).pipe(Effect.provide(KernelLive)));
 ```
 
 | Export | Does |
 |--------|------|
 | `evaluateScope` | Checks one repository-relative path against edit roots and forbidden zones |
-| `loadGovernanceBundle` | An Effect: the manifest and one mission, for scope checks without a verify run |
-| `verifyMission` | An Effect: runs the verify phases and gives the structured JSON payload. A failed verify is a payload with `status: "failed"`. The Effect fails only when the manifest or the mission cannot be loaded; `isRefusal(e)` is then true for a refusal with `gxtCode` and `exitCode` |
+| `loadGovernanceBundleEffect` | An Effect: the manifest and one mission, for scope checks without a verify run |
+| `verifyMissionEffect` | An Effect: runs the verify phases and gives the structured JSON payload. A failed verify is a payload with `status: "failed"`. The Effect fails only when the manifest or the mission cannot be loaded; `isRefusal(e)` is then true for a refusal with `gxtCode` and `exitCode` |
 | `KernelLive` | The services the Effects run over. Use it with the `Effect` this entry exports, not another copy |
 
 Only two entry points resolve from the package: `.` (the CLI) and `./kernel`. Deep imports of `dist/` modules do not. A reference integration lives in [`examples/iii-integration/`](https://github.com/jeger-ai/opengantry/tree/main/examples/iii-integration).

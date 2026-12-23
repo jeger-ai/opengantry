@@ -47,7 +47,8 @@ const JS: Record<TestMetric, RegExp[]> = {
   markers: [
     /\b(?:describe|it|test|context|suite|t)\s*\.\s*(?:only|skip|todo|skipIf|runIf|fails|fixme)\s*[.(`]/g,
     /\b(?:xit|xdescribe|xtest|fit|fdescribe)\s*\(/g,
-    /\b(?:skip|only|todo)\s*:\s*(?:true\b|["'`])/g,
+    /\b(?:skip|only|todo)\s*:\s*true\b/g,
+    /\b(?:test|it|describe|suite)(?:\.\w+)*\s*\(\s*(?:(["'`])(?:(?!\1)[^\\\n]|\\.)*\1|[\w$.[\]]+)\s*,\s*\{[^}]*\b(?:skip|todo)\s*:\s*["'`]/g, // a reason, in the options of a test
   ],
   tautologies: [/\b(?:expect|assert(?:\s*\.\s*ok)?)\s*\(\s*(?:true|1)\s*\)/g],
   empty_catches: [/\bcatch\b(?:\s*\([^)]*\))?\s*\{\s*\}/g, /\.catch\s*\(\s*\(\s*\w*\s*\)\s*=>\s*\{\s*\}\s*\)/g],

@@ -1,0 +1,121 @@
+// MSN-0511: what a check cannot read, or would ignore, stops it. Each case passed before.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
+import { appendLedgerIfEnabled, ledgerFailureLine } from "#missions/ledger/ledger-append.js";
+import { LEDGER_REF, REL_POLICY_POINTER_JSON } from "#core/constants.js";
+import { resolveOrgPolicy } from "#plane/policy-resolve.js";
+import { countTestSignals } from "#verify/test-integrity.js";
+import { VerifyLive } from "#verify/live.js";
+import { checkVerifyResult, runVerifyContract } from "#verify/run.js";
+import { gitInitCommit, writeMiniGantryRepo } from "./test-fixtures.js";
+import { getRepoRoot } from "./test-git.js";
+import { writeOrgPolicyRepo } from "./test-org-fixtures.js";
+import { PLANNER_EMAIL } from "./test-shared.js";
+
+const CLI = path.join(getRepoRoot(), "dist/cli/index.js");
+const tmp = (name: string): string => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `og-silent-${name}-`)));
+const cli = (cwd: string, ...args: string[]): { code: number | null; out: string } => {
+  const r = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", env: { ...process.env, NO_COLOR: "1", GANTRY_PLANNER_EMAILS: PLANNER_EMAIL } });
+  return { code: r.status, out: r.stdout + r.stderr };
+};
+const MISSION = ".gitagent/missions/m.yaml";
+
+function missionRepo(name: string, config: string): string {
+  const root = tmp(name);
+  writeMiniGantryRepo(root, getRepoRoot());
+  fs.writeFileSync(path.join(root, ".gitagent/config.yaml"), config);
+  gitInitCommit(root, "[MSN-0999] legislate", PLANNER_EMAIL);
+  return root;
+}
+
+test("a config typo stops verify, and doctor names it", async (t) => {
+  await t.test("control: off lets the unsigned stamp through git-proof", () => {
+    const root = missionRepo("config-off", "planner_signature: off\n");
+    assert.doesNotMatch(cli(root, "verify", "--mission", MISSION).out, /GXT_PARSE_ERROR|PLANNER_STAMP_UNSIGNED/);
+    assert.doesNotMatch(cli(root, "doctor").out, /config\.yaml: /);
+  });
+  for (const [name, config, why] of [
+    ["value", "planner_signature: required\n", /planner_signature must be off, warn, require \(got "required"\)/],
+    ["key", "planer_signature: require\n", /unknown key planer_signature/],
+    ["syntax", "planner_signature: [require\n", /config\.yaml: /],
+  ] as const) {
+    await t.test(name, () => {
+      const root = missionRepo(`config-${name}`, config);
+      const verify = cli(root, "verify", "--mission", MISSION);
+      assert.notEqual(verify.code, 0);
+      assert.match(verify.out, why);
+      const doctor = cli(root, "doctor");
+      assert.notEqual(doctor.code, 0);
+      assert.match(doctor.out, why);
+    });
+  }
+  await t.test("the ledger append reports it instead of crashing", async () => {
+    const root = missionRepo("config-ledger", "ledger:\n  mode: On\n");
+    const outcome = await runTest(appendLedgerIfEnabled(root, "receipt", "MSN-0999", { verify_status: "passed" }), PlatformLive);
+    assert.match(ledgerFailureLine(outcome) ?? "", /GXT_PARSE_ERROR.*ledger\.mode must be off, local/);
+  });
+});
+
+test("a half-filled policy pointer is refused; the pinned one and the one gantry init writes are not", async () => {
+  const resolve = (change: Record<string, unknown>) => {
+    const root = tmp("policy");
+    const { pointerPath } = writeOrgPolicyRepo(root, getRepoRoot());
+    assert.equal(pointerPath, path.join(root, REL_POLICY_POINTER_JSON));
+    fs.writeFileSync(pointerPath, JSON.stringify({ ...(JSON.parse(fs.readFileSync(pointerPath, "utf8")) as object), ...change }));
+    return runTest(resolveOrgPolicy(root), PlatformLive);
+  };
+  const source = (url: string) => ({ kind: "git", url, ref: "refs/heads/main" });
+  const pinned = await resolve({});
+  assert.ok(pinned.ok && pinned.present && pinned.bundle !== null);
+  const scaffold = await resolve({ source: source(""), pinned_commit: "", bundle_sha256: "" });
+  assert.ok(scaffold.ok && !scaffold.present);
+  for (const half of [{ pinned_commit: "main" }, { pinned_commit: "aaaaaaaaaaaa" }, { pinned_commit: "" }, { bundle_sha256: "" }, { pinned_commit: "", bundle_sha256: "" }, { source: source("") }]) {
+    const r = await resolve(half);
+    assert.ok(!r.ok, JSON.stringify(half));
+    assert.equal(r.code, "GXT_POLICY_UNPINNED", JSON.stringify(half));
+  }
+});
+
+test("verify refuses options it would ignore: --base with a mission, an empty signer", async () => {
+  const root = missionRepo("options", "planner_signature: off\n");
+  const based = cli(root, "verify", "--mission", MISSION, "--base", "HEAD");
+  assert.deepEqual([based.code, /--base goes with --contract.*--base-ref/.test(based.out)], [2, true], based.out);
+  assert.doesNotMatch(cli(root, "verify", "--mission", MISSION, "--base-ref", "HEAD").out, /--base goes with/);
+
+  fs.writeFileSync(path.join(root, "verify.yaml"), "schema: opengantry.verify.v1\nchecks: [{ name: ok, run: 'true', expect: exit0 }]\n");
+  gitInitCommit(root, "contract", PLANNER_EMAIL);
+  const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  const result = path.join(tmp("result"), "result.json");
+  fs.writeFileSync(result, JSON.stringify(await runTest(runVerifyContract({ cwd: root, base }), VerifyLive)));
+  const check = (...flags: string[]) => cli(root, "verify", "--contract", "--base", base, "--check-result", result, ...flags);
+  assert.equal(check().code, 0, "control: no signature asked for");
+  for (const flags of [["--allowed-signers="], ["--certificate-identity="], ["--certificate-identity=x", "--certificate-oidc-issuer="]]) {
+    const r = check(...flags);
+    assert.deepEqual([r.code, / is empty: the signature would not be checked/.test(r.out)], [2, true], `${flags.join(" ")}: ${r.out}`);
+  }
+  const checked = await runTest(checkVerifyResult(result, { cwd: root, base, allowedSigners: "" }), VerifyLive);
+  assert.deepEqual(checked.problems, ["the result is not signed"]);
+});
+
+test("ledger list and export exit 1 and name the error when the chain is broken", () => {
+  const root = missionRepo("ledger", "ledger:\n  mode: local\n");
+  for (const verb of ["list", "export"]) assert.equal(cli(root, "ledger", verb).code, 0, `control: ${verb} of an empty ledger`);
+  execFileSync("git", ["update-ref", LEDGER_REF, "HEAD"], { cwd: root });
+  for (const verb of ["list", "export"]) {
+    const r = cli(root, "ledger", verb);
+    assert.deepEqual([r.code, /has no entry\.json/.test(r.out)], [1, true], `${verb}: ${r.out}`);
+    assert.match(cli(root, "ledger", verb, "--json").out, /"status": ?"fail"/);
+  }
+});
+
+test("a reason counts as a skip marker in the options of a test only", () => {
+  const markers = (text: string): number => countTestSignals(text, "js").markers;
+  for (const text of ['const opts = { skip: "a" };', 'assert.deepEqual(parse("--only x"), { only: "x" });', 'run({ todo: `later` });', 'row("skip", { skip: "why" });', 'test("a", () => { f("b", { skip: "x" }); });']) assert.equal(markers(text), 0, text);
+  for (const text of ['test("a", { skip: "later" }, () => {});', "it('a', { timeout: 5, todo: 'x' }, f);", "describe(`a`, { skip: `x` }, f);", 'test(name, { skip: "x" }, f);', 'test("a, \\"b\\"",\n  {\n    timeout: 5,\n    skip: "x",\n  }, f);', 't.test("a", { skip: "x" }, f);', 'const opts = { skip: true };', 'test("a", { only: true }, f);', 'test.skip("a", f);']) assert.equal(markers(text), 1, text);
+});

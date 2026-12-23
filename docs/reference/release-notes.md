@@ -22,13 +22,13 @@ Missions, contracts, run records and signatures from 4.x stay valid.
 - **Stopping gantry stops what it started:** Ctrl-C, SIGTERM and a closed terminal end the gate, the agent or the npm run, and temporary folders are removed.
 - **Safer upgrades:** `npx @jeger-ai/opengantry@5` works, and an interrupted `gantry upgrade apply` can be run again.
 - **Fewer dependencies:** the cage package has none at run time, the verify package two. `zod`, `commander` and `@clack/prompts` are no longer direct dependencies; the MCP SDK still brings `zod`.
-- **For factories:** `verifyFactoryCandidate` reads structured test evidence and reports `gate_no_tests`, `test_count_drop` and `test_count_unknown`. A release branch into the default branch is judged merge by merge.
+- **For factories:** `verifyFactoryCandidateEffect` reads structured test evidence and reports `gate_no_tests`, `test_count_drop` and `test_count_unknown`. A release branch into the default branch is judged merge by merge.
 
 Breaking changes:
 
 - **Command line:** `gantry cage` and `gantry-cage` need `--` before the command (`gantry cage -- npm test`). Every usage error exits 2. A few unused flags of `verify`, `runtime exec` and `init` are gone.
 - **Missions:** each pull request needs its own Planner commit.
-- **Libraries:** OpenGantry now runs on [Effect](https://effect.website). The functions of `@jeger-ai/opengantry-verify` that read files, run git or sign return Effects, as do `verifyMission` and `loadGovernanceBundle` from `@jeger-ai/opengantry/kernel`. `isRefusal(e)` replaces `e instanceof GantryUserError`, and `decodeVerifyInput` replaces `verifyInput.parse`.
+- **Libraries:** OpenGantry now runs on [Effect](https://effect.website). The functions of `@jeger-ai/opengantry-verify` that read files, run git or sign return Effects, as do those of `@jeger-ai/opengantry/kernel`, and have new names that end in `Effect` (`runVerifyContractEffect`, `verifyMissionEffect`): code written for 4.x stops at the import. `isRefusal(e)` replaces `e instanceof GantryUserError`, and `decodeVerifyInputEffect` replaces `verifyInput.parse`.
 - **Support:** security fixes ship for 5.x only, and so does the fix of the data loss.
 
 ## 5.0.0-next.3 (prerelease)

@@ -32,10 +32,10 @@ test("probe verify bundle: effect inlined, runtime re-exported from index.js, ne
       JSON.stringify(index) +
       ";\nconst names = ['Effect', 'Exit', 'Layer', 'Cause'].filter((n) => typeof lib[n] === 'object' && lib[n] !== null);\n" +
       "const ran = lib.Effect.runSync(lib.Effect.succeed(41).pipe(lib.Effect.map((n) => n + 1)));\n" +
-      "console.log(JSON.stringify({ names, ran, runVerifyContract: typeof lib.runVerifyContract }));\n";
+      "console.log(JSON.stringify({ names, ran, runVerifyContractEffect: typeof lib.runVerifyContractEffect }));\n";
     const lib = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });
     assert.equal(lib.status, 0, lib.stderr);
-    assert.deepEqual(JSON.parse(lib.stdout.trim()), { names: ["Effect", "Exit", "Layer", "Cause"], ran: 42, runVerifyContract: "function" });
+    assert.deepEqual(JSON.parse(lib.stdout.trim()), { names: ["Effect", "Exit", "Layer", "Cause"], ran: 42, runVerifyContractEffect: "function" });
     const help = spawnSync(process.execPath, [path.join(r.outDir, "cli.js"), "--help"], { encoding: "utf8" });
     assert.equal(help.status, 0, help.stderr);
     assert.match(help.stdout, /gantry-verify/);

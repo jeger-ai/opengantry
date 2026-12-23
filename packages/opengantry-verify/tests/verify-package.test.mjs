@@ -49,21 +49,21 @@ const API = [
   "VERIFY_RESULT_SCHEMA",
   "VERIFY_RESULT_SCHEMA_V2",
   "VerifyLive",
-  "adaptPlan",
-  "checkKeylessSignature",
-  "checkVerifyResult",
-  "contentDigestAt",
-  "decodeVerifyInput",
+  "adaptPlanEffect",
+  "checkKeylessSignatureEffect",
+  "checkVerifyResultEffect",
+  "contentDigestAtEffect",
+  "decodeVerifyInputEffect",
   "isRefusal",
-  "parseVerifyContract",
-  "runVerifyContract",
-  "signVerifyResultKeyless",
+  "parseVerifyContractEffect",
+  "runVerifyContractEffect",
+  "signVerifyResultKeylessEffect",
   "verifyDependenciesProblem",
-  "verifyFactoryCandidate",
+  "verifyFactoryCandidateEffect",
   "verifyInput",
   "verifyResultJUnit",
   "verifyResultSarif",
-  "writeVerifyBaseline",
+  "writeVerifyBaselineEffect",
 ];
 
 function git(dir, ...args) {
@@ -155,12 +155,12 @@ test("gantry-verify: the contract as its argument; exit 0 pass, 1 fail, SARIF on
   assert.equal(usage.status, 2, "usage errors exit 2");
 });
 
-test("library: the documented API, and runVerifyContract judges a change in process (MSN-0342)", async () => {
+test("library: the documented API, and runVerifyContractEffect judges a change in process (MSN-0342)", async () => {
   const lib = await import("@jeger-ai/opengantry-verify");
   assert.deepEqual(Object.keys(lib).sort(), API);
   const { dir, base } = repo({ "app/a.py": "b\n" });
   // MSN-0448: the contract engine returns Effects, run with the package's own Effect and VerifyLive.
-  const run = (opts) => lib.Effect.runPromise(lib.runVerifyContract(opts).pipe(lib.Effect.provide(lib.VerifyLive)));
+  const run = (opts) => lib.Effect.runPromise(lib.runVerifyContractEffect(opts).pipe(lib.Effect.provide(lib.VerifyLive)));
   const result = await run({ cwd: dir, base });
   assert.equal(result.schema, lib.VERIFY_RESULT_SCHEMA);
   assert.equal(result.status, "pass");
@@ -176,7 +176,7 @@ test("library: dist/ alone, without node_modules, runs with only node and git (A
   fs.writeFileSync(
     path.join(vendored, "gate.mjs"),
     `import * as lib from "./dist/index.js";
-const run = (base) => lib.Effect.runPromise(lib.runVerifyContract({ cwd: ${JSON.stringify(dir)}, base }).pipe(lib.Effect.provide(lib.VerifyLive)));
+const run = (base) => lib.Effect.runPromise(lib.runVerifyContractEffect({ cwd: ${JSON.stringify(dir)}, base }).pipe(lib.Effect.provide(lib.VerifyLive)));
 const refused = await run("no-such-ref").then(() => null, (e) => (lib.isRefusal(e) ? [e._tag, e.gxtCode, e.exitCode] : String(e)));
 console.log(JSON.stringify({ status: (await run(${JSON.stringify(base)})).status, refused }));
 `,
@@ -207,12 +207,12 @@ test("types: a consumer type-checks against dist/index.d.ts through the package 
   fs.writeFileSync(
     path.join(consumer, "use.ts"),
     [
-      'import { Effect, VerifyLive, runVerifyContract, verifyResultSarif, type VerifyContractResult, type KeylessSignature } from "@jeger-ai/opengantry-verify";',
-      'import { decodeVerifyInput, verifyFactoryCandidate, type VerifyInput } from "@jeger-ai/opengantry-verify";',
+      'import { Effect, VerifyLive, runVerifyContractEffect, verifyResultSarif, type VerifyContractResult, type KeylessSignature } from "@jeger-ai/opengantry-verify";',
+      'import { decodeVerifyInputEffect, verifyFactoryCandidateEffect, type VerifyInput } from "@jeger-ai/opengantry-verify";',
       // The documented way: no second copy of effect, and the decoded value is the exported type.
-      'export const read = (raw: unknown): VerifyInput => Effect.runSync(decodeVerifyInput(raw));',
-      'export const assess = (root: string, input: VerifyInput) => Effect.runPromise(verifyFactoryCandidate(root, input).pipe(Effect.map((r) => r.eligible), Effect.provide(VerifyLive)));',
-      'const result: VerifyContractResult = await Effect.runPromise(runVerifyContract({ cwd: ".", base: "HEAD~1", mode: "quick" }).pipe(Effect.provide(VerifyLive)));',
+      'export const read = (raw: unknown): VerifyInput => Effect.runSync(decodeVerifyInputEffect(raw));',
+      'export const assess = (root: string, input: VerifyInput) => Effect.runPromise(verifyFactoryCandidateEffect(root, input).pipe(Effect.map((r) => r.eligible), Effect.provide(VerifyLive)));',
+      'const result: VerifyContractResult = await Effect.runPromise(runVerifyContractEffect({ cwd: ".", base: "HEAD~1", mode: "quick" }).pipe(Effect.provide(VerifyLive)));',
       'const status: "pass" | "fail" = result.status;',
       "const sig = result.signature as KeylessSignature | undefined;",
       'export const out = [status, sig?.kind, verifyResultSarif(result, "1").version];',
@@ -275,8 +275,8 @@ test("the notices name every inlined package with its license text (MSN-0506)", 
 test("library: the strict decoder refuses what the factory refuses and returns what it accepts (MSN-0506)", async () => {
   const lib = await import("@jeger-ai/opengantry-verify");
   const seed = JSON.parse(fs.readFileSync(path.join(pkgDir, "..", "..", "src", "cli", "tests", "fixtures", "edge-schemas", "verify-input.seed.json"), "utf8"));
-  assert.deepEqual(lib.Effect.runSync(lib.decodeVerifyInput(seed)), seed);
-  assert.throws(() => lib.Effect.runSync(lib.decodeVerifyInput({ ...seed, job: { ...seed.job, extra: 1 } })), (e) => lib.isRefusal(e) && e.gxtCode === "GXT_VERIFY_INPUT_INVALID" && /extra/.test(e.message));
+  assert.deepEqual(lib.Effect.runSync(lib.decodeVerifyInputEffect(seed)), seed);
+  assert.throws(() => lib.Effect.runSync(lib.decodeVerifyInputEffect({ ...seed, job: { ...seed.job, extra: 1 } })), (e) => lib.isRefusal(e) && e.gxtCode === "GXT_VERIFY_INPUT_INVALID" && /extra/.test(e.message));
 });
 
 test("types: no published declaration points to a map that is not there (MSN-0506)", () => {

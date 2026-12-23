@@ -447,7 +447,7 @@ export function checkVerifyResult(
       ...dependencyResultProblems(result, p),
     ].filter((x): x is string => typeof x === "string");
     let signer: string | null = null;
-    if (opts.allowedSigners) {
+    if (opts.allowedSigners !== undefined) {
       const signers = path.resolve(opts.cwd ?? process.cwd(), opts.allowedSigners);
       if (!result.signature) problems.push("the result is not signed");
       else if (result.signature.kind === "sigstore") problems.push("the result is signed keyless (Sigstore): check it with --certificate-identity");

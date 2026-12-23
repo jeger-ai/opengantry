@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { LAW_FILES, lawFileToYaml, selectLawFileSource, type LawFileId } from "../src/law-file.js";
 import { parseManifestSource } from "../src/manifest.js";
-import { parseGxtConfigSource } from "../src/config.js";
+import { parseGxtConfigSource, resolvePlannerSignatureTier } from "../src/config.js";
+import { isRefusal } from "../src/refusal.js";
 import { parseStrictYaml } from "../src/strict-yaml.js";
 
 const manifest = {
@@ -42,10 +43,21 @@ test("parseStrictYaml: aliases, duplicate keys and syntax errors throw", () => {
   assert.throws(() => parseStrictYaml("a: [1\n"));
 });
 
-test("the config stays lenient: a broken or non-object file is an empty config", () => {
+test("the config is strict: a broken file, an unknown key and an unknown value are refused, never read as off (MSN-0511)", () => {
   const config = { ledger: { mode: "local", signature: "off" } };
   const yaml = lawFileToYaml(LAW_FILES.config, config);
   assert.deepEqual(parseGxtConfigSource({ rel: LAW_FILES.config.yaml, kind: "yaml", text: yaml }), config);
-  assert.deepEqual(parseGxtConfigSource({ rel: LAW_FILES.config.json, kind: "json", text: "{ nope" }), {});
-  assert.deepEqual(parseGxtConfigSource({ rel: LAW_FILES.config.yaml, kind: "yaml", text: "- not: an object\n" }), {});
+  const read = (text: string) => parseGxtConfigSource({ rel: LAW_FILES.config.yaml, kind: "yaml", text });
+  const refused = (text: string, why: RegExp) => assert.throws(() => read(text), (e: unknown) => isRefusal(e) && e.gxtCode === "GXT_PARSE_ERROR" && why.test(e.message), text);
+  assert.throws(() => parseGxtConfigSource({ rel: LAW_FILES.config.json, kind: "json", text: "{ nope" }), /config\.json: /);
+  refused("- not: an object\n", /must be a mapping/);
+  refused("planner_signature: [\n", /config\.yaml: /);
+  for (const value of ["required", "Require", "true", "on"]) refused(`planner_signature: ${value}\n`, /planner_signature must be off, warn, require/);
+  refused("planer_signature: require\n", /unknown key planer_signature/);
+  refused("ledger:\n  signatures: require\n", /unknown key ledger\.signatures/);
+  refused("ledger:\n  mode: on\n", /ledger\.mode must be off, local/);
+  refused("ledger: local\n", /ledger must be a mapping/);
+  refused("flight_telemetry:\n  body_mode: hash-only\n", /flight_telemetry\.body_mode must be/);
+  // Unset, and what 3.x and 4.x wrote and 5 ignores, still load.
+  for (const text of ["", "ledger:\nplanner_signature:\n", "receipt_signature: whatever\ndefensive_profile:\n  enabled: false\n", "trusted_automation:\n  rules: []\n"]) assert.equal(resolvePlannerSignatureTier(read(text)), "off");
 });

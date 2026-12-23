@@ -18,7 +18,7 @@ When the base `verify.yaml` has a `dependencies` section (the policy: see [the c
 
 ## Import a baseline, approve packages
 
-To import a baseline, run once in audit mode and copy the `base_graph` digest of the lockfile from the result into `approved_baseline_digest`, in a change of its own. Approvals are signed JSON files under `approval_refs`, read from the base commit; their format and signature are in the design notes below. A `file:` folder is approved by its path and its `opengantry.content-digest.v1` (`contentDigestAt` in the library): at the base, or, for a change that edits the folder, of the folder as that change leaves it, so the edit holds until an approval naming the new digest is at the base.
+To import a baseline, run once in audit mode and copy the `base_graph` digest of the lockfile from the result into `approved_baseline_digest`, in a change of its own. Approvals are signed JSON files under `approval_refs`, read from the base commit; their format and signature are in the design notes below. A `file:` folder is approved by its path and its `opengantry.content-digest.v1` (`contentDigestAtEffect` in the library): at the base, or, for a change that edits the folder, of the folder as that change leaves it, so the edit holds until an approval naming the new digest is at the base.
 
 ## The dependencies section
 
@@ -47,9 +47,9 @@ With a policy, the result is `opengantry.verify-result.v2`: the fields of `openg
 A tool that gates on the verdict (a merge bot, a deploy step) should check the signature, then the section, and refuse what it does not know:
 
 ```js
-import { checkVerifyResult, Effect, verifyDependenciesProblem, VerifyLive, VERIFY_RESULT_SCHEMA_V2 } from "@jeger-ai/opengantry-verify";
+import { checkVerifyResultEffect, Effect, verifyDependenciesProblem, VerifyLive, VERIFY_RESULT_SCHEMA_V2 } from "@jeger-ai/opengantry-verify";
 
-const check = checkVerifyResult("verify.json", { base, allowedSigners: ".github/allowed_signers" });
+const check = checkVerifyResultEffect("verify.json", { base, allowedSigners: ".github/allowed_signers" });
 const { ok, problems, result } = await Effect.runPromise(check.pipe(Effect.provide(VerifyLive)));
 if (!ok) throw new Error(problems.join("; "));               // also refuses a v1 result for a contract with a policy
 if (result.schema !== VERIFY_RESULT_SCHEMA_V2) throw new Error("no dependency verdict");

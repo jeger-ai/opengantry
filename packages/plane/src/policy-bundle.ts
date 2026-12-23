@@ -22,6 +22,9 @@ export function cachedBundlePath(root: string, pointer: PolicyPointer): string {
   return path.join(policyCacheDir(root, pointer.pinned_commit), pointer.bundle_path);
 }
 
+/** A commit id written in full: a branch name or a short id is no pin. */
+export const FULL_COMMIT = /^[0-9a-f]{40,64}$/i;
+
 const REMOVED_IN_4_0 = ["producers", "kpi_thresholds", "config_floor.receipt_signature"];
 
 function hasKeyPath(data: unknown, dotted: string): boolean {
@@ -54,9 +57,8 @@ export function parseOrgPolicyBundle(_root: string, raw: string): Effect.Effect<
 
 export function loadCachedBundle(root: string, pointer: PolicyPointer): Effect.Effect<OrgPolicyBundle, Drift | Unpinned | FsError, FsService> {
   return Effect.gen(function* () {
-    if (!pointer.pinned_commit.trim() || !pointer.bundle_sha256.trim()) {
-      return yield* Effect.fail(refusal(GXT_ERROR.POLICY_UNPINNED, "the policy pointer is present but unpinned (empty pinned_commit or bundle_sha256)", { hint: "gantry policy pull" }));
-    }
+    const missing = !pointer.source.url.trim() ? "source.url" : !FULL_COMMIT.test(pointer.pinned_commit.trim()) ? "a full commit id in pinned_commit" : !pointer.bundle_sha256.trim() ? "bundle_sha256" : null;
+    if (missing) return yield* Effect.fail(refusal(GXT_ERROR.POLICY_UNPINNED, `the policy pointer is present but unpinned (it needs ${missing})`, { hint: "gantry policy pull" }));
     const abs = cachedBundlePath(root, pointer);
     const actual = yield* sha256File(abs).pipe(
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: NotFound is a service failure, not a refusal; a missing cache is the POLICY_UNPINNED refusal, as in 4.x

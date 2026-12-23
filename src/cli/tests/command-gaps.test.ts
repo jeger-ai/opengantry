@@ -59,7 +59,7 @@ test("policy pull treats the pointer as data: no option in the url, no path out 
   for (const out of ["../../evil.yaml", "org/../../evil.yaml", "/tmp/evil.yaml", "org\\..\\evil.yaml"]) await assert.rejects(pull(policy, "HEAD", out), /bundle_path must stay inside/, out);
 });
 
-test("ledger verify, push and fetch exit 1 when they fail", () => {
+test("ledger verify, list, export, push and fetch exit 1 when they fail", () => {
   const root = tmp("ledger");
   writeManifest(root, { app: { trust_threshold: "Tier-2", tmvc_roots: ["src/"], forbidden_zones: [] } });
   gitInitCommit(root, "init", PLANNER_EMAIL);

@@ -40,6 +40,7 @@ function incompatibleOptions(options: VerifyOptions): string | null {
     return "gantry verify --mission: --sign takes no value and signs the --export envelope (keyless is --contract only).";
   }
   if (options.changedMissions === true && options.mission) return "Use either --mission or --changed-missions, not both.";
+  if ((options as { base?: string }).base !== undefined) return "gantry verify: --base goes with --contract; for a mission name the base with --base-ref.";
   return null;
 }
 

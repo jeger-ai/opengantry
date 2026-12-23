@@ -12,7 +12,7 @@ import { parseMissionFile } from "#missions/mission/parser.js";
 import { resolveMissionArgEffect } from "../flows/mission-arg.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { msnIdOrDefault } from "#core/mission-types.js";
-import { setExitCode } from "../output/cli-io.js";
+import { logError, setExitCode } from "../output/cli-io.js";
 import { type CommandEffect, runCommandEffect } from "../output/command-boundary.js";
 
 export const runLedgerAppend = (opts: {
@@ -61,14 +61,23 @@ export const runLedgerVerify = (opts: { json?: boolean; requireSignatures?: bool
     }),
   );
 
+/** The chain's entries; a broken chain says so and exits 1, for it lists and exports less than it held. */
+const chainOf = (root: string) =>
+  Effect.map(verifyLedgerChain(root), ({ ok, errors, entries }) => {
+    if (ok) return { status: "ok", entries };
+    setExitCode(EXIT_CODE.FAILURE);
+    for (const e of errors) logError(`gantry ledger: ${e}`);
+    return { status: "fail", errors, entries };
+  });
+
 export const runLedgerList = (opts: { json?: boolean }): CommandEffect =>
   runCommandEffect(
     { json: opts.json },
     Effect.gen(function* () {
       const { root } = yield* loadWorkspaceEffect();
-      const entries = (yield* verifyLedgerChain(root)).entries;
+      const { entries, ...broken } = yield* chainOf(root);
       return {
-        json: { status: "ok", entries },
+        json: { ...broken, entries },
         human: entries.map((e) => `${e.issued_at} ${e.entry_kind} ${e.msn_id}`),
       };
     }),
@@ -81,7 +90,8 @@ export const runLedgerExport = (opts: { format?: string; out?: string; json?: bo
       const { root } = yield* loadWorkspaceEffect();
       const out = opts.out?.trim() || ".gitagent/history/ledger-export";
       const dest = yield* opts.format === "soc2-pack" ? exportSoc2Pack(root, out) : exportLedgerJson(root, out);
-      return { json: { status: "ok", out: dest }, human: `gantry ledger export: ${dest}` };
+      const { entries: _entries, ...status } = yield* chainOf(root);
+      return { json: { ...status, out: dest }, human: `gantry ledger export: ${dest}` };
     }),
   );
 
