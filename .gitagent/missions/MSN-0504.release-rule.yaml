@@ -1,0 +1,182 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0504]. Executor must not run until the [MSN-0504] legislation commit + pin.
+#
+# Legislated intent: the release-branch rule is exact (issue 400, before the 5.0.0 tag, mission 6 of 9): the stamp lies
+# in each merged pull request, hand-edited syncs are named, one mission file per merge, the same answer after the
+# merge, and a range with several merge bases fails.
+#
+# Owner request (2026-12-23). No trace rows: the evidence is .gitagent/runs/MSN-0504.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0504
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The signature tier applies to the stamp of
+      each merged pull request as it does in verify.
+    adr_refs:
+      - ADR-0052
+      - ADR-0023
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/guides/ci.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0504.release-rule.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0504.json, packages/cage/src/cage-journal.ts,
+      packages/cage/src/cage-snapshot.ts,
+      packages/cage/src/cage-watch-decisions.ts,
+      packages/core/src/canonical-json.ts,
+      packages/core/src/dependency-approval.ts,
+      packages/core/src/dependency-graph.ts,
+      packages/core/src/dependency-install.ts,
+      packages/core/src/dependency-policy.ts,
+      packages/core/src/dependency-update.ts, packages/core/src/run-record.ts,
+      packages/core/src/trusted-automation.ts, packages/git/src/msn-commits.ts,
+      packages/missions/src/break-glass.ts, packages/missions/src/ci-checks.ts,
+      packages/missions/src/git/git-proof.ts,
+      packages/missions/src/mission-verify/run-record.ts,
+      packages/missions/src/planner-signature.ts,
+      packages/missions/src/release-range.ts,
+      packages/missions/src/upgrade/upgrade-plan-catalog.ts,
+      packages/missions/src/upgrade/upgrade-plan-payload.ts,
+      packages/missions/src/upgrade/upgrade-plan-scaffold.ts,
+      packages/verify/src/contract.ts, packages/verify/src/criticality.ts,
+      src/cli/tests/release-range.test.ts. Changed in packages/missions/src:
+      release-range.ts (stamp among each pull request's own commits, one mission
+      file, the record names it, empty messages, a rerun after the merge,
+      compareMerge), ci-checks.ts (hand-edited syncs in the summary, several
+      merge bases fail), git/git-proof.ts (stampedInRange);
+      packages/git/src/msn-commits.ts (a range for the listing). One home for
+      two helpers in packages/core/src/canonical-json.ts: sha256Hex and isObj
+      leave ten files each of core, cage, missions and verify, without a change
+      in behaviour. Changed: src/cli/tests/release-range.test.ts. ADR-0064,
+      docs/CHANGELOG.md, docs/guides/ci.md; ARCH_BASELINE.json. Changed
+      behaviour: the cases above in ci verify-missions and mission changed. Not
+      changed: commands, flags, error codes, exit codes, JSON shapes, goldens.
+      Owner decisions (2026-12-23, approved in chat): (1) sixth of nine missions
+      after the review before the tag v5.0.0; (2) a sync of the default branch
+      that somebody edited by hand passes and is named with its files, it is not
+      refused; (3) every merged pull request needs its own Planner stamp; (4) a
+      range with several merge bases fails, for every branch; (5)
+      GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for these nine missions;
+      it is never exported; (6) pull requests may merge without cage
+      (macos-latest). ADR stamp (2026-12-23, approved in chat): ADR-0023 accept
+      unchanged, ADR-0064 accept and amend (the MSN-0504 bullet corrects the one
+      of MSN-0494). No baseline raise. No trace rows: the evidence is
+      .gitagent/runs/MSN-0504.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 2fb9c78b73945dd3d8d6256078eb19a169cbf6a748187485891342d481de36ab
+declared_paths:
+  - .gitagent/missions/MSN-0504.release-rule.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0504.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/guides/ci.md
+  - packages/cage/src/cage-journal.ts
+  - packages/cage/src/cage-snapshot.ts
+  - packages/cage/src/cage-watch-decisions.ts
+  - packages/core/src/canonical-json.ts
+  - packages/core/src/dependency-approval.ts
+  - packages/core/src/dependency-graph.ts
+  - packages/core/src/dependency-install.ts
+  - packages/core/src/dependency-policy.ts
+  - packages/core/src/dependency-update.ts
+  - packages/core/src/run-record.ts
+  - packages/core/src/trusted-automation.ts
+  - packages/git/src/msn-commits.ts
+  - packages/missions/src/break-glass.ts
+  - packages/missions/src/ci-checks.ts
+  - packages/missions/src/git/git-proof.ts
+  - packages/missions/src/mission-verify/run-record.ts
+  - packages/missions/src/planner-signature.ts
+  - packages/missions/src/release-range.ts
+  - packages/missions/src/upgrade/upgrade-plan-catalog.ts
+  - packages/missions/src/upgrade/upgrade-plan-payload.ts
+  - packages/missions/src/upgrade/upgrade-plan-scaffold.ts
+  - packages/verify/src/contract.ts
+  - packages/verify/src/criticality.ts
+  - src/cli/tests/release-range.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0504.release-rule.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0504.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/guides/ci.md
+    - packages/cage/src/cage-journal.ts
+    - packages/cage/src/cage-snapshot.ts
+    - packages/cage/src/cage-watch-decisions.ts
+    - packages/core/src/canonical-json.ts
+    - packages/core/src/dependency-approval.ts
+    - packages/core/src/dependency-graph.ts
+    - packages/core/src/dependency-install.ts
+    - packages/core/src/dependency-policy.ts
+    - packages/core/src/dependency-update.ts
+    - packages/core/src/run-record.ts
+    - packages/core/src/trusted-automation.ts
+    - packages/git/src/msn-commits.ts
+    - packages/missions/src/break-glass.ts
+    - packages/missions/src/ci-checks.ts
+    - packages/missions/src/git/git-proof.ts
+    - packages/missions/src/mission-verify/run-record.ts
+    - packages/missions/src/planner-signature.ts
+    - packages/missions/src/release-range.ts
+    - packages/missions/src/upgrade/upgrade-plan-catalog.ts
+    - packages/missions/src/upgrade/upgrade-plan-payload.ts
+    - packages/missions/src/upgrade/upgrade-plan-scaffold.ts
+    - packages/verify/src/contract.ts
+    - packages/verify/src/criticality.ts
+    - src/cli/tests/release-range.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 12baeffaf89d44d5183d40b0646ec7bd36d40778d205f2f64761b00f48454bb7
