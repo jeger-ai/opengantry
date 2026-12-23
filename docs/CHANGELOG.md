@@ -82,6 +82,10 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - Deleted and moved files, and names such as `café.ts`, need a mission like any other. `.mailmap` no longer turns another author into the Planner, and an SSH signature by a key you do not list does not count.
   - A bot cannot hide its line count behind `.gitattributes`, and a bundled npm package with its own download address is checked like any other.
 - **CI says why a mission failed (ADR-0064, MSN-0502):** `gantry ci verify-missions` prints the reason and the next step. With `planner_signature: require` it uses `PLANNER.signing.pub` without extra setup, and trace rows work in repositories with SHA-256 ids.
+- **Release branches are judged more exactly (ADR-0064, MSN-0504):** this corrects the rule that is new in 5.0.
+  - A merge of the default branch that somebody edited by hand is named with its files. Before, the check said that every merge had a mission and a run record.
+  - Each merged pull request needs its own Planner commit and exactly one mission file. A mission the Planner renames later no longer breaks the release, and a check that runs again after the merge gives the same answer.
+  - A pull request whose branch and base were merged into each other fails when Git finds several starting points: merge the base branch once more. Its change could look empty and still undo a fix. This passed in 4.x too.
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
 - **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,559 lines over 4.1.0, the limit the owner signed.
 

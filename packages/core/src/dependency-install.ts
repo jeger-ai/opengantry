@@ -1,3 +1,4 @@
+import { isObj } from "./canonical-json.js";
 import { createHash } from "node:crypto";
 import { admissionCapabilityReport } from "./admission-capabilities.js";
 import { INSTALL_SCRIPTS } from "./dependency-approval.js";
@@ -177,10 +178,6 @@ export function planFetches(graph: NpmGraph, lockText: string, registries: reado
 }
 
 // --- tarball ---------------------------------------------------------------------------------------------------
-
-function isObj(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /** The install-time scripts npm would run for this tarball, including the implicit `node-gyp rebuild`. */
 function tarballInstallScripts(m: Record<string, unknown>, c: TarballContents): InstallScript[] {

@@ -1,5 +1,5 @@
+import { sha256Hex } from "#core/canonical-json.js";
 import { Effect } from "effect";
-import { sha256Hex } from "#core/run-record.js";
 import path from "node:path";
 import { toPosixRel } from "#core/posix-path.js";
 import { GXT_ERROR } from "#core/error-codes.js";

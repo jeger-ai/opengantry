@@ -3,7 +3,7 @@
  * touches MSN-enforced paths may pass without a mission when a `.gitagent/config.yaml` `trusted_automation` rule covers
  * the actor, the paths, the net line count and the structural kind of the change. Pure: the loader supplies git facts.
  */
-import { canonicalJson } from "./canonical-json.js";
+import { canonicalJson, isObj } from "./canonical-json.js";
 import { parseAllowedSigners, verifySshSignature } from "./dependency-approval.js";
 import { judgePath, pathLaw, tightenPathLaw, type PathLaw } from "./path-law.js";
 import { normalizeRepoRelativePath } from "./posix-path.js";
@@ -154,21 +154,17 @@ export function bypassNoteVerdict(raw: string, commit: string, allowedSigners: s
 
 type Json = unknown;
 
-function isObject(v: Json): v is Record<string, Json> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-
 function structuresMatch(before: Json, after: Json): boolean {
   if (Array.isArray(before) && Array.isArray(after)) {
     return before.length === after.length && before.every((item, i) => structuresMatch(item, after[i]));
   }
-  if (isObject(before) && isObject(after)) {
+  if (isObj(before) && isObj(after)) {
     const ka = Object.keys(before).sort();
     const kb = Object.keys(after).sort();
     if (ka.length !== kb.length || !ka.every((k, i) => k === kb[i])) return false;
     return ka.every((k) => structuresMatch(before[k], after[k]));
   }
-  return !(Array.isArray(before) || Array.isArray(after) || isObject(before) || isObject(after)) || typeof before === typeof after;
+  return !(Array.isArray(before) || Array.isArray(after) || isObj(before) || isObj(after)) || typeof before === typeof after;
 }
 
 interface LeafDiff {
@@ -181,12 +177,12 @@ function leafDiffs(before: Json, after: Json, keyPath: string[] = []): LeafDiff[
   if (Array.isArray(before) && Array.isArray(after)) {
     return before.flatMap((item, i) => leafDiffs(item, after[i], [...keyPath, String(i)]));
   }
-  if (isObject(before) && isObject(after)) {
+  if (isObj(before) && isObj(after)) {
     return Object.keys(before).flatMap((key) => {
       const bv = before[key];
       const av = after[key];
       const child = [...keyPath, key];
-      if ((isObject(bv) || Array.isArray(bv)) && (isObject(av) || Array.isArray(av))) return leafDiffs(bv, av, child);
+      if ((isObj(bv) || Array.isArray(bv)) && (isObj(av) || Array.isArray(av))) return leafDiffs(bv, av, child);
       return bv !== av ? [{ path: child, before: bv, after: av }] : [];
     });
   }

@@ -1,7 +1,7 @@
 import { GXT_ERROR } from "./error-codes.js";
 import { isRefusal, refusal, type Refusal } from "./refusal.js";
 import { createHash } from "node:crypto";
-import { canonicalJson } from "./canonical-json.js";
+import { canonicalJson, isObj } from "./canonical-json.js";
 import { NPM_GRAPH_LIMITS, type NpmGraphLimits } from "./dependency-graph.js";
 
 /**
@@ -51,10 +51,6 @@ function fail(message: string): never {
 /** True for the refusal this module throws (the verify contract reader prefixes it with `dependencies.`). */
 export function isDependencyPolicyRefusal(e: unknown): e is Refusal {
   return isRefusal(e) && e.gxtCode === GXT_ERROR.VERIFY_CONTRACT_INVALID;
-}
-
-function isObj(v: unknown): v is Obj {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 function mapping(v: unknown, where: string, keys: readonly string[], optional = true): Obj {

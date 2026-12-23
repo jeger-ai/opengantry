@@ -1,4 +1,4 @@
-import crypto from "node:crypto";
+import { sha256Hex } from "#core/canonical-json.js";
 import path from "node:path";
 import { Effect } from "effect";
 import type { Refusal } from "#core/refusal.js";
@@ -32,11 +32,7 @@ export function presentOptInAssets(repoRoot: string, templatesRoot: string): Eff
   );
 }
 
-function detectIntegrationPresent(
-  repoRoot: string,
-  key: string,
-  entry: IntegrationCompatManifest["integrations"][typeof INTEGRATION_IDE_KEYS[number]],
-): Io<boolean> {
+function detectIntegrationPresent(repoRoot: string, key: string, entry: IntegrationCompatManifest["integrations"][typeof INTEGRATION_IDE_KEYS[number]]): Io<boolean> {
   if (key === "codex-cli") return pathExists(repoRoot, ".codex/config.toml");
   return Effect.map(Effect.filter(entry.canonical_paths, (p) => pathExists(repoRoot, p)), (found) => found.length > 0);
 }
@@ -55,24 +51,17 @@ export function inferInitProfileFromRepo(repoRoot: string, templatesRoot: string
   });
 }
 
-function sha256Buffer(buf: Buffer): string {
-  return crypto.createHash("sha256").update(buf).digest("hex");
-}
-
 function fileState(absPath: string): Io<{ bytes: number; sha256: string } | null> {
   return Effect.gen(function* () {
     const fsys = yield* FsService;
     if ((yield* fsys.stat(absPath, { follow: true })) === null) return null;
     const buf = Buffer.from(yield* fsys.readBytes(absPath));
-    return { bytes: buf.length, sha256: sha256Buffer(buf) };
+    return { bytes: buf.length, sha256: sha256Hex(buf) };
   });
 }
 
 /** Summarize planned upgrade writes for dry-run / changelog preview. */
-export function buildUpgradeFileChanges(
-  repoRoot: string,
-  writes: PlannedWrite[],
-): Io<UpgradeFileChange[]> {
+export function buildUpgradeFileChanges(repoRoot: string, writes: PlannedWrite[]): Io<UpgradeFileChange[]> {
   return Effect.forEach(writes, (w) => Effect.map(fileState(w.absoluteTarget), (before): UpgradeFileChange => {
     const rel = toPosixRel(repoRoot, w.absoluteTarget);
     const afterBuf = Buffer.from(w.body, "utf8");
@@ -82,14 +71,12 @@ export function buildUpgradeFileChanges(
       bytes_before: before?.bytes ?? null,
       bytes_after: afterBuf.length,
       sha256_before: before?.sha256 ?? null,
-      sha256_after: sha256Buffer(afterBuf),
+      sha256_after: sha256Hex(afterBuf),
     };
   }));
 }
 
-export function groupUpgradeChangesByCategory(
-  changes: UpgradeFileChange[],
-): Record<string, UpgradeFileChange[]> {
+export function groupUpgradeChangesByCategory(changes: UpgradeFileChange[]): Record<string, UpgradeFileChange[]> {
   const groups: Record<string, UpgradeFileChange[]> = {
     workflows: [],
     scripts: [],

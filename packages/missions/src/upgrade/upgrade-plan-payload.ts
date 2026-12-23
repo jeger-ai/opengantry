@@ -16,7 +16,7 @@ interface StableUpgradeFileChangeV1 {
   sha256_after: string;
 }
 
-export interface StableUpgradePlanPayloadV1 {
+interface StableUpgradePlanPayloadV1 {
   schema_version: typeof STABLE_UPGRADE_PLAN_PAYLOAD_VERSION;
   status: UpgradePlanResult["status"];
   from_version: string;

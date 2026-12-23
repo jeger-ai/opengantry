@@ -39,13 +39,18 @@ interface PullRequest {
   /** Runs in the merge before it is committed. */
   edit?: (dir: string) => void;
   author?: string;
+  /** The msn_id in the mission file, when it is not the file's own. */
+  declares?: string;
+  /** One more file of the work commit. */
+  also?: string;
 }
 
 /** One pull request into release/9.0: mission and work, run record, merge commit. */
 function pullRequest(dir: string, msn: string, pr: PullRequest = {}): void {
   git(dir, "checkout", "-q", "-b", `pr-${msn}`, "release/9.0");
-  write(dir, missionRel(msn), `msn_id: ${msn}\nskill_key: app\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows: []\n`);
+  write(dir, missionRel(msn), `msn_id: ${pr.declares ?? msn}\nskill_key: app\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows: []\n`);
   write(dir, `src/${msn}.txt`, `${msn}\n`);
+  if (pr.also) write(dir, pr.also, "mine\n");
   const head = commit(dir, `[${msn}] work`, pr.author);
   if (pr.record !== null) {
     const record = { schema: "opengantry.run-record.v1", kind: "verify", msn_id: msn, mission_path: missionRel(msn), head, tree: git(dir, "rev-parse", `${head}^{tree}`), status: "PASS" };
@@ -57,6 +62,30 @@ function pullRequest(dir: string, msn: string, pr: PullRequest = {}): void {
   git(dir, "merge", "-q", "--no-ff", "--no-commit", `pr-${msn}`);
   pr.edit?.(dir);
   commit(dir, `Merge pull request from pr-${msn}`);
+}
+
+/** MSN-0002 and the release branch both add src/MSN-0002.txt; the merge commits git's tree with the conflict markers. */
+function conflicted(dir: string): void {
+  pullRequest(dir, "MSN-0002");
+  const pr = git(dir, "rev-parse", "pr-MSN-0002");
+  git(dir, "reset", "-q", "--hard", "HEAD~1");
+  pullRequest(dir, "MSN-0004", { also: "src/MSN-0002.txt" });
+  const tree = spawnSync("git", ["merge-tree", "--write-tree", "--no-messages", "HEAD", pr], { cwd: dir, env: gitChildEnv(), encoding: "utf8" });
+  assert.equal(tree.status, 1, "git reports a conflict");
+  git(dir, "reset", "-q", "--hard", git(dir, "commit-tree", tree.stdout.split("\n")[0]!, "-p", "HEAD", "-p", pr, "-m", "Merge pull request from pr-MSN-0002"));
+}
+
+/** A second pull request for MSN-0001 that changes its mission file, by `author`, with a record of its own. */
+function followUp(dir: string, author: string, rename = false): void {
+  git(dir, "checkout", "-q", "-b", "pr-follow-up", "release/9.0");
+  const rel = rename ? ".gitagent/missions/MSN-0001.renamed.yaml" : missionRel("MSN-0001");
+  if (rename) git(dir, "mv", missionRel("MSN-0001"), rel);
+  fs.appendFileSync(path.join(dir, rel), "# more\n");
+  const head = commit(dir, "[MSN-0001] more", author);
+  write(dir, ".gitagent/runs/MSN-0001.json", JSON.stringify({ schema: "opengantry.run-record.v1", kind: "verify", msn_id: "MSN-0001", mission_path: rel, head, tree: git(dir, "rev-parse", `${head}^{tree}`), status: "PASS" }));
+  commit(dir, "[MSN-0001] Run record.");
+  git(dir, "checkout", "-q", "release/9.0");
+  git(dir, "merge", "-q", "--no-ff", "-m", "Merge pull request from pr-follow-up", "pr-follow-up");
 }
 
 /** main with one commit, release/9.0 cut from it, then what `build` adds; both are the remote's branches afterwards. */
@@ -113,6 +142,12 @@ const BAD: [name: string, build: (dir: string) => void, problem: RegExp][] = [
   ["a record of another tree", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, tree: git(d, "rev-parse", "main^{tree}") }) }), /names another tree than its commit/],
   ["code changed after the record", (d) => pullRequest(d, "MSN-0002", { after: (r) => (write(r, "src/late.txt", "x\n"), void commit(r, "[MSN-0002] late")) }), /\[MSN-0002\] changed after its run record: src\/late\.txt/],
   ["a merge edited by hand", (d) => pullRequest(d, "MSN-0002", { edit: (r) => write(r, "src/evil.txt", "x\n") }), /\[MSN-0002\]: the merge was edited by hand/],
+  ["a commit with an empty message", (d) => pullRequest(d, "MSN-0002", { after: (r) => (write(r, "notes.txt", "x\n"), git(r, "add", "-A"), void git(r, "commit", "-q", "--allow-empty-message", "-m", "")) }), /carries commits of \[MSN-0002\], no mission|carries commits of no mission, \[MSN-0002\]/],
+  ["a record for another mission file", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, mission_path: ".gitagent/missions/MSN-0002.loose.yaml" }) }), /run record is for \.gitagent\/missions\/MSN-0002\.loose\.yaml/],
+  ["two mission files of one id", (d) => pullRequest(d, "MSN-0002", { after: (r) => (write(r, ".gitagent/missions/MSN-0002.loose.yaml", "msn_id: MSN-0002\n"), void commit(r, "[MSN-0002] more")) }), /\[MSN-0002\] brings 2 mission files/],
+  ["an old mission edited without a new stamp", (d) => followUp(d, OTHER_EMAIL), /MSN-0001\.work\.yaml has no Planner stamp among its own commits/],
+  ["a mission file that names another mission", (d) => pullRequest(d, "MSN-0002", { declares: "MSN-0077" }), /MSN-0002\.work\.yaml names another mission/],
+  ["a mission's merge committed with git's conflict in it", (d) => conflicted(d), /\[MSN-0002\]: the merge was edited by hand/],
   ["a mission no Planner stamped", (d) => pullRequest(d, "MSN-0002", { author: OTHER_EMAIL }), /MSN-0002\.work\.yaml has no Planner stamp/],
 ];
 for (const [name, build, problem] of BAD) {
@@ -141,4 +176,81 @@ test("release range: only the tip of a remote release branch gets the rule; any 
   git(dir, "update-ref", "-d", "refs/remotes/origin/release/9.0");
   git(dir, "update-ref", "refs/remotes/origin/feature", "HEAD");
   assert.equal((await judge()).kind, "fail");
+});
+
+test("release range: a mission the Planner renamed later keeps the older merge valid (MSN-0504)", async () => {
+  const { judge } = releaseRepo((d) => {
+    pullRequest(d, "MSN-0001");
+    pullRequest(d, "MSN-0002");
+    followUp(d, PLANNER_EMAIL, true);
+  });
+  const verdict = await judge();
+  assert.equal(verdict.kind, "verify", JSON.stringify(verdict));
+  assert.deepEqual(verdict.missions, [".gitagent/missions/MSN-0001.renamed.yaml"]);
+});
+
+test("release range: the same answer after the release was merged, and from another checkout (MSN-0504)", async () => {
+  const { dir, judge } = releaseRepo((d) => {
+    pullRequest(d, "MSN-0001");
+    git(d, "checkout", "-q", "main");
+    write(d, "docs.txt", "main\n");
+    commit(d, "docs on main");
+    syncMain(d);
+    pullRequest(d, "MSN-0002");
+  });
+  // The base of the event may be older than the sync, whose commits need no mission.
+  const [older, base, tip] = [git(dir, "rev-parse", "main~2"), git(dir, "rev-parse", "main"), git(dir, "rev-parse", "HEAD")];
+  assert.equal((await judge()).kind, "verify");
+  git(dir, "checkout", "-q", "main");
+  const changed = await withPlannerEnv(() => runTest(discoverChangedMissions(dir, { baseRef: "main", headRef: "release/9.0" }), PlatformLive));
+  assert.equal(changed.kind, "ok", "judged from main's checkout");
+  git(dir, "merge", "-q", "--no-ff", "-m", "Release 9.0", "release/9.0");
+  git(dir, "update-ref", "refs/remotes/origin/main", "main");
+  for (const from of [base, older]) {
+    const rerun = await withPlannerEnv(async () => runTest(missionsForRange(dir, await runTest(loadManifestEffect(dir), PlatformLive), from, tip), PlatformLive));
+    assert.equal(rerun.kind, "verify", JSON.stringify(rerun));
+  }
+});
+
+test("release range: a sync somebody edited by hand passes and is named with its files (MSN-0504)", async () => {
+  const sync = (d: string, edit: boolean): void => {
+    git(d, "checkout", "-q", "main");
+    write(d, "docs.txt", "main\n");
+    commit(d, "docs on main");
+    git(d, "checkout", "-q", "-b", "sync", "release/9.0");
+    git(d, "merge", "-q", "--no-ff", "--no-commit", "main");
+    if (edit) write(d, "src/evil.txt", "x\n");
+    commit(d, "Merge main");
+    git(d, "checkout", "-q", "release/9.0");
+    git(d, "merge", "-q", "--no-ff", "-m", "Merge pull request from sync", "sync");
+  };
+  const release = async (edit: boolean): Promise<string> => {
+    const verdict = await releaseRepo((d) => {
+      pullRequest(d, "MSN-0001");
+      sync(d, edit);
+      pullRequest(d, "MSN-0002");
+    }).judge();
+    assert.equal(verdict.kind, "verify", JSON.stringify(verdict));
+    return verdict.release ?? "";
+  };
+  assert.match(await release(true), /3 merges, 2 with one stamped mission .*, 1 without a mission;[^]*not merged by git alone[^]*differs from git's automatic merge in: src\/evil\.txt/);
+  assert.doesNotMatch(await release(false), /not merged by git alone/);
+});
+
+test("a range with several merge bases fails: its change could undo work on main and still look empty (MSN-0504)", async () => {
+  const { dir, judge } = releaseRepo(() => undefined);
+  git(dir, "checkout", "-q", "-b", "pr", "main");
+  write(dir, "src/a.txt", "old\n");
+  const work = commit(dir, "[MSN-0001] work");
+  git(dir, "checkout", "-q", "main");
+  write(dir, "src/b.txt", "fix\n");
+  const fix = commit(dir, "[MSN-0002] fix");
+  git(dir, "merge", "-q", "--no-ff", "-m", "Merge work", work);
+  git(dir, "checkout", "-q", "pr");
+  git(dir, "merge", "-q", "--no-ff", "--no-commit", fix);
+  git(dir, "rm", "-q", "-f", "src/b.txt");
+  commit(dir, "Merge main, without its fix");
+  const verdict = await judge();
+  assert.equal(verdict.kind, "fail");
+  assert.match(verdict.message ?? "", /2 merge bases.*merge the base branch into this branch first/);
 });

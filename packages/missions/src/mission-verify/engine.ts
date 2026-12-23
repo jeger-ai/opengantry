@@ -77,7 +77,7 @@ export type VerifyPhaseResult = VerifyPhaseFailure | VerifyPhaseSuccess;
 /** The verify phases in run order; a result's phase statuses follow from it (JUnit cases). */
 const VERIFY_PHASE_IDS = ["git_proof", "contract", "interrogation", "policy", "dependencies", "gate", "trace"] as const;
 export type VerifyPhaseId = (typeof VERIFY_PHASE_IDS)[number];
-export type VerifyPhaseStatus = "passed" | "failed" | "skipped";
+type VerifyPhaseStatus = "passed" | "failed" | "skipped";
 
 export function resolveExecutorLogPath(root: string, options: VerifyEvaluation): string {
   return options.executorLog ? path.resolve(root, options.executorLog) : defaultExecutorLogPath(root);

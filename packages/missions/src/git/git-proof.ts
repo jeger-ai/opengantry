@@ -81,12 +81,22 @@ function firstTouching(root: string, rows: readonly MsnCommitRow[], repoRelMissi
  * on the Planner allowlist and which modifies the mission file; null when there is none or no allowlist is configured.
  * The planner allowlist and the MSN commit listing port in their own slices and run inside this Effect.
  */
-export function findPlannerStamp(root: string, msnId: string, repoRelMission: string, scanDepth?: number): Effect.Effect<MsnCommitRow | null, Refusal | FsError, GitService | FsService> {
+export function findPlannerStamp(root: string, msnId: string, repoRelMission: string, scanDepth?: number, range?: string): Effect.Effect<MsnCommitRow | null, Refusal | FsError, GitService | FsService> {
   return Effect.gen(function* () {
     const plannerEmails = (yield* resolvePlannerEmails(root)).emails;
     if (plannerEmails.length === 0) return null;
-    const rows = (yield* listMsnSubjectCommitsEffect(root, msnId, resolveMsnScanDepth(scanDepth))).filter((r) => isPlannerEmail(r.authorEmail, plannerEmails));
+    const rows = (yield* listMsnSubjectCommitsEffect(root, msnId, resolveMsnScanDepth(scanDepth), range)).filter((r) => isPlannerEmail(r.authorEmail, plannerEmails));
     return yield* firstTouching(root, rows, repoRelMission);
+  });
+}
+
+/** Whether the commits `baseRef..head` hold a Planner stamp of the mission, signed as the signature tier asks by a key of `baseRef`. */
+export function stampedInRange(root: string, msnId: string, repoRelMission: string, baseRef: string, head: string, warnings: string[]): Effect.Effect<boolean, Refusal | FsError, GitService | FsService> {
+  return Effect.gen(function* () {
+    const stamp = yield* findPlannerStamp(root, msnId, repoRelMission, 1_000_000, `${baseRef}..${head}`);
+    if (stamp === null) return false;
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unsigned stamp under `require` is no stamp
+    return (yield* Effect.exit(enforcePlannerStampSignature(root, stamp, { root, missionPath: repoRelMission, msnId, repoRelMission }, { baseRef, warnings })))._tag === "Success";
   });
 }
 
@@ -125,11 +135,7 @@ export function assertPlannerMissionProof(root: string, missionAbsolutePath: str
     const msnId = options?.msnId && MSN_ID_PATTERN.test(options.msnId) ? options.msnId : yield* extractMsnIdFromMissionPath(missionAbsolutePath);
     const missionPath = missionAbsolutePath;
     if (!msnId || !MSN_ID_PATTERN.test(msnId)) {
-      return yield* gitProofRefusal(
-        "MISSION_MISSING_MSN",
-        "The mission file is missing a valid [MSN-XXXX] identifier (YAML/frontmatter msn_id or msnId, line-start [MSN-NNNN], or # Mission: line).",
-        { root, missionPath },
-      );
+      return yield* gitProofRefusal("MISSION_MISSING_MSN", "The mission file is missing a valid [MSN-XXXX] identifier (YAML/frontmatter msn_id or msnId, line-start [MSN-NNNN], or # Mission: line).", { root, missionPath });
     }
 
     const plannerIdentity = yield* resolvePlannerEmails(root);
@@ -150,25 +156,14 @@ export function assertPlannerMissionProof(root: string, missionAbsolutePath: str
     const newestPlanner = plannerRows[0];
     if (!newestPlanner) {
       const latest = rows[0]!;
-      return yield* gitProofRefusal(
-        "NO_PLANNER_MSN_COMMIT",
-        `The legislation was committed by ${JSON.stringify(latest.authorEmail)}, who is not in the Planner allowlist (${plannerIdentity.detail}). ` +
-          `Add that email to .gitagent/foreman/PLANNER.allowlist.local, git config ${GIT_CONFIG_PLANNER_EMAILS}, or run ${CLI_NAME} planner set.`,
-        { root, missionPath, msnId, latestAuthorEmail: latest.authorEmail },
-      );
+      return yield* gitProofRefusal("NO_PLANNER_MSN_COMMIT", `The legislation was committed by ${JSON.stringify(latest.authorEmail)}, who is not in the Planner allowlist (${plannerIdentity.detail}). Add that email to .gitagent/foreman/PLANNER.allowlist.local, git config ${GIT_CONFIG_PLANNER_EMAILS}, or run ${CLI_NAME} planner set.`, { root, missionPath, msnId, latestAuthorEmail: latest.authorEmail });
     }
 
     // RULES §6.1 (ADR-0052 step 4): the stamp is the newest Planner-email [MSN] commit that modifies the mission file.
     // Later Planner-email commits that leave the mission alone (an executor sharing the identity) do not displace it.
     const stamp = yield* firstTouching(root, plannerRows, repoRelMission);
     if (!stamp) {
-      return yield* gitProofRefusal(
-        "MISSION_FILE_NOT_MODIFIED_BY_PLANNER",
-        `No [${msnId}] commit by a Planner allowlist email (${plannerIdentity.detail}) changes this mission file (${repoRelMission}); the newest is ${newestPlanner.hash}: ${newestPlanner.subject.trim()}. ` +
-          `The stamp is the newest commit whose subject begins with [${msnId}], whose author is on the Planner allowlist and which modifies ${repoRelMission}. ` +
-          `Add a Planner commit with that subject that includes ${repoRelMission}, or reuse a distinct MSN whose qualifying commits touch this file.`,
-        { root, missionPath, msnId, repoRelMission, stampHash: newestPlanner.hash, stampSubject: newestPlanner.subject.trim() },
-      );
+      return yield* gitProofRefusal("MISSION_FILE_NOT_MODIFIED_BY_PLANNER", `No [${msnId}] commit by a Planner allowlist email (${plannerIdentity.detail}) changes this mission file (${repoRelMission}); the newest is ${newestPlanner.hash}: ${newestPlanner.subject.trim()}. The stamp is the newest commit whose subject begins with [${msnId}], whose author is on the Planner allowlist and which modifies ${repoRelMission}. Add a Planner commit with that subject that includes ${repoRelMission}, or reuse a distinct MSN whose qualifying commits touch this file.`, { root, missionPath, msnId, repoRelMission, stampHash: newestPlanner.hash, stampSubject: newestPlanner.subject.trim() });
     }
 
     yield* enforcePlannerStampSignature(root, stamp, { root, missionPath, msnId, repoRelMission }, options);

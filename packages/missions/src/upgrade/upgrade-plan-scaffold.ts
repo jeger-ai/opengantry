@@ -1,4 +1,4 @@
-import crypto from "node:crypto";
+import { sha256Hex } from "#core/canonical-json.js";
 import path from "node:path";
 import { Clock, Effect } from "effect";
 import { GXT_ERROR } from "#core/error-codes.js";
@@ -12,10 +12,6 @@ import { allocateMsn } from "../msn-allocate.js";
 import { buildLegislativeTraceRows, buildMissionYamlScaffold, isValidMsnId } from "../mission/parser.js";
 import type { PlannedWrite } from "../init/init-plan.js";
 import { REL_UPGRADE_TMP, type UpgradePayload } from "./upgrade-plan-types.js";
-
-function sha256Buffer(buf: Buffer): string {
-  return crypto.createHash("sha256").update(buf).digest("hex");
-}
 
 function semverSlug(version: string): string {
   return version.replace(/[^a-zA-Z0-9._-]+/g, "-");
@@ -50,7 +46,7 @@ export function writeStagedFiles(repoRoot: string, writes: PlannedWrite[]): Effe
       yield* fsys.makeDirectory(path.dirname(stageAbs));
       yield* fsys.writeAtomic(stageAbs, w.body);
       if (w.executable) yield* fsys.chmod(stageAbs, 0o755);
-      stagedHashes[rel] = sha256Buffer(Buffer.from(w.body, "utf8"));
+      stagedHashes[rel] = sha256Hex(Buffer.from(w.body, "utf8"));
     }
     return stagedHashes;
   });

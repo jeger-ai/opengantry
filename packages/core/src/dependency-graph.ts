@@ -1,6 +1,6 @@
 import { Data } from "effect";
 import { createHash } from "node:crypto";
-import { canonicalJson } from "./canonical-json.js";
+import { canonicalJson, isObj } from "./canonical-json.js";
 import { globToRegExp } from "./path-glob.js";
 
 /**
@@ -113,10 +113,6 @@ const ENTRY_KEYS = new Set<string>([
 /** npm lifecycle scripts that run during install (`npm install`, `npm ci`, `npm rebuild`). */
 const LIFECYCLE_SCRIPTS = ["preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare", "dependencies"];
 const NM = "node_modules/";
-
-function isObj(v: Json): v is Obj {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
 
 function sha256(value: Json): string {
   return createHash("sha256").update(canonicalJson(value)).digest("hex");

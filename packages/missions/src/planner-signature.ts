@@ -2,7 +2,7 @@ import path from "node:path";
 import { Effect } from "effect";
 import { type FsError, FsService, type GitService } from "#git/services.js";
 import { GIT_CONFIG_ALLOWED_SIGNERS, REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
-import { sha256Hex } from "#core/run-record.js";
+import { sha256Hex } from "#core/canonical-json.js";
 import { gitRunOk } from "./git-io.js";
 
 /** `git log --format=%G?` signature letter for a commit. */
