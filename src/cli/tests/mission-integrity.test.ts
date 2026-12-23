@@ -251,6 +251,33 @@ test("the Planner's signing keys come from the base: a listed key is good, any o
   assert.equal(await check(bad), "N", "a key the pull request lists itself");
 });
 
+test("the perimeter: a key the base does not list is named as such, and a first key file can come in with its own commit", { skip: spawnSync("ssh-keygen", ["-?"]).error ? "ssh-keygen not available" : false }, async () => {
+  const keyed = (r: Repo, name: string): { file: string; line: string } => {
+    const file = path.join(r.root, ".git", name);
+    execFileSync("ssh-keygen", ["-qt", "ed25519", "-N", "", "-C", name, "-f", file]);
+    return { file, line: `${PLANNER} ${fs.readFileSync(`${file}.pub`, "utf8").split(" ").slice(0, 2).join(" ")}\n` };
+  };
+  const signed = (r: Repo, file: string): void => {
+    r.git("add", "-A");
+    r.git("-c", "gpg.format=ssh", "-c", `user.signingkey=${file}`, "commit", "-q", "-S", "-m", "[MSN-0001] keys", `--author=x <${PLANNER}>`);
+  };
+  const first = repo();
+  const own = keyed(first, "own");
+  first.write(REL_PLANNER_SIGNING_PUB, own.line);
+  signed(first, own.file);
+  const added = await first.perimeter();
+  assert.equal(added.code, 0, added.out);
+
+  const other = repo();
+  const [listed, foreign] = [keyed(other, "listed"), keyed(other, "foreign")];
+  other.onMain(() => other.write(REL_PLANNER_SIGNING_PUB, listed.line), "keys");
+  other.write(REL_PLANNER_SIGNING_PUB, foreign.line);
+  signed(other, foreign.file);
+  const swapped = await other.perimeter();
+  assert.notEqual(swapped.code, 0);
+  assert.match(swapped.out, /signed by an SSH key that \.gitagent\/foreman\/PLANNER\.signing\.pub on the base branch does not list/);
+});
+
 const BOT = "bot@example.org";
 const rules = (actor: string, kind = "bounded_content", loc = 20): string =>
   `trusted_automation:\n  rules:\n    - {id: fix, allowed_actors: [${actor}], allowed_paths: ["src/**", ".github/workflows/**"], allowed_structural_changes: [${kind}], max_net_loc: ${loc}}\n`;

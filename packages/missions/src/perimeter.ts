@@ -1,3 +1,4 @@
+import { REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
 import path from "node:path";
 import { Effect } from "effect";
 import type { Refusal } from "#core/refusal.js";
@@ -129,7 +130,7 @@ function commitRow(repoRoot: string, hash: string): Effect.Effect<MsnCommitRow |
 }
 
 function signatureStatus(repoRoot: string, hash: string): Effect.Effect<string, never, GitService> {
-  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%G?%GS", hash]), (r) => (r.ok ? (r.stdout.trim() === "U" ? "N" : r.stdout.charAt(0)) : "E"));
+  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%G?%GS", hash]), (r) => (r.ok ? (r.stdout.trim() === "U" ? "unlisted" : r.stdout.charAt(0)) : "E"));
 }
 
 function isGoodSignature(status: string): boolean {
@@ -194,9 +195,7 @@ function checkProtectedPathCi(
       violations.push({
         path: filePath,
         commit,
-        reason:
-          `${GXT_ERROR.PERIMETER_VIOLATION}: protected file ${filePath} modified in unsigned commit ${commit.slice(0, 7)} ` +
-          `(signature status: ${sig}). CI requires verified SSH/GPG signature.`,
+        reason: `${GXT_ERROR.PERIMETER_VIOLATION}: protected file ${filePath} modified in ${sig === "unlisted" ? `commit ${commit.slice(0, 7)}, signed by an SSH key that ${REL_PLANNER_SIGNING_PUB} on the base branch does not list` : `unsigned commit ${commit.slice(0, 7)} (signature status: ${sig})`}. CI requires verified SSH/GPG signature.`,
         advisoryOnly: false,
       });
     }

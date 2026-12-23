@@ -53,10 +53,10 @@ interface AllowedSignersConfig {
   path: string | null;
 }
 
-/** Point git at the base's PLANNER.signing.pub when it has one, so SSH commit signatures verify. */
+/** Point git at the base's PLANNER.signing.pub, or, while the base has none, at the one HEAD adds: a first key needs a way in. */
 export function ensurePlannerAllowedSignersFile(repoRoot: string, baseRef: string): Effect.Effect<AllowedSignersConfig, FsError, FsService | GitService> {
   return Effect.gen(function* () {
-    const file = yield* writeSigners(repoRoot, baseRef);
+    const file = (yield* writeSigners(repoRoot, baseRef)) ?? (yield* writeSigners(repoRoot, "HEAD"));
     if (file === null) return { present: false, configured: false, path: null };
     const ok = (yield* gitRunOk(repoRoot, ["config", GIT_CONFIG_ALLOWED_SIGNERS, file])).ok;
     return { present: true, configured: ok && trimmedOrNull(yield* gitRunOk(repoRoot, ["config", "--get", GIT_CONFIG_ALLOWED_SIGNERS])) === file, path: file };
