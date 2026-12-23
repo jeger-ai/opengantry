@@ -1,0 +1,135 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0507]. Executor must not run until the [MSN-0507] legislation commit + pin.
+#
+# Legislated intent: PLANNER.signing.pub lists the key the Planner signs with (issue 400, before the 5.0.0 tag): the
+# listed key was garbled since 3.3.0, so CI could not check a signature against it. MSN-0502 needs it on main.
+#
+# Owner request (2026-12-23). No trace rows: the evidence is .gitagent/runs/MSN-0507.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0507
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 18377d44c5d2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0055. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0055 before
+      legislation proceeds.
+    operator_answer: Reject applicability. Keyless signatures of verify results do
+      not use this file.
+    adr_refs:
+      - ADR-0052
+      - ADR-0055
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. The overlap is by wording; only the list
+      of signing keys changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The tier stays off; the listed key becomes
+      the one in use.
+    adr_refs:
+      - ADR-0052
+      - ADR-0023
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md, .gitagent/foreman/PLANNER.signing.pub,
+      .gitagent/missions/MSN-0507.planner-key.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0507.json. Changed:
+      .gitagent/foreman/PLANNER.signing.pub (one key and one comment line) and
+      ADR-0064. No code, no test, no document for users. Owner decisions
+      (2026-12-23, approved in chat): (1) the owner confirmed
+      SHA256:gA1U3Treiz2P2B4b0x5Tck6Ha3Flntutj92dldYqmGk as the Planner's
+      signing key; (2) it replaces the garbled entry in PLANNER.signing.pub in a
+      pull request of its own, before MSN-0502; (3) GANTRY_HOOK_LOCAL_BUILD=1 is
+      approved per command for the missions of this review; it is never
+      exported; (4) pull requests may merge without cage (macos-latest). ADR
+      stamp (2026-12-23, approved in chat): ADR-0037, ADR-0055 and ADR-0059 not
+      applicable, ADR-0023 accept unchanged, ADR-0064 accept and amend. No
+      baseline raise. No trace rows: the evidence is
+      .gitagent/runs/MSN-0507.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plan adapter changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: ff26ffa98227a51dc3067b1df2d586679eddb470af4f1587b117ec4e68db4a8b
+declared_paths:
+  - .gitagent/foreman/PLANNER.signing.pub
+  - .gitagent/missions/MSN-0507.planner-key.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0507.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+contract:
+  tmvc_roots:
+    - .gitagent/foreman/PLANNER.signing.pub
+    - .gitagent/missions/MSN-0507.planner-key.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0507.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+  forbidden_zones:
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+    - packages/
+    - src/
+  allow_dynamic_specifiers: true
+contract_sha256: 69365d678377f30bc008b9661a9bd0092c4a50a0189ae9389c5d98a6a20797c4
