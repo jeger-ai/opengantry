@@ -64,6 +64,18 @@ test("a new row without a changed golden fails", () => {
   assert.match(r.out, /gained a row, but its golden did not change/);
 });
 
+test("a row for a case that is new since the base passes; a row for a case without a golden fails (MSN-0498)", () => {
+  const { write, run } = repo();
+  write("test/conformance/golden/new.case.json", '{"exit":2}\n');
+  write("test/conformance/CHANGES-5.0.md", ledger(["new.case", "new.case"]));
+  assert.equal(run().status, 0, "added in one slice of a release branch and changed in two later ones");
+  write("test/conformance/CHANGES-5.0.md", ledger(["new.case", "no.such.case"]));
+  const r = run();
+  assert.equal(r.status, 1);
+  assert.match(r.out, /no\.such\.case: .* gained a row, but its golden did not change/);
+  assert.doesNotMatch(r.out, /new\.case: /);
+});
+
 test("an invariant case's golden may not change, even with a row or with its tag removed now", () => {
   const { write, run } = repo();
   write("test/conformance/golden/inv.case.json", '{"exit":1}\n');
