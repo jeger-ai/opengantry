@@ -49,7 +49,7 @@ Low-risk bot maintenance, such as Dependabot dependency and workflow pin bumps o
 
 | Kind | Use | Hard cap | Checks |
 |------|-----|----------|--------|
-| `workflow_version_pin` | Dependabot workflow `uses:` bumps | 5 | YAML structure unchanged; only existing `uses:` version segments differ |
+| `workflow_version_pin` | Dependabot workflow `uses:` bumps | 5 | Workflow YAML files only, structure unchanged; only existing `uses:` version segments differ |
 | `dependency_update` | Dependabot and agent npm dependency bumps | 200 | Only `package.json`, `package-lock.json` and `npm-shrinkwrap.json` files that existed before. `package.json`: the same fields and dependency names; only version strings differ. Lockfiles: every new or changed install entry resolves to an allowed registry with an `integrity` hash; a local folder's entry (a `file:` dependency) may change but not appear, and links may not change. So a new dependency, a script, a git or tarball URL or another registry is refused. npm only for now |
 | `bounded_content` | Security autofix bots (code scanning, Snyk and similar) | 100 | Content changes inside `allowed_paths`; any touch under `.gitagent/**` or a protected path (the manifest's `perimeter_protected` or its defaults, plus the org floor's `perimeter_protected_add`) is rejected even if listed |
 
@@ -74,6 +74,7 @@ trusted_automation:
       max_net_loc: 80
 ```
 
+- The rules are read from the base branch, so a pull request cannot add a rule for itself. A new rule works once it is merged.
 - Evaluation is derived from Git only, never from CI environment variables. Missing or invalid config keeps the full mission workflow.
 - **Finding the actor:** when the mission check fails on a bot pull request, read the author of the failing commit with `git log -1 --format=%ae <sha>` and add that exact email. GitHub noreply formats vary by account. Snyk fix pull requests in private repositories may be opened on behalf of a human collaborator and will not match `snyk-bot@snyk.io` unless you configure Snyk's fixed account or add that email.
 - Routine autofixes belong here, not in [break-glass](../reference/break-glass.md).

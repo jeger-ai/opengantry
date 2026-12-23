@@ -17,7 +17,8 @@ import { pathRiskTier } from "../tmvc-path.js";
 import type { VerifyEvaluation } from "./options.js";
 import { SHALLOW_HISTORY_HINT } from "../perimeter.js";
 import type { CodedFailure } from "./failure.js";
-import { gitOk, type MissionVerifyRefusal, revParse } from "./io.js";
+import { gitRun, revParse } from "../git-io.js";
+import { type MissionVerifyRefusal } from "./io.js";
 
 type InterrogationFailure = CodedFailure<"interrogation">;
 
@@ -46,7 +47,7 @@ function interrogationFailure(
 export function readMissionAtCommit(root: string, commit: string, missionRel: string): Effect.Effect<string | null, never, GitService> {
   return Effect.gen(function* () {
     if (!(yield* revParse(root, commit))) return null;
-    const r = yield* gitOk(root, ["show", `${commit}:${missionRel}`]);
+    const r = yield* gitRun(root, ["show", `${commit}:${missionRel}`]);
     return r.ok ? r.stdout : null;
   });
 }

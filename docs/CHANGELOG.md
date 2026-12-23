@@ -59,7 +59,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 npm install -g @jeger-ai/opengantry@5   # in a 4.x repository only as step 4 of the upgrade guide
 ```
 
-OpenGantry 5 runs on [Effect](https://effect.website). Missions, contracts, run records and signatures from 4.x stay valid, and `--json`, SARIF and JUnit output, the `GXT_*` codes and the exit codes of checks are the same. The breaking changes: `gantry cage` needs `--` before the command, usage errors exit 2, a few unused flags are gone, and the kernel and verify libraries return Effects. Follow [Upgrade from 4.x to 5](guides/upgrade-5.md): the git hooks of a 4.x repository refuse gantry 5 until the repository is upgraded.
+OpenGantry 5 runs on [Effect](https://effect.website). Missions, contracts, run records and signatures from 4.x stay valid, and `--json`, SARIF and JUnit output, the `GXT_*` codes and the exit codes of checks are the same. The breaking changes: an approval covers one pull request, `gantry cage` needs `--` before the command, usage errors exit 2, a few unused flags are gone, and the kernel and verify libraries return Effects. Follow [Upgrade from 4.x to 5](guides/upgrade-5.md): the git hooks of a 4.x repository refuse gantry 5 until the repository is upgraded.
 
 Every single change is in the two prerelease sections below, `v5.0.0-next.3` and `v5.0.0-next.1`. New since `v5.0.0-next.3`:
 
@@ -75,6 +75,13 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - The push guard refuses a `git push --force` with protected changes when the remote has moved on.
   - With a scope, `git init` in a new folder no longer switches the restores off. The work tree's own git config (`.git/config.worktree`) is protected, and neither a SIGTERM right after the start nor a second one skips the final restore.
   - The read guard refuses a `Grep` whose `glob` names a secret file, a link that leads to one, and `.ENV`.
+- **An approval covers one pull request (ADR-0064, MSN-0502):** `gantry ci verify-missions` refuses a mission whose Planner commit is already on the base branch. If you spread one mission over several pull requests, the Planner commits the mission file again in each.
+- **A pull request can no longer change what judges it (ADR-0064, MSN-0502):** all of these passed in 4.x too.
+  - The gate, skill, interrogation, declared paths and dependencies of a mission are sealed by the Planner commit, like its contract. A forbidden zone fails also when it changed before the approval or after the run record.
+  - The `trusted_automation` rules and the Planner's signing keys are read from the base branch. `.gitagent/config.*`, the Planner's files and the policy pointer are always protected; `perimeter_protected` in the manifest adds to the built-in list.
+  - Deleted and moved files, and names such as `café.ts`, need a mission like any other. `.mailmap` no longer turns another author into the Planner, and an SSH signature by a key you do not list does not count.
+  - A bot cannot hide its line count behind `.gitattributes`, and a bundled npm package with its own download address is checked like any other.
+- **CI says why a mission failed (ADR-0064, MSN-0502):** `gantry ci verify-missions` prints the reason and the next step. With `planner_signature: require` it uses `PLANNER.signing.pub` without extra setup, and trace rows work in repositories with SHA-256 ids.
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
 - **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,559 lines over 4.1.0, the limit the owner signed.
 

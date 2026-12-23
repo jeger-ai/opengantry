@@ -9,8 +9,6 @@ import type { Manifest } from "#core/manifest.js";
 import type { TraceRow } from "#core/mission-types.js";
 import type { ResolvedQuoteLine } from "./trace-quote.js";
 
-export const UNCOMMITTED_BLAME_COMMIT = "0000000000000000000000000000000000000000";
-
 interface TraceEvidenceFailure {
   row: TraceRow;
   attestationCommit: string;
@@ -37,8 +35,8 @@ export function parseBlamePorcelainByLine(blameOutput: string): Map<number, stri
 
   while (i < lines.length) {
     const header = lines[i]!;
-    const full = /^([0-9a-f]{40})\s+\d+\s+(\d+)\s+(\d+)/.exec(header);
-    const short = /^([0-9a-f]{40})\s+\d+\s+(\d+)\s*$/.exec(header);
+    const full = /^([0-9a-f]{40}|[0-9a-f]{64})\s+\d+\s+(\d+)\s+(\d+)/.exec(header);
+    const short = /^([0-9a-f]{40}|[0-9a-f]{64})\s+\d+\s+(\d+)\s*$/.exec(header);
     if (!full && !short) {
       i += 1;
       continue;
@@ -132,7 +130,7 @@ export function verifyTraceEvidenceFreshness(
       continue;
     }
 
-    if (attestationCommit === UNCOMMITTED_BLAME_COMMIT) {
+    if (/^0+$/.test(attestationCommit)) {
       skippedUncommitted += 1;
       continue;
     }

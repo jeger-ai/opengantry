@@ -46,7 +46,7 @@ Every mission also passes `gantry verify` before merge. See [Enforcement boundar
 
 ## Changed paths at verify
 
-Whatever held the scope while the executor worked, `gantry verify` judges what the mission's commits changed. Its contract phase lists the paths changed from the Planner stamp to the head the evidence is bound to: the run record's head for a mission verified by its record, `HEAD` with `--record` and for missions with trace rows. A later mission's commits on the same branch stay out of an earlier mission's judgement. Each path is judged by the same path law as the staged guard and `gantry runtime exec`:
+Whatever held the scope while the executor worked, `gantry verify` judges what the mission's commits changed. Its contract phase lists the paths changed from the Planner stamp to the head the evidence is bound to: the run record's head for a mission verified by its record, `HEAD` with `--record` and for missions with trace rows. In CI, `gantry ci verify-missions` adds everything else the pull request changed. A later mission's commits on the same branch stay out of an earlier mission's judgement. Each path is judged by the same path law as the staged guard and `gantry runtime exec`:
 
 | Path | Result |
 |------|--------|

@@ -16,6 +16,9 @@ export const DEFAULT_PERIMETER_PROTECTED = [
   ".gitagent/foreman/MANIFEST.yaml",
   ".gitagent/foreman/MANIFEST.json",
   ".gitagent/planner/RULES.md",
+  ".gitagent/foreman/POLICY.pointer.*",
+  ".gitagent/foreman/PLANNER.*",
+  ".gitagent/config.*",
 ] as const;
 
 /** Forbidden zones of one level as deny rules; the rule name is what reports and guards say. */
@@ -25,7 +28,7 @@ export function forbiddenZoneRules(source: string, zones: readonly string[]): Pa
 
 /** The perimeter as planner rules: the manifest's `perimeter_protected` (or the defaults), then the org floor's additions (ADR-0042). */
 function perimeterRules(manifest: Manifest, policy: OrgPolicyBundle | null): PathLawRule[] {
-  const own = manifest.perimeter_protected?.length ? manifest.perimeter_protected : DEFAULT_PERIMETER_PROTECTED;
+  const own = [...new Set([...DEFAULT_PERIMETER_PROTECTED, ...(manifest.perimeter_protected ?? [])])];
   const rule = (source: string, patterns: readonly string[]): PathLawRule[] =>
     patterns.length === 0 ? [] : [{ id: "protected_path", source, patterns: [...patterns], effect: "planner", overridable: false }];
   return [...rule("manifest", own), ...rule("org", policy?.manifest_constraints?.perimeter_protected_add ?? [])];

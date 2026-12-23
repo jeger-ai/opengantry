@@ -69,7 +69,7 @@ export function manifestUpdateProblem(before: Json, after: Json): string | null 
 function entryProblem(where: string, entry: Json, registries: readonly string[]): string | null {
   if (!isObject(entry)) return `${where}: not an object`;
   if (entry.link === true) return `${where}: a new or changed link to a local package`;
-  if (entry.inBundle === true) return null;
+  if (entry.inBundle === true && entry.resolved === undefined) return null; // npm installs the tarball an entry names, bundled or not
   const resolved = entry.resolved;
   if (typeof resolved !== "string") return `${where}: no resolved URL`;
   if (!registries.some((r) => resolved.startsWith(r))) return `${where}: resolves outside the allowed registries (${resolved})`;

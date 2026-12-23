@@ -65,7 +65,7 @@ function listChangedPathsSinceBase(repoRoot: string, baseRef: string): Effect.Ef
       reason: shallowHistoryReason(baseRef, `base ref "${baseRef}" is missing or unreachable`),
     };
   }
-  const r = yield* gitRun(repoRoot, ["diff", "--name-only", `${baseRef}...HEAD`]);
+  const r = yield* gitRun(repoRoot, ["diff", "--name-only", "-z", "--no-renames", `${baseRef}...HEAD`]);
   if (!r.ok) {
     return {
       ok: false,
@@ -74,8 +74,7 @@ function listChangedPathsSinceBase(repoRoot: string, baseRef: string): Effect.Ef
     };
   }
   const paths = r.stdout
-    .split("\n")
-    .map((line) => line.trim())
+    .split("\0")
     .filter((line) => line.length > 0)
     .map((rel) => toPosixRel(repoRoot, path.join(repoRoot, rel)));
   return { ok: true, paths } satisfies ChangedPathsResult;
@@ -100,7 +99,7 @@ export function listCommitsTouchingPathInRange(
       reason: shallowHistoryReason(baseRef, `base ref "${baseRef}" is missing or unreachable`),
     };
   }
-  const r = yield* gitRun(repoRoot, ["log", "--format=%H", `${baseRef}..HEAD`, "--", repoRelPath]);
+  const r = yield* gitRun(repoRoot, ["--literal-pathspecs", "log", "--format=%H", `${baseRef}..HEAD`, "--", repoRelPath]);
   if (!r.ok) {
     return {
       ok: false,
@@ -121,7 +120,7 @@ function lastCommitTouchingPath(repoRoot: string, repoRelPath: string): Effect.E
 }
 
 function commitRow(repoRoot: string, hash: string): Effect.Effect<MsnCommitRow | null, never, GitService> {
-  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%H%x1f%s%x1f%aE", hash]), (r) => {
+  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%H%x1f%s%x1f%ae", hash]), (r) => {
     if (!r.ok) return null;
     const parts = r.stdout.trim().split("\x1f");
     if (parts.length < 3) return null;
@@ -130,7 +129,7 @@ function commitRow(repoRoot: string, hash: string): Effect.Effect<MsnCommitRow |
 }
 
 function signatureStatus(repoRoot: string, hash: string): Effect.Effect<string, never, GitService> {
-  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%G?", hash]), (r) => (r.ok ? r.stdout.trim() || "N" : "E"));
+  return Effect.map(gitRunOk(repoRoot, ["log", "-1", "--format=%G?%GS", hash]), (r) => (r.ok ? (r.stdout.trim() === "U" ? "N" : r.stdout.charAt(0)) : "E"));
 }
 
 function isGoodSignature(status: string): boolean {

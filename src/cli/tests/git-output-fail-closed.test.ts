@@ -269,12 +269,12 @@ test("trusted automation: a failed numstat is an error, not zero changed lines (
   const rules = { trusted_automation: { rules: [{ id: "autofix", allowed_actors: [BOT], allowed_paths: ["src/**"], allowed_structural_changes: ["bounded_content"], max_net_loc: 5 }] } };
   commit(dest, { ".gitagent/config.json": JSON.stringify(rules) }, "policy");
   const head = commit(dest, { "src/a.ts": `export const a = 2;\n${"// padding\n".repeat(30)}` }, "fix: oversized autofix", BOT);
-  const honest = await runTest(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), head), platform());
+  const honest = await runTest(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), head, "HEAD^"), platform());
   assert.equal(honest.eligible, false);
   assert.match(honest.reason, /net_loc/);
 
   inject(has("--numstat"), "fail");
-  await assert.rejects(async () => runTest(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), head), platform()), mentionsGit);
+  await assert.rejects(async () => runTest(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), head, "HEAD^"), platform()), mentionsGit);
 });
 
 test("mission discovery: a failed diff or log is an error, not 'no missions changed' (MSN-0389)", async () => {

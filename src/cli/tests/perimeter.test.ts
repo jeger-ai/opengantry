@@ -18,7 +18,7 @@ import { DEFAULT_PERIMETER_PROTECTED, perimeterLaw } from "#missions/scope-law.j
 import { gitCommit, gitInitCommit } from "./test-fixtures.js";
 import { writeOrgPolicyRepo } from "./test-org-fixtures.js";
 import { getRepoRoot } from "./test-git.js";
-import { REL_PLANNER_SIGNING_PUB, REL_POLICY_POINTER_JSON } from "#core/constants.js";
+import { REL_POLICY_POINTER_JSON } from "#core/constants.js";
 
 const manifest: Manifest = {
   schema_version: "0.5.0",
@@ -200,13 +200,13 @@ test("ensurePlannerAllowedSignersFile: sets gpg.ssh.allowedSignersFile when pub 
     "utf8",
   );
   gitInitCommit(root, "init", "teacher@test.local");
-  const result = await runTest(ensurePlannerAllowedSignersFile(root), PlatformLive);
+  const result = await runTest(ensurePlannerAllowedSignersFile(root, "HEAD"), PlatformLive);
   assert.equal(result.present, true);
   assert.equal(result.configured, true);
-  assert.equal(result.path, REL_PLANNER_SIGNING_PUB);
+  assert.equal(result.path, path.join(fs.realpathSync(root), ".git/gantry-allowed-signers"));
   const configured = execSync("git config --get gpg.ssh.allowedSignersFile", {
     cwd: root,
     encoding: "utf8",
   }).trim();
-  assert.equal(configured, REL_PLANNER_SIGNING_PUB);
+  assert.equal(configured, result.path);
 });

@@ -42,7 +42,7 @@ function isMissionFile(repoRel: string): boolean {
 
 /** Discover mission files changed between baseRef and HEAD (inclusive triple-dot). */
 export function discoverChangedMissionFiles(repoRoot: string, baseRef: string): Effect.Effect<string[], never, GitService> {
-  const args = ["diff", "--name-only", `${baseRef}...HEAD`, "--", REL_MISSIONS_PREFIX];
+  const args = ["diff", "--name-only", "-z", `${baseRef}...HEAD`, "--", REL_MISSIONS_PREFIX];
   // A failed or cut-short diff throws: "no missions changed" would skip their verification (MSN-0389). As gitOutput
   // without a code did in 4.x, it is a plain Error with git's message, not a refusal.
   return Effect.flatMap(Effect.service(GitService), (g) => g.output(repoRoot, args)).pipe(
@@ -53,8 +53,7 @@ export function discoverChangedMissionFiles(repoRoot: string, baseRef: string): 
     }),
     Effect.map((out) =>
       out
-        .split("\n")
-        .map((line) => line.trim())
+        .split("\0")
         .filter((line) => line.length > 0 && isMissionFile(line))
         .map((rel) => toPosixRel(repoRoot, path.join(repoRoot, rel))),
     ),

@@ -25,6 +25,10 @@ export function gitRun(root: string, args: string[]): Effect.Effect<{ ok: boolea
 /** The run's trimmed stdout when it succeeded and printed something, else null (as gitConfigGet). */
 export const trimmedOrNull = (r: { ok: boolean; stdout: string }): string | null => (r.ok && r.stdout.trim() ? r.stdout.trim() : null);
 
+/** The commit `ref` names, or null (as gitRevParse). */
+export const revParse = (root: string, ref: string): Effect.Effect<string | null, never, GitService> =>
+  Effect.map(gitRunOk(root, ["rev-parse", "--verify", `${ref}^{commit}`]), trimmedOrNull);
+
 /** Something is at the path, following a final symlink (as existsSync did). */
 export const exists = (abs: string): Effect.Effect<boolean, FsError, FsService> =>
   Effect.flatMap(Effect.service(FsService), (fsys) => Effect.map(fsys.stat(abs, { follow: true }), (k) => k !== null));

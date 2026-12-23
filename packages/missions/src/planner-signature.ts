@@ -7,10 +7,10 @@ import { gitRunOk, trimmedOrNull } from "./git-io.js";
 /** `git log --format=%G?` signature letter for a commit. */
 type GitSignatureStatus = "G" | "U" | "B" | "X" | "Y" | "R" | "E" | "N" | string;
 
-function gitCommitSignatureStatus(repoRoot: string, commitRef: string): Effect.Effect<GitSignatureStatus, never, GitService> {
-  return Effect.map(gitRunOk(repoRoot, ["log", "-1", `--format=%G?`, commitRef]), (result) => {
+function gitCommitSignatureStatus(repoRoot: string, commitRef: string, signers: readonly string[]): Effect.Effect<GitSignatureStatus, never, GitService> {
+  return Effect.map(gitRunOk(repoRoot, [...signers, "log", "-1", "--format=%G?%GS", commitRef]), (result) => {
     const status = result.ok ? result.stdout.trim() : "";
-    return status.length > 0 ? status.charAt(0) : "N";
+    return status.length > 0 && status !== "U" ? status.charAt(0) : "N"; // "U" without a signer: an SSH key nobody lists
   });
 }
 
@@ -27,8 +27,24 @@ interface PlannerStampSignatureCheck {
 export function checkPlannerStampSignature(
   repoRoot: string,
   commitHash: string,
-): Effect.Effect<PlannerStampSignatureCheck, never, GitService> {
-  return Effect.map(gitCommitSignatureStatus(repoRoot, commitHash), (status) => ({ ok: isGoodGitSignatureStatus(status), status }));
+  baseRef = "HEAD",
+): Effect.Effect<PlannerStampSignatureCheck, FsError, FsService | GitService> {
+  return Effect.gen(function* () {
+    const file = yield* writeSigners(repoRoot, baseRef);
+    const status = yield* gitCommitSignatureStatus(repoRoot, commitHash, file === null ? [] : ["-c", `${GIT_CONFIG_ALLOWED_SIGNERS}=${file}`]);
+    return { ok: isGoodGitSignatureStatus(status), status };
+  });
+}
+
+/** PLANNER.signing.pub as `baseRef` has it, as for bypass notes (MSN-0385), never the range's own; null when it has none. */
+function writeSigners(repoRoot: string, baseRef: string): Effect.Effect<string | null, FsError, FsService | GitService> {
+  return Effect.gen(function* () {
+    const keys = yield* gitRunOk(repoRoot, ["cat-file", "blob", `${baseRef}:${REL_PLANNER_SIGNING_PUB}`]);
+    if (!keys.ok) return null;
+    const file = path.join((yield* gitRunOk(repoRoot, ["rev-parse", "--absolute-git-dir"])).stdout.trim(), "gantry-allowed-signers");
+    yield* (yield* FsService).writeAtomic(file, keys.stdout);
+    return file;
+  });
 }
 
 interface AllowedSignersConfig {
@@ -37,19 +53,12 @@ interface AllowedSignersConfig {
   path: string | null;
 }
 
-/** Point git at PLANNER.signing.pub when present so SSH commit signatures verify. */
-export function ensurePlannerAllowedSignersFile(repoRoot: string): Effect.Effect<AllowedSignersConfig, FsError, FsService | GitService> {
+/** Point git at the base's PLANNER.signing.pub when it has one, so SSH commit signatures verify. */
+export function ensurePlannerAllowedSignersFile(repoRoot: string, baseRef: string): Effect.Effect<AllowedSignersConfig, FsError, FsService | GitService> {
   return Effect.gen(function* () {
-  const fsys = yield* FsService;
-  if ((yield* fsys.stat(path.join(repoRoot, REL_PLANNER_SIGNING_PUB), { follow: true })) !== "file") {
-    return { present: false, configured: false, path: null };
-  }
-  const ok = (yield* gitRunOk(repoRoot, ["config", GIT_CONFIG_ALLOWED_SIGNERS, REL_PLANNER_SIGNING_PUB])).ok;
-  const current = trimmedOrNull(yield* gitRunOk(repoRoot, ["config", "--get", GIT_CONFIG_ALLOWED_SIGNERS]));
-  return {
-    present: true,
-    configured: ok && current === REL_PLANNER_SIGNING_PUB,
-    path: REL_PLANNER_SIGNING_PUB,
-  };
+    const file = yield* writeSigners(repoRoot, baseRef);
+    if (file === null) return { present: false, configured: false, path: null };
+    const ok = (yield* gitRunOk(repoRoot, ["config", GIT_CONFIG_ALLOWED_SIGNERS, file])).ok;
+    return { present: true, configured: ok && trimmedOrNull(yield* gitRunOk(repoRoot, ["config", "--get", GIT_CONFIG_ALLOWED_SIGNERS])) === file, path: file };
   });
 }

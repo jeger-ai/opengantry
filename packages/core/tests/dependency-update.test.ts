@@ -39,6 +39,8 @@ test("dependency update: lockfile entries that are new or changed resolve to an 
   assert.match(lockfileUpdateProblem(base, rootAdd, NPM) ?? "", /the root entry: dependencies: a dependency was added or removed/);
   assert.match(lockfileUpdateProblem({ ...base, lockfileVersion: 1 }, bumped, NPM) ?? "", /lockfileVersion 1 is not supported/);
   assert.equal(lockfileUpdateProblem(base, lock({ ...bumped.packages, "node_modules/b/node_modules/x": { version: "1.0.0", inBundle: true } }), NPM), null);
+  // npm installs the tarball such an entry names, bundled or not (MSN-0502).
+  assert.match(lockfileUpdateProblem(base, lock({ ...bumped.packages, "node_modules/b/node_modules/x": { version: "1.0.0", inBundle: true, resolved: "https://evil.example/x.tgz" } }), NPM) ?? "", /outside the allowed registries/);
 });
 
 test("dependency update: lockfileVersion 2's legacy dependencies tree is checked too (MSN-0347)", () => {

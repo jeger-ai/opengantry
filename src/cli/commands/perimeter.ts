@@ -31,7 +31,7 @@ export const runPerimeter = (options: PerimeterOptions): CommandEffect =>
       const { root, manifest } = yield* loadWorkspaceEffect();
       const baseRef = yield* resolveBaseRef(root, options.baseRef);
       if (options.ci === true) {
-        yield* ensurePlannerAllowedSignersFile(root);
+        yield* ensurePlannerAllowedSignersFile(root, baseRef);
       }
       const result = yield* checkPerimeter(root, manifest, { baseRef, ci: options.ci === true });
 

@@ -217,7 +217,13 @@ export function parseMissionFile(root: string, filePath: string): MissionRead<Pa
   return Effect.gen(function* () {
     const fsys = yield* FsService;
     const absolute = path.isAbsolute(filePath) ? filePath : path.join(root, filePath);
-    const body = yield* fsys.readText(absolute);
+    return yield* parseMissionBody(root, absolute, yield* fsys.readText(absolute));
+  });
+}
+
+/** A mission's text, from the working tree or from a commit. */
+export function parseMissionBody(root: string, absolute: string, body: string): MissionRead<ParsedMission> {
+  return Effect.gen(function* () {
     const ext = path.extname(absolute).toLowerCase();
     const mission = ext === ".yaml" || ext === ".yml" ? yield* validateYamlMission(root, absolute, body) : parseMarkdownMission(absolute, body);
     const proofMsn = extractMsnIdFromMissionBody(body, ext);

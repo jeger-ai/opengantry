@@ -72,8 +72,9 @@ A key with `*` is a glob in 5; in 4.x every key was a path prefix.
 | `gantry runtime exec --cwd`, `--executor-log`, `--append` | Removed. The worker runs in the repository and its output goes to `EXECUTOR_LOG.md` |
 | `gantry init --docs-path`, `--arch-source`, `--arch-location` | Removed. The init wizard asks for them |
 
-Two changes in behaviour:
+Three changes in behaviour:
 
+- **An approval covers one pull request.** `gantry ci verify-missions` refuses a mission whose Planner commit is already on the base branch. If a mission spans several pull requests, the Planner commits its file again in each.
 - **Signals reach what gantry runs.** On SIGINT or SIGTERM, `gantry verify`, `gantry runtime exec` and `gantry npm ci` stop the command they started, then end by the signal. A command that ignores SIGTERM is killed after 3 seconds.
 - **The cage stops when it cannot read the manifest's directory.** In 4.x it ran without the manifest's forbidden zones.
 
