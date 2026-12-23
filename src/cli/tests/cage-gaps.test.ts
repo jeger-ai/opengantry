@@ -283,6 +283,15 @@ test("session with a scope: a file git cannot read stops the scope check, not th
   assert.match(out.stderr, /The next cage run in this repository puts back the state of .* remove .*gantry-cage-journal first/);
 });
 
+test("report-only with a scope: a first check that fails stops the run before the command (MSN-0509)", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {
+  const r = repo("og-gap-report-baseline-", { "src/a": "a\n", "other/o": "o\n" });
+  r.write("blocked", "x\n");
+  fs.chmodSync(path.join(r.dir, "blocked"), 0);
+  const out = cage(r, ["--report-only", "--allow-only", "src/**", "--", "sh", "-c", "chmod 600 blocked; rm blocked other/o"]);
+  assert.equal(out.status, 2, out.stderr);
+  assert.equal(read(r, "other/o"), "o\n", "the command did not run");
+});
+
 test("session with a scope: a lock left by a git that died does not stop the later checks (MSN-0509)", { ...POSIX_ONLY, timeout: 30_000 }, () => {
   const r = repo("og-gap-lock-", { "src/a": "a\n", "other/o": "o\n" });
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "og-gap-lock-tmp-"));

@@ -43,12 +43,17 @@ export function restoreSymlinkEffect(abs: string, target: string): Effect.Effect
   );
 }
 
+/** Copy what is at `from` now (a file, or a link as a link) before it is replaced; a failure leaves it in place. */
+export type KeepCopy = (from: string, rel: string, baseline?: CageEntry | null) => Effect.Effect<void, FsError, FsService>;
+
 /** Whether a link put in place of a folder leads the path out of the root: a restore there would hit another project's files. */
 function leavesRoot(change: CageChange): Effect.Effect<boolean, FsError, FsService> {
   if (change.rel.startsWith("../")) return Effect.succeed(false); // the git folder of a linked worktree
   return Effect.gen(function* () {
     const fsys = yield* FsService;
-    const root = yield* fsys.realPath(change.abs.slice(0, -change.rel.length));
+    const given = change.abs.slice(0, -change.rel.length);
+    if ((yield* fsys.stat(given)) === null) return false; // the root itself is gone: the restore makes it again
+    const root = yield* fsys.realPath(given);
     let dir = path.dirname(change.abs);
     while ((yield* fsys.stat(dir, { follow: true })) === null) dir = path.dirname(dir);
     const real = yield* fsys.realPath(dir);
@@ -56,9 +61,10 @@ function leavesRoot(change: CageChange): Effect.Effect<boolean, FsError, FsServi
   });
 }
 
-function revertChange(change: CageChange, pinned: string): Effect.Effect<CageOutcome, FsError, CageScopeIo> {
+function revertChange(change: CageChange, pinned: string, keep?: KeepCopy): Effect.Effect<CageOutcome, FsError, CageScopeIo> {
   return Effect.gen(function* () {
     if (yield* leavesRoot(change)) return yield* Effect.fail(new FsFailed({ path: change.rel, message: "ELOOP: a link leads out of the repository" }));
+    if (keep) yield* keep(pinned, change.rel);
     if (change.kind === "added") {
       yield* (yield* FsService).remove(pinned);
       return "removed";
@@ -83,11 +89,11 @@ export function restoredGitignore(c: CageResolvedChange): boolean {
   return (c.outcome === "reverted" || c.outcome === "removed") && (c.rule === "git_control" || path.posix.basename(c.rel) === ".gitignore");
 }
 
-export function resolveCageChangesEffect(changes: readonly CageChange[], opts: { reportOnly: boolean }): Effect.Effect<CageResolvedChange[], never, CageScopeIo> {
+export function resolveCageChangesEffect(changes: readonly CageChange[], opts: { reportOnly: boolean; keep?: KeepCopy }): Effect.Effect<CageResolvedChange[], never, CageScopeIo> {
   return Effect.forEach(changes, (change): Effect.Effect<CageResolvedChange, never, CageScopeIo> => {
     if (change.mode === "report") return Effect.succeed({ ...change, outcome: "kept", errorCode: null });
     if (opts.reportOnly) return Effect.succeed({ ...change, outcome: "reported", errorCode: null });
-    return Effect.scoped(Effect.flatMap(pinnedCageParent(change.abs, change.kind !== "added"), (pinned) => revertChange(change, pinned))).pipe(
+    return Effect.scoped(Effect.flatMap(pinnedCageParent(change.abs, change.kind !== "added"), (pinned) => revertChange(change, pinned, opts.keep))).pipe(
       Effect.map((outcome): CageResolvedChange => ({ ...change, outcome, errorCode: null })),
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed restore is the revert_failed outcome with its errno, as the catch was
       Effect.catch((err) => Effect.succeed<CageResolvedChange>({ ...change, outcome: "revert_failed", errorCode: errnoCode(err) })),

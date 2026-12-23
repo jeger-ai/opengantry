@@ -1,6 +1,6 @@
 {
   "schema": "opengantry.arch-baseline.v1",
-  "commit": "f73c03f524c152d0681899864945dccd2cb84e1d",
+  "commit": "c4c9b5994a53ffca312fa9b1f1740e85da302b9e",
   "file_ceiling_lines": 800,
   "layers": {
     "core": {
@@ -15,8 +15,8 @@
     },
     "cage": {
       "files": 25,
-      "lines": 5920,
-      "exports": 200
+      "lines": 5932,
+      "exports": 202
     },
     "plane": {
       "files": 12,

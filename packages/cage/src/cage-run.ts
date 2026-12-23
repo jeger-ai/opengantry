@@ -272,6 +272,7 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
     const scopeIndex = plan.scope ? yield* cageScopeIndex(s.root) : undefined;
     const snap = { ...s.snap, scopeIndex };
     const before = yield* takeCageSnapshotEffect(plan, { ...snap, limits });
+    yield* before.scopeFailure; // a report-only baseline keeps no bytes, and must be whole all the same
     const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, reportOnly: s.reportOnly });
     // Everything the session had to restore is restored: the journal has served its purpose. A trusted host keeps it
     // when a required restore failed, for recovery.

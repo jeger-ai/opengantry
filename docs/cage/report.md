@@ -81,10 +81,12 @@ Before the command starts, the cage writes a journal to `<git dir>/gantry-cage-j
 A journal stays when the cage is killed with `kill -9`, or when its last check fails (exit `2`; the message names the journal). The next cage run in that root, **even days later**, puts back the state at the start of that session:
 
 1. kills recorded processes that are still alive, matched by start time so a reused process id is never hit,
-2. copies every file it is about to replace or remove to `<git dir>/gantry-cage-journal-kept/<time>/` (readable only by you),
+2. copies every file it is about to replace or remove to `gantry-cage-journal-kept/<time>/` beside the journal folder (readable only by you; a link is kept as a link),
 3. restores the protected set from the journal and clears it; the journal of a `--report-only` session is only cleared,
 4. prints `cage: recovered an interrupted session …` with that folder and fills `recovery` in the report (`kept_in`),
 5. only then starts the new command.
+
+A file that cannot be copied stays as it is, and so does the journal: the run stops with exit `2` and names the file.
 
 To keep the files as they are, remove the journal folder before the next run. Delete the kept copies yourself when you no longer need them: they can hold secrets.
 

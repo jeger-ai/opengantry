@@ -8,14 +8,13 @@ import { FsService, GitService, ProcService, type FsError } from "#git/services.
 import { trustedCageGit } from "./cage-host-git.js";
 import { judgePath, type PathLaw } from "#core/path-law.js";
 import { errorMessage } from "#core/user-error.js";
-import { resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect, type CageResolvedChange, restoredGitignore } from "./cage-revert.js";
-import { pinnedCageParent } from "./cage-write-path.js";
+import { resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect, type CageResolvedChange, type KeepCopy, restoredGitignore } from "./cage-revert.js";
+import { cageReadsNoFollow, pinnedCageParent } from "./cage-write-path.js";
 import { buildCagePlanEffect, type CagePlan } from "./cage-rules.js";
 import { listCageScopeTree } from "./cage-scope.js";
 import {
   addCageScopeEntries,
   diffCageSnapshotsEffect,
-  readCagePinnedFile,
   takeCageSnapshotEffect,
   type CageChange,
   type CageEntry,
@@ -39,7 +38,7 @@ import {
  */
 export const CAGE_JOURNAL_DIR = "gantry-cage-journal";
 /** Beside the journal: what recovery replaced or removed (MSN-0509). On the secret list, so agents may not read it. */
-const CAGE_KEPT_SUFFIX = "-kept";
+export const CAGE_KEPT_DIR = `${CAGE_JOURNAL_DIR}-kept`;
 export const CAGE_JOURNAL_VERSION = 1;
 /** Floor for the pid refresh cadence: each refresh is one `ps` listing, which must not crowd the watcher. */
 export const CAGE_JOURNAL_PID_REFRESH_MIN_MS = 500;
@@ -388,7 +387,6 @@ function recoveryFailed(dir: string, detail: string): Refusal {
   );
 }
 
-type KeepCopy = (rel: string, bytes: Uint8Array) => Effect.Effect<void, FsError, FsService>;
 
 /** Reestablish the recorded config before any code opens its working-tree path. */
 function restoreJournalConfig(root: string, dir: string, baseline: CageSnapshot, keep: KeepCopy): Effect.Effect<void, Refusal, FsService> {
@@ -397,8 +395,7 @@ function restoreJournalConfig(root: string, dir: string, baseline: CageSnapshot,
   const restore = Effect.scoped(
     Effect.gen(function* () {
       const target = yield* pinnedCageParent(file, false);
-      const now = yield* bytesIfPresent(target);
-      if (now !== null && (!config?.bytes || Buffer.compare(config.bytes, now) !== 0)) yield* keep(".cage.yaml", now);
+      yield* keep(target, ".cage.yaml", config);
       if (!config) return yield* (yield* FsService).remove(target);
       if (config.type === "symlink" && config.linkTarget !== null) return yield* restoreSymlinkEffect(target, config.linkTarget);
       if (config.bytes) return yield* restoreFileEffect(target, config, config.bytes);
@@ -436,13 +433,22 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
     const recovered = { journalDir: dir, previousPid: m.wrapper.pid, startedAt: m.started_at, orphansKilled };
     if (m.report_only) return yield* Effect.as((yield* FsService).remove(dir, { recursive: true }), { ...recovered, restored: [], keptIn: null });
     // The next run may come days later: whatever recovery replaces may be the user's own work by now.
-    const kept = `${dir}${CAGE_KEPT_SUFFIX}/${m.started_at.replace(/[:.]/g, "-")}-${String(yield* Clock.currentTimeMillis)}`;
+    const keptRoot = path.join(path.dirname(dir), CAGE_KEPT_DIR);
+    const there = yield* (yield* FsService).info(keptRoot);
+    if (there && (there.kind !== "directory" || there.uid !== owner)) return yield* Effect.fail(recoveryFailed(dir, `${keptRoot} is not a folder of yours`));
+    const kept = `${keptRoot}/${m.started_at.replace(/[:.]/g, "-")}-${String(yield* Clock.currentTimeMillis)}`;
     let keptIn: string | null = null;
-    const keep: KeepCopy = (rel, bytes) =>
+    const keep: KeepCopy = (from, rel, baselineEntry) =>
       Effect.gen(function* () {
-        const to = path.join((keptIn = kept), rel.replaceAll("../", "__/"));
-        yield* (yield* FsService).makeDirectory(path.dirname(to), { mode: 0o700 });
-        yield* (yield* FsService).writeAtomic(to, bytes, { mode: 0o600 });
+        const fsys = yield* FsService;
+        const to = path.join(kept, rel.replaceAll("../", "__/"));
+        const kind = (yield* fsys.info(from))?.kind;
+        const link = kind === "symlink" ? yield* fsys.readLink(from) : null;
+        const bytes = kind === "file" ? yield* Effect.scoped(Effect.flatMap(fsys.openRegularScoped(from, { noFollow: cageReadsNoFollow() }), (f) => f.read)) : null;
+        if ((link === null && bytes === null) || (link !== null && link === baselineEntry?.linkTarget) || (bytes && baselineEntry?.bytes && Buffer.compare(baselineEntry.bytes, bytes) === 0)) return;
+        yield* fsys.makeDirectory(path.dirname(to), { mode: 0o700 });
+        keptIn = kept;
+        yield* bytes ? fsys.writeAtomic(to, bytes, { mode: 0o600 }) : fsys.makeSymlink(link!, to);
       });
     yield* restoreJournalConfig(root, dir, baseline, keep);
     const plan = yield* buildCagePlanEffect(root, { overrides: m.overrides, lockDeps: m.lock_deps === true, allowOnly: m.allow_only });
@@ -455,15 +461,14 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
     const pass = Effect.flatMap(takeCageSnapshotEffect(plan, { ...snap, keepBytes: false, scopeBaselineTree: m.scope_tree }), (current) =>
       Effect.gen(function* () {
         const changes = (yield* diffCageSnapshotsEffect(baseline, current)).map((c) => (c.kind === "added" && !covered(c) ? { ...c, mode: "report" as const } : c));
-        for (const c of changes) if (c.mode === "revert" && c.after?.type === "file") yield* keep(c.rel, yield* readCagePinnedFile(c.abs, (f) => f.read));
-        return yield* resolveCageChangesEffect(changes, { reportOnly: false });
+        return yield* resolveCageChangesEffect(changes, { reportOnly: false, keep });
       }),
     );
     const restored = yield* pass;
     // As at the end of a session: a restored `.gitignore` or git config can show files this scan could not see.
     if (plan.scope && restored.some(restoredGitignore)) restored.push(...(yield* pass).filter((c) => !restored.some((r) => r.abs === c.abs)));
     const failed = restored.filter((change) => change.outcome === "revert_failed" || change.outcome === "detect_only");
-    if (failed.length) return yield* Effect.fail(recoveryFailed(dir, failed.map((change) => `${change.rel}: ${change.errorCode ?? change.outcome}`).join(", ")));
+    if (failed.length) return yield* Effect.fail(recoveryFailed(dir, failed.map((change) => `${change.rel}: ${change.errorCode ?? change.outcome}`).join(", ") + (keptIn ? `; what it replaced so far is kept in ${String(keptIn)}` : "")));
     yield* (yield* FsService).remove(dir, { recursive: true });
     return { ...recovered, restored, keptIn };
   });

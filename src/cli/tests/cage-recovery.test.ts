@@ -18,6 +18,7 @@ import { buildCagePlanEffect } from "#cage/cage-rules.js";
 import { takeCageSnapshotEffect } from "#cage/cage-snapshot.js";
 import { FsFailed } from "#git/services.js";
 import { Effect } from "effect";
+import { judgeSecretPath } from "#core/secret-paths.js";
 import { getRepoRoot } from "./test-git.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
@@ -189,6 +190,65 @@ test("recovery keeps a copy of everything it replaces or removes, and says where
   const { recovery } = JSON.parse(r.stdout) as { recovery: { kept_in: string } };
   assert.ok(recovery.kept_in.startsWith(`${dir}-kept/`) && r.stderr.includes(recovery.kept_in), r.stderr);
   assert.equal(fs.statSync(path.join(recovery.kept_in, ".env")).mode & 0o077, 0, "only its owner may read it");
+});
+
+test("recovery replaces nothing it could not copy: an unreadable file stays, the rest is restored (MSN-0509)", NOT_ROOT, async () => {
+  const dest = repo("og-recover-noread-", { ".gitignore": ".env\n", ".env": "K=1\n", ".github/workflows/ci.yml": "on: push\n" });
+  const dir = await killedSession(dest);
+  fs.writeFileSync(path.join(dest, ".env"), "K=rotated\n");
+  fs.chmodSync(path.join(dest, ".env"), 0);
+  fs.writeFileSync(path.join(dest, ".github/workflows/ci.yml"), "on: mine\n");
+  const r = cage(dest, ["--", process.execPath, "-e", ""]);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /\.env: EACCES.*what it replaced so far is kept in .*gantry-cage-journal-kept/);
+  assert.equal(read(dest, ".github/workflows/ci.yml"), "on: push\n");
+  fs.chmodSync(path.join(dest, ".env"), 0o600);
+  assert.equal(read(dest, ".env"), "K=rotated\n");
+  assert.equal(cage(dest, ["--", process.execPath, "-e", ""]).status, 0, "readable again: the next run finishes");
+  assert.equal(read(dest, ".env"), "K=1\n");
+  assert.equal(keptCopies(dir)[".env"], "K=rotated\n");
+});
+
+test("recovery keeps a link as a link and never reads what it points to (MSN-0509)", POSIX_ONLY, async () => {
+  const dest = repo("og-recover-links-", { ".gitignore": ".env\n", ".env": "K=1\n", ".cage.yaml": "allow_only: ['**']\n", "conf/a": "a\n", "my.env": "K=mine\n" });
+  const dir = await killedSession(dest);
+  for (const [name, to] of [[".env", "my.env"], [".cage.yaml", "conf"]] as const) {
+    fs.rmSync(path.join(dest, name));
+    fs.symlinkSync(to, path.join(dest, name));
+  }
+  const r = cage(dest, ["--json", "--", process.execPath, "-e", ""]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual([read(dest, ".env"), read(dest, ".cage.yaml"), read(dest, "my.env")], ["K=1\n", "allow_only: ['**']\n", "K=mine\n"]);
+  const { recovery } = JSON.parse(r.stdout) as { recovery: { kept_in: string } };
+  assert.ok(recovery.kept_in.startsWith(`${dir}-kept/`));
+  assert.deepEqual([".env", ".cage.yaml"].map((f) => fs.readlinkSync(path.join(recovery.kept_in, f))), ["my.env", "conf"]);
+});
+
+test("recovery refuses a kept folder that is a link, before it changes anything (MSN-0509)", POSIX_ONLY, async () => {
+  const dest = repo("og-recover-redirect-", { ".github/workflows/ci.yml": "on: push\n" });
+  const dir = await killedSession(dest);
+  fs.writeFileSync(path.join(dest, ".github/workflows/ci.yml"), "on: mine\n");
+  const open = fs.mkdtempSync(path.join(os.tmpdir(), "og-redirected-"));
+  fs.symlinkSync(open, `${dir}-kept`);
+  const r = cage(dest, ["--", process.execPath, "-e", ""]);
+  assert.deepEqual([r.status, /gantry-cage-journal-kept is not a folder of yours/.test(r.stderr)], [2, true], r.stderr);
+  assert.deepEqual([read(dest, ".github/workflows/ci.yml"), fs.readdirSync(open)], ["on: mine\n", []]);
+});
+
+test("outside git: the kept copies are on the secret list, and a deleted root is restored (MSN-0509)", POSIX_ONLY, async () => {
+  const dest = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-nogit-")));
+  fs.writeFileSync(path.join(dest, ".env"), "K=1\n");
+  await killedSession(dest);
+  fs.writeFileSync(path.join(dest, ".env"), "K=rotated\n");
+  const r = cage(dest, ["--json", "--", process.execPath, "-e", ""]);
+  assert.equal(r.status, 0, r.stderr);
+  const { recovery } = JSON.parse(r.stdout) as { recovery: { kept_in: string } };
+  assert.equal(read(recovery.kept_in, ".env"), "K=rotated\n");
+  assert.ok(judgeSecretPath(path.join(recovery.kept_in, "credentials.json"), os.homedir()), recovery.kept_in);
+
+  const gone = cage(dest, ["--json", "--", "sh", "-c", `rm -rf '${dest}'`]);
+  assert.equal(gone.status, 3, gone.stderr);
+  assert.equal(read(dest, ".env"), "K=1\n");
 });
 
 test("recovery of a session that only reported restores nothing and clears the journal (MSN-0509)", POSIX_ONLY, async () => {
