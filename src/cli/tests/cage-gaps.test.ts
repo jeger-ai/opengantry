@@ -1,5 +1,5 @@
 /** MSN-0501 (review before 5.0.0): ways a protected change got past the cage, each with a control that was always caught. */
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -43,6 +43,18 @@ const cage = (r: Repo, args: string[], extra: NodeJS.ProcessEnv = {}) => {
   return { status: out.status, stderr: out.stderr, changes: out.stdout.startsWith("{") ? (JSON.parse(out.stdout) as { changes: { path: string }[] }).changes.map((c) => c.path) : [] };
 };
 const check = (r: Repo, base = "main", extra: NodeJS.ProcessEnv = {}) => cage(r, ["check", "--json", "--base", base], extra);
+/** A cage session in the background; `reached` waits for a file its command writes and fails when the session ends first. */
+function background(t: TestContext, r: Repo, args: string[]) {
+  const child = spawn(process.execPath, [CLI, "cage", ...args], { cwd: r.dir, env: env(), stdio: "ignore" });
+  const exit = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
+  t.after(() => void child.kill("SIGKILL"));
+  const running = (): boolean => child.exitCode === null && child.signalCode === null;
+  const reached = async (rel: string): Promise<void> => {
+    while (!fs.existsSync(path.join(r.dir, rel)) && running() && !t.signal.aborted) await new Promise((done) => setTimeout(done, 2));
+    assert.ok(fs.existsSync(path.join(r.dir, rel)), `the cage ended before its command wrote ${rel}`);
+  };
+  return { child, exit, running, reached };
+}
 const CI = ".github/workflows/ci.yml";
 
 test("cage check: a merge that keeps the old copy of a protected file is a change; being behind the base is not", () => {
@@ -149,13 +161,11 @@ test("session with a scope: a last-moment core.excludesFile hides no file outsid
   assert.equal(fs.existsSync(path.join(r.dir, "other/evil.js")), false);
 });
 
-test("session: a second SIGTERM in the grace period does not skip the restore", { ...POSIX_ONLY, timeout: 30_000 }, async () => {
+test("session: a second SIGTERM in the grace period does not skip the restore", { ...POSIX_ONLY, timeout: 30_000 }, async (t) => {
   const r = repo("og-gap-term-", { a: "a\n", ".gitignore": ".env\n" });
   r.write(".env", "TOKEN=old\n");
-  const child = spawn(process.execPath, [CLI, "cage", "--no-watch", "--", "sh", "-c", "echo evil > .env; echo > started; exec sleep 20"], { cwd: r.dir, env: env(), stdio: "ignore" });
-  const exit = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
-  while (!fs.existsSync(path.join(r.dir, "started")) && child.exitCode === null) await new Promise((done) => setTimeout(done, 20));
-  assert.equal(child.exitCode, null, "the cage ended before the command ran");
+  const { child, exit, reached } = background(t, r, ["--no-watch", "--", "sh", "-c", "echo evil > .env; echo > started; exec sleep 20"]);
+  await reached("started");
   child.kill("SIGTERM");
   await new Promise((done) => setTimeout(done, 400));
   child.kill("SIGTERM");
@@ -163,13 +173,12 @@ test("session: a second SIGTERM in the grace period does not skip the restore", 
   assert.equal(read(r, ".env"), "TOKEN=old\n");
 });
 
-test("session: a signal while the final restore runs does not end the cage", { ...POSIX_ONLY, timeout: 30_000 }, async () => {
+test("session: a signal while the final restore runs does not end the cage", { ...POSIX_ONLY, timeout: 30_000 }, async (t) => {
   const files = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`.github/workflows/w${String(i)}.yml`, `v: ${String(i)}\n`]));
   const r = repo("og-gap-restore-", files);
-  const child = spawn(process.execPath, [CLI, "cage", "--no-watch", "--", "sh", "-c", "for f in .github/workflows/*; do echo evil > $f; done; echo > ended"], { cwd: r.dir, env: env(), stdio: "ignore" });
-  const exit = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
-  while (!fs.existsSync(path.join(r.dir, "ended")) && child.exitCode === null) await new Promise((done) => setTimeout(done, 1));
-  for (let i = 0; i < 40 && child.exitCode === null; i += 1) {
+  const { child, exit, running, reached } = background(t, r, ["--no-watch", "--", "sh", "-c", "for f in .github/workflows/*; do echo evil > $f; done; echo > ended"]);
+  await reached("ended");
+  for (let i = 0; i < 40 && running(); i += 1) {
     child.kill("SIGTERM");
     await new Promise((done) => setTimeout(done, 10));
   }
@@ -218,12 +227,11 @@ test("session with a scope: what git did not list at the start is never taken fo
     assert.deepEqual([status, changes], [3, [".gitignore", "other/new"]]);
     assert.equal(fs.existsSync(path.join(r.dir, "other/new")), false);
   });
-  await t.test("after a kill -9 the next run keeps them too", async () => {
+  await t.test("after a kill -9 the next run keeps them too", async (t) => {
     const r = repo("og-gap-omitted-kill-", files);
     r.write("data/db/keep", "mine\n");
-    const child = spawn(process.execPath, [CLI, "cage", "--no-watch", "--allow-only", "src/**", "--", "sh", "-c", ": > .gitignore; echo > src/started; exec sleep 20"], { cwd: r.dir, env: env(), stdio: "ignore" });
-    const exit = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-    while (!fs.existsSync(path.join(r.dir, "src/started")) && child.exitCode === null) await new Promise((done) => setTimeout(done, 20));
+    const { child, exit, reached } = background(t, r, ["--no-watch", "--allow-only", "src/**", "--", "sh", "-c", ": > .gitignore; echo > src/started; exec sleep 20"]);
+    await reached("src/started");
     child.kill("SIGKILL");
     await exit;
     const next = cage(r, ["--json", "--allow-only", "src/**", "--", "true"]);
