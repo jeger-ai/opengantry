@@ -1,0 +1,324 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0502]. Executor must not run until the [MSN-0502] legislation commit + pin.
+#
+# Legislated intent: a pull request can no longer change what judges it (issue 400, before the 5.0.0 tag, mission 4 of
+# 9): the approval covers one pull request, the mission is sealed by its Planner commit, rules and keys come from the
+# base, and deleted, moved or oddly named files count.
+#
+# Owner request (2026-12-23). No trace rows: the evidence is .gitagent/runs/MSN-0502.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0502
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 09266262993a
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: delete. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/concepts/enforcement-boundary.md,
+      docs/concepts/missions.md, docs/concepts/operation-admission-coverage.md,
+      docs/concepts/scope.md, docs/concepts/verify.md, docs/guides/ci.md,
+      docs/guides/upgrade-5.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0502.mission-integrity.yaml,
+      .gitagent/out-of-scope/ADR-0023-planner-stamp-signing.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/planner/RULES.md, .gitagent/runs/MSN-0502.json,
+      packages/core/src/dependency-update.ts,
+      packages/core/tests/dependency-update.test.ts,
+      packages/git/src/msn-commits.ts, packages/missions/src/break-glass.ts,
+      packages/missions/src/ci-checks.ts, packages/missions/src/draft-token.ts,
+      packages/missions/src/git/git-hooks.ts,
+      packages/missions/src/git/git-proof.ts, packages/missions/src/git-io.ts,
+      packages/missions/src/mission-changed.ts,
+      packages/missions/src/mission/parser.ts,
+      packages/missions/src/mission-verify/contract.ts,
+      packages/missions/src/mission-verify/engine.ts,
+      packages/missions/src/mission-verify/interrogation.ts,
+      packages/missions/src/mission-verify/io.ts,
+      packages/missions/src/mission-verify/phase-steps.ts,
+      packages/missions/src/mission-verify/run-record.ts,
+      packages/missions/src/npm-ci/plan.ts, packages/missions/src/perimeter.ts,
+      packages/missions/src/planner-signature.ts,
+      packages/missions/src/scope-law.ts,
+      packages/missions/src/trace-evidence.ts,
+      packages/missions/src/trusted-automation.ts, src/cli/commands/ci.ts,
+      src/cli/commands/perimeter.ts,
+      src/cli/tests/fail-closed-follow-ups.test.ts,
+      src/cli/tests/git-output-fail-closed.test.ts,
+      src/cli/tests/law-files-dual-read.test.ts,
+      src/cli/tests/mission-changed.test.ts,
+      src/cli/tests/mission-integrity.test.ts, src/cli/tests/perimeter.test.ts,
+      src/cli/tests/trace-evidence.test.ts,
+      src/cli/tests/trusted-automation.test.ts,
+      templates/.gitagent/planner/RULES.md. Changed in packages/missions/src:
+      mission-verify/ (contract.ts: the seal covers skill, gate, interrogation,
+      declared paths, dependencies and virtual capture, the stamp lies inside
+      the pull request, forbidden zones judge its whole range; phase-steps.ts: a
+      trace row must be PASS; run-record.ts, engine.ts), mission/parser.ts,
+      git/git-proof.ts, perimeter.ts, planner-signature.ts, scope-law.ts,
+      trusted-automation.ts, ci-checks.ts, mission-changed.ts,
+      trace-evidence.ts; git-io.ts is the one home of the git wrappers that
+      io.ts, break-glass.ts, draft-token.ts, git-hooks.ts and npm-ci/plan.ts
+      each had. packages/git/src/msn-commits.ts (author without .mailmap),
+      packages/core/src/dependency-update.ts (bundled entries),
+      src/cli/commands/ci.ts (reason in the output) and perimeter.ts. New:
+      src/cli/tests/mission-integrity.test.ts; eight changed test files.
+      .gitagent/planner/RULES.md and its template: three sentences. ADR-0023
+      (which signature counts) and ADR-0064, docs/CHANGELOG.md and seven pages
+      of docs; ARCH_BASELINE.json. Changed behaviour: CI refuses the cases
+      above; ci verify-missions prints the reason. Not changed: commands, flags,
+      error codes, exit codes, report schemas, goldens. Owner decisions
+      (2026-12-23, approved in chat): (1) fourth of nine missions after the
+      review before the tag v5.0.0; (2) an approval covers one pull request: an
+      earlier approved and merged mission may not be reused; (3) RULES.md and
+      its template gain three sentences (what the stamp seals, the range the
+      forbidden zones judge, one approval per pull request); (4) open, named in
+      ADR-0064: the org floor's forbidden zones in the staged guard without a
+      pinned mission and in the kernel's evaluateScope; (5)
+      GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for these nine missions;
+      it is never exported; (6) pull requests may merge without cage
+      (macos-latest). ADR stamp (2026-12-23, approved in chat): ADR-0059 not
+      applicable, ADR-0061 accept unchanged, ADR-0023 and ADR-0064 accept and
+      amend. Baseline raise approved: command 3,073 to 3,074 lines. No trace
+      rows: the evidence is .gitagent/runs/MSN-0502.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. The tiers stay. The status U counts only when
+      git names a signer: an SSH key nobody lists is unsigned, and in CI the
+      listed keys come from the base commit."
+    adr_refs:
+      - ADR-0052
+      - ADR-0023
+  - finding_id: 8168f2fefafe
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      docs/concepts/enforcement-boundary.md, docs/concepts/missions.md,
+      docs/concepts/operation-admission-coverage.md, docs/concepts/scope.md,
+      docs/concepts/verify.md, docs/guides/ci.md, docs/guides/upgrade-5.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0502.mission-integrity.yaml,
+      .gitagent/out-of-scope/ADR-0023-planner-stamp-signing.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/planner/RULES.md, .gitagent/runs/MSN-0502.json,
+      packages/core/src/dependency-update.ts,
+      packages/core/tests/dependency-update.test.ts,
+      packages/git/src/msn-commits.ts, packages/missions/src/break-glass.ts,
+      packages/missions/src/ci-checks.ts, packages/missions/src/draft-token.ts,
+      packages/missions/src/git/git-hooks.ts,
+      packages/missions/src/git/git-proof.ts, packages/missions/src/git-io.ts,
+      packages/missions/src/mission-changed.ts,
+      packages/missions/src/mission/parser.ts,
+      packages/missions/src/mission-verify/contract.ts,
+      packages/missions/src/mission-verify/engine.ts,
+      packages/missions/src/mission-verify/interrogation.ts,
+      packages/missions/src/mission-verify/io.ts,
+      packages/missions/src/mission-verify/phase-steps.ts,
+      packages/missions/src/mission-verify/run-record.ts,
+      packages/missions/src/npm-ci/plan.ts, packages/missions/src/perimeter.ts,
+      packages/missions/src/planner-signature.ts,
+      packages/missions/src/scope-law.ts,
+      packages/missions/src/trace-evidence.ts,
+      packages/missions/src/trusted-automation.ts, src/cli/commands/ci.ts,
+      src/cli/commands/perimeter.ts,
+      src/cli/tests/fail-closed-follow-ups.test.ts,
+      src/cli/tests/git-output-fail-closed.test.ts,
+      src/cli/tests/law-files-dual-read.test.ts,
+      src/cli/tests/mission-changed.test.ts,
+      src/cli/tests/mission-integrity.test.ts, src/cli/tests/perimeter.test.ts,
+      src/cli/tests/trace-evidence.test.ts,
+      src/cli/tests/trusted-automation.test.ts,
+      templates/.gitagent/planner/RULES.md. Changed in packages/missions/src:
+      mission-verify/ (contract.ts: the seal covers skill, gate, interrogation,
+      declared paths, dependencies and virtual capture, the stamp lies inside
+      the pull request, forbidden zones judge its whole range; phase-steps.ts: a
+      trace row must be PASS; run-record.ts, engine.ts), mission/parser.ts,
+      git/git-proof.ts, perimeter.ts, planner-signature.ts, scope-law.ts,
+      trusted-automation.ts, ci-checks.ts, mission-changed.ts,
+      trace-evidence.ts; git-io.ts is the one home of the git wrappers that
+      io.ts, break-glass.ts, draft-token.ts, git-hooks.ts and npm-ci/plan.ts
+      each had. packages/git/src/msn-commits.ts (author without .mailmap),
+      packages/core/src/dependency-update.ts (bundled entries),
+      src/cli/commands/ci.ts (reason in the output) and perimeter.ts. New:
+      src/cli/tests/mission-integrity.test.ts; eight changed test files.
+      .gitagent/planner/RULES.md and its template: three sentences. ADR-0023
+      (which signature counts) and ADR-0064, docs/CHANGELOG.md and seven pages
+      of docs; ARCH_BASELINE.json. Changed behaviour: CI refuses the cases
+      above; ci verify-missions prints the reason. Not changed: commands, flags,
+      error codes, exit codes, report schemas, goldens."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. One verify engine and one record stay; the
+      git wrappers of packages/missions become one.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plan adapter changes; the overlap is by wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 5a0d1581bc90a449bfdd6e9305624367277e4e4b4b7833b07dd78bd579c28392
+declared_paths:
+  - .gitagent/missions/MSN-0502.mission-integrity.yaml
+  - .gitagent/out-of-scope/ADR-0023-planner-stamp-signing.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/planner/RULES.md
+  - .gitagent/runs/MSN-0502.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/concepts/enforcement-boundary.md
+  - docs/concepts/missions.md
+  - docs/concepts/operation-admission-coverage.md
+  - docs/concepts/scope.md
+  - docs/concepts/verify.md
+  - docs/guides/ci.md
+  - docs/guides/upgrade-5.md
+  - packages/core/src/dependency-update.ts
+  - packages/core/tests/dependency-update.test.ts
+  - packages/git/src/msn-commits.ts
+  - packages/missions/src/break-glass.ts
+  - packages/missions/src/ci-checks.ts
+  - packages/missions/src/draft-token.ts
+  - packages/missions/src/git-io.ts
+  - packages/missions/src/git/git-hooks.ts
+  - packages/missions/src/git/git-proof.ts
+  - packages/missions/src/mission-changed.ts
+  - packages/missions/src/mission-verify/contract.ts
+  - packages/missions/src/mission-verify/engine.ts
+  - packages/missions/src/mission-verify/interrogation.ts
+  - packages/missions/src/mission-verify/io.ts
+  - packages/missions/src/mission-verify/phase-steps.ts
+  - packages/missions/src/mission-verify/run-record.ts
+  - packages/missions/src/mission/parser.ts
+  - packages/missions/src/npm-ci/plan.ts
+  - packages/missions/src/perimeter.ts
+  - packages/missions/src/planner-signature.ts
+  - packages/missions/src/scope-law.ts
+  - packages/missions/src/trace-evidence.ts
+  - packages/missions/src/trusted-automation.ts
+  - src/cli/commands/ci.ts
+  - src/cli/commands/perimeter.ts
+  - src/cli/tests/fail-closed-follow-ups.test.ts
+  - src/cli/tests/git-output-fail-closed.test.ts
+  - src/cli/tests/law-files-dual-read.test.ts
+  - src/cli/tests/mission-changed.test.ts
+  - src/cli/tests/mission-integrity.test.ts
+  - src/cli/tests/perimeter.test.ts
+  - src/cli/tests/trace-evidence.test.ts
+  - src/cli/tests/trusted-automation.test.ts
+  - templates/.gitagent/planner/RULES.md
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0502.mission-integrity.yaml
+    - .gitagent/out-of-scope/ADR-0023-planner-stamp-signing.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/planner/RULES.md
+    - .gitagent/runs/MSN-0502.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/concepts/enforcement-boundary.md
+    - docs/concepts/missions.md
+    - docs/concepts/operation-admission-coverage.md
+    - docs/concepts/scope.md
+    - docs/concepts/verify.md
+    - docs/guides/ci.md
+    - docs/guides/upgrade-5.md
+    - packages/core/src/dependency-update.ts
+    - packages/core/tests/dependency-update.test.ts
+    - packages/git/src/msn-commits.ts
+    - packages/missions/src/break-glass.ts
+    - packages/missions/src/ci-checks.ts
+    - packages/missions/src/draft-token.ts
+    - packages/missions/src/git-io.ts
+    - packages/missions/src/git/git-hooks.ts
+    - packages/missions/src/git/git-proof.ts
+    - packages/missions/src/mission-changed.ts
+    - packages/missions/src/mission-verify/contract.ts
+    - packages/missions/src/mission-verify/engine.ts
+    - packages/missions/src/mission-verify/interrogation.ts
+    - packages/missions/src/mission-verify/io.ts
+    - packages/missions/src/mission-verify/phase-steps.ts
+    - packages/missions/src/mission-verify/run-record.ts
+    - packages/missions/src/mission/parser.ts
+    - packages/missions/src/npm-ci/plan.ts
+    - packages/missions/src/perimeter.ts
+    - packages/missions/src/planner-signature.ts
+    - packages/missions/src/scope-law.ts
+    - packages/missions/src/trace-evidence.ts
+    - packages/missions/src/trusted-automation.ts
+    - src/cli/commands/ci.ts
+    - src/cli/commands/perimeter.ts
+    - src/cli/tests/fail-closed-follow-ups.test.ts
+    - src/cli/tests/git-output-fail-closed.test.ts
+    - src/cli/tests/law-files-dual-read.test.ts
+    - src/cli/tests/mission-changed.test.ts
+    - src/cli/tests/mission-integrity.test.ts
+    - src/cli/tests/perimeter.test.ts
+    - src/cli/tests/trace-evidence.test.ts
+    - src/cli/tests/trusted-automation.test.ts
+    - templates/.gitagent/planner/RULES.md
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 8f3fcfdbb73a9aa78b1a469455f77c4c16c1d49ccebf5e90bbf5478d5063638d
