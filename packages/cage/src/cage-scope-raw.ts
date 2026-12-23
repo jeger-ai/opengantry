@@ -94,12 +94,7 @@ function captureFile(fd: number, stateDir: string, persist: boolean, chunk: Buff
   }
 }
 
-function readEntry(
-  file: string,
-  stateDir: string,
-  persist: boolean,
-  chunk: Buffer,
-): Omit<CageScopeFile, "rel"> | null {
+function readEntry(file: string, stateDir: string, persist: boolean, chunk: Buffer): Omit<CageScopeFile, "rel"> | null {
   const listed = fs.lstatSync(file);
   if (listed.isSymbolicLink()) {
     const bytes = fs.readlinkSync(file, { encoding: "buffer" });
@@ -121,12 +116,7 @@ function readEntry(
   }
 }
 
-export function captureRawScopeTree(
-  root: string,
-  stateDir: string,
-  paths: Iterable<string>,
-  persist: boolean,
-): CageScopeTree {
+export function captureRawScopeTree(root: string, stateDir: string, paths: Iterable<string>, persist: boolean): CageScopeTree {
   if (process.platform !== "linux") throw new Error("cage: trusted Git scope requires Linux");
   const files: CageScopeFile[] = [];
   const chunk = Buffer.allocUnsafe(CHUNK_BYTES);

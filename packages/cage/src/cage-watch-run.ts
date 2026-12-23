@@ -3,7 +3,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import { ProcService, type FsError, type FsService, type GitService } from "#git/services.js";
 import { hostCageLock } from "./cage-host-git.js";
-import { recoverCageJournalEffect, resolveCageJournalDirEffect, writeCageJournalEffect, type CageJournal, type CageRecovery } from "./cage-journal.js";
+import { journalLeft, recoverCageJournalEffect, resolveCageJournalDirEffect, writeCageJournalEffect, type CageJournal, type CageRecovery } from "./cage-journal.js";
 import { cageScopeReport, cageStartSuffix } from "./cage-report.js";
 import { buildCagePlanEffect, type CagePlan } from "./cage-rules.js";
 import { assertCageScopeGitRoot, cageScopeIndex, type CageScopeIo } from "./cage-scope.js";
@@ -204,7 +204,7 @@ function watchWithPlan(opts: CageWatchRunOptions, input: CageWatchInput, w: Watc
     const fibers = yield* FiberSet.make();
     const run = yield* FiberSet.runtime(fibers)<CageScopeIo>();
     const lock = yield* Semaphore.make(1);
-    const step = (effect: Effect.Effect<void, Refusal | FsError, CageScopeIo>) => Effect.uninterruptible(lock.withPermits(1)(logWatchError(log, effect)));
+    const step = (effect: Effect.Effect<void, Refusal | FsError, CageScopeIo>) => Effect.uninterruptible(lock.withPermits(1)(logWatchError(log, effect, say)));
     const engine = new CageDecisionEngine({
       plan,
       baseline,
@@ -238,7 +238,7 @@ function watchWithPlan(opts: CageWatchRunOptions, input: CageWatchInput, w: Watc
       Effect.onInterrupt(() => Effect.ignore(finish)),
     );
     // If the final restore fails, the journal stays on disk on purpose: the next cage or watch run recovers from it.
-    const summary = yield* finish;
+    const summary = yield* Effect.onError(finish, () => Effect.sync(() => journalLeft(journal.dir, journal.startedAt)));
     return watchReport(w, log, timeoutS, summary, trapped);
   });
 }

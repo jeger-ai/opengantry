@@ -218,6 +218,8 @@ export function captureCageScopeTree(root: string, indexFile: string, opts: { pe
   const trusted = trustedCageGit(root);
   if (trusted) return captureTrusted(trusted, indexFile, opts);
   return Effect.gen(function* () {
+    // The index is this session's own: a lock in it is left by a git that died, and would stop every later check.
+    yield* (yield* FsService).remove(`${indexFile}.lock`);
     // A nested repository without a commit (`git init` in a new folder) cannot be added and must not stop the check;
     // anything else git could not add would hide a change, so it still fails.
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure stands unless the leftovers are only such folders
@@ -247,7 +249,8 @@ export function cageScopeOmitted(root: string, indexFile: string): ScopeStep<str
       const out = trusted ? yield* trustedScopeGit(trusted, indexFile, ["ls-files", "-z", ...args]) : (yield* git(root, ["ls-files", "-z", ...args], { indexFile })).toString("utf8");
       return out.split("\0").filter(Boolean);
     };
-    const ignored = yield* list("--others", "--ignored", "--exclude-standard", "--directory");
+    // git lists an ignored folder alone, but one that only happens to hold ignored files with those files: it is not ignored.
+    const ignored = (yield* list("--others", "--ignored", "--exclude-standard", "--directory")).sort().filter((p, i, all) => !(p.endsWith("/") && all[i + 1]?.startsWith(p)));
     const loose = (yield* list("--others", "--exclude-standard")).filter((l) => l.endsWith("/"));
     const linked = (yield* list("--stage")).filter((l) => l.startsWith("160000 ")).map((l) => l.slice(l.indexOf("\t") + 1));
     return [...ignored, ...loose, ...linked].map((p) => path.resolve(root, p));

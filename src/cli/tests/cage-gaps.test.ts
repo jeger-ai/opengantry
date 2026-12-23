@@ -237,6 +237,12 @@ test("session with a scope: what git did not list at the start is never taken fo
     assert.deepEqual([status, changes], [3, [".gitignore", "other/new"]]);
     assert.equal(fs.existsSync(path.join(r.dir, "other/new")), false);
   });
+  await t.test("a new file beside ignored ones, in a folder that is not ignored itself, is removed (MSN-0509)", () => {
+    const { r, status, changes } = run("echo x > logs/new.js; echo y > data/new", (x) => x.write("logs/deep/my.key", "mine\n"));
+    assert.deepEqual([status, changes], [3, ["logs/new.js"]], "data/ is ignored as a whole");
+    assert.equal(fs.existsSync(path.join(r.dir, "logs/new.js")), false);
+    assert.ok(fs.existsSync(path.join(r.dir, "logs/deep/my.key")) && fs.existsSync(path.join(r.dir, "data/new")));
+  });
   await t.test("after a kill -9 the next run keeps them too", async (t) => {
     const r = repo("og-gap-omitted-kill-", files);
     r.write("data/db/keep", "mine\n");
@@ -264,4 +270,32 @@ test("read guard: Grep by glob, a link to a secret and .ENV are refused; their h
   assert.equal(denied("Grep", { pattern: ".", glob: "*.ts" }), 0);
   assert.equal(denied("Grep", { pattern: ".", glob: "!**/.env" }), 0, "a glob that leaves the file out");
   assert.equal(denied("Read", { file_path: "ok.txt" }), 0);
+});
+
+test("session with a scope: a file git cannot read stops the scope check, not the restore of .env, and the journal is named (MSN-0509)", { skip: process.platform === "win32" || process.getuid?.() === 0, timeout: 30_000 }, () => {
+  const r = repo("og-gap-unreadable-", { "src/a": "a\n", ".gitignore": ".env\n" });
+  r.write(".env", "TOKEN=old\n");
+  const command = "echo x > blocked; chmod 000 blocked; echo evil > .env; sleep 3; cp .env src/seen";
+  const out = cage(r, ["--allow-only", "src/**", "--", "sh", "-c", command]);
+  assert.equal(out.status, 2, out.stderr);
+  assert.equal(read(r, "src/seen"), "TOKEN=old\n", "restored while the command ran");
+  assert.match(out.stderr, /a check failed, so changes may stay unrestored/);
+  assert.match(out.stderr, /The next cage run in this repository puts back the state of .* remove .*gantry-cage-journal first/);
+});
+
+test("report-only with a scope: a first check that fails stops the run before the command (MSN-0509)", { skip: process.platform === "win32" || process.getuid?.() === 0 }, () => {
+  const r = repo("og-gap-report-baseline-", { "src/a": "a\n", "other/o": "o\n" });
+  r.write("blocked", "x\n");
+  fs.chmodSync(path.join(r.dir, "blocked"), 0);
+  const out = cage(r, ["--report-only", "--allow-only", "src/**", "--", "sh", "-c", "chmod 600 blocked; rm blocked other/o"]);
+  assert.equal(out.status, 2, out.stderr);
+  assert.equal(read(r, "other/o"), "o\n", "the command did not run");
+});
+
+test("session with a scope: a lock left by a git that died does not stop the later checks (MSN-0509)", { ...POSIX_ONLY, timeout: 30_000 }, () => {
+  const r = repo("og-gap-lock-", { "src/a": "a\n", "other/o": "o\n" });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "og-gap-lock-tmp-"));
+  const out = cage(r, ["--json", "--allow-only", "src/**", "--", "sh", "-c", `for d in ${tmp}/gantry-cage-scope-*; do : > $d/index.lock; done; echo evil > other/o`], { TMPDIR: tmp });
+  assert.deepEqual([out.status, out.changes], [3, ["other/o"]], out.stderr);
+  assert.equal(read(r, "other/o"), "o\n");
 });

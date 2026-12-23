@@ -1,3 +1,4 @@
+import { errorMessage } from "#core/user-error.js";
 import { Cause, Effect, Fiber, type Scope } from "effect";
 import crypto from "node:crypto";
 import os from "node:os";
@@ -48,13 +49,18 @@ export function openCageSessionLogEffect(dir = os.tmpdir()): Effect.Effect<CageS
   });
 }
 
-/** A step that failed or died is logged as `watch_error` and the watch goes on, as the try/catch around each tick did. */
-export function logWatchError(log: CageSessionLog, step: CageDecisionStep<void>): Effect.Effect<void, never, CageScopeIo> {
+const warned = new WeakSet<CageSessionLog>();
+const warnOnStderr = (line: string): void => void process.stderr.write(`\r\n${line}\r\n`);
+
+/** A step that failed or died is logged as `watch_error`, the first one also said, and the watch goes on. */
+export function logWatchError(log: CageSessionLog, step: CageDecisionStep<void>, say = warnOnStderr): Effect.Effect<void, never, CageScopeIo> {
   // eslint-disable-next-line no-restricted-syntax -- refusal-ok: one failed tick or answer is logged and the watch goes on, as the catch was
   return Effect.catchCause(step, (cause) => {
     const err = Cause.squash(cause);
+    if (!warned.has(log)) say(`cage: a check failed, so changes may stay unrestored until one works: ${errorMessage(err)} (later failures only in ${log.path})`);
+    warned.add(log);
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a log that cannot take the error line leaves nothing else to tell
-    return Effect.ignore(log.append({ event: "watch_error", message: err instanceof Error ? err.message : String(err) }));
+    return Effect.ignore(log.append({ event: "watch_error", message: errorMessage(err) }));
   });
 }
 
@@ -147,6 +153,7 @@ function tick(input: CageWatchInput, state: WatchState, bell: () => void): CageD
       yield* noteEvent(input.log, bell, { event: "halt", path: state.halt.path, rule: state.halt.rule, live_restores: state.halt.liveRestores });
       input.onHalt?.(state.halt);
     }
+    yield* current.scopeFailure;
   });
 }
 

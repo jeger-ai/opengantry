@@ -8,7 +8,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import type { GitService } from "#git/services.js";
 import { GANTRY_STATE_HOME_REL, SECRET_ANYWHERE_PATTERNS, SECRET_HOME_PATTERNS } from "#core/secret-paths.js";
-import { CAGE_JOURNAL_DIR } from "./cage-journal.js";
+import { CAGE_JOURNAL_DIR, CAGE_KEPT_DIR } from "./cage-journal.js";
 import { CAGE_CONFIG_FILE, normalizeCageRelPath, type CageProtectEntry } from "./cage-config.js";
 import { CAGE_SCAN_SKIP_DIRS, buildCagePlanEffect, classifyCagePath, type CagePlan, type CagePlanIo } from "./cage-rules.js";
 
@@ -259,7 +259,7 @@ function linkedGitDirJournal(givenRoot: string): Effect.Effect<[string, string][
     const gitDir = physicalPath(r.stdout.trim());
     const rel = path.relative(physicalPath(givenRoot), gitDir);
     if (rel === ".git") return [];
-    return [ADMISSION_GIT_REL, CAGE_JOURNAL_DIR].map((dir) => path.join(gitDir, dir).split(path.sep).join("/")).map((abs) => [`/${abs}`, abs]);
+    return [ADMISSION_GIT_REL, CAGE_JOURNAL_DIR, CAGE_KEPT_DIR].map((dir) => path.join(gitDir, dir).split(path.sep).join("/")).map((abs) => [`/${abs}`, abs]);
   });
 }
 

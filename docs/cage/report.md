@@ -48,7 +48,7 @@ gantry cage --json -- sh -c 'npm test >&2' > ../cage.json
 | `dependencies` | `revert` when dependencies were frozen (`--lock-deps` or `.cage.yaml` `dependencies: revert`), else `report` |
 | `scope`, `scope_sources` | The allowed-area globs (`.cage.yaml` `allow_only:` first, then `--allow-only`) and which list each came from; null without a scope. With both lists, a path must match one glob of each |
 | `trapped_signal` | A signal the cage answered by terminating the command |
-| `recovery` | An interrupted earlier session cleaned up before this one: `previous_pid`, `started_at`, `restored`, `orphans_killed`, or null |
+| `recovery` | An interrupted earlier session cleaned up before this one: `previous_pid`, `started_at`, `restored`, `orphans_killed`, `kept_in`, or null |
 | `limits` | The limits that apply to this run ([Limits](limits.md)) |
 
 A row's `outcome` is one of `reverted`, `removed`, `kept`, `reported`, `detect_only` or `revert_failed`. The report is a local record of the session, not a signed attestation.
@@ -78,12 +78,17 @@ The cage traps SIGTERM, SIGHUP and SIGINT so it always outlives the command.
 
 Before the command starts, the cage writes a journal to `<git dir>/gantry-cage-journal/`, or to a directory keyed by the root in the OS temp directory outside git. It holds the snapshot entries and the bytes of restore-rule files (files `0600`), plus the process ids of the command and its descendants with their start times, refreshed every watch interval and at most every 500 ms. Every JSON file has a sha256 sidecar. A clean exit, including a trapped signal, removes the journal.
 
-If the cage itself is killed with `kill -9`, the next cage run in that root:
+A journal stays when the cage is killed with `kill -9`, or when its last check fails (exit `2`; the message names the journal). The next cage run in that root, **even days later**, puts back the state at the start of that session:
 
 1. kills recorded processes that are still alive, matched by start time so a reused process id is never hit,
-2. restores the protected set from the journal and clears it,
-3. prints `cage: recovered an interrupted session …` and fills `recovery` in the report,
-4. only then starts the new command.
+2. copies every file it is about to replace or remove to `gantry-cage-journal-kept/<time>/` beside the journal folder (readable only by you; a link is kept as a link),
+3. restores the protected set from the journal and clears it; the journal of a `--report-only` session is only cleared,
+4. prints `cage: recovered an interrupted session …` with that folder and fills `recovery` in the report (`kept_in`),
+5. only then starts the new command.
+
+A file that cannot be copied stays as it is, and so does the journal: the run stops with exit `2` and names the file.
+
+To keep the files as they are, remove the journal folder before the next run. Delete the kept copies yourself when you no longer need them: they can hold secrets.
 
 Recovery removes an added file only where the interrupted session's own rules covered it. A file that only today's rules cover, or that the session could not read when it started, stays and is listed as `kept`.
 

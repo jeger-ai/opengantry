@@ -115,6 +115,8 @@ const BUILTIN: Fragment = {
       "Read(**/.git-credentials/**)",
       "Read(**/.git/config)",
       "Read(**/.git/config/**)",
+      "Read(**/gantry-cage-journal-kept)",
+      "Read(**/gantry-cage-journal-kept/**)",
       "Read(**/id_dsa)",
       "Read(**/id_dsa/**)",
       "Read(**/id_ecdsa)",
@@ -158,7 +160,7 @@ const BUILTIN: Fragment = {
         "./azure-pipelines.yml",
         "~/.opengantry",
       ],
-      denyRead: ["./**/.env", "./**/.env.*", "./**/.git-credentials", "./**/id_dsa", "./**/id_ecdsa", "./**/id_ed25519", "./**/id_rsa", "./.git/opengantry", ...HOME],
+      denyRead: ["./**/.env", "./**/.env.*", "./**/.git-credentials", "./**/gantry-cage-journal-kept", "./**/id_dsa", "./**/id_ecdsa", "./**/id_ed25519", "./**/id_rsa", "./.git/opengantry", ...HOME],
     },
     credentials: { files: HOME.map((p) => ({ path: p, mode: "deny" })), envVars: HOST_TOKEN_ENV },
   },
@@ -437,6 +439,9 @@ test("cage policy: the admission journal dir under the git dir is denied, in a l
   const journalDir = `${fs.realpathSync(main)}/.git/worktrees/linked/opengantry`;
   for (const rule of [`Edit(/${journalDir})`, `Edit(/${journalDir}/**)`, `Read(/${journalDir})`, `Read(/${journalDir}/**)`]) assert.ok(f.permissions.deny.includes(rule), rule);
   assert.ok(f.sandbox.filesystem.denyWrite.includes(journalDir) && f.sandbox.filesystem.denyRead.includes(journalDir));
+  const kept = `${path.dirname(journalDir)}/gantry-cage-journal-kept`; // what recovery replaced (MSN-0509)
+  for (const rule of [`Edit(/${kept})`, `Read(/${kept})`, `Read(/${kept}/**)`]) assert.ok(f.permissions.deny.includes(rule), rule);
+  assert.ok(f.sandbox.filesystem.denyWrite.includes(kept) && f.sandbox.filesystem.denyRead.includes(kept));
   assert.equal(f.sandbox.credentials.files.some((c) => c.path === journalDir), false, "a journal is not a credential file");
   const plain = JSON.parse(await runTest(cageAgentPolicyEffect(main, "claude-code"), PlatformLive)) as Fragment;
   assert.equal(JSON.stringify(plain).includes("/worktrees/"), false, "a main checkout needs only ./.git/opengantry");

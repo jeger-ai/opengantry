@@ -1,0 +1,158 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0509]. Executor must not run until the [MSN-0509] legislation commit + pin.
+#
+# Legislated intent: the cage keeps the user's work (issue 400, second review before the 5.0.0 tag, mission 1 of 5):
+# recovery keeps copies of what it replaces, no restore through a link out of the repository, a scope sees new files
+# beside ignored ones, and one failed git command does not blind a scoped session.
+#
+# Owner request (2026-12-23). No trace rows: the evidence is .gitagent/runs/MSN-0509.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0509
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Conventions gains the MSN-0509 bullet.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The floor, additive rules and run-time
+      relaxation stay; recovery still rebuilds the frozen plan.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Paths are still judged by the one path law;
+      only what a restore may touch is narrower.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No new command, flag or record.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Reject applicability. Mission contracts do not change; the
+      match is by wording (scope).
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 38fc142c8ea69b6e069345e252e2d8f43f9eac9c2b9d89c6e6a5741be025620f
+declared_paths:
+  - .gitagent/missions/MSN-0509.cage-keeps-work.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0509.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/cage/limits.md
+  - docs/cage/report.md
+  - packages/cage/src/cage-journal.ts
+  - packages/cage/src/cage-report.ts
+  - packages/cage/src/cage-revert.ts
+  - packages/cage/src/cage-run.ts
+  - packages/cage/src/cage-scope-raw.ts
+  - packages/cage/src/cage-scope.ts
+  - packages/cage/src/cage-snapshot.ts
+  - packages/cage/src/cage-suggest.ts
+  - packages/cage/src/cage-watch-decisions.ts
+  - packages/cage/src/cage-watch-run.ts
+  - packages/cage/src/cage-watch.ts
+  - packages/core/src/secret-paths.ts
+  - src/cli/commands/cage.ts
+  - src/cli/tests/cage-gaps.test.ts
+  - src/cli/tests/cage-policy.test.ts
+  - src/cli/tests/cage-recovery.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/cage-policy.contract-standalone.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0509.cage-keeps-work.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0509.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/cage/limits.md
+    - docs/cage/report.md
+    - packages/cage/src/cage-journal.ts
+    - packages/cage/src/cage-report.ts
+    - packages/cage/src/cage-revert.ts
+    - packages/cage/src/cage-run.ts
+    - packages/cage/src/cage-scope-raw.ts
+    - packages/cage/src/cage-scope.ts
+    - packages/cage/src/cage-snapshot.ts
+    - packages/cage/src/cage-suggest.ts
+    - packages/cage/src/cage-watch-decisions.ts
+    - packages/cage/src/cage-watch-run.ts
+    - packages/cage/src/cage-watch.ts
+    - packages/core/src/secret-paths.ts
+    - src/cli/commands/cage.ts
+    - src/cli/tests/cage-gaps.test.ts
+    - src/cli/tests/cage-policy.test.ts
+    - src/cli/tests/cage-recovery.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/cage-policy.contract-standalone.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 4ae38087959715d6c3cb1ea4a10e35b3036c1c50c35e816cca50fce256928ad3

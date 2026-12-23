@@ -153,7 +153,7 @@ export class CageDecisionEngine {
 
   private currentChanges(): CageDecisionStep<CageChange[]> {
     return Effect.flatMap(takeCageSnapshotEffect(this.input.plan, { ...this.input.snapshotOptions, keepBytes: false }), (current) =>
-      diffCageSnapshotsEffect(this.input.baseline, current),
+      Effect.andThen(current.scopeFailure, diffCageSnapshotsEffect(this.input.baseline, current)),
     );
   }
 

@@ -68,6 +68,8 @@ export interface CageReport {
     started_at: string;
     restored: CageReportChange[];
     orphans_killed: number[];
+    /** Where the files it replaced or removed are kept; null when there were none (MSN-0509). */
+    kept_in: string | null;
   } | null;
   root: string;
   revert_mode: "revert" | "report_only";
@@ -195,7 +197,7 @@ export function buildCageReport(input: CageReportInput): CageReport {
     trapped_signal: input.trappedSignal,
     runtime_error: input.runtimeError,
     recovery: r
-      ? { previous_pid: r.previousPid, started_at: r.startedAt, restored: r.restored.map(toReportChange), orphans_killed: [...r.orphansKilled] }
+      ? { previous_pid: r.previousPid, started_at: r.startedAt, restored: r.restored.map(toReportChange), orphans_killed: [...r.orphansKilled], kept_in: r.keptIn }
       : null,
     root: input.root,
     revert_mode: input.reportOnly ? "report_only" : "revert",
@@ -261,6 +263,7 @@ export function formatCageReport(report: CageReport): string[] {
       `cage: recovered an interrupted session (pid ${String(r.previous_pid)}, started ${r.started_at}): restored ${String(r.restored.length)} protected path(s), killed ${String(r.orphans_killed.length)} orphan process(es)`,
     );
     for (const c of r.restored) lines.push(changeLine(c));
+    if (r.kept_in) lines.push(`  what it replaced is kept in ${r.kept_in}`);
   }
   if (report.runtime_error) lines.push(`cage: command did not run: ${report.runtime_error}`);
   if (n === 0) {

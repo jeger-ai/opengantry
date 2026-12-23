@@ -2304,3 +2304,9 @@ MSN-0506 at 47d4cfe2. The slim packages shipped without the MIT and ISC notices 
 ## MSN-0508 — First steps (issue #400, review before 5.0.0, 9 of 9)
 
 MSN-0508 at cbf98fac. No documented way to a first mission ended in a passing verify, in 4.x either: legislate stopped at a question without showing the answer's form, wrote a trace row that contradicted RULES §3, the committed run record counted as drift, the mission pin made the tree dirty, the tutorial ended unfinished and init named files it did not write. All corrected; the guide's commands run in a new repository in src/cli/tests/docs-commands.test.ts, the tutorial's in init-tutorial.test.ts, and the upgrade test records the upgrade and passes ci verify-missions.
+
+## MSN-0509 — The cage keeps the user's work (issue #400, second review before 5.0.0, 1 of 5)
+
+MSN-0509 at f73c03f5. The run after an interrupted session put the old state back over later work without a copy; a session whose last check failed left that journal without a word; a restore went through a link into another project and deleted files there; the next run after a killed report-only session deleted the files it had seen as new (all in 4.x too); since MSN-0501 a scope took a folder that merely held ignored files for an ignored one; a lock left by a git that died stopped every later check of a scoped session. All corrected; six cases in cage-recovery.test.ts and cage-gaps.test.ts fail on the code before this change.
+
+MSN-0509 again at c4c9b599, after the review of #529: a file recovery cannot copy stays as it is; each copy is made right before its restore, a link as a link; a copies folder that is a link or not the user's own is refused; a deleted root outside git is restored; a failed first check stops a report-only run; cage policy denies the copies in a linked worktree. Six new or changed cases fail on the code before.
