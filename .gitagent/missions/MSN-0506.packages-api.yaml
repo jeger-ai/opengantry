@@ -1,0 +1,275 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0506]. Executor must not run until the [MSN-0506] legislation commit + pin.
+#
+# Legislated intent: the packages are complete and their public API is settled (issue 400, before the 5.0.0 tag, mission
+# 8 of 9): license notices, number limits in the schema files, a strict decoder for factory input, announced aliases
+# removed, services in the API snapshot, a tag check before publishing, and package descriptions people understand.
+#
+# Owner request (2026-12-23). No trace rows: the evidence is .gitagent/runs/MSN-0506.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0506
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 0acc75960a7e
+    kind: risk_escalation
+    question: "Triage escalated: Intent references path under path_risks: packages/.
+      Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: api-surface.5.0.txt,
+      ARCH_BASELINE.json, docs/CHANGELOG.md, docs/DEVELOPMENT.md,
+      docs/guides/upgrade-5.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0506.packages-api.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/planner/MISSION.schema.yaml, .gitagent/runs/MSN-0506.json,
+      .github/workflows/gxt-attest-ingest.yml,
+      .github/workflows/gxt-validate.yml, .github/workflows/npm-publish.yml,
+      package.json, packages/core/src/schemas/admission-schema.ts,
+      packages/core/src/schemas/mission-schema.ts,
+      packages/core/tests/json-schema-strings.test.ts,
+      packages/opengantry-cage/build.mjs, packages/opengantry-cage/README.md,
+      packages/opengantry-cage/tests/package-shape.test.mjs,
+      packages/opengantry-verify/build.mjs,
+      packages/opengantry-verify/package.json,
+      packages/opengantry-verify/README.md,
+      packages/opengantry-verify/tests/verify-package.test.mjs,
+      packages/verify/src/contract.ts, packages/verify/src/diff.ts,
+      packages/verify/src/factory-input.ts,
+      packages/verify/src/factory-verify.ts, packages/verify/src/keyless.ts,
+      packages/verify/src/run.ts,
+      schemas/admission/admission-advisory.v1.schema.json,
+      schemas/admission/admission-policy.v1.schema.json,
+      scripts/api-surface-check.mjs, scripts/lib/bundle-notices.mjs,
+      scripts/npm-pack-check.sh, scripts/poll-npm-version.sh,
+      scripts/release-gate-publish.sh, src/cli/tests/api-surface.test.ts,
+      src/cli/tests/npm-publish-if-new.test.ts,
+      src/cli/tests/verify-standalone.test.ts, src/cli/verify-lib.ts,
+      templates/.gitagent/planner/MISSION.schema.yaml,
+      templates/.github/workflows/gxt-attest-ingest.yml,
+      templates/.github/workflows/gxt-validate.yml,
+      test/conformance/CHANGES-5.0.md. Changed:
+      packages/core/src/schemas/mission-schema.ts and admission-schema.ts
+      (finite numbers) with the generated files under
+      templates/.gitagent/planner, .gitagent/planner and schemas/admission;
+      packages/verify/src/factory-input.ts, factory-verify.ts, run.ts and
+      src/cli/verify-lib.ts (decodeVerifyInput), packages/verify/src/contract.ts
+      (two deprecated aliases go); packages/opengantry-cage and
+      packages/opengantry-verify (build, notices, tests, README, description),
+      new scripts/lib/bundle-notices.mjs; package.json (description, keywords,
+      no .tsbuildinfo), scripts/npm-pack-check.sh; scripts/api-surface-check.mjs
+      and api-surface.5.0.txt (service methods);
+      .github/workflows/npm-publish.yml (the tag names all three versions),
+      gxt-attest-ingest.yml and gxt-validate.yml with their templates (names
+      from a pull request through env). Removed: scripts/release-gate-publish.sh
+      and scripts/poll-npm-version.sh, which nothing uses. ADR-0064,
+      docs/CHANGELOG.md, docs/DEVELOPMENT.md, docs/guides/upgrade-5.md,
+      test/conformance/CHANGES-5.0.md; ARCH_BASELINE.json. Changed behaviour: a
+      mission with an infinite max_age_days is refused; the library loses
+      COMMITLY_GATE_SCHEMA and gains decodeVerifyInput. Not changed: commands,
+      flags, error codes, exit codes, goldens. Owner decisions (2026-12-23,
+      approved in chat): (1) eighth of nine missions after the review before the
+      tag v5.0.0; (2) VerifyInput stays mutable as in 4.x, decodeVerifyInput is
+      the strict decoder; (3) COMMITLY_GATE_SCHEMA, parseCommitlyGate and the
+      format commitly_gate go, as 4.0.3 announced; (4) new npm description and
+      keywords of the main package; (5) scripts/release-gate-publish.sh and
+      scripts/poll-npm-version.sh are removed; (6) the publish workflow and the
+      two workflow templates change; (7) Dependabot #516 (hono) waits until
+      5.0.0 is out; (8) GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for
+      these nine missions; it is never exported; (9) pull requests may merge
+      without cage (macos-latest). ADR stamp (2026-12-23, approved in chat):
+      ADR-0064 accept and amend. No baseline raise. No trace rows: the evidence
+      is .gitagent/runs/MSN-0506.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 236f936659fd
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: api-surface.5.0.txt, ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/DEVELOPMENT.md, docs/guides/upgrade-5.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0506.packages-api.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/planner/MISSION.schema.yaml, .gitagent/runs/MSN-0506.json,
+      .github/workflows/gxt-attest-ingest.yml,
+      .github/workflows/gxt-validate.yml, .github/workflows/npm-publish.yml,
+      package.json, packages/core/src/schemas/admission-schema.ts,
+      packages/core/src/schemas/mission-schema.ts,
+      packages/core/tests/json-schema-strings.test.ts,
+      packages/opengantry-cage/build.mjs, packages/opengantry-cage/README.md,
+      packages/opengantry-cage/tests/package-shape.test.mjs,
+      packages/opengantry-verify/build.mjs,
+      packages/opengantry-verify/package.json,
+      packages/opengantry-verify/README.md,
+      packages/opengantry-verify/tests/verify-package.test.mjs,
+      packages/verify/src/contract.ts, packages/verify/src/diff.ts,
+      packages/verify/src/factory-input.ts,
+      packages/verify/src/factory-verify.ts, packages/verify/src/keyless.ts,
+      packages/verify/src/run.ts,
+      schemas/admission/admission-advisory.v1.schema.json,
+      schemas/admission/admission-policy.v1.schema.json,
+      scripts/api-surface-check.mjs, scripts/lib/bundle-notices.mjs,
+      scripts/npm-pack-check.sh, scripts/poll-npm-version.sh,
+      scripts/release-gate-publish.sh, src/cli/tests/api-surface.test.ts,
+      src/cli/tests/npm-publish-if-new.test.ts,
+      src/cli/tests/verify-standalone.test.ts, src/cli/verify-lib.ts,
+      templates/.gitagent/planner/MISSION.schema.yaml,
+      templates/.github/workflows/gxt-attest-ingest.yml,
+      templates/.github/workflows/gxt-validate.yml,
+      test/conformance/CHANGES-5.0.md. Changed:
+      packages/core/src/schemas/mission-schema.ts and admission-schema.ts
+      (finite numbers) with the generated files under
+      templates/.gitagent/planner, .gitagent/planner and schemas/admission;
+      packages/verify/src/factory-input.ts, factory-verify.ts, run.ts and
+      src/cli/verify-lib.ts (decodeVerifyInput), packages/verify/src/contract.ts
+      (two deprecated aliases go); packages/opengantry-cage and
+      packages/opengantry-verify (build, notices, tests, README, description),
+      new scripts/lib/bundle-notices.mjs; package.json (description, keywords,
+      no .tsbuildinfo), scripts/npm-pack-check.sh; scripts/api-surface-check.mjs
+      and api-surface.5.0.txt (service methods);
+      .github/workflows/npm-publish.yml (the tag names all three versions),
+      gxt-attest-ingest.yml and gxt-validate.yml with their templates (names
+      from a pull request through env). Removed: scripts/release-gate-publish.sh
+      and scripts/poll-npm-version.sh, which nothing uses. ADR-0064,
+      docs/CHANGELOG.md, docs/DEVELOPMENT.md, docs/guides/upgrade-5.md,
+      test/conformance/CHANGES-5.0.md; ARCH_BASELINE.json. Changed behaviour: a
+      mission with an infinite max_age_days is refused; the library loses
+      COMMITLY_GATE_SCHEMA and gains decodeVerifyInput. Not changed: commands,
+      flags, error codes, exit codes, goldens."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 21dce681da3e9f5eb31336ed0c762292c9b780ff01cf52d42370569244078933
+declared_paths:
+  - .gitagent/missions/MSN-0506.packages-api.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/planner/MISSION.schema.yaml
+  - .gitagent/runs/MSN-0506.json
+  - .github/workflows/gxt-attest-ingest.yml
+  - .github/workflows/gxt-validate.yml
+  - .github/workflows/npm-publish.yml
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - api-surface.5.0.txt
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - docs/guides/upgrade-5.md
+  - package.json
+  - packages/core/src/schemas/admission-schema.ts
+  - packages/core/src/schemas/mission-schema.ts
+  - packages/core/tests/json-schema-strings.test.ts
+  - packages/opengantry-cage/README.md
+  - packages/opengantry-cage/build.mjs
+  - packages/opengantry-cage/tests/package-shape.test.mjs
+  - packages/opengantry-verify/README.md
+  - packages/opengantry-verify/build.mjs
+  - packages/opengantry-verify/package.json
+  - packages/opengantry-verify/tests/verify-package.test.mjs
+  - packages/verify/src/contract.ts
+  - packages/verify/src/diff.ts
+  - packages/verify/src/factory-input.ts
+  - packages/verify/src/factory-verify.ts
+  - packages/verify/src/keyless.ts
+  - packages/verify/src/run.ts
+  - schemas/admission/admission-advisory.v1.schema.json
+  - schemas/admission/admission-policy.v1.schema.json
+  - scripts/api-surface-check.mjs
+  - scripts/lib/bundle-notices.mjs
+  - scripts/npm-pack-check.sh
+  - scripts/poll-npm-version.sh
+  - scripts/release-gate-publish.sh
+  - src/cli/tests/api-surface.test.ts
+  - src/cli/tests/npm-publish-if-new.test.ts
+  - src/cli/tests/verify-standalone.test.ts
+  - src/cli/verify-lib.ts
+  - templates/.gitagent/planner/MISSION.schema.yaml
+  - templates/.github/workflows/gxt-attest-ingest.yml
+  - templates/.github/workflows/gxt-validate.yml
+  - test/conformance/CHANGES-5.0.md
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0506.packages-api.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/planner/MISSION.schema.yaml
+    - .gitagent/runs/MSN-0506.json
+    - .github/workflows/gxt-attest-ingest.yml
+    - .github/workflows/gxt-validate.yml
+    - .github/workflows/npm-publish.yml
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - api-surface.5.0.txt
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - docs/guides/upgrade-5.md
+    - package.json
+    - packages/core/src/schemas/admission-schema.ts
+    - packages/core/src/schemas/mission-schema.ts
+    - packages/core/tests/json-schema-strings.test.ts
+    - packages/opengantry-cage/README.md
+    - packages/opengantry-cage/build.mjs
+    - packages/opengantry-cage/tests/package-shape.test.mjs
+    - packages/opengantry-verify/README.md
+    - packages/opengantry-verify/build.mjs
+    - packages/opengantry-verify/package.json
+    - packages/opengantry-verify/tests/verify-package.test.mjs
+    - packages/verify/src/contract.ts
+    - packages/verify/src/diff.ts
+    - packages/verify/src/factory-input.ts
+    - packages/verify/src/factory-verify.ts
+    - packages/verify/src/keyless.ts
+    - packages/verify/src/run.ts
+    - schemas/admission/admission-advisory.v1.schema.json
+    - schemas/admission/admission-policy.v1.schema.json
+    - scripts/api-surface-check.mjs
+    - scripts/lib/bundle-notices.mjs
+    - scripts/npm-pack-check.sh
+    - scripts/poll-npm-version.sh
+    - scripts/release-gate-publish.sh
+    - src/cli/tests/api-surface.test.ts
+    - src/cli/tests/npm-publish-if-new.test.ts
+    - src/cli/tests/verify-standalone.test.ts
+    - src/cli/verify-lib.ts
+    - templates/.gitagent/planner/MISSION.schema.yaml
+    - templates/.github/workflows/gxt-attest-ingest.yml
+    - templates/.github/workflows/gxt-validate.yml
+    - test/conformance/CHANGES-5.0.md
+  forbidden_zones:
+    - .gitagent/foreman/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: c0e378926046343b80c02ca227ac8fe91075ccfeb1d8aeac1f0da5a47398a759
