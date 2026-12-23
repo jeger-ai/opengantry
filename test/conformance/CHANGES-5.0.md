@@ -51,6 +51,7 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `mission-pin.mission-pass` | MSN-0508 | exit 0, `.active-mission` untracked in the tree | exit 0, the tree is clean | MSN-0508: the ignore fragment lists the pin, so `verify --record` finds a clean tree |
 | `upgrade-plan.adopter-4.1.0` | MSN-0508 | exit 0, 11 planned writes | exit 0, 14 planned writes: `AGENT-SETUP.md` new, the Cursor rule and `EXECUTOR_LOG.template.md` updated | MSN-0508: the templates point only at files that exist |
 | `upgrade-plan-stage.adopter-4.1.0` | MSN-0508 | exit 0, 11 staged files | exit 0, 14 staged files, the same three | as above |
+| `cage-policy.contract-standalone` | MSN-0509 | exit 0, the secret list ends with the SSH keys | exit 0, `permissions.deny` and `sandbox.filesystem.denyRead` also name `**/gantry-cage-journal-kept` | MSN-0509: recovery keeps copies of what it replaced, `.env` files among them |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

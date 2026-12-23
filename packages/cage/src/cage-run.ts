@@ -11,6 +11,7 @@ import {
   writeCageJournalEffect,
   type CageJournal,
   type CageRecovery,
+  journalLeft,
 } from "./cage-journal.js";
 import { buildCageReport, type CageReport } from "./cage-report.js";
 import { resolveCageChangesEffect, restoredGitignore, type CageResolvedChange } from "./cage-revert.js";
@@ -162,7 +163,8 @@ interface CageSessionResult {
  */
 function finalChanges(plan: CagePlan, before: CageSnapshot, snap: CageSnapshotOptions, reportOnly: boolean): Effect.Effect<CageResolvedChange[], Refusal | FsError, CageScopeIo> {
   const pass = Effect.flatMap(takeCageSnapshotEffect(plan, { ...snap, keepBytes: false }), (now) =>
-    Effect.flatMap(diffCageSnapshotsEffect(before, now), (changes) => resolveCageChangesEffect(changes, { reportOnly })),
+    // Without the scope the rules still hold: they are restored before the failure ends the run.
+    Effect.tap(Effect.flatMap(diffCageSnapshotsEffect(before, now), (changes) => resolveCageChangesEffect(changes, { reportOnly })), () => now.scopeFailure),
   );
   return Effect.gen(function* () {
     const first = yield* pass;
@@ -179,7 +181,7 @@ function resolveContestLimit(opts: CageRunOptions, plan: CagePlan): number {
 
 function defaultRecoveryNotice(r: CageRecovery): void {
   process.stderr.write(
-    `cage: recovered an interrupted session (pid ${String(r.previousPid)}, started ${r.startedAt}): restored ${String(r.restored.length)} protected path(s), killed ${String(r.orphansKilled.length)} orphan process(es)\n`,
+    `cage: recovered an interrupted session (pid ${String(r.previousPid)}, started ${r.startedAt}): restored ${String(r.restored.length)} protected path(s), killed ${String(r.orphansKilled.length)} orphan process(es)${r.keptIn ? `; what it replaced is kept in ${r.keptIn}` : ""}\n`,
   );
 }
 
@@ -270,7 +272,7 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
     const scopeIndex = plan.scope ? yield* cageScopeIndex(s.root) : undefined;
     const snap = { ...s.snap, scopeIndex };
     const before = yield* takeCageSnapshotEffect(plan, { ...snap, limits });
-    const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+    const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, reportOnly: s.reportOnly });
     // Everything the session had to restore is restored: the journal has served its purpose. A trusted host keeps it
     // when a required restore failed, for recovery.
     const settle = (live: CageWatchSummary | null) =>
@@ -292,7 +294,7 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an interrupted session restores as a trapped signal does; a failed restore keeps the journal for recovery
       Effect.onInterrupt(() => Effect.ignore(settle(null))),
     );
-    const changes = yield* settle(session.live);
+    const changes = yield* Effect.onError(settle(session.live), () => Effect.sync(() => journalLeft(journalDir, journal.startedAt)));
     const { proc, trappedSignal, live, log, guarded, contestLimit } = session;
 
     return buildCageReport({

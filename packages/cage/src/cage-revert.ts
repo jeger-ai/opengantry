@@ -43,8 +43,22 @@ export function restoreSymlinkEffect(abs: string, target: string): Effect.Effect
   );
 }
 
+/** Whether a link put in place of a folder leads the path out of the root: a restore there would hit another project's files. */
+function leavesRoot(change: CageChange): Effect.Effect<boolean, FsError, FsService> {
+  if (change.rel.startsWith("../")) return Effect.succeed(false); // the git folder of a linked worktree
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const root = yield* fsys.realPath(change.abs.slice(0, -change.rel.length));
+    let dir = path.dirname(change.abs);
+    while ((yield* fsys.stat(dir, { follow: true })) === null) dir = path.dirname(dir);
+    const real = yield* fsys.realPath(dir);
+    return real !== root && !real.startsWith(root + path.sep);
+  });
+}
+
 function revertChange(change: CageChange, pinned: string): Effect.Effect<CageOutcome, FsError, CageScopeIo> {
   return Effect.gen(function* () {
+    if (yield* leavesRoot(change)) return yield* Effect.fail(new FsFailed({ path: change.rel, message: "ELOOP: a link leads out of the repository" }));
     if (change.kind === "added") {
       yield* (yield* FsService).remove(pinned);
       return "removed";
@@ -69,10 +83,7 @@ export function restoredGitignore(c: CageResolvedChange): boolean {
   return (c.outcome === "reverted" || c.outcome === "removed") && (c.rule === "git_control" || path.posix.basename(c.rel) === ".gitignore");
 }
 
-export function resolveCageChangesEffect(
-  changes: readonly CageChange[],
-  opts: { reportOnly: boolean },
-): Effect.Effect<CageResolvedChange[], never, CageScopeIo> {
+export function resolveCageChangesEffect(changes: readonly CageChange[], opts: { reportOnly: boolean }): Effect.Effect<CageResolvedChange[], never, CageScopeIo> {
   return Effect.forEach(changes, (change): Effect.Effect<CageResolvedChange, never, CageScopeIo> => {
     if (change.mode === "report") return Effect.succeed({ ...change, outcome: "kept", errorCode: null });
     if (opts.reportOnly) return Effect.succeed({ ...change, outcome: "reported", errorCode: null });

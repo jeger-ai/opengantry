@@ -209,7 +209,7 @@ export function runCageWatchCommand(options: CageWatchCliOptions): CommandEffect
         lockDeps: options.lockDeps,
         allowOnly: options.allowOnly,
         onRecovery: (r) =>
-          console.error(`cage watch: recovered an interrupted session (pid ${String(r.previousPid)}): restored ${String(r.restored.length)} protected path(s)`),
+          console.error(`cage watch: recovered an interrupted session (pid ${String(r.previousPid)}): restored ${String(r.restored.length)} protected path(s)${r.keptIn ? `; what it replaced is kept in ${r.keptIn}` : ""}`),
       }), CagePlatformLive);
       if (options.json) emitCliJson(report);
       else for (const line of formatCageWatchReport(report)) console.error(line);

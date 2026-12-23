@@ -39,9 +39,9 @@ const cage = (dest: string, args: string[], extra: NodeJS.ProcessEnv = {}) =>
   spawnSync(process.execPath, [CLI, "cage", "--no-watch", ...args], { cwd: dest, encoding: "utf8", env: gitChildEnv(extra) });
 
 /** A session cage killed with SIGKILL while its command runs; its journal is left behind. */
-async function killedSession(dest: string): Promise<string> {
+async function killedSession(dest: string, ...flags: string[]): Promise<string> {
   const dir = await runTest(resolveCageJournalDirEffect(dest), PlatformLive);
-  const child = spawn(process.execPath, [CLI, "cage", "--no-watch", "--", process.execPath, "-e", "require('fs').writeFileSync('started',''); setInterval(() => {}, 1000)"], { cwd: dest, env: gitChildEnv(), stdio: "ignore" });
+  const child = spawn(process.execPath, [CLI, "cage", "--no-watch", ...flags, "--", process.execPath, "-e", "require('fs').writeFileSync('started',''); setInterval(() => {}, 1000)"], { cwd: dest, env: gitChildEnv(), stdio: "ignore" });
   const gone = new Promise((resolve) => child.once("exit", resolve));
   for (let i = 0; i < 400 && !(fs.existsSync(path.join(dest, "started")) && read(dir, "pids.json").includes('"pid"')); i++) await new Promise((r) => setTimeout(r, 50));
   assert.ok(fs.existsSync(path.join(dest, "started")), "the session's command runs");
@@ -165,4 +165,55 @@ test("watch: a session log that cannot be written stops neither the restores, no
   assert.equal(summary.restored.size, 12, "every restored file is counted");
   assert.deepEqual(halts, [names[0]]);
   assert.ok(stderr.mock.calls.some((c) => String(c.arguments[0]).includes("cannot write the session log (ENOSPC")), "stderr says so");
+});
+
+/** The copies recovery made, as `rel: content`. */
+function keptCopies(dir: string): Record<string, string> {
+  const root = `${dir}-kept`;
+  if (!fs.existsSync(root)) return {};
+  const files = fs.readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => fs.statSync(path.join(root, f)).isFile());
+  return Object.fromEntries(files.map((f) => [f.split(path.sep).slice(1).join("/"), read(root, f)]));
+}
+
+test("recovery keeps a copy of everything it replaces or removes, and says where (MSN-0509)", POSIX_ONLY, async () => {
+  const dest = repo("og-recover-kept-", { ".gitignore": ".env\n", ".env": "K=1\n", ".github/workflows/ci.yml": "on: push\n", ".cage.yaml": "allow_only: ['**']\n" });
+  const dir = await killedSession(dest);
+  // Days later, the user's own work.
+  fs.writeFileSync(path.join(dest, ".env"), "K=rotated\n");
+  fs.writeFileSync(path.join(dest, ".github/workflows/new.yml"), "on: mine\n");
+  fs.writeFileSync(path.join(dest, ".cage.yaml"), "allow_only: ['src/**']\n");
+  const r = cage(dest, ["--json", "--", process.execPath, "-e", ""]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(read(dest, ".env"), "K=1\n", "the interrupted session is still undone");
+  assert.deepEqual(keptCopies(dir), { ".env": "K=rotated\n", ".github/workflows/new.yml": "on: mine\n", ".cage.yaml": "allow_only: ['src/**']\n" });
+  const { recovery } = JSON.parse(r.stdout) as { recovery: { kept_in: string } };
+  assert.ok(recovery.kept_in.startsWith(`${dir}-kept/`) && r.stderr.includes(recovery.kept_in), r.stderr);
+  assert.equal(fs.statSync(path.join(recovery.kept_in, ".env")).mode & 0o077, 0, "only its owner may read it");
+});
+
+test("recovery of a session that only reported restores nothing and clears the journal (MSN-0509)", POSIX_ONLY, async () => {
+  const dest = repo("og-recover-report-", { ".github/workflows/ci.yml": "on: push\n" });
+  const dir = await killedSession(dest, "--report-only");
+  fs.writeFileSync(path.join(dest, ".github/workflows/ci.yml"), "on: mine\n");
+  fs.writeFileSync(path.join(dest, ".github/workflows/new.yml"), "on: new\n");
+  const r = cage(dest, ["--", process.execPath, "-e", ""]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual([read(dest, ".github/workflows/ci.yml"), read(dest, ".github/workflows/new.yml")], ["on: mine\n", "on: new\n"]);
+  assert.equal(fs.existsSync(dir), false);
+});
+
+test("a restore never follows a link out of the repository; a link inside it is followed as before (MSN-0509)", POSIX_ONLY, () => {
+  const other = repo("og-link-other-", { ".github/workflows/ci.yml": "on: theirs\n", ".github/workflows/deploy.yml": "on: theirs\n" });
+  const dest = repo("og-link-", { ".github/workflows/ci.yml": "on: push\n" });
+  const swap = (to: string) => ["--", "sh", "-c", `rm -rf .github && ln -s '${to}' .github`];
+  const r = cage(dest, ["--json", ...swap(path.join(other, ".github"))]);
+  assert.equal(r.status, 3, r.stderr);
+  assert.deepEqual(fs.readdirSync(path.join(other, ".github/workflows")).sort(), ["ci.yml", "deploy.yml"]);
+  assert.equal(read(other, ".github/workflows/ci.yml"), "on: theirs\n");
+  const { changes } = JSON.parse(r.stdout) as { changes: { outcome: string; error_code: string | null }[] };
+  assert.ok(changes.length > 0 && changes.every((c) => c.outcome === "revert_failed" && c.error_code === "ELOOP"), r.stdout);
+
+  const inside = repo("og-link-in-", { ".github/workflows/ci.yml": "on: push\n", "elsewhere/workflows/ci.yml": "on: inside\n" });
+  assert.equal(cage(inside, swap("elsewhere")).status, 3);
+  assert.equal(read(inside, ".github/workflows/ci.yml"), "on: push\n");
 });

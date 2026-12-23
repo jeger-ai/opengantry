@@ -44,6 +44,8 @@ export interface CageSnapshot {
   omitted: string[];
   /** Protected files and folders that were there but could not be read: what shows up there later is not new. */
   unreadable: string[];
+  /** Fails when git could not list the scope: only the rule-held entries are in this snapshot (never in a baseline). */
+  scopeFailure: Effect.Effect<void, Refusal | FsError>;
 }
 
 export interface CageSnapshotOptions {
@@ -306,8 +308,11 @@ export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions
       if (ctx.caps.wantedBytes > ctx.opts.maxTotalBytes) return yield* Effect.fail(budgetError(ctx));
     }
     // Last, so rule-held paths keep their in-memory entry; the scope covers everything else git would track.
-    const scope = plan.scope ? yield* captureScope(plan, opts, ctx.entries) : null;
-    return { entries: ctx.entries, scopeTree: scope?.tree ?? null, omitted: scope?.omitted ?? [], unreadable: ctx.unreadable };
+    const step = plan.scope ? captureScope(plan, opts, ctx.entries) : Effect.succeed(null);
+    let scopeFailure: Effect.Effect<void, Refusal | FsError> = Effect.void;
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the baseline still fails; a later check restores what the rules hold and then fails with it
+    const scope = opts.keepBytes || opts.scopeBaselineTree ? yield* step : yield* Effect.catch(step, (e) => Effect.sync(() => ((scopeFailure = Effect.fail(e)), null)));
+    return { entries: ctx.entries, scopeTree: scope?.tree ?? null, omitted: scope?.omitted ?? [], unreadable: ctx.unreadable, scopeFailure };
   });
 }
 
@@ -343,7 +348,9 @@ function hydrate(e: CageEntry | null, side: "before" | "after"): Effect.Effect<C
 
 export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapshot): Effect.Effect<CageChange[], never, CageScopeIo> {
   return Effect.gen(function* () {
-    const keys = new Set([...before.entries.keys(), ...after.entries.keys()]);
+    // A check that could not list the scope says nothing about its files (scopeFailure).
+    const listed = before.scopeTree === null || after.scopeTree !== null;
+    const keys = new Set([...[...before.entries].filter(([, e]) => listed || !e.git).map(([abs]) => abs), ...after.entries.keys()]);
     const changes: CageChange[] = [];
     for (const abs of keys) {
       const b = before.entries.get(abs) ?? null;

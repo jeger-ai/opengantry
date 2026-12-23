@@ -32,6 +32,7 @@ Every form of the cage prints its limits in its report. Read them before you rel
 - With `--no-watch`, writes are detected only after the command exits, and background processes that outlive the command can still write after that check.
 - A background process that outlives the command can still write after the last check, also with the watch on.
 - A protected link is restored as a link. The file it points to is protected only if a rule names that file: with `.git/hooks/pre-commit` linked to `scripts/pre-commit`, protect `scripts/pre-commit` in `.cage.yaml`.
+- The cage restores nothing through a link that leads out of the repository. When a protected folder is replaced by such a link, or was one from the start, the change is reported as `revert_failed` (`ELOOP`), and you put it back.
 - The git folders of submodules (`.git/modules/`) are not protected, and a scope does not look into submodules or other nested repositories.
 - After `kill -9` on the cage, the tampered files and the agent's processes stay as they are until the next session in that repository cleans them up ([Session report](report.md#interrupted-sessions)).
 
@@ -44,6 +45,8 @@ Every form of the cage prints its limits in its report. Read them before you rel
 
 ## A scope guards one area, nothing more
 
+- While git cannot list the working tree, for example because of a file it may not read, only the rule-held files (`.env`, CI configs, git hooks) are restored. The cage says so once, and the session ends with exit `2`.
+- Files are restored as git checks them out: with `core.autocrlf` or a clean filter, line endings or filtered content can differ from what was on disk.
 - Gitignored files are outside its view. Changing the root `.gitignore` is itself an out-of-scope change and is restored, after which the file it hid is caught, but a file hidden through `.git/info/exclude` or a global excludes file is not.
 - Untracked files are hashed into the repository's object store for the baseline. They stay there, unreferenced, until `git gc` prunes them.
 - It is not a mission: nobody approved the area, imports are not checked, and nothing records evidence for a reviewer.
