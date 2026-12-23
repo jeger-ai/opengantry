@@ -24,17 +24,17 @@ export function dependencyFileKind(path: string): DependencyFileKind | null {
 }
 
 /** A version range or tag, or an `npm:` alias of one; a URL, git, file or owner/repo spec is none. */
-const REGISTRY_SPEC = /^(?:npm:(?:@[\w.-]+\/)?[\w.-]+@)?[\w.+*^~<>=| -]*$/;
-const aliasOf = (spec: string): string => /^npm:.*@/.exec(spec)?.[0] ?? "";
+const REGISTRY_SPEC = /^(?:npm:(?:@[\w.-]+\/)?[\w.-]+(?:@[\w.+*^~<>=| -]*)?|[\w.+*^~<>=| -]*)$/;
+const aliasOf = (spec: unknown): string => (typeof spec === "string" ? (/^npm:((?:@[^@/]+\/)?[^@]+)/.exec(spec)?.[1] ?? "") : "");
+/** The package an entry installs: its `name`, in the legacy tree its `npm:` version, else its own key. */
+const packageOf = (entry: Record<string, Json>, key: string): string => (typeof entry.name === "string" ? entry.name : aliasOf(entry.version) || key);
 
 function same(a: Json, b: Json): boolean {
   return canonicalJson(a) === canonicalJson(b);
 }
 
 function sameKeys(a: Record<string, Json>, b: Record<string, Json>): boolean {
-  const ka = Object.keys(a).sort();
-  const kb = Object.keys(b).sort();
-  return ka.length === kb.length && ka.every((k, i) => k === kb[i]);
+  return same(Object.keys(a).sort(), Object.keys(b).sort());
 }
 
 /** A dependency section (or a nested `overrides` object): the same names, string values may differ. */
@@ -82,16 +82,15 @@ function edgeProblem(where: string, before: Json, entry: Record<string, Json>): 
 
 function entryProblem(where: string, name: string, before: Json, entry: Json, registries: readonly string[]): string | null {
   if (!isObj(entry)) return `${where}: not an object`;
-  if (isObj(before) && before.name !== entry.name) return `${where}: is another package now`;
+  if (isObj(before) && packageOf(before, name) !== packageOf(entry, name)) return `${where}: is another package now`;
   if (entry.link === true) return `${where}: a new or changed link to a local package`;
   if (entry.inBundle === true && entry.resolved === undefined) return edgeProblem(where, before, entry); // npm installs the tarball an entry names, bundled or not
   const resolved = entry.resolved;
   if (typeof resolved !== "string") return `${where}: no resolved URL`;
   const url = URL.canParse(resolved) ? new URL(resolved).href : "";
-  if (!registries.some((r) => url.startsWith(r))) return `${where}: resolves outside the allowed registries (${resolved})`;
-  const pkg = typeof entry.name === "string" ? entry.name : name;
+  if (!registries.some((r) => URL.canParse(r) && url.startsWith(new URL(r).href))) return `${where}: resolves outside the allowed registries (${resolved})`;
   // npm's own layout is <registry>/<package>/-/<file>; a registry with another one names no package to compare.
-  if (url.includes("/-/") && !url.replaceAll(/%2f/gi, "/").replaceAll("%40", "@").includes(`/${pkg}/-/`)) return `${where}: resolves to another package (${resolved})`;
+  if (url.includes("/-/") && !url.replaceAll(/%2f/gi, "/").replaceAll("%40", "@").includes(`/${packageOf(entry, name)}/-/`)) return `${where}: resolves to another package (${resolved})`;
   if (typeof entry.integrity !== "string" || entry.integrity.length === 0) return `${where}: no integrity hash`;
   return edgeProblem(where, before, entry);
 }

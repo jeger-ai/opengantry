@@ -49,6 +49,9 @@ test("dependency update: no value may name another source or package, in package
     assert.match(manifestUpdateProblem(pkg({ a: "^1.0.0" }), pkg({ a: bad })) ?? "", /names a source or another package/, bad);
   }
   assert.equal(manifestUpdateProblem(pkg({ a: "npm:@s/b@1.0.0", c: "file:../c" }), pkg({ a: "npm:@s/b@1.1.0", c: "file:../c" })), null, "an alias keeps its package, and what was there stays");
+  assert.equal(manifestUpdateProblem(pkg({ a: "npm:@s/b" }), pkg({ a: "npm:@s/b@^4.2.3" })), null, "an alias without a version is the same package");
+  assert.equal(manifestUpdateProblem(pkg({ a: "npm:@s/b@1.0.0" }), pkg({ a: "npm:@s/b" })), null);
+  for (const [was, now] of [["npm:b", "npm:c@1.0.0"], ["npm:b", "npm:b-evil"], ["npm:@s/b", "npm:@t/b"], ["1.0.0", "npm:b"]] as const) assert.match(manifestUpdateProblem(pkg({ a: was }), pkg({ a: now })) ?? "", /another package/, `${was} to ${now}`);
 
   const root = { name: "app", version: "1.0.0", dependencies: { a: "^1.0.0" } };
   const base = lock({ "": root, "node_modules/a": reg("a", "1.0.0"), "node_modules/b": reg("b", "1.0.0"), "../lib": { version: "1.0.0", dependencies: { x: "file:../x" } } });
@@ -63,6 +66,16 @@ test("dependency update: no value may name another source or package, in package
   assert.equal(change("node_modules/a/node_modules/w-cjs", { ...reg("w", "1.0.0"), name: "w" }), null, "a new alias a package brings");
   assert.equal(change("node_modules/@s/p", { version: "1.0.0", resolved: "https://registry.npmjs.org/@s%2fp/-/p-1.0.0.tgz", integrity: "sha512-x" }), null);
   const mirror = ["https://npm.example.com/approved/"];
+  const inside = { version: "1.0.1", resolved: "https://npm.example.com/approved/b/-/b-1.0.1.tgz", integrity: "sha512-x" };
+  for (const written of ["https://npm.example.com:443/approved/", "https://NPM.example.com/approved/"]) assert.equal(lockfileUpdateProblem(base, lock({ ...(base.packages as Record<string, unknown>), "node_modules/b": inside }), [written]), null, written);
+  // lockfileVersion 2's legacy tree names an alias's package in its version.
+  const legacy = (pkgName: string, version: string, nested = {}) => ({ version: `npm:${pkgName}@${version}`, resolved: `https://registry.npmjs.org/${pkgName}/-/${pkgName}-${version}.tgz`, integrity: `sha512-${version}`, ...nested });
+  const v2 = (dependencies: Record<string, unknown>) => lock(base.packages as Record<string, unknown>, { lockfileVersion: 2, dependencies });
+  const old = v2({ w: legacy("wide", "4.2.2") });
+  assert.equal(lockfileUpdateProblem(old, v2({ w: legacy("wide", "4.2.3") }), NPM), null, "a changed alias");
+  assert.equal(lockfileUpdateProblem(old, v2({ w: legacy("wide", "4.2.3", { dependencies: { n: legacy("deep", "1.0.0") } }), x: legacy("new", "1.0.0") }), NPM), null, "a new and a nested alias");
+  assert.match(lockfileUpdateProblem(old, v2({ w: legacy("evil", "4.2.3") }), NPM) ?? "", /is another package now/);
+  assert.match(lockfileUpdateProblem(old, v2({ w: { ...legacy("wide", "4.2.3"), resolved: "https://registry.npmjs.org/evil/-/evil-1.0.0.tgz" } }), NPM) ?? "", /resolves to another package/);
   const escaped = { version: "1.0.1", resolved: "https://npm.example.com/approved/../other/b/-/b-1.0.1.tgz", integrity: "sha512-x" };
   assert.match(lockfileUpdateProblem(base, lock({ ...(base.packages as Record<string, unknown>), "node_modules/b": escaped }), mirror) ?? "", /outside the allowed registries/);
 });

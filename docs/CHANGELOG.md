@@ -88,7 +88,7 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - A bot cannot hide its line count behind `.gitattributes`, and a bundled npm package with its own download address is checked like any other.
 - **More ways around an approval are closed (ADR-0064, MSN-0510):** all of them were in 4.x too.
   - A dependency update by a bot may only change versions. In `package.json` and in a lockfile entry, a URL, a git address, a folder or another package in place of a version is refused, and so is an entry that resolves to another package or leaves the registry's path with `..`. **Check your repository if you let a bot merge without review.**
-  - After a squash or rebase merge, an old approval no longer covers a second pull request.
+  - After a squash or rebase merge, an old approval no longer covers a second pull request. This needs the mission file on the base branch exactly as it was approved: trace rows filled in later, or a comment, hide the reuse.
   - `ignore = all` in `.gitmodules` no longer hides a submodule from the mission checks, `verify.yaml` and `cage check`.
   - Deleting the recorded answers from a mission, or bringing back a mission the Planner withdrew, fails as a changed mission.
   - Without `PLANNER.signing.pub` on the base branch, a pull request that adds the first key may change no other protected file. Land the key first.
