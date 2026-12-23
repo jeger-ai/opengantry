@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0500",
+  "mission_path": ".gitagent/missions/MSN-0500.cage-data-loss.yaml",
+  "head": "a1550f105e35fa0a250eb1ddccda0b7af5b068ca",
+  "tree": "e116157bcd43927a5b3d42a31c85b62a99c458b4",
+  "law_sha256": "d9aee8a910964fd7e67c1157f2fbd096732692a8c91492a9141113c3c61a1bd9",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "npm run lint && npm run build && node --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import ./dist/cli/tests/test-tmpdir-setup.js --test \"dist/cli/tests/**/*.test.js\" && npm run test:packages && npm run test:cage && npm run test:verify && npm run pack:check && npm run test:conformance && node scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js arch check",
+      "exit": 0,
+      "duration_ms": 152870,
+      "output_sha256": "1b3a40327b7a4973d4adc2c2921aea32d7879c5a6d8205389216523f427680cc"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-12-23T10:22:20.743Z"
+}
