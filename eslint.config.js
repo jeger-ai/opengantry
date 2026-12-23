@@ -121,6 +121,8 @@ export default tseslint.config(
   {
     ignores: ["dist/**", "node_modules/**", "templates/**"],
   },
+  // A name dropped from F12 leaves its refusal-ok directives unused: an error, so the list cannot shrink unnoticed (MSN-0499).
+  { linterOptions: { reportUnusedDisableDirectives: "error" } },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {

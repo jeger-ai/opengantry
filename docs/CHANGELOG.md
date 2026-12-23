@@ -65,7 +65,7 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
 
 - **The workflow templates work (ADR-0064, MSN-0492):** they install `@jeger-ai/opengantry@^5`, which finds 5.0.0. No prerelease matched it.
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
-- **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 4,433 lines over 4.1.0, the limit the owner signed.
+- **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,559 lines over 4.1.0, the limit the owner signed.
 
 ### From v5.0.0-next.1 (the CLI on Effect, breaking changes, prerelease — v5.0.0-next.3)
 

@@ -36,7 +36,7 @@ gantry doctor
 
 ### Specimen routing (this repository only)
 
-**jeger-ai/opengantry** dogfoods through the **`gantry`** skill and TMVC `src/cli/` only. The specimen [`.gitagent/foreman/MANIFEST.yaml`](../.gitagent/foreman/MANIFEST.yaml) intentionally **diverges** from [`templates/.gitagent/foreman/MANIFEST.yaml`](../templates/.gitagent/foreman/MANIFEST.yaml): adopters still receive `ui`/`logic` skills and example app paths after `gantry init`, but this CLI-only repo does not list fictional `src/components/` or `src/lib/` roots.
+**jeger-ai/opengantry** dogfoods through the **`gantry`** skill (`src/cli/`, `packages/`, `scripts/`, `templates/`, `test/`) and the Tier-3 skill **`repo-law`** (`TARGET_ARCHITECTURE.yaml`, `eslint.config.js`, `.github/workflows/`). The specimen [`.gitagent/foreman/MANIFEST.yaml`](../.gitagent/foreman/MANIFEST.yaml) intentionally **diverges** from [`templates/.gitagent/foreman/MANIFEST.yaml`](../templates/.gitagent/foreman/MANIFEST.yaml): adopters still receive `ui`/`logic` skills and example app paths after `gantry init`, but this CLI-only repo does not list fictional `src/components/` or `src/lib/` roots.
 
 MSN-enforced paths for commits and PR guards come from **fixed substrate paths** plus **every `tmvc_roots` entry in MANIFEST** (see `manifestMsnEnforcedPrefixes` in `packages/missions/src/trusted-automation.ts`; `gantry ci msn-range` applies it).
 
@@ -218,7 +218,7 @@ External IDE skill packs are **edge-only** (local, gitignored). They must not be
 npm run validate
 ```
 
-Runs **`dev-validate-core.sh`** (build, `gantry ci upgrade-tmp`, tests, doctor, MCP dogfood, changed-code, `gantry ci msn-range` vs `origin/main`) then **`gantry ci verify-missions`** (full `gantry verify` on branch-changed missions). Mission gates SHOULD use `dev-validate-core.sh` only—not `npm run validate`—to avoid verify/gate recursion.
+Runs **`dev-validate-core.sh`** (build, `gantry ci upgrade-tmp`, tests, doctor, MCP dogfood, changed-code, `gantry ci msn-range` vs `origin/main`) then **`gantry ci verify-missions`** (full `gantry verify` on branch-changed missions). Mission gates SHOULD use `dev-validate-core.sh` only—not `npm run validate`—to avoid verify/gate recursion. A new step in either script also goes into `.github/workflows/gxt-validate.yml`; `ci-runs-validate.test.ts` fails otherwise.
 
 **Repo-only scripts:** OpenGantry specimen dev gates (`check-changed-code.sh`, `dev-validate-core.sh`, and related helpers) live under `scripts/` but are **not** in the init asset catalog. [`scripts/gen-asset-catalog.mjs`](../scripts/gen-asset-catalog.mjs) enforces this via `REPO_ONLY_SCRIPTS` in [`scripts/lib/asset-catalog-static.mjs`](../scripts/lib/asset-catalog-static.mjs) — the generator fails if any repo-only script leaks into `templates/integrations/asset-catalog.json`.
 

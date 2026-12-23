@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { archLaw, layerForFile } from "#core/law.js";
 import { getRepoRoot } from "./test-git.js";
 import { checkArchBoundariesForFiles, loadTargetArchitecture } from "#missions/arch/target-architecture.js";
 
@@ -250,4 +251,24 @@ test("node import rules: the current exception files pass on their own source", 
   ]) {
     assert.deepEqual(await ruleIds(file, fs.readFileSync(path.join(ROOT, file), "utf8")), [], file);
   }
+});
+
+test("core purity: no file, process, OS or terminal module, with or without node: (MSN-0499)", async () => {
+  for (const mod of ["fs", "fs/promises", "os", "child_process", "worker_threads", "readline", "tty"]) {
+    for (const spec of [mod, `node:${mod}`]) {
+      const expected = mod === "child_process" ? ["OWNER-CHILD-PROCESS", "RULE-CORE-NO-IO"] : ["RULE-CORE-NO-IO"];
+      assert.deepEqual(await ruleIds(CORE_FILE, FORMS["named"]!(spec)), expected, spec);
+    }
+    if (mod !== "child_process") assert.deepEqual(await ruleIds(MISSIONS_FILE, FORMS["named"]!(mod)), [], `${mod} outside core`);
+  }
+  for (const spec of ["node:crypto", "node:path", "node:zlib", "./fs.js", "#core/os.js"]) assert.deepEqual(await ruleIds(CORE_FILE, FORMS["named"]!(spec)), [], spec);
+});
+
+test("layers: a new file or folder under src/cli is counted, and lib and command may not import delivery (MSN-0499)", () => {
+  const layers = archLaw({ layers: dogfood.layers });
+  for (const f of ["src/cli/stray.ts", "src/cli/newrole/a.ts"]) assert.equal(layerForFile(layers, f), "unassigned", f);
+  assert.equal(layerForFile(layers, "src/cli/commands/pin.ts"), "command");
+  assert.equal(layerForFile(layers, "src/cli/index.ts"), "delivery");
+  assert.ok(dogfood.rules.some((r) => r.kind === "budget" && r.id === "BUDGET-UNASSIGNED"));
+  for (const id of ["RULE-LIB-NO-DELIVERY-LAYER", "RULE-COMMAND-NO-DELIVERY-LAYER", "RULE-CORE-NO-MISSIONS-LAYER"]) assert.ok(dogfood.rules.some((r) => r.id === id), id);
 });

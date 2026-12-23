@@ -2,7 +2,7 @@
 //
 // The table sits between the markers below. Each row is `| id | what | limit | checked by |`. A size limit is written
 // `1,348,724 bytes`, a cold-start limit `2.31×` (current over the published 4.1.0 packages, timed in the same run), a
-// limit on net production lines `4,433 lines` (MSN-0497).
+// limit on net production lines `3,559 lines` (MSN-0497, MSN-0499).
 // The block must say who signed and when, and the Node major the gzip limits apply to.
 import { readFileSync } from "node:fs";
 import path from "node:path";

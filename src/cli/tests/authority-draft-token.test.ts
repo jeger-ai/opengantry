@@ -53,6 +53,13 @@ test("draft token: the key is written to the per-user state dir, never into the 
   if (process.platform !== "win32") assert.equal(fs.statSync(path.join(stateDir(), "draft-token.json")).mode & 0o077, 0, "owner-only file");
 });
 
+test("draft token: a draft approved in one repository is refused in another; the key is per user (MSN-0499)", async () => {
+  const [here, there] = [repo("og-auth-here-"), repo("og-auth-there-")];
+  const token = await draft(here);
+  await assert.rejects(async () => runTest(verifyDraftTokenEffect(there, token, { consume: true }), PlatformLive), code("TOKEN_REPO_MISMATCH"));
+  assert.equal((await runTest(verifyDraftTokenEffect(here, token, { consume: true }), PlatformLive)).msn_id, "MSN-0101", "the refusal elsewhere did not use the draft up");
+});
+
 test("draft token: a draft signed with an agent-readable in-repo key is refused (the old attack)", async () => {
   const dest = repo("og-auth-legacy-");
   const legit = await draft(dest);
