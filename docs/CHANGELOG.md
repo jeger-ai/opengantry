@@ -93,13 +93,13 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - When branch and base were merged into each other, so that git has two starting points, verify asks you to merge the base once more. Such a merge could undo a fix without showing a change.
 - **Failed tests fail a test gate (ADR-0065, MSN-0503):** the factory verifier no longer accepts a report with failed tests because the runner exited 0.
 - **Results and baselines of 4.x stay valid for a contract with a byte order mark (ADR-0064, MSN-0503).**
-- **`gantry policy pull` runs nothing the pointer names (ADR-0064, MSN-0505):** a `source.url` that starts with an option ran as a command, and a `bundle_path` with `..` wrote outside the cache. Both were in 4.x too.
+- **`gantry policy pull` runs nothing the pointer names (ADR-0064, MSN-0505):** a `source.url` that starts with an option ran as a command, and a `bundle_path` with `..` wrote outside the cache. Both were in 4.x too. A `pinned_commit` that is no full commit id is refused; it used to be fetched like a branch.
 - **`gantry ledger verify` exits 1 when the chain is broken (ADR-0064, MSN-0505):** it printed `FAIL` and exited 0. `ledger push` and `ledger fetch` exit 1 when git fails.
 - **`gantry arch fetch` follows no redirect (ADR-0064, MSN-0505):** a redirect got the API key of the wiki you named. Point the location at the final address.
 - **A closed terminal ends what gantry started (ADR-0064, MSN-0505):** SIGHUP stops the gate or check of `gantry verify`, as SIGINT and SIGTERM do. A criticality classifier that times out no longer keeps `verify` alive.
 - **A cancelled `gxt_runtime_exec` is scanned (ADR-0064, MSN-0505):** changes in a forbidden zone are in `EXECUTOR_LOG.md` even when the client cancels the call.
 - **`gantry upgrade apply` says why it is blocked (ADR-0064, MSN-0505);** it exited 2 without a word.
-- **The admission broker (experimental; ADR-0064, MSN-0505):** a revocation during a journal write voids the request, and a named pipe as the executable no longer stops the broker.
+- **The admission broker (experimental; ADR-0064, MSN-0505):** a revocation while the decision is journaled voids the request, a cancelled dispatch gets an outcome in the journal, and a named pipe as the executable no longer stops the broker.
 - **A missing manifest exits 2 (ADR-0064, MSN-0461):** commands that need `.gitagent/foreman/MANIFEST.yaml` say `GXT_MANIFEST_MISSING`; in 4.x they exited 1.
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
 - **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,559 lines over 4.1.0, the limit the owner signed.

@@ -21,7 +21,7 @@
  */
 import crypto from "node:crypto";
 import path from "node:path";
-import { Deferred, Effect, Schema, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Schema, Semaphore } from "effect";
 import type { FsService, ProcService } from "#git/services.js";
 import {
   admissionDigest,
@@ -518,7 +518,7 @@ export class AdmissionBroker {
       return { kind: "final", response: reply("dispatch", { ok: false, decision, state: "not-dispatched", refusal: "journal_full", receipts: [], result: null, detail: "the admission journal is full or broken; no new dispatch" }) } as const;
     }
     const state = stateOfDecision(decision.decision);
-    const authority = this.authority; // a revocation while the journal writes voids this request (MSN-0505)
+    const authority = this.authority; // a revocation while the decision is journaled voids this request (MSN-0505)
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a journal refusal is the broker's answer (denial budget, journal_full, journal_unavailable), as the catch was
     const appended = yield* Effect.result(this.journal.append(this.decisionReceipt(r, decision)));
     if (appended._tag === "Failure") {
@@ -585,8 +585,13 @@ export class AdmissionBroker {
       if (begun.kind === "final") return begun.response;
       const check = begun.check;
       const base = this.decisionReceipt(r, decision);
-      const outcome = yield* Effect.ensuring(restore(check.run), check.release);
-      return yield* this.lock.withPermits(1)(this.finishDispatch(r, decision, receipts, base, check, outcome));
+      // A cancelled effect gets its outcome too: failed when it never began, unknown when it may have happened.
+      let began = false;
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the cause is passed on once the outcome is journaled
+      const ran = yield* Effect.exit(Effect.ensuring(restore(Effect.suspend(() => ((began = true), check.run))), check.release));
+      const cancelled = (): DispatchOutcome => ({ state: began ? "unknown" : "failed", ambiguity: began ? "lost-acknowledgement" : null, evidenceDigest: null, detail: began ? "cancelled while it ran" : "cancelled before it began", result: {} });
+      const response = yield* this.lock.withPermits(1)(this.finishDispatch(r, decision, receipts, base, check, Exit.isSuccess(ran) ? ran.value : cancelled()));
+      return Exit.isSuccess(ran) ? response : yield* Effect.failCause(ran.cause);
     }));
   }
 

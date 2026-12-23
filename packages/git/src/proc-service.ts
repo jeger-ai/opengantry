@@ -60,7 +60,7 @@ export const spawnScopedNode = (cmd: string, args: ReadonlyArray<string>, option
 function spawnNode(cmd: string, args: ReadonlyArray<string>, options: ProcOptions, group: boolean): Effect.Effect<ProcHandle, ProcBroken, Scope.Scope> {
   const what = described(cmd, args);
   const broken = (message: string, extra: { signal?: NodeJS.Signals; code?: string } = {}) => new ProcBroken({ command: what, message, stderr: "", ...extra });
-  const acquire = Effect.callback<{ child: NodeChild; exited: Promise<[number | null, NodeJS.Signals | null]> }, ProcBroken>((resume) => {
+  const acquire = Effect.callback<{ child: NodeChild; exited: Promise<[number | null, NodeJS.Signals | null]>; fed: Promise<Error | null> }, ProcBroken>((resume) => {
     let child: NodeChild;
     try {
       child = spawn(cmd, [...args], {
@@ -77,12 +77,13 @@ function spawnNode(cmd: string, args: ReadonlyArray<string>, options: ProcOption
     child.once("error", (e: NodeJS.ErrnoException) => resume(Effect.fail(broken(e.message, { code: e.code }))));
     child.once("spawn", () => {
       child.on("error", () => {}); // a failed kill of a child that is gone
-      if (options.input !== undefined) child.stdin?.on("error", () => {}).end(options.input);
-      resume(Effect.succeed({ child, exited }));
+      // The input counts as given once all of it is written; node closes the pipe when the child exits (EPIPE).
+      const stdin = options.input === undefined ? null : child.stdin;
+      const fed = stdin ? new Promise<Error | null>((done) => stdin.on("error", () => {}).once("close", () => done(stdin.errored ?? (stdin.writableFinished ? null : new Error("write EPIPE")))).end(options.input)) : Promise.resolve(null);
+      resume(Effect.succeed({ child, exited, fed }));
     });
   });
-  // The leader through ChildProcess.kill (a failure there is an 'error' event, handled above), never again after SIGKILL,
-  // then its group.
+  // The leader through ChildProcess.kill (its 'error' event is handled above), never again after SIGKILL; then its group.
   let killed = false;
   const send = (child: NodeChild, signal: NodeJS.Signals): void => {
     if (!killed && child.exitCode === null && child.signalCode === null) child.kill(signal);
@@ -93,8 +94,7 @@ function spawnNode(cmd: string, args: ReadonlyArray<string>, options: ProcOption
       // ESRCH: nothing left in the group.
     }
   };
-  // The signal, then SIGKILL once FORCE_KILL_AFTER passes without the child exiting; a group gets SIGKILL either way, for
-  // the descendants that outlive their leader.
+  // The signal, then SIGKILL after FORCE_KILL_AFTER; a group gets SIGKILL either way, for descendants that outlive their leader.
   const terminate = (child: NodeChild, exited: Promise<unknown>, signal: NodeJS.Signals) =>
     Effect.gen(function* () {
       send(child, signal);
@@ -119,12 +119,12 @@ function spawnNode(cmd: string, args: ReadonlyArray<string>, options: ProcOption
   const read = (r: Readable | null | undefined): Stream.Stream<Uint8Array, ProcBroken> =>
     r ? Stream.fromAsyncIterable(r as AsyncIterable<Buffer>, (e) => broken(messageOf(e))).pipe(Stream.map((b) => bytes(b))) : Stream.empty;
   return Effect.acquireRelease(acquire, ({ child, exited }, exit) => close(child, exited, exit)).pipe(
-    Effect.map(({ child, exited }): ProcHandle => ({
+    Effect.map(({ child, exited, fed }): ProcHandle => ({
       pid: child.pid ?? 0,
       stdout: read(child.stdout),
       stderr: read(child.stderr),
-      exit: Effect.flatMap(Effect.promise(() => exited), ([code, signal]) =>
-        code !== null ? Effect.succeed(code) : Effect.fail(broken(`${cmd} killed by ${String(signal)}`, signal ? { signal } : {})),
+      exit: Effect.flatMap(Effect.promise(() => Promise.all([exited, fed])), ([[code, signal], unfed]) =>
+        code === null ? Effect.fail(broken(`${cmd} killed by ${String(signal)}`, signal ? { signal } : {})) : unfed ? Effect.fail(broken(unfed.message)) : Effect.succeed(code),
       ),
       kill: (signal) => terminate(child, exited, signal ?? "SIGTERM"),
       signal: (signal) => Effect.sync(() => send(child, signal)),

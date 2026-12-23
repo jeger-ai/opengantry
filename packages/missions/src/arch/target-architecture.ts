@@ -220,10 +220,7 @@ function parseStringArrayField(raw: unknown, field: string, opts: { required?: b
   return Effect.succeed(raw.map(String));
 }
 
-export function resolveArchScanRoots(
-  spec: TargetArchitectureSpec,
-  manifestTmvcRoots?: readonly string[],
-): string[] {
+export function resolveArchScanRoots(spec: TargetArchitectureSpec, manifestTmvcRoots?: readonly string[]): string[] {
   if (spec.scan_roots && spec.scan_roots.length > 0) {
     return spec.scan_roots.map((root) => {
       const norm = normalizeRepoRelativePath(root);
@@ -669,11 +666,7 @@ export function ratchetArchBaseline(
   });
 }
 
-export function runArchCheck(
-  repoRoot: string,
-  files: readonly string[],
-  options: { manifestTmvcRoots?: readonly string[]; wholeTree?: boolean } = {},
-): Arch<ArchCheckResult> {
+export function runArchCheck(repoRoot: string, files: readonly string[], options: { manifestTmvcRoots?: readonly string[]; wholeTree?: boolean } = {}): Arch<ArchCheckResult> {
   return Effect.gen(function* () {
     const spec = yield* loadTargetArchitecture(repoRoot);
     const absFiles = files.map((f) => (path.isAbsolute(f) ? f : path.join(repoRoot, f.replace(/\\/g, path.sep))));

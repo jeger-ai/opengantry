@@ -37,7 +37,7 @@ gantry deps check --since v3.2.6
 
 `.gitagent/foreman/POLICY.pointer.yaml` points at a signed org policy repository, and `gantry policy pull` caches the bundle under `.gitagent/history/policy/` (gitignored). The bundle is a **tighten-only floor**: sets are unioned, risk tiers take the maximum, and signature and telemetry tiers take the stricter value. It can never loosen local rules.
 
-- When the bundle has a `signers` list, `gantry policy pull` needs a commit signature that your own git trusts (`git verify-commit`: your GPG keyring or `gpg.ssh.allowedSignersFile`). It does not compare the signer with the list, and a bundle without the list is accepted unsigned. So check `pinned_commit` when you review a change of the pointer.
+- When the bundle's `signers` list names anyone, `gantry policy pull` needs a commit signature that your own git trusts (`git verify-commit`: your GPG keyring or `gpg.ssh.allowedSignersFile`). It does not compare the signer with the list, and a bundle without the list, or with an empty one, is accepted unsigned. So check `pinned_commit` when you review a change of the pointer.
 - `gantry policy pull` is the only network path. `gantry policy diff` and `gantry verify` read the pointer and the cache only.
 - A missing pointer means no org policy. A present pointer with a missing cache, a hash mismatch or an invalid signer fails closed (`GXT_POLICY_*`).
 - Do not commit a filled `POLICY.pointer.yaml` until `gantry policy pull` has populated the cache.

@@ -9,7 +9,7 @@ import { Effect, Fiber } from "effect";
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
 import { withAdmissionJournalLock } from "#missions/admission/journal-file.js";
-import { brokerRepo, journalTrail, openBroker, writeMessage, writePolicy } from "./fixtures.js";
+import { brokerRepo, journalTrail, openBroker, spawnMessage, writeMessage, writePolicy } from "./fixtures.js";
 
 const later = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
@@ -68,7 +68,19 @@ test("an interrupted dispatch releases what its check held", { skip: process.pla
   await release();
   await ended;
   assert.deepEqual(openIn(root).filter((f) => !f.includes(".git")), []);
-  assert.deepEqual(journalTrail(journalFile).slice(0, 2), ["decision:allow", "effect:dispatch-intent"]);
+  assert.deepEqual(journalTrail(journalFile), ["decision:allow", "effect:dispatch-intent", "effect:failed"], "the write never began");
+  assert.equal(fs.existsSync(path.join(root, "a.txt")), false);
+});
+
+test("a dispatch cancelled while its command runs is journaled as unknown", { skip: process.platform !== "linux" }, async () => {
+  const { root, broker, journalFile } = await setup();
+  const msg = spawnMessage(broker, root, ["/bin/sh", "-c", "echo x > started; sleep 30"]);
+  const auth = await runTest(broker.authorize(msg.request, msg.args), PlatformLive);
+  assert.ok(auth.kind === "pending", JSON.stringify(auth));
+  const fiber = Effect.runFork(Effect.provide(broker.dispatch(auth.pendingId), PlatformLive));
+  for (let i = 0; i < 100 && !fs.existsSync(path.join(root, "started")); i++) await later(50);
+  await Effect.runPromise(Fiber.interrupt(fiber));
+  assert.deepEqual(journalTrail(journalFile), ["decision:allow", "effect:dispatch-intent", "effect:unknown"]);
 });
 
 test("a message effect that never runs does not hold up the end of the broker", async () => {

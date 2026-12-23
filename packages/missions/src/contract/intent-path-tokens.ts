@@ -16,10 +16,7 @@ function intentPathTokens(intent: string): string[] {
   return out;
 }
 
-function intersectWithSkillRoots(
-  candidates: readonly string[],
-  skillRoots: readonly string[],
-): string[] {
+function intersectWithSkillRoots(candidates: readonly string[], skillRoots: readonly string[]): string[] {
   if (skillRoots.length === 0) return [...candidates];
   return candidates.filter((c) => skillRoots.some((s) => isPathUnderRoot(c, s)));
 }

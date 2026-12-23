@@ -9,6 +9,8 @@ import path from "node:path";
 import { Effect, Fiber } from "effect";
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
+import { ProcService } from "#git/services.js";
+import { textIfPresent } from "#missions/contract/contract-io.js";
 import { pullOrgPolicy } from "#plane/policy-fetch.js";
 import { LEDGER_REF, REL_POLICY_POINTER_JSON } from "#core/constants.js";
 import { writeArchitectureCredential } from "#missions/arch/external/architecture-credential.js";
@@ -41,12 +43,15 @@ test("policy pull treats the pointer as data: no option in the url, no path out 
   gitInitCommit(policy, "chore: policy", PLANNER_EMAIL);
   const consumer = path.join(base, "consumer");
   write(consumer, ".gitagent/planner/ORG-POLICY.schema.yaml", fs.readFileSync(path.join(getRepoRoot(), ".gitagent/planner/ORG-POLICY.schema.yaml"), "utf8"));
-  const pull = (url: string, ref: string, bundle: string) => {
-    write(consumer, REL_POLICY_POINTER_JSON, JSON.stringify({ schema_version: "1.0.0", source: { kind: "git", url, ref }, bundle_path: bundle, pinned_commit: "", bundle_sha256: "" }));
+  const pull = (url: string, ref: string, bundle: string, pinned = "") => {
+    write(consumer, REL_POLICY_POINTER_JSON, JSON.stringify({ schema_version: "1.0.0", source: { kind: "git", url, ref }, bundle_path: bundle, pinned_commit: pinned, bundle_sha256: "" }));
     return runTest(pullOrgPolicy(consumer), PlatformLive);
   };
   const good = await pull(policy, "HEAD", "org/ORG-POLICY.yaml");
   assert.ok(good.cache_path.startsWith(consumer) && fs.existsSync(good.cache_path));
+
+  await assert.rejects(pull(policy, "no-such-ref", "org/ORG-POLICY.yaml", "HEAD"), /pinned_commit "HEAD" is not a full commit id/);
+  assert.equal((await pull(policy, "no-such-ref", "org/ORG-POLICY.yaml", good.pinned_commit)).pinned_commit, good.pinned_commit);
 
   const marker = path.join(base, "marker");
   await assert.rejects(pull(`--upload-pack=touch ${marker};`, ".", "org/ORG-POLICY.yaml"), /git fetch failed/);
@@ -157,4 +162,20 @@ test("a cancelled runtime exec is still scanned and its flight ends in the log",
   assert.match(log, /"type":"forbidden_scan".*forbidden\/planted/);
   assert.equal(log.match(/"type":"flight_end"/g)?.length, 1);
   assert.match(log, /"status":"forbidden_zone_violation"/);
+  assert.match(log, /"type":"cancelled"/);
+});
+
+test("a FIFO where a config file belongs does not stop the scan", { skip: process.platform === "win32" }, async () => {
+  const fifo = path.join(tmp("fifo"), "tsconfig.json");
+  execFileSync("mkfifo", [fifo]);
+  assert.equal(await runTest(textIfPresent(fifo), PlatformLive), null);
+});
+
+test("a command in its own group that does not take its input fails the run", { skip: process.platform === "win32" }, async () => {
+  const run = (script: string) => runTest(Effect.result(Effect.flatMap(Effect.service(ProcService), (p) => p.run("sh", ["-c", script], { input: "x".repeat(8 * 1024 * 1024), group: true }))), PlatformLive);
+  const deaf = await run("echo '{}'");
+  assert.equal(deaf._tag, "Failure");
+  const heard = await run("wc -c");
+  assert.ok(heard._tag === "Success" && heard.success.status === 0);
+  assert.equal(new TextDecoder().decode(heard.success.stdout).trim(), String(8 * 1024 * 1024));
 });

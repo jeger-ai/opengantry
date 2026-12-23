@@ -243,6 +243,8 @@ function workerFlight(flight: RuntimeFlight, options: RuntimeExecOptions): Effec
   const { envPayload, executorLogPath, cwd, streamOutput, writer, telemetryBodyMode } = flight;
   const [cmd, ...argv] = options.workerCommand;
   // A cancelled worker is stopped, then judged like any other: what it wrote is in the work tree (MSN-0505).
+  // Only the worker itself is waited for; what it started in the background may write on after the scan.
+  const cancelled = writer.logEvent({ type: "cancelled", scan: "incomplete when the worker left processes running" });
   return Effect.uninterruptibleMask((restore) =>
     restore(
       captureWorkerProcess({
@@ -257,7 +259,7 @@ function workerFlight(flight: RuntimeFlight, options: RuntimeExecOptions): Effec
       }),
     ).pipe(
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: nobody waits for a cancelled run; what the scan found is in the log
-      Effect.onInterrupt(() => Effect.ignoreCause(judgeFlight(flight, options, { code: null, signal: "SIGTERM", timedOut: false }))),
+      Effect.onInterrupt(() => Effect.ignoreCause(Effect.andThen(cancelled, judgeFlight(flight, options, { code: null, signal: "SIGTERM", timedOut: false })))),
       Effect.flatMap((exit) => judgeFlight(flight, options, exit)),
     ),
   );
