@@ -25,7 +25,7 @@ import {
 export const CAGE_CHECK_SCHEMA = "gantry.cage-check.v1" as const;
 
 /** What `gantry cage check` cannot see; printed with every result. */
-export const CAGE_CHECK_LIMITS: readonly string[] = [
+const CAGE_CHECK_LIMITS: readonly string[] = [
   "Checks committed history in base..head only: uncommitted and untracked changes are not seen.",
   "Rules come from the base commit: .cage.yaml or manifest changes in the range apply once they are merged.",
   "Paths under .git are never committed; git control shows up only for a core.hooksPath inside the repo.",

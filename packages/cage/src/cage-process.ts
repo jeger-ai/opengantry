@@ -41,7 +41,7 @@ export function signalExitCode(signal: NodeJS.Signals): number {
 }
 
 /** Signals the wrapper traps: it must outlive the command to restore, so none of them may kill the cage. */
-const TRAPPED_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+export const TRAPPED_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 /**
  * Descendants of `pid` via one `ps` listing (POSIX; empty on Windows or when `ps` fails). Enumerated

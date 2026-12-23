@@ -24,7 +24,7 @@ import {
   type CageSnapshot,
   type CageSnapshotOptions,
 } from "./cage-snapshot.js";
-import { signalExitCode, startCaged, type CageProcessResult } from "./cage-process.js";
+import { signalExitCode, startCaged, TRAPPED_SIGNALS, type CageProcessResult } from "./cage-process.js";
 import { createCagePushGuard } from "./cage-push-guard.js";
 import { CAGE_SESSION_ENV } from "./cage-suggest.js";
 import {
@@ -98,9 +98,15 @@ export function resolveCageRoot(cwd: string): Effect.Effect<string, Refusal, Git
   });
 }
 
+/** From the end of the command to the end of the restore: startCaged's traps go with its scope, and no signal may skip the restore. */
+const hold = (): void => {};
+
 function countRefusedPushes(log: CageSessionLog | null): number {
-  if (!log || !fs.statSync(log.path, { throwIfNoEntry: false })?.isFile()) return 0;
-  return fs.readFileSync(log.path, "utf8").split("\n").filter((l) => l.includes('"event":"push_refused"')).length;
+  try {
+    return log && fs.statSync(log.path).isFile() ? fs.readFileSync(log.path, "utf8").split("\n").filter((l) => l.includes('"event":"push_refused"')).length : 0;
+  } catch {
+    return 0; // the command replaced its log: a folder, a link that leads nowhere or to itself
+  }
 }
 
 /** Live-restored changes first, then the final diff; a path changed again at exit takes the exit outcome. */
@@ -230,6 +236,7 @@ function runSession(
     // After a halt or a trapped signal, wait for the whole tree to be gone before the exit diff.
     yield* child.settled;
     const live = watcher ? yield* watcher.stop : null;
+    TRAPPED_SIGNALS.forEach((sig) => process.on(sig, hold));
     return { proc, trappedSignal: child.trappedSignal, live, log, guarded: guard !== null, contestLimit };
   });
 }
@@ -276,6 +283,7 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
         return changes;
       });
     let spawned = false;
+    yield* Effect.addFinalizer(() => Effect.sync(() => TRAPPED_SIGNALS.forEach((sig) => process.off(sig, hold))));
     const session = yield* Effect.scoped(runSession(opts, { ...s, snap }, plan, before, journal, () => void (spawned = true))).pipe(
       // The setup failed before the command ran, so nothing was changed: drop the journal rather than have a later run
       // restore this baseline over edits made since.

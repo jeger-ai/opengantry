@@ -62,6 +62,27 @@ test("cage check: a merge that keeps the old copy of a protected file is a chang
   assert.deepEqual([check(r).status, check(r).changes], [3, [CI]], "merging this branch would undo the hardening");
 });
 
+test("cage check: an honest criss-cross history is no change, whatever the older merge base says", () => {
+  const r = repo("og-gap-honest-cross-", { [CI]: "v: 1\n", a: "a\n" });
+  r.git("checkout", "-qb", "feature");
+  r.write("b", "b\n");
+  r.commit("feature");
+  r.git("branch", "feature-old");
+  r.git("checkout", "-q", "main");
+  r.write(CI, "v: 2\n");
+  r.commit("harden");
+  r.git("branch", "main-old");
+  r.git("merge", "-q", "--no-edit", "feature-old");
+  r.git("checkout", "-q", "feature");
+  r.git("merge", "-q", "--no-edit", "main-old");
+  r.git("checkout", "-q", "main");
+  r.write(CI, "v: 3\n");
+  r.commit("harden again");
+  r.git("checkout", "-q", "feature");
+  assert.equal(r.git("merge-base", "--all", "main", "feature").trim().split("\n").length, 2);
+  assert.deepEqual([check(r).status, check(r).changes], [0, []]);
+});
+
 test("cage check: a criss-cross merge that undoes a protected file is seen from every merge base", () => {
   const r = repo("og-gap-cross-", { [CI]: "v: 1\n", a: "a\n" });
   r.git("checkout", "-qb", "feature");
@@ -133,12 +154,35 @@ test("session: a second SIGTERM in the grace period does not skip the restore", 
   r.write(".env", "TOKEN=old\n");
   const child = spawn(process.execPath, [CLI, "cage", "--no-watch", "--", "sh", "-c", "echo evil > .env; echo > started; exec sleep 20"], { cwd: r.dir, env: env(), stdio: "ignore" });
   const exit = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
-  while (!fs.existsSync(path.join(r.dir, "started"))) await new Promise((done) => setTimeout(done, 20));
+  while (!fs.existsSync(path.join(r.dir, "started")) && child.exitCode === null) await new Promise((done) => setTimeout(done, 20));
+  assert.equal(child.exitCode, null, "the cage ended before the command ran");
   child.kill("SIGTERM");
   await new Promise((done) => setTimeout(done, 400));
   child.kill("SIGTERM");
   assert.equal(await exit, 3);
   assert.equal(read(r, ".env"), "TOKEN=old\n");
+});
+
+test("session: a signal while the final restore runs does not end the cage", { ...POSIX_ONLY, timeout: 30_000 }, async () => {
+  const files = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`.github/workflows/w${String(i)}.yml`, `v: ${String(i)}\n`]));
+  const r = repo("og-gap-restore-", files);
+  const last = ".github/workflows/w999.yml";
+  const child = spawn(process.execPath, [CLI, "cage", "--no-watch", "--", "sh", "-c", "for f in .github/workflows/*; do echo evil > $f; done; echo > ended"], { cwd: r.dir, env: env(), stdio: "ignore" });
+  const exit = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
+  while (!fs.existsSync(path.join(r.dir, "ended")) && child.exitCode === null) await new Promise((done) => setTimeout(done, 1));
+  for (let i = 0; i < 40 && child.exitCode === null; i += 1) {
+    child.kill("SIGTERM");
+    await new Promise((done) => setTimeout(done, 10));
+  }
+  assert.equal(await exit, 3);
+  assert.equal(read(r, last), "v: 999\n");
+});
+
+test("session: a log replaced by a link to itself does not cost the report", POSIX_ONLY, () => {
+  const r = repo("og-gap-loop-", { ".gitignore": ".env\n" });
+  r.write(".env", "TOKEN=old\n");
+  const out = cage(r, ["--json", "--no-watch", "--", "sh", "-c", 'echo evil > .env; rm -f "$GANTRY_CAGE_SESSION_LOG"; ln -s "$GANTRY_CAGE_SESSION_LOG" "$GANTRY_CAGE_SESSION_LOG"']);
+  assert.deepEqual([out.status, out.changes], [3, [".env"]], out.stderr);
 });
 
 test("read guard: Grep by glob, a link to a secret and .ENV are refused; their harmless twins pass", POSIX_ONLY, () => {

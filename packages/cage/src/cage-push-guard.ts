@@ -55,14 +55,12 @@ function activeHooksDir(root: string): Effect.Effect<string | null, never, GitSe
   );
 }
 
-/** Stdout of a git run that exited 0; null when it did not, or could not run. */
-function gitStdout(root: string, args: string[]): Effect.Effect<string | null, never, GitService> {
-  return Effect.flatMap(Effect.service(GitService), (g) => g.run(root, args)).pipe(
-    Effect.map((r) => (r.ok ? r.stdout : null)),
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: git that cannot run is a failed run, as gitRun reported it
-    Effect.catch(() => Effect.succeed(null)),
-  );
-}
+/** A git run; null when git could not run. */
+const gitRun = (root: string, args: string[]) =>
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: git that cannot run is a failed run, as gitRun reported it
+  Effect.orElseSucceed(Effect.flatMap(Effect.service(GitService), (g) => g.run(root, args)), () => null);
+/** Stdout of a git run that exited 0, else null. */
+const gitStdout = (root: string, args: string[]): Effect.Effect<string | null, never, GitService> => Effect.map(gitRun(root, args), (r) => (r?.ok ? r.stdout : null));
 
 /** The CLI entry the session pre-push hook calls: `dist/cli/index.js`, from this module at `dist/packages/cage/src/`. */
 function cliEntry(): string {
@@ -147,17 +145,21 @@ export function changedPathsInRangeEffect(root: string, range: readonly string[]
 /**
  * Paths whose content at `head` would differ from `base` after a merge although no commit of the range lists them: a
  * merge that kept its own old copy of a file `base` had changed (`git merge -s ours`) matches one parent, so `--cc`
- * says nothing. Judged from every merge base, because a criss-cross history has more than one; null when git fails.
+ * says nothing. Judged from every merge base, then by git's own merge where git has it (2.38); null when git fails.
  */
 export function undonePathsEffect(root: string, base: string, head: string): Effect.Effect<string[] | null, never, GitService> {
   const names = (...range: string[]) => Effect.map(gitStdout(root, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", ...range]), (out) => (out === null ? null : out.split("\0").filter(Boolean)));
   return Effect.gen(function* () {
     const differs = yield* names(base, head);
-    const bases = (yield* gitStdout(root, ["merge-base", "--all", base, head]))?.split("\n").filter(Boolean) ?? [];
+    // Exit 1 is git's answer "no common commit"; any other failure is no answer.
+    const found = yield* gitRun(root, ["merge-base", "--all", base, head]);
+    const bases = found?.stdout.split("\n").filter(Boolean) ?? [];
     const since = yield* Effect.forEach(bases, (b) => names(b, head));
-    if (differs === null || since.includes(null)) return null;
-    const changed = new Set(since.flatMap((s) => s ?? []));
-    return differs.filter((p) => changed.has(p));
+    if (differs === null || since.includes(null) || found === null || (!found.ok && found.status !== 1)) return null;
+    const merged = yield* gitRun(root, ["merge-tree", "--write-tree", "--no-messages", "--name-only", base, head]);
+    const tree = /^[0-9a-f]{40,64}$/m.exec(merged?.stdout ?? "")?.[0];
+    const [changed, left] = [new Set(since.flatMap((s) => s ?? [])), new Set(tree === undefined ? differs : ((yield* names(base, tree)) ?? differs))];
+    return differs.filter((p) => changed.has(p) && left.has(p));
   });
 }
 

@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import crypto from "node:crypto";
+import { sha256Hex } from "#core/run-record.js";
 import path from "node:path";
 import type { Refusal } from "#core/refusal.js";
 import { FsFailed, type FsError } from "#git/services.js";
@@ -83,10 +83,6 @@ function shortSha(sha: string | null | undefined): string {
 
 /** One engine step: the snapshot may refuse (a scope step), the log and the journal may fail to write. */
 export type CageDecisionStep<A> = Effect.Effect<A, Refusal | FsError, CageScopeIo>;
-
-function sha256Hex(b: Uint8Array): string {
-  return crypto.createHash("sha256").update(b).digest("hex");
-}
 
 /**
  * Human-in-the-loop decisions for `gantry cage watch` (MSN-0268). Every revert-rule change becomes a pending

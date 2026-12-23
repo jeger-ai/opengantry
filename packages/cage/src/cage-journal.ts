@@ -1,5 +1,5 @@
 import { Clock, Effect } from "effect";
-import crypto from "node:crypto";
+import { sha256Hex } from "#core/run-record.js";
 import os from "node:os";
 import path from "node:path";
 import { GXT_ERROR } from "#core/error-codes.js";
@@ -109,10 +109,6 @@ export interface CageRecovery {
 }
 
 type Journaled<A> = Effect.Effect<A, Refusal | FsError, FsService | ProcService | GitService>;
-
-function sha256Hex(data: Uint8Array | string): string {
-  return crypto.createHash("sha256").update(data).digest("hex");
-}
 
 /** Write `<name>` and its `<name minus .json>.sha256` sidecar (each a temp file, then a rename; mode 0600). */
 function writeHashed(dir: string, name: string, value: unknown): Effect.Effect<void, FsError, FsService> {

@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import crypto from "node:crypto";
+import { sha256Hex } from "#core/run-record.js";
 import path from "node:path";
 import { toPosixRel } from "#core/posix-path.js";
 import { GXT_ERROR } from "#core/error-codes.js";
@@ -81,10 +81,6 @@ interface CaptureContext {
    * cap, or a set over the total budget, fails closed after the scan so the error can list everything.
    */
   caps: { tooLarge: { rel: string; size: number }[]; wantedBytes: number };
-}
-
-function sha256Hex(data: Uint8Array | string): string {
-  return crypto.createHash("sha256").update(data).digest("hex");
 }
 
 /** Past a cap, keep counting sizes (lstat only, no hashing) so the error can state the full totals. */
