@@ -23,4 +23,6 @@ Options: `--json`, `--report-only`, `--no-watch`, `--watch-interval-ms <n>`, `--
 
 Docs: [the cage](https://opengantry.ai/docs/cage/) · [session cage](https://opengantry.ai/docs/cage/session/) · [check commits](https://opengantry.ai/docs/cage/check/) · [watch files](https://opengantry.ai/docs/cage/watch/) · [`.cage.yaml`](https://opengantry.ai/docs/cage/cage-yaml/) · [report and exit codes](https://opengantry.ai/docs/cage/report/) · [limits](https://opengantry.ai/docs/cage/limits/) · trust model [ADR-0048](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0048-cage-trust-model.md).
 
-License: Apache-2.0. The bundle inlines `yaml` (ISC), `ajv` and `ajv-formats` (MIT); their notices are kept at the end of the bundle file.
+License: Apache-2.0. `dist/THIRD-PARTY-NOTICES.txt` holds the licenses of the packages the bundle inlines (`effect`, `@effect/platform-node-shared`, `yaml`).
+
+The full package has the same command. Before you install `@jeger-ai/opengantry` globally, run `npm uninstall -g @jeger-ai/opengantry-cage`.

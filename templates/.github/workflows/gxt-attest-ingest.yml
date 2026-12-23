@@ -10,6 +10,7 @@ jobs:
   attest_ingest:
     runs-on: ubuntu-latest
     env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HAS_PLANE_INGEST: ${{ vars.PLANE_INGEST_URL != '' && secrets.PLANE_INGEST_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v7
@@ -35,7 +36,7 @@ jobs:
       - name: Resolve changed mission
         id: mission
         run: |
-          json="$(gantry mission changed --base-ref "${{ github.event.pull_request.base.sha }}" --json)" || {
+          json="$(gantry mission changed --base-ref "$BASE_SHA" --json)" || {
             echo "$json"
             exit 1
           }
@@ -56,12 +57,16 @@ jobs:
 
       - name: Fetch cross-repo mission dependencies
         if: steps.mission.outputs.path != ''
-        run: gantry deps fetch --mission "${{ steps.mission.outputs.path }}"
+        env:
+          MISSION: ${{ steps.mission.outputs.path }}
+        run: gantry deps fetch --mission "$MISSION"
 
       - name: Verify and export envelope
         id: verify
         if: steps.mission.outputs.path != ''
         continue-on-error: true
+        env:
+          MISSION: ${{ steps.mission.outputs.path }}
         run: |
           extra=()
           # Only a mission judged by its committed run record (no trace rows) has an envelope; trace-row missions are
@@ -73,15 +78,15 @@ jobs:
               const msn = d.msn_id ?? d.msnId;
               if (msn && (d.trace_rows ?? []).length === 0 && fs.existsSync(`.gitagent/runs/${msn}.json`)) process.stdout.write("yes");
             } catch {}
-          ' "${{ steps.mission.outputs.path }}")"
+          ' "$MISSION")"
           if [ "${HAS_PLANE_INGEST}" = "true" ] && [ "${judged_by_record}" = "yes" ]; then
             extra+=(--export envelope.json)
           fi
           gantry verify \
-            --mission "${{ steps.mission.outputs.path }}" \
+            --mission "$MISSION" \
             --audience verifier \
             --ci \
-            --base-ref "${{ github.event.pull_request.base.sha }}" \
+            --base-ref "$BASE_SHA" \
             "${extra[@]}"
 
       - name: Ingest to control plane

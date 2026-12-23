@@ -116,7 +116,7 @@ const nonce = pattern(/^[0-9a-f]{32}$/u);
 const gitObject = pattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u);
 const hostName = pattern(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$|^\[[0-9a-f:.]+\]$/u);
 const int = (min: number, max = Number.MAX_SAFE_INTEGER) => Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(min), Schema.isLessThanOrEqualTo(max));
-const fraction = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(1));
+const fraction = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(1));
 const level = Schema.Literals(ADMISSION_LEVELS);
 const harness = Schema.Literals(ADMISSION_HARNESSES);
 

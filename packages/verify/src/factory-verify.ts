@@ -74,17 +74,21 @@ function checkTestCounts(input: VerifyInput, gate: string, executed: number, rep
   if (!floor) report("test_count_drop", gate);
 }
 
+/** Untrusted factory input, decoded strictly: an unknown key refuses, as the strict zod objects of 4.x did. */
+export const decodeVerifyInput = (raw: unknown): Effect.Effect<VerifyInput, VerifyInputRefusal> =>
+  Schema.decodeUnknownEffect(verifyInput)(raw, { onExcessProperty: "error" }).pipe(
+    Effect.map((input) => input as VerifyInput),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: input that does not decode is the GXT_VERIFY_INPUT_INVALID refusal (owner decision, MSN-0450)
+    Effect.mapError((e) => refusal(GXT_ERROR.VERIFY_INPUT_INVALID, `verify input: ${e.message}`, { exitCode: EXIT_CODE.USAGE })),
+  );
+
 /** Called by a trusted runner with a fresh object store and authenticated input. Errors block merge. */
 export function verifyFactoryCandidate(
   root: string,
   raw: unknown,
 ): Effect.Effect<{ candidate: string; eligible: boolean; findings: { code: string; subject: string }[] }, VerifyInputRefusal | DiffRefusal, GitService> {
   return Effect.gen(function* () {
-    // Unknown keys are refused, as the strict zod objects did.
-    const input = (yield* Schema.decodeUnknownEffect(verifyInput)(raw, { onExcessProperty: "error" }).pipe(
-      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: input that does not decode is the GXT_VERIFY_INPUT_INVALID refusal (owner decision, MSN-0450)
-      Effect.mapError((e) => refusal(GXT_ERROR.VERIFY_INPUT_INVALID, `verify input: ${e.message}`, { exitCode: EXIT_CODE.USAGE })),
-    )) as VerifyInput;
+    const input = yield* decodeVerifyInput(raw);
     const { job, authorization, candidate, policy } = input;
     const findings: { code: string; subject: string }[] = [];
     const report = (code: string, subject: string) => findings.push({ code, subject });

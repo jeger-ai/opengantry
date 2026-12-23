@@ -57,7 +57,7 @@ export const missionDependencySchema = Schema.Struct({
     Schema.Struct({
       verify_status: Schema.Literals(["passed"]).pipe(withDefault("passed" as const)),
       signed: Schema.Boolean.pipe(withDefault(false)),
-      max_age_days: Schema.optionalKey(Schema.Number.check(Schema.isGreaterThan(0))),
+      max_age_days: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThan(0))),
     }),
   ),
 });

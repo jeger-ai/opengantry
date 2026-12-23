@@ -62,7 +62,7 @@ test("the distance is the symmetric difference, and --expect fails above 0", () 
 test("A1.11, A2.13: today's surface is api-surface.4x.txt but for verifyInput (an Effect Schema since S2.8), VerifyInput (test evidence since S2.8c) and the verify engine on Effect (S3.2a), as api-surface.5.0.txt lists them, contentDigestAt on Effect (S3.2b), the contract, keyless, adapt and factory functions on Effect (S3.2c), the kernel's buildVerifyResultPayload on Effect (S3.3a), and the kernel's gate adapter on Effect (S3.3b), without GantryUserError (S6.1), and the kernel on Effect (S6.2); it is api-surface.5.0.txt exactly (A6.1, A6.3)", () => {
   const r = run("--expect", "api-surface.4x.txt");
   assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 65 \(48 only now, 17 only in the file\)/);
+  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 100 \(81 only now, 19 only in the file\)/);
   assert.match(r.stderr, /- @jeger-ai\/opengantry-verify GantryUserError class typeof GantryUserError/);
   assert.doesNotMatch(r.stderr, /\+ @jeger-ai\/opengantry-verify GantryUserError/);
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry\/kernel GateExecAdapter type \(command: string, ctx: GateExecContext\) => Effect\.Effect<GateExecutionResult, GateExecError, ProcService \| FsService>/);
@@ -70,6 +70,8 @@ test("A1.11, A2.13: today's surface is api-surface.4x.txt but for verifyInput (a
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry\/kernel KernelLive const Layer\.Layer<MissionVerifyEnv, never, never>/);
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify signVerifyResultKeyless function \(result: VerifyContractResult, env\?: NodeJS\.ProcessEnv\) => Effect\.Effect<VerifyContractResult, KeylessRefusal, SigstoreApi>/);
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify SigstoreLive const Layer\.Layer<SigstoreApi, never, never>/);
+  // Every method of an exported service is a line of its own (MSN-0506): a consumer calls it or implements it.
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify FsService\.readText service \(path: string\) => Effect\.Effect<string, FsError>/);
   // A failed read stays "no digest" (MSN-0393), so the error channel is never; the 5.0 file follows it (S6.1).
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify contentDigestAt function \(root: string, rev: string, rel: string\) => Effect\.Effect<string \| null, never, GitService>/);
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify VerifyInput type \{[^\n]*testGates\?: string\[\]/);
@@ -91,6 +93,13 @@ test("api-surface.5.0.txt follows §5: the S1.3 refusal families, isRefusal, the
   assert.equal(verify("GantryUserError "), false);
   assert.ok(target.every((l) => !/Promise</.test(l)), "no public export returns a Promise in 5.0");
   assert.ok(target.some((l) => l.startsWith("@jeger-ai/opengantry/kernel KernelLive const")));
+});
+
+test("an Effect service gives one line per method, so a removed one is a distance (MSN-0506)", () => {
+  const service = (methods: string): string => `export declare class Files { static readonly Service: { ${methods} }; }\n`;
+  const root = fixture("export {};\n", service("readonly read: (path: string) => string; readonly write: (path: string) => void"));
+  const lines = run("--print", "--root", root).stdout.trim().split("\n");
+  assert.deepEqual(lines.filter((l) => / service /.test(l)), ["@jeger-ai/opengantry-verify Files.read service (path: string) => string", "@jeger-ai/opengantry-verify Files.write service (path: string) => void"]);
 });
 
 test("a name exported as both a const and a type gives one line per meaning (the Effect Schema pattern)", () => {

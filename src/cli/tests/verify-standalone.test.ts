@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { gitChildEnv } from "#git/git-env.js";
-import { COMMITLY_GATE_SCHEMA, GATE_SCHEMA, parseCommitlyGate, parseVerifyContract, parseVerifyYaml } from "#verify/contract.js";
+import { GATE_SCHEMA, parseVerifyContract, parseVerifyYaml } from "#verify/contract.js";
 
 const parseGate = async (text: string) => runTest(parseVerifyContract(text, "gate.json"), PlatformLive);
 import { patternCoversPath } from "#core/path-glob.js";
@@ -123,9 +123,7 @@ test("verify contract: the old gate schema name is read as an alias; other names
   const body = { base: "abc123", allowed_paths: ["app"], forbidden_paths: [], checks: [{ name: "C1", cmd: "true", expect: "exit0" }] };
   const neutral = await parseGate(JSON.stringify({ schema: GATE_SCHEMA, ...body }));
   assert.equal(GATE_SCHEMA, "opengantry.gate.v1");
-  assert.equal(COMMITLY_GATE_SCHEMA, "commitly.gate.v1");
-  assert.deepEqual(await parseGate(JSON.stringify({ schema: COMMITLY_GATE_SCHEMA, ...body })), neutral);
-  assert.deepEqual(await runTest(parseCommitlyGate(JSON.stringify({ schema: COMMITLY_GATE_SCHEMA, ...body })), PlatformLive), neutral);
+  assert.deepEqual(await parseGate(JSON.stringify({ schema: "commitly.gate.v1", ...body })), neutral, "contracts with the older name are still read");
   for (const schema of ["opengantry.gate.v2", "opengantry.verify.v1", 1, null]) {
     await assert.rejects(async () => parseGate(JSON.stringify({ schema, ...body })), (e: Error & { code?: string }) => (e.code ?? (e as { gxtCode?: string }).gxtCode) === "GXT_VERIFY_CONTRACT_INVALID" && /schema must be opengantry\.gate\.v1/.test(e.message));
   }

@@ -33,10 +33,10 @@ test("bundle imports only Node built-ins at runtime", () => {
   assert.ok(fs.existsSync(path.join(pkgDir, "dist", "cli", "index.js")), "dist/cli/index.js entry (push guard target)");
 });
 
-test("npm pack ships dist + README only; a clean install resolves nothing else", () => {
+test("npm pack ships dist, its notices and README only; a clean install resolves nothing else", () => {
   const dry = JSON.parse(execFileSync(npm, ["pack", "--dry-run", "--json"], { cwd: pkgDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))[0];
   const files = dry.files.map((f) => f.path).sort();
-  assert.deepEqual(files, ["README.md", "dist/cli/index.js", "dist/packages/cage/src/opengantry-cage.js", "package.json"]);
+  assert.deepEqual(files, ["README.md", "dist/LICENSE", "dist/NOTICE", "dist/THIRD-PARTY-NOTICES.txt", "dist/cli/index.js", "dist/packages/cage/src/opengantry-cage.js", "package.json"]);
 
   const dir = installTarball(packOnce());
   const ls = JSON.parse(execFileSync(npm, ["ls", "--json", "--all"], { cwd: dir, encoding: "utf8" }));
@@ -52,4 +52,18 @@ test("npm pack ships dist + README only; a clean install resolves nothing else",
   const installed = path.join(dir, "node_modules", "@jeger-ai", "opengantry-cage");
   assert.ok(!fs.existsSync(path.join(installed, "node_modules")), "no nested node_modules");
   for (const name of HEAVY) assert.ok(!fs.existsSync(path.join(dir, "node_modules", name)), `${name} not installed`);
+});
+
+test("the notices name every inlined package with its license text (MSN-0506)", () => {
+  const dist = path.join(pkgDir, "dist");
+  const read = (file) => fs.readFileSync(file, "utf8");
+  const root = path.resolve(pkgDir, "..", "..");
+  for (const f of ["LICENSE", "NOTICE"]) assert.equal(read(path.join(dist, f)), read(path.join(root, f)));
+  const text = read(path.join(dist, "THIRD-PARTY-NOTICES.txt"));
+  for (const name of ["effect", "@effect/platform-node-shared", "yaml"]) {
+    const { version } = JSON.parse(read(path.join(root, "node_modules", name, "package.json")));
+    assert.ok(text.includes(`${name} ${version} (`), name);
+    assert.ok(text.includes(read(path.join(root, "node_modules", name, "LICENSE")).trim()), `${name}'s license text`);
+  }
+  assert.equal(text.match(/^\S+ \d+\.\d+\.\d+\S* \(/gm).length, 3, "a new inlined package: name it here and in the README");
 });

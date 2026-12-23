@@ -54,22 +54,30 @@ jobs:
           fi
           echo "npm $v supports trusted publishing"
 
+      - name: The tag names the version of all three packages
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          for manifest in package.json packages/opengantry-cage/package.json packages/opengantry-verify/package.json; do
+            version="$(node -p 'require("./" + process.argv[1]).version' "$manifest")"
+            if [[ "$TAG" != "v${version}" ]]; then
+              echo "::error::tag '$TAG' does not match ${manifest} version v${version}"
+              exit 1
+            fi
+          done
+
       - name: Guard manual run against the release tag
         if: github.event_name == 'workflow_dispatch'
         env:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          version="$(node -p 'require("./package.json").version')"
-          if [[ "$TAG" != "v${version}" ]]; then
-            echo "::error::tag '$TAG' does not match package.json version v${version}"
-            exit 1
-          fi
           if ! git rev-parse -q --verify "refs/tags/${TAG}^{commit}" >/dev/null; then
             echo "::error::tag '$TAG' does not exist"
             exit 1
           fi
-          published=(src ':(exclude)src/cli/tests' packages package.json package-lock.json templates README.md LICENSE NOTICE)
+          published=(src ':(exclude)src/cli/tests' packages package.json package-lock.json tsconfig.json tsconfig.base.json templates README.md LICENSE NOTICE 'scripts/gen-*.mjs' scripts/prune-dist.mjs scripts/lib)
           if ! git diff --quiet "$TAG" HEAD -- "${published[@]}"; then
             echo "::error::published inputs on ${GITHUB_SHA} differ from ${TAG}; refusing to publish"
             git diff --stat "$TAG" HEAD -- "${published[@]}"

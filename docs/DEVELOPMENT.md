@@ -228,7 +228,6 @@ Runs **`dev-validate-core.sh`** (build, `gantry ci upgrade-tmp`, tests, doctor, 
 | `dev-validate-core.sh` / `dev-validate.sh` | Full validation superset for maintainers |
 | `gen-asset-catalog.mjs` / `gen-dogfood.mjs` / `gen-version.mjs` | Build-time generators |
 | `validate-mcp-dogfood.sh` | MCP integration dogfood harness |
-| `release-gate-publish.sh` / `poll-npm-version.sh` | npm publish orchestration |
 
 Adopters receive the runtime helpers from the init catalog, not the specimen-only gates above; the CI checks are `gantry ci` subcommands (ADR-0052 step 5b), so no validation script ships.
 

@@ -62,10 +62,7 @@ export function sigstoreOver(load: () => Promise<SigstoreCalls>): SigstoreApi["S
       Effect.promise(load),
       (calls) => Effect.tryPromise({ try: () => f(calls), catch: (err) => new SigstoreFailed({ message: message(err) }) }),
     );
-  return SigstoreApi.of({
-    sign: (payload) => call((c) => c.sign(payload)),
-    verify: (bundle, payload, options) => call((c) => c.verify(bundle, payload, options)),
-  });
+  return SigstoreApi.of({ sign: (payload) => call((c) => c.sign(payload)), verify: (bundle, payload, options) => call((c) => c.verify(bundle, payload, options)) });
 }
 
 /** `sigstore`, imported inside each call, never while the layer is built: a default run never loads it. */

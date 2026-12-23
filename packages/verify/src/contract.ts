@@ -21,7 +21,6 @@ import type { VerifyTestsRule } from "./test-integrity.js";
  */
 export const VERIFY_CONTRACT_SCHEMA = "opengantry.verify.v1" as const;
 export const GATE_SCHEMA = "opengantry.gate.v1" as const;
-/** @deprecated The old name, still read (MSN-0374); goes in the next major. */ export const COMMITLY_GATE_SCHEMA = "commitly.gate.v1" as const;
 
 export type VerifyCheckExpect = "exit0" | "empty";
 
@@ -62,7 +61,7 @@ export interface VerifyLayer {
 }
 
 export interface VerifyContract {
-  format: "verify_yaml" | "gate" | "commitly_gate"; // commitly_gate: no longer produced (MSN-0374)
+  format: "verify_yaml" | "gate";
   base: string | null;
   allowedPaths: string[] | null;
   forbiddenPaths: string[];
@@ -407,7 +406,8 @@ function parseGateCheck(raw: unknown, i: number, ignored: Set<string>): Parse<Ve
     const data: unknown = yield* attempt(() => JSON.parse(text) as unknown, (err) => `invalid JSON: ${errText(err)}`);
     if (!isObj(data)) return yield* invalid("expected a JSON object");
     yield* only(data, GATE_KEYS, "top level");
-    if (data.schema !== GATE_SCHEMA && data.schema !== COMMITLY_GATE_SCHEMA) return yield* invalid(`schema must be ${GATE_SCHEMA}`);
+    if (data.schema !== GATE_SCHEMA && data.schema !== "commitly.gate.v1") // the older name (MSN-0374)
+      return yield* invalid(`schema must be ${GATE_SCHEMA}`);
     const ignored = new Set<string>();
     if (data.cage_protect !== undefined) ignored.add("cage_protect");
     const checks = yield* Effect.flatMap(list(data.checks, "checks"), (xs) => Effect.forEach(xs, (c, i) => parseGateCheck(c, i, ignored)));
@@ -432,7 +432,6 @@ function parseGateCheck(raw: unknown, i: number, ignored: Set<string>): Parse<Ve
   });
 }
 
-/** @deprecated Use {@link parseVerifyContract}; goes in the next major. */ export const parseCommitlyGate = parseGate;
 /** By extension: `.json` is a JSON gate contract, anything else `verify.yaml`. */
 export function parseVerifyContract(text: string, file: string): Effect.Effect<VerifyContract, ContractRefusal> {
   return file.toLowerCase().endsWith(".json") ? parseGate(text) : parseVerifyYaml(text);

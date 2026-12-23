@@ -21,7 +21,6 @@ const BIN = path.join(pkgDir, "dist", "cli.js");
 
 /** The library API, in the order src/cli/verify-lib.ts exports it (runtime values only). */
 const API = [
-  "COMMITLY_GATE_SCHEMA",
   "Cause",
   "DEFAULT_VERIFY_BASELINE",
   "DEFAULT_VERIFY_CONTRACT",
@@ -54,6 +53,7 @@ const API = [
   "checkKeylessSignature",
   "checkVerifyResult",
   "contentDigestAt",
+  "decodeVerifyInput",
   "isRefusal",
   "parseVerifyContract",
   "runVerifyContract",
@@ -130,10 +130,10 @@ test("bundle: the yaml licence stands once, in the file that holds yaml (MSN-048
 test("npm pack ships dist and README; dist holds the bin, the library, its chunks and declarations only", () => {
   const dry = JSON.parse(execFileSync(npm, ["pack", "--dry-run", "--json"], { cwd: pkgDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))[0];
   const files = dry.files.map((f) => f.path);
-  for (const required of ["README.md", "package.json", "dist/cli.js", "dist/index.js", "dist/index.d.ts", "dist/types/verify/run.d.ts"]) {
+  for (const required of ["README.md", "package.json", "dist/LICENSE", "dist/NOTICE", "dist/THIRD-PARTY-NOTICES.txt", "dist/cli.js", "dist/index.js", "dist/index.d.ts", "dist/types/verify/run.d.ts"]) {
     assert.ok(files.includes(required), `${required} is published`);
   }
-  const strays = files.filter((f) => !/^(README\.md|package\.json|dist\/(cli\.js|index\.js|index\.d\.ts|chunks\/[\w-]+\.js|types\/(core|git|verify)\/[\w/-]+\.d\.ts))$/.test(f));
+  const strays = files.filter((f) => !/^(README\.md|package\.json|dist\/(LICENSE|NOTICE|THIRD-PARTY-NOTICES\.txt|cli\.js|index\.js|index\.d\.ts|chunks\/[\w-]+\.js|types\/(core|git|verify)\/[\w/-]+\.d\.ts))$/.test(f));
   assert.deepEqual(strays, []);
   assert.ok(dry.size < 512 * 1024, `packed size ${String(dry.size)} bytes stays under 512 KiB`);
 });
@@ -208,9 +208,10 @@ test("types: a consumer type-checks against dist/index.d.ts through the package 
     path.join(consumer, "use.ts"),
     [
       'import { Effect, VerifyLive, runVerifyContract, verifyResultSarif, type VerifyContractResult, type KeylessSignature } from "@jeger-ai/opengantry-verify";',
-      'import { verifyInput, verifyFactoryCandidate, type VerifyInput } from "@jeger-ai/opengantry-verify";',
-      'import { Schema } from "effect";',
-      'export const assess = (root: string, input: VerifyInput) => Effect.runPromise(verifyFactoryCandidate(root, Schema.decodeUnknownSync(verifyInput)(input)).pipe(Effect.map((r) => r.eligible), Effect.provide(VerifyLive)));',
+      'import { decodeVerifyInput, verifyFactoryCandidate, type VerifyInput } from "@jeger-ai/opengantry-verify";',
+      // The documented way: no second copy of effect, and the decoded value is the exported type.
+      'export const read = (raw: unknown): VerifyInput => Effect.runSync(decodeVerifyInput(raw));',
+      'export const assess = (root: string, input: VerifyInput) => Effect.runPromise(verifyFactoryCandidate(root, input).pipe(Effect.map((r) => r.eligible), Effect.provide(VerifyLive)));',
       'const result: VerifyContractResult = await Effect.runPromise(runVerifyContract({ cwd: ".", base: "HEAD~1", mode: "quick" }).pipe(Effect.provide(VerifyLive)));',
       'const status: "pass" | "fail" = result.status;',
       "const sig = result.signature as KeylessSignature | undefined;",
@@ -255,4 +256,31 @@ test("types: no published declaration imports a package the slim package does no
     ),
   );
   assert.deepEqual(offenders, []);
+});
+
+test("the notices name every inlined package with its license text (MSN-0506)", () => {
+  const dist = path.join(pkgDir, "dist");
+  const read = (file) => fs.readFileSync(file, "utf8");
+  const root = path.resolve(pkgDir, "..", "..");
+  for (const f of ["LICENSE", "NOTICE"]) assert.equal(read(path.join(dist, f)), read(path.join(root, f)));
+  const text = read(path.join(dist, "THIRD-PARTY-NOTICES.txt"));
+  for (const name of ["effect", "@effect/platform-node-shared", "yaml"]) {
+    const { version } = JSON.parse(read(path.join(root, "node_modules", name, "package.json")));
+    assert.ok(text.includes(`${name} ${version} (`), name);
+    assert.ok(text.includes(read(path.join(root, "node_modules", name, "LICENSE")).trim()), `${name}'s license text`);
+  }
+  assert.equal(text.match(/^\S+ \d+\.\d+\.\d+\S* \(/gm).length, 3, "a new inlined package: name it here and in the README");
+});
+
+test("library: the strict decoder refuses what the factory refuses and returns what it accepts (MSN-0506)", async () => {
+  const lib = await import("@jeger-ai/opengantry-verify");
+  const seed = JSON.parse(fs.readFileSync(path.join(pkgDir, "..", "..", "src", "cli", "tests", "fixtures", "edge-schemas", "verify-input.seed.json"), "utf8"));
+  assert.deepEqual(lib.Effect.runSync(lib.decodeVerifyInput(seed)), seed);
+  assert.throws(() => lib.Effect.runSync(lib.decodeVerifyInput({ ...seed, job: { ...seed.job, extra: 1 } })), (e) => lib.isRefusal(e) && e.gxtCode === "GXT_VERIFY_INPUT_INVALID" && /extra/.test(e.message));
+});
+
+test("types: no published declaration points to a map that is not there (MSN-0506)", () => {
+  const dist = path.join(pkgDir, "dist");
+  const stale = fs.readdirSync(dist, { recursive: true }).filter((f) => f.endsWith(".d.ts") && fs.readFileSync(path.join(dist, f), "utf8").includes("sourceMappingURL"));
+  assert.deepEqual(stale, []);
 });

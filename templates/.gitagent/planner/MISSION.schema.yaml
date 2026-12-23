@@ -195,13 +195,8 @@ properties:
               type: boolean
               default: false
             max_age_days:
-              anyOf:
-                - type: number
-                - type: string
-                  enum:
-                    - Infinity
-                    - -Infinity
-                    - NaN
+              type: number
+              exclusiveMinimum: 0
           additionalProperties: false
       required:
         - repo

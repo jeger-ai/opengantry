@@ -4,6 +4,7 @@
  */
 export {
   verifyInput,
+  decodeVerifyInput,
   verifyFactoryCandidate,
   type VerifyInput,
   runVerifyContract,
@@ -45,7 +46,6 @@ export {
   type ContractRefusal,
   VERIFY_CONTRACT_SCHEMA,
   GATE_SCHEMA,
-  COMMITLY_GATE_SCHEMA,
   type VerifyContract,
   type LoadedVerifyContract,
   type VerifyRule,
