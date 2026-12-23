@@ -61,13 +61,29 @@ layers:
     globs:
       - src/cli/**
 rules:
-  # Core stays pure: no file, process, OS or terminal access, with or without node:, by import, require or
-  # process.getBuiltinModule (MSN-0499; the substring rules missed "fs"). OWNER-NODE-NET bans the network modules everywhere.
+  # Core stays pure: no file, process, OS, network or terminal access. The substring rules judge the scanned specifier, so
+  # a comment inside the import hides nothing; RULE-CORE-NO-IO adds what they miss (MSN-0499): "fs" without node:, the
+  # other I/O modules and process.getBuiltinModule. OWNER-NODE-NET bans the network modules everywhere.
+  - id: RULE-CORE-NO-FS
+    from_layer: core
+    forbid_specifier_substring: "node:fs"
+  - id: RULE-CORE-NO-CHILD-PROCESS
+    from_layer: core
+    forbid_specifier_substring: "node:child_process"
+  - id: RULE-CORE-NO-OS
+    from_layer: core
+    forbid_specifier_substring: "node:os"
+  - id: RULE-CORE-NO-NET
+    from_layer: core
+    forbid_specifier_substring: "node:net"
+  - id: RULE-CORE-NO-HTTP
+    from_layer: core
+    forbid_specifier_substring: "node:http"
   - id: RULE-CORE-NO-IO
     from_layer: core
     applies_to:
       - packages/core/src/**
-    forbid_pattern: '\b(?:from|import|require)\s*\(?\s*["''`](?:node:)?(?:fs|os|child_process|worker_threads|cluster|readline|tty)(?:/[^"''`]*)?["''`]|\bgetBuiltinModule\s*\(\s*["''`](?:node:)?(?:fs|os|child_process|worker_threads|cluster|readline|tty)\b'
+    forbid_pattern: '\b(?:from|import|require)\s*\(?\s*["''`](?:(?:fs|os|child_process)|(?:node:)?(?:worker_threads|cluster|readline|tty))(?:/[^"''`]*)?["''`]|\bgetBuiltinModule\s*\(\s*["''`](?:node:)?(?:fs|os|child_process|worker_threads|cluster|readline|tty)\b'
   - id: RULE-CORE-NO-GIT-LAYER
     from_layer: core
     forbid_import_layer: git

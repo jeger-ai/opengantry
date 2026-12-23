@@ -30,12 +30,40 @@ function steps(rel: string): string[] {
   });
 }
 
+interface Workflow {
+  jobs: Record<string, { if?: string; steps: { if?: string; run?: string }[] }>;
+}
+
+/** The command lines a pull request runs: no comment, no job or step switched off or kept for other events. */
+function pullRequestCommands(workflow: Workflow): string[] {
+  const off = (condition: string | undefined): boolean => condition !== undefined && (/^\s*(\$\{\{\s*)?false\b/.test(String(condition)) || /event_name\s*==\s*'(?!pull_request')/.test(String(condition)));
+  return Object.values(workflow.jobs)
+    .filter((j) => !off(j.if))
+    .flatMap((j) => j.steps.filter((s) => !off(s.if)).flatMap((s) => (s.run ?? "").split("\n")))
+    .map((l) => l.trim().replace(/^node (?:\.gxt-base\/)?dist\/cli\/index\.js /, "gantry ").replace(/^\.\//, ""))
+    .filter((l) => l !== "" && !l.startsWith("#"));
+}
+
+const missingSteps = (all: string[], workflow: Workflow): string[] => {
+  const commands = pullRequestCommands(workflow);
+  return all.filter((s) => !(s in ELSEWHERE) && !commands.some((c) => c.includes(s === "unit tests" ? "--test \"dist/cli/tests/**/*.test.js\"" : s)));
+};
+
 test("every step of npm run validate also runs on a pull request", () => {
-  const jobs = Object.values((YAML.parse(read(".github/workflows/gxt-validate.yml")) as { jobs: Record<string, { steps: { run?: string }[] }> }).jobs);
-  const runs = jobs.flatMap((j) => j.steps.map((s) => s.run ?? "")).join("\n").replaceAll(/node (?:\.gxt-base\/)?dist\/cli\/index\.js /g, "gantry ");
+  const workflow = YAML.parse(read(".github/workflows/gxt-validate.yml")) as Workflow;
   const all = [...new Set([...steps("scripts/dev-validate-core.sh"), ...steps("scripts/dev-validate.sh")])];
   assert.ok(all.length >= 14, `found only ${all.join(", ")}`);
-  const missing = all.filter((s) => !(s in ELSEWHERE) && !runs.includes(s === "unit tests" ? "--test \"dist/cli/tests/**/*.test.js\"" : s));
-  assert.deepEqual(missing, [], "add the step to .github/workflows/gxt-validate.yml, or say in ELSEWHERE what runs it");
+  assert.deepEqual(missingSteps(all, workflow), [], "add the step to .github/workflows/gxt-validate.yml, or say in ELSEWHERE what runs it");
   assert.deepEqual(Object.keys(ELSEWHERE).filter((s) => !all.includes(s)), [], "an exception for a step validate no longer has");
+  // A command that is commented out, or whose step or job does not run on a pull request, does not count.
+  const step = Object.values(workflow.jobs).flatMap((j) => j.steps).find((s) => s.run?.includes("scripts/cli-callers-check.mjs"))!;
+  const [run, condition] = [step.run!, step.if];
+  step.run = run.replace("node scripts/cli-callers-check.mjs", "# node scripts/cli-callers-check.mjs");
+  assert.deepEqual(missingSteps(all, workflow), ["scripts/cli-callers-check.mjs"]);
+  step.run = run;
+  for (const off of ["false", "${{ false }}", "github.event_name == 'push'"]) {
+    step.if = off;
+    assert.ok(missingSteps(all, workflow).includes("scripts/cli-callers-check.mjs"), off);
+  }
+  step.if = condition;
 });

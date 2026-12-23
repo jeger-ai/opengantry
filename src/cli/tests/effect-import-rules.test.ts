@@ -29,13 +29,13 @@ const CORE_FILE = "packages/core/src/fixture.ts";
 const PLATFORM_FILE = "packages/git/src/platform.ts";
 
 /** Rule ids that fire on one file with this body, sorted. */
-async function ruleIds(file: string, body: string): Promise<string[]> {
+async function ruleIds(file: string, body: string, law: Parameters<typeof checkArchBoundariesForFiles>[0] = spec): Promise<string[]> {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-effect-rules-"));
   try {
     const abs = path.join(dest, file);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, body, "utf8");
-    return (await sync(checkArchBoundariesForFiles(spec, dest, [abs]))).violations.map((v) => v.rule_id).sort();
+    return (await sync(checkArchBoundariesForFiles(law, dest, [abs]))).violations.map((v) => v.rule_id).sort();
   } finally {
     fs.rmSync(dest, { recursive: true, force: true });
   }
@@ -254,14 +254,19 @@ test("node import rules: the current exception files pass on their own source", 
 });
 
 test("core purity: no file, process, OS or terminal module, with or without node: (MSN-0499)", async () => {
+  // The substring rules on scanned specifiers belong to it too; the budgets and registries have no files here.
+  const law = { ...dogfood, rules: dogfood.rules.filter((r) => !["budget", "registry", "dependency", "duplicate", "cycles"].includes(r.kind ?? "")) };
   for (const mod of ["fs", "fs/promises", "os", "child_process", "worker_threads", "readline", "tty"]) {
     for (const spec of [mod, `node:${mod}`]) {
-      const expected = mod === "child_process" ? ["OWNER-CHILD-PROCESS", "RULE-CORE-NO-IO"] : ["RULE-CORE-NO-IO"];
-      assert.deepEqual(await ruleIds(CORE_FILE, FORMS["named"]!(spec)), expected, spec);
+      const scanned: Record<string, string> = { fs: "RULE-CORE-NO-FS", "fs/promises": "RULE-CORE-NO-FS", os: "RULE-CORE-NO-OS", child_process: "RULE-CORE-NO-CHILD-PROCESS" };
+      const rule = (spec.startsWith("node:") && scanned[mod]) || "RULE-CORE-NO-IO";
+      const expected = mod === "child_process" ? ["OWNER-CHILD-PROCESS", rule].sort() : [rule];
+      assert.deepEqual(await ruleIds(CORE_FILE, FORMS["named"]!(spec), law), expected, spec);
     }
     if (mod !== "child_process") assert.deepEqual(await ruleIds(MISSIONS_FILE, FORMS["named"]!(mod)), [], `${mod} outside core`);
   }
-  for (const spec of ["node:crypto", "node:path", "node:zlib", "./fs.js", "#core/os.js"]) assert.deepEqual(await ruleIds(CORE_FILE, FORMS["named"]!(spec)), [], spec);
+  assert.deepEqual(await ruleIds(CORE_FILE, 'import fs from /* a comment */ "node:fs";\nexport const y = fs;\n', law), ["RULE-CORE-NO-FS"], "a comment inside the import hides nothing");
+  for (const spec of ["node:crypto", "node:path", "node:zlib", "./fs.js", "#core/os.js"]) assert.deepEqual(await ruleIds(CORE_FILE, FORMS["named"]!(spec), law), [], spec);
 });
 
 test("layers: a new file or folder under src/cli is counted, and lib and command may not import delivery (MSN-0499)", () => {

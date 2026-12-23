@@ -18,6 +18,7 @@ skills:
       - .gitagent/foreman/
       - .gitagent/planner/RULES.md
       - .gitagent/registry/
+      - scripts/npm-publish-if-new.sh
     gate_commands:
       - npm test
       - npm run validate
@@ -25,12 +26,13 @@ skills:
       - npm run lint
       - gantry arch check
   repo-law:
-    desc: The structural law, the lint law and the CI workflows; requires Planner mission.
+    desc: The structural law, the lint law, the CI workflows and the publish script; requires Planner mission.
     trust_threshold: Tier-3
     tmvc_roots:
       - TARGET_ARCHITECTURE.yaml
       - eslint.config.js
       - .github/workflows/
+      - scripts/npm-publish-if-new.sh
     forbidden_zones:
       - .gitagent/foreman/
       - .gitagent/planner/RULES.md
@@ -72,6 +74,7 @@ path_risks:
   .github/workflows/: Tier-3
   TARGET_ARCHITECTURE.yaml: Tier-3
   eslint.config.js: Tier-3
+  scripts/npm-publish-if-new.sh: Tier-3
 risk_keywords:
   - refactor
   - migrate
