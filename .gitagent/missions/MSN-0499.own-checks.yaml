@@ -1,0 +1,170 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0499]. Executor must not run until the [MSN-0499] legislation commit + pin.
+#
+# Legislated intent: the repository's own checks cover all of its code (issue 400, review before the 5.0.0 tag, mission 1
+# of 9): missions for packages/ and for the files that judge the code, pull request CI that runs every step of npm run
+# validate, and the holes in the structural law closed.
+#
+# Owner request (2026-12-23). No trace rows: the evidence is .gitagent/runs/MSN-0499.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0499
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 0acc75960a7e
+    kind: risk_escalation
+    question: "Triage escalated: Intent references path under path_risks: packages/.
+      Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/DEVELOPMENT.md, eslint.config.js, EXECUTOR_LOG.md,
+      .gitagent/foreman/MANIFEST.yaml,
+      .gitagent/missions/MSN-0499.own-checks.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0499.json, .github/workflows/gxt-validate.yml,
+      scripts/check-changed-code.sh, scripts/signed-budgets.mjs,
+      skills/gantry.md, skills/repo-law.md,
+      src/cli/tests/authority-draft-token.test.ts,
+      src/cli/tests/ci-msn-range.test.ts,
+      src/cli/tests/ci-runs-validate.test.ts,
+      src/cli/tests/cold-start-budget.test.ts,
+      src/cli/tests/contract-hash.test.ts,
+      src/cli/tests/effect-import-rules.test.ts, TARGET_ARCHITECTURE.yaml.
+      Changed: .gitagent/foreman/MANIFEST.yaml (the gantry skill also roots
+      packages/, scripts/, templates/, test/ and the tsconfigs; new Tier-3 skill
+      repo-law for TARGET_ARCHITECTURE.yaml, eslint.config.js,
+      .github/workflows/ and scripts/npm-publish-if-new.sh, which the gantry
+      skill may not touch; path_risks name paths that exist), skills/gantry.md,
+      skills/repo-law.md (new); .github/workflows/gxt-validate.yml (one step
+      with the seven checks only validate ran, and ripgrep for them);
+      scripts/check-changed-code.sh (packages too); TARGET_ARCHITECTURE.yaml
+      (RULE-CORE-NO-IO adds what the five specifier rules of core miss, sixteen
+      missing layer rules, the layer unassigned with its budget, dead rules
+      removed); eslint.config.js (unused disable directives are errors);
+      ARCH_BASELINE.json (the row unassigned); tests: ci-runs-validate.test.ts
+      (new), contract-hash, authority-draft-token, ci-msn-range,
+      effect-import-rules, cold-start-budget; ADR-0064 (a bullet, and the
+      corrected line count: 3,559 instead of 4,433, signed anew),
+      scripts/signed-budgets.mjs (comment), docs/CHANGELOG.md,
+      docs/DEVELOPMENT.md. Not changed: any product code, output, golden or
+      template. Owner decisions (2026-12-23, approved in chat): (1) nine
+      missions follow the review before the tag v5.0.0, one pull request each
+      into main; this is the first; (2) the line limit net.lines is signed anew
+      at 3,559 lines over v4.1.0, because arch-net-sum had missed twelve files
+      of 4.1.0 with 874 lines when the owner signed 4,433; (3)
+      GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for these nine missions
+      (stamp, commits, record, push), because main pins 5.0.0, which is not
+      published yet; it is never exported; (4) pull requests may merge without
+      cage (macos-latest). ADR stamp (2026-12-23, approved in chat): ADR-0037
+      not applicable, ADR-0052 accept unchanged, ADR-0064 accept and amend.
+      Baseline: a new row for the layer unassigned (1 file, 3 lines, 2 exports),
+      no layer raised. Stamped again (2026-12-23, approved in chat) after the
+      pull request review: the answer about the gate said it runs
+      scripts/dev-validate-core.sh, which it does not;
+      scripts/npm-publish-if-new.sh joins repo-law; two holes in the new checks
+      are closed. No trace rows: the evidence is .gitagent/runs/MSN-0499.json
+      written by gantry verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. The word CI matched; no ingestion,
+      envelope or control plane contract changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 6390c6b59d47
+    kind: adr_conflict
+    question: Intent may relate to ADR-0052. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0052 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The structural law now covers what the ADR decided.
+    adr_refs:
+      - ADR-0052
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: ccad0812ad7e80163369583184457cbd0e7baea20fda72b7d05d3610aa715f68
+declared_paths:
+  - .gitagent/foreman/MANIFEST.yaml
+  - .gitagent/missions/MSN-0499.own-checks.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0499.json
+  - .github/workflows/gxt-validate.yml
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - TARGET_ARCHITECTURE.yaml
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - eslint.config.js
+  - scripts/check-changed-code.sh
+  - scripts/signed-budgets.mjs
+  - skills/gantry.md
+  - skills/repo-law.md
+  - src/cli/tests/authority-draft-token.test.ts
+  - src/cli/tests/ci-msn-range.test.ts
+  - src/cli/tests/ci-runs-validate.test.ts
+  - src/cli/tests/cold-start-budget.test.ts
+  - src/cli/tests/contract-hash.test.ts
+  - src/cli/tests/effect-import-rules.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/foreman/MANIFEST.yaml
+    - .gitagent/missions/MSN-0499.own-checks.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0499.json
+    - .github/workflows/gxt-validate.yml
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - TARGET_ARCHITECTURE.yaml
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - eslint.config.js
+    - scripts/check-changed-code.sh
+    - scripts/signed-budgets.mjs
+    - skills/gantry.md
+    - skills/repo-law.md
+    - src/cli/tests/authority-draft-token.test.ts
+    - src/cli/tests/ci-msn-range.test.ts
+    - src/cli/tests/ci-runs-validate.test.ts
+    - src/cli/tests/cold-start-budget.test.ts
+    - src/cli/tests/contract-hash.test.ts
+    - src/cli/tests/effect-import-rules.test.ts
+  forbidden_zones:
+    - .gitagent/planner/RULES.md
+  allow_dynamic_specifiers: true
+contract_sha256: d356def03fe1b4b87ff2f212709a31ebf9528aa1dc49874be8b3eb3e461b285e

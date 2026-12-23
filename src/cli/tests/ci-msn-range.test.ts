@@ -112,7 +112,8 @@ test("ci upgrade-tmp: passes on a clean repo", () => {
 
 test("MSN-enforced prefixes: the specimen manifest lists src/cli and the fixed substrate paths", async () => {
   const prefixes = manifestMsnEnforcedPrefixes(await runTest(loadManifestEffect(getRepoRoot()), PlatformLive));
-  assert.ok(prefixes.includes("src/cli/"));
+  // MSN-0499: the code lives in packages/ since 4.0, and the files that judge it are law.
+  for (const p of ["src/cli/", "packages/", "scripts/", "templates/", "test/", "eslint.config.js", "TARGET_ARCHITECTURE.yaml", ".github/workflows/"]) assert.ok(prefixes.includes(p), p);
   assert.ok(prefixes.includes(".gitagent/"));
   assert.ok(prefixes.includes("EXECUTOR_LOG.md"));
 });

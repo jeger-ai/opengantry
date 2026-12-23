@@ -3,21 +3,42 @@
 schema_version: 0.5.0
 skills:
   gantry:
-    desc: gantry CLI delivery, lib layers, and unit tests (OpenGantry specimen).
+    desc: gantry CLI delivery, lib layers, packages, scripts and tests (OpenGantry specimen).
     trust_threshold: Tier-2
     tmvc_roots:
       - src/cli/
       - package.json
+      - packages/
+      - scripts/
+      - templates/
+      - test/
+      - tsconfig.json
+      - tsconfig.base.json
     forbidden_zones:
       - .gitagent/foreman/
       - .gitagent/planner/RULES.md
       - .gitagent/registry/
+      - scripts/npm-publish-if-new.sh
     gate_commands:
       - npm test
       - npm run validate
       - npm run build
       - npm run lint
       - gantry arch check
+  repo-law:
+    desc: The structural law, the lint law, the CI workflows and the publish script; requires Planner mission.
+    trust_threshold: Tier-3
+    tmvc_roots:
+      - TARGET_ARCHITECTURE.yaml
+      - eslint.config.js
+      - .github/workflows/
+      - scripts/npm-publish-if-new.sh
+    forbidden_zones:
+      - .gitagent/foreman/
+      - .gitagent/planner/RULES.md
+      - .gitagent/registry/
+    gate_commands:
+      - ./scripts/dev-validate-core.sh
   substrate:
     desc: Reserved for high-risk substrate work; requires Planner mission.
     trust_threshold: Tier-3
@@ -49,9 +70,11 @@ skills:
 path_risks:
   src/cli/: Tier-2
   .gitagent/: Tier-3
-  src/core/: Tier-3
-  src/auth/: Tier-3
-  src/db/schema/: Tier-3
+  packages/: Tier-2
+  .github/workflows/: Tier-3
+  TARGET_ARCHITECTURE.yaml: Tier-3
+  eslint.config.js: Tier-3
+  scripts/npm-publish-if-new.sh: Tier-3
 risk_keywords:
   - refactor
   - migrate

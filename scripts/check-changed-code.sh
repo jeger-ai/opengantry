@@ -19,11 +19,11 @@ if ! git rev-parse --verify "${HEAD_REF}^{commit}" >/dev/null 2>&1; then
 fi
 
 mapfile -t CHANGED < <(
-  git diff --name-only --diff-filter=ACMRT "${BASE_REF}..${HEAD_REF}" -- 'src/cli/**/*.ts' 2>/dev/null || true
+  git diff --name-only --diff-filter=ACMRT "${BASE_REF}..${HEAD_REF}" -- ':(glob)src/cli/**/*.ts' ':(glob)packages/*/src/**/*.ts' ':(glob)packages/*/tests/**/*.ts' 2>/dev/null || true
 )
 
 if [[ "${#CHANGED[@]}" -eq 0 ]]; then
-  echo "check-changed-code: no changed src/cli TypeScript files"
+  echo "check-changed-code: no changed TypeScript files"
   exit 0
 fi
 

@@ -1,3 +1,4 @@
+import { judgePath } from "#core/path-law.js";
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
@@ -67,6 +68,16 @@ test("effective scope: contract narrows TMVC and unions forbidden/banned (tighte
   assert.deepEqual(scope.bannedImports, ["left-pad", "prisma"]);
   assert.deepEqual(scope.allowedImports, ["react"]);
   assert.equal(scope.hasContract, true);
+});
+
+test("effective scope: a path in the org policy's forbidden zone is denied by the law that judges paths (MSN-0499)", async () => {
+  const judged = async (zones: string[]) => {
+    const policy = { banned_imports: [], manifest_constraints: { forbidden_zones_add: zones } } as never;
+    const scope = await runTest(resolveEffectiveScope({ manifest: manifest({ tmvc_roots: ["src/", "infra/"], forbidden_zones: [] }), skillKey: "ui", contract: null, policy }), PlatformLive);
+    return judgePath(scope.law, "infra/prod.tf")?.effect ?? null;
+  };
+  assert.equal(await judged(["infra/"]), "deny");
+  assert.equal(await judged([]), null, "the same path is allowed without the org zone");
 });
 
 test("effective scope: no contract falls back to skill roots", async () => {
