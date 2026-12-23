@@ -77,6 +77,8 @@ If the cage itself is killed with `kill -9`, the next cage run in that root:
 3. prints `cage: recovered an interrupted session …` and fills `recovery` in the report,
 4. only then starts the new command.
 
+Recovery removes an added file only where the interrupted session's own rules covered it. A file that only today's rules cover, or that the session could not read when it started, stays and is listed as `kept`.
+
 It refuses to start while the earlier cage is still running (`GXT_CAGE_SESSION_ACTIVE`, exit `2`). On any hash mismatch or missing blob it restores nothing from the untrusted journal and keeps it for inspection (`GXT_CAGE_JOURNAL_CORRUPT`, exit `2`); remove the directory to continue.
 
 ## Options

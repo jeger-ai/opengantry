@@ -249,7 +249,7 @@ test("cage scope: kill -9 recovery restores out-of-scope changes from the journa
        const run = (effect) => runTest(effect, PlatformLive);
        const plan = await run(buildCagePlanEffect(root, { allowOnly: ["src/billing"] }));
        const baseline = await run(takeCageSnapshotEffect(plan, snap));
-       const journal = await run(writeCageJournalEffect(dir, root, baseline, [], { allowOnly: ["src/billing"] }));
+       const journal = await run(writeCageJournalEffect(dir, root, baseline, plan, { allowOnly: ["src/billing"] }));
        fs.unlinkSync(path.join(root, "other/untracked.ts"));
        fs.unlinkSync(path.join(root, "link.ts"));
        fs.symlinkSync("run.sh", path.join(root, "link.ts"));

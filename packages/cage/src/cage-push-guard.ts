@@ -1,6 +1,3 @@
-// MSN-0471 (#400 S4.3b): the session's hooks dir is a scoped temp dir written through FsService, and git runs through
-// GitService; the sync findPushViolations stays as a bridge for the cage-guard pre-push command (phase 5). cage check
-// yields changedPathsInRangeEffect (MSN-0473).
 import { Effect, type Scope } from "effect";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

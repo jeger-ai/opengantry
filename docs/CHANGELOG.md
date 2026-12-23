@@ -64,6 +64,11 @@ OpenGantry 5 runs on [Effect](https://effect.website). Missions, contracts, run 
 Every single change is in the two prerelease sections below, `v5.0.0-next.3` and `v5.0.0-next.1`. New since `v5.0.0-next.3`:
 
 - **The workflow templates work (ADR-0064, MSN-0492):** they install `@jeger-ai/opengantry@^5`, which finds 5.0.0. No prerelease matched it.
+- **The cage no longer deletes files of yours (ADR-0064, MSN-0500):** it removes a file only when it knows the file is new.
+  - After a killed 4.x session, the first run of the 5.0 prereleases deleted `pyproject.toml`, `conftest.py`, `vitest.config.*` and other test-runner config. Files the interrupted session did not cover now stay and are reported as `kept`.
+  - Also in 4.x: a protected file that could not be read at the start was deleted once it became readable, and a session that failed to start made the next run overwrite your later edits.
+- **A cage journal cannot be forged to write elsewhere (ADR-0064, MSN-0500):** an entry outside the repository or a journal of another user is refused with `GXT_CAGE_JOURNAL_CORRUPT`, and `gantry cage policy` denies the agent's sandbox writes to it. Generate the settings again to get the new rule.
+- **A full disk no longer confuses the session cage (ADR-0064, MSN-0500):** when its log cannot be written, the report still names every restored file, and a halt still stops the command.
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
 - **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,559 lines over 4.1.0, the limit the owner signed.
 

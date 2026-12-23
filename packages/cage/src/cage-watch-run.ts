@@ -1,6 +1,3 @@
-// MSN-0470 (#400 S4.3a, A4.3): `cage watch` as one scoped Effect. The host lock, the scope index, the terminal's raw
-// mode, the signal traps, the tick fiber and the desktop notifiers are released on stop, failure and interrupt; an
-// interrupt stops the watch as Ctrl-C does (pending changes restored, journal removed), without a report.
 import { Cause, Deferred, Effect, Exit, FiberSet, Semaphore, type Scope } from "effect";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
@@ -149,8 +146,10 @@ function watchSession(opts: CageWatchRunOptions): Effect.Effect<CageWatchReport,
       snap.scopeIndex = yield* cageScopeIndex(root);
     }
     const baseline = yield* takeCageSnapshotEffect(plan, snap);
-    const journal = yield* writeCageJournalEffect(journalDir, root, baseline, [], { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
-    return yield* watchWithPlan(opts, input, { root, plan, snap, baseline, journal, recovery });
+    // Opened before the journal is written: a session that cannot start leaves none.
+    const log = yield* openCageSessionLogEffect();
+    const journal = yield* writeCageJournalEffect(journalDir, root, baseline, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+    return yield* watchWithPlan(opts, input, { root, plan, snap, baseline, log, journal, recovery });
   });
 }
 
@@ -159,6 +158,7 @@ interface WatchSetup {
   plan: CagePlan;
   snap: CageSnapshotOptions;
   baseline: CageSnapshot;
+  log: CageSessionLog;
   journal: CageJournal;
   recovery: CageRecovery | null;
 }
@@ -196,8 +196,7 @@ function listen(input: CageWatchInput, stopped: Deferred.Deferred<string | null>
 
 function watchWithPlan(opts: CageWatchRunOptions, input: CageWatchInput, w: WatchSetup): Effect.Effect<CageWatchReport, Refusal | FsError, WatchEnv> {
   return Effect.gen(function* () {
-    const { root, plan, baseline, journal } = w;
-    const log = yield* openCageSessionLogEffect();
+    const { root, plan, baseline, log, journal } = w;
     const clock = yield* Effect.clockWith(Effect.succeed);
     const timeoutS = opts.decisionTimeoutS ?? CAGE_DEFAULT_DECISION_TIMEOUT_S;
     const say = opts.say ?? ((line: string) => process.stderr.write(`${line}\r\n`));

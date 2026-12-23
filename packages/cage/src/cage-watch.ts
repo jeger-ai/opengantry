@@ -1,5 +1,3 @@
-// MSN-0470 (#400 S4.3a): the session log on FsService and the live watcher as a scoped fiber; the sync log opener stays
-// as a bridge for the tests.
 import { Cause, Effect, Fiber, type Scope } from "effect";
 import crypto from "node:crypto";
 import os from "node:os";
@@ -102,11 +100,13 @@ interface WatchState {
   halt: CageHaltInfo | null;
 }
 
-function noteEvent(log: CageSessionLog, bell: () => void, event: Record<string, unknown>): Effect.Effect<void, FsError, FsService> {
-  return Effect.andThen(log.append(event), Effect.sync(bell));
+/** Log one event and ring the bell. A log that cannot be written must not stop a restore, a count or the halt. */
+function noteEvent(log: CageSessionLog, bell: () => void, event: Record<string, unknown>): Effect.Effect<void, never, FsService> {
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the report still names every restore; only the live log misses the line, and stderr says so
+  return Effect.andThen(Effect.catch(log.append(event), (e) => Effect.sync(() => void process.stderr.write(`cage: cannot write the session log (${e.message}): ${String(event.event)} ${String(event.path)}\n`))), Effect.sync(bell));
 }
 
-function handleLiveChange(change: CageResolvedChange, state: WatchState, log: CageSessionLog, bell: () => void): Effect.Effect<void, FsError, FsService> {
+function handleLiveChange(change: CageResolvedChange, state: WatchState, log: CageSessionLog, bell: () => void): Effect.Effect<void, never, FsService> {
   const base = { path: change.rel, kind: change.kind, rule: change.rule };
   if (change.outcome === "reverted" || change.outcome === "removed") {
     state.liveRestores += 1;
@@ -119,7 +119,7 @@ function handleLiveChange(change: CageResolvedChange, state: WatchState, log: Ca
 }
 
 /** Whether a changed path is restored this tick; past the limit it either trips the halt or is contested. */
-function shouldRestore(c: CageChange, input: CageWatchInput, state: WatchState, bell: () => void): Effect.Effect<boolean, FsError, FsService> {
+function shouldRestore(c: CageChange, input: CageWatchInput, state: WatchState, bell: () => void): Effect.Effect<boolean, never, FsService> {
   if (c.mode !== "revert" || state.contested.has(c.abs)) return Effect.succeed(false);
   const count = state.restoresByPath.get(c.abs) ?? 0;
   if (count < input.contestLimit) return Effect.succeed(true);

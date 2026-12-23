@@ -1,5 +1,3 @@
-// MSN-0470 (#400 S4.3a): the decision engine's steps are Effects over the Effect snapshot, diff and revert; the sync
-// names stay as bridges for the tests.
 import { Effect } from "effect";
 import crypto from "node:crypto";
 import path from "node:path";

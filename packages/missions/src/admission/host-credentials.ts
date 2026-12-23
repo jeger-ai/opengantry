@@ -199,20 +199,3 @@ export class GitHubAppCredentialProvider implements HostCredentialProvider {
     });
   }
 }
-
-/**
- * (b) GitHub Actions OIDC, for CI: not implemented. An Actions OIDC token proves the workflow's identity, but GitHub
- * does not exchange it for an installation token; that needs a separate token-exchange service the broker would have
- * to trust. Until one is chosen, this provider refuses.
- */
-export class GitHubActionsOidcCredentialProvider implements HostCredentialProvider {
-  readonly kind = "github-actions-oidc";
-  token(): Effect.Effect<SecretToken, HostCredentialRefusal> {
-    return Effect.fail(
-      hostCredential(
-        "not_implemented",
-        "GitHub Actions OIDC credentials are not implemented: GitHub does not exchange an Actions OIDC token for an installation token without a separate exchange service; use a github-app credential",
-      ),
-    );
-  }
-}

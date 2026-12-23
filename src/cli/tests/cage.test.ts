@@ -841,7 +841,7 @@ test("cage dependency freeze: kill -9 recovery rebuilds the frozen plan from the
        const [root, dir, snap] = [process.argv[1], process.argv[2], JSON.parse(process.argv[3])];
        const run = (effect) => runTest(effect, PlatformLive);
        const plan = await run(buildCagePlanEffect(root, { lockDeps: true }));
-       await run(writeCageJournalEffect(dir, root, await run(takeCageSnapshotEffect(plan, snap)), [], { lockDeps: true }));`,
+       await run(writeCageJournalEffect(dir, root, await run(takeCageSnapshotEffect(plan, snap)), plan, { lockDeps: true }));`,
       dest,
       journalDir,
       JSON.stringify(snap),
