@@ -38,6 +38,7 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `upgrade-plan-stage.adopter-4.1.0` | 5.0.0 release | exit 0, mission file names end in `<SEMVER>` | exit 0, they end in `<SEMVER>.yaml` | MSN-0497: the harness row below; the output did not change |
 | `harness` | 5.0.0 release | `<SEMVER>` took the `.yaml` after a prerelease (`v5.0.0-next.3.yaml`) as part of the version | it stops before `.yaml` | MSN-0497: a file name reads the same at a prerelease and a release |
 | `verify.sarif.mission-pass` | 5.0.0 release | exit 0, the SARIF tool `version` `5.0.0-next.3` | exit 0, `5.0.0` | MSN-0497 sets the release version; nothing else changes |
+| `cage-policy.contract-standalone` | MSN-0500 | exit 0, writes to `.git/gantry-cage-journal` not denied | exit 0, `Edit(/.git/gantry-cage-journal)` and the sandbox `denyWrite` name it | MSN-0500: an agent in the sandbox could forge the cage's recovery journal |
 | `cage-policy.contract-standalone` | MSN-0501 | exit 0, writes to `.git/config.worktree` not denied | exit 0, `Edit(/.git/config.worktree)` and the sandbox `denyWrite` name it | MSN-0501: the work tree's own git config is git control |
 | `help.cage-bin.bare-git` | MSN-0501 | the cage help does not name test-runner config | it does | MSN-0501: the `runner_config` rule (MSN-0474) was missing from the help |
 | `help.gantry-cage.bare-git` | MSN-0501 | the cage help does not name test-runner config | it does | MSN-0501: the `runner_config` rule (MSN-0474) was missing from the help |
