@@ -284,12 +284,12 @@ export function evaluateRunRecordPhase(ctx: PhaseContext, msnId: string): Effect
   });
 }
 
-/** `--record` needs a clean, committed tree so the record's head names the tree the checks ran on. */
-export function assertCleanTreeForRecord(root: string): Effect.Effect<void, MissionVerifyRefusal, GitService> {
+/** `--record` needs a clean, committed tree so the record's head names the tree the checks ran on: that HEAD, before them. */
+export function assertCleanTreeForRecord(root: string): Effect.Effect<string | null, MissionVerifyRefusal, GitService> {
   return Effect.gen(function* () {
     const status = yield* gitRun(root, ["status", "--porcelain"]);
     const dirty = status.ok ? status.stdout.trim() : "(git status failed)";
-    if (dirty.length === 0) return;
+    if (dirty.length === 0) return yield* revParse(root, "HEAD");
     const shown = dirty.split("\n").slice(0, 5).join("\n");
     return yield* Effect.fail(
       refusal(GXT_ERROR.INVALID_ARGUMENT, `gantry verify --record needs a clean, committed working tree; commit or stash first:\n${shown}`, { exitCode: EXIT_CODE.USAGE }),
@@ -304,11 +304,11 @@ interface RunRecordGateResult {
   logText: string;
 }
 
-/** Write `.gitagent/runs/<MSN>.json` for the current HEAD. The caller commits it. */
-export function writeRunRecord(ctx: PhaseContext, msnId: string, gate: RunRecordGateResult): Effect.Effect<string, MissionVerifyRefusal, MissionVerifyEnv> {
+/** Write `.gitagent/runs/<MSN>.json` for `checked`, the HEAD the checks started on. The caller commits it. */
+export function writeRunRecord(ctx: PhaseContext, msnId: string, gate: RunRecordGateResult, checked: string | null): Effect.Effect<string, MissionVerifyRefusal, MissionVerifyEnv> {
   return Effect.gen(function* () {
-    yield* assertCleanTreeForRecord(ctx.root);
-    const head = yield* revParse(ctx.root, "HEAD");
+    const head = yield* assertCleanTreeForRecord(ctx.root);
+    if (head !== checked) return yield* Effect.fail(refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry verify --record: HEAD moved while the checks ran, so nothing is recorded; run it again", { exitCode: EXIT_CODE.USAGE }));
     const tree = yield* gitRun(ctx.root, ["rev-parse", "HEAD^{tree}"]);
     if (!head || !tree.ok) return yield* Effect.fail(refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry verify --record needs a commit at HEAD", { exitCode: EXIT_CODE.USAGE }));
     const record: RunRecord = {

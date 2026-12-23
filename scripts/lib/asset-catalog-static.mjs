@@ -7,6 +7,7 @@ export const STATIC_ASSETS = [
   { targetPath: ".gitagent/missions/README.md", mode: "scaffold_only", tags: ["core"] },
   { targetPath: ".gitagent/config.yaml", mode: "scaffold_only", tags: ["core"] },
   { targetPath: "AGENTS.md", mode: "scaffold_only", tags: ["core"] },
+  { targetPath: ".gitagent/planner/AGENT-SETUP.md", mode: "managed_strict", tags: ["core"] },
   { targetPath: ".gitagent/planner/ARCHITECTURE-DISCOVERY.md", mode: "scaffold_only", tags: ["core"] },
   { targetPath: ".gitagent/planner/ARCHITECTURE-ACCESS.md", mode: "scaffold_only", tags: ["core"] },
   { targetPath: ".gitagent/planner/MISSION-ARCHITECT.md", mode: "scaffold_only", tags: ["core"] },

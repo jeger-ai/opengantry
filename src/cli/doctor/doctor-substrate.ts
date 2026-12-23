@@ -7,6 +7,7 @@ import {
   compareSemver,
   legacyVersionWarning,
   readInstalledSubstrateVersion,
+  upgradeCommand,
 } from "#missions/substrate-version.js";
 import type { DoctorLine } from "#missions/doctor/doctor-types.js";
 
@@ -29,11 +30,8 @@ export const runSubstrateDriftDoctorChecks = (repoRoot: string, templatesRoot: s
         message: `substrate version: ${installed.version} (matches bundled gantry)`,
       });
     } else if (cmp < 0) {
-      lines.push({
-        level: "warn",
-        message: `substrate version ${installed.version} is behind bundled gantry ${bundled} — run gantry upgrade after updating ${NPM_PACKAGE_NAME}`,
-      });
-      nextStep = "gantry upgrade";
+      nextStep = `${upgradeCommand(installed.version, bundled)} plan --stage`;
+      lines.push({ level: "warn", message: `substrate version ${installed.version} is behind bundled gantry ${bundled} — run ${nextStep}` });
     } else {
       lines.push({
         level: "warn",

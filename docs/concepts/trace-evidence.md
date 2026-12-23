@@ -1,17 +1,17 @@
 ---
-title: "Trace evidence"
-description: "Why verify demands verbatim quotes from EXECUTOR_LOG.md, how stale evidence is detected with git blame, and how to keep the log stable."
+title: "Evidence: run records and trace rows"
+description: "How gantry verify --record proves which tree the checks passed on, and how the older trace rows quote EXECUTOR_LOG.md."
 section: concepts
 order: 5
 ---
 
-# Trace evidence
+# Evidence: run records and trace rows
 
-A verifier must cite verbatim execution evidence, not source code alone, or a PASS claim is ungrounded. `EXECUTOR_LOG.md` at the repository root holds that evidence: the executor appends gate output to it, and each mission trace row quotes it.
+A PASS needs evidence of the run, not a claim about it. New missions use a **run record** that `gantry verify --record` writes. Missions with **trace rows** quote `EXECUTOR_LOG.md` instead; they are the older form and stay valid.
 
 ## Run records
 
-A mission without `trace_rows` is judged by a **run record**, `.gitagent/runs/<MSN>.json`, which the CLI writes and nobody edits:
+A mission without `trace_rows`, as `gantry legislate` writes it, is judged by its run record, `.gitagent/runs/<MSN>.json`, which the CLI writes and nobody edits:
 
 ```bash
 git commit -am "[MSN-0001] Implement the feature"   # the tree must be clean and committed
@@ -28,7 +28,7 @@ gantry verify --mission .gitagent/missions/MSN-0001.feature.yaml
 | `GXT_RUN_RECORD_MISMATCH` | the record names another MSN or mission path, the law changed since it, or its head is not an ancestor of `HEAD` |
 | `GXT_RUN_RECORD_STALE` | a path under the mission's effective roots changed since the record's head, committed or in the working tree |
 
-The record is evidence a machine wrote about a tree it can name. Trace rows, below, are the older form: a quote an agent copies from the executor log. Missions that carry rows are still verified by them; new missions should leave `trace_rows` empty and record.
+The record is evidence a machine wrote about a tree it can name. Trace rows, below, are the older form: a quote an agent copies from the executor log. Missions that carry rows are still verified by them; new missions leave `trace_rows` empty and record.
 
 ## The rule (trace rows)
 

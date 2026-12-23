@@ -9,3 +9,4 @@
 .gitagent/foreman/DRAFT_TOKEN.key
 .gitagent/tmp/
 .gitagent/virtual/
+.gitagent/missions/.active-mission

@@ -17,7 +17,11 @@ Run the failing command with `--json` to get the `GXT_*` error code and its `fix
 | `NO_PLANNER_MSN_COMMIT` | `[MSN-NNNN]` commits exist, but none is from an allowlisted Planner email | Add the author to the allowlist (`gantry planner set`, `GANTRY_PLANNER_EMAILS`) or have a Planner make the commit |
 | `PLANNER_IDENTITY_UNCONFIGURED` | The Planner allowlist is empty | `gantry planner set "$(git config user.email)"`, or `export GANTRY_PLANNER_EMAILS="$(git config user.email)"` |
 | `MISSION_FILE_NOT_MODIFIED_BY_PLANNER` | The newest `[MSN-NNNN]` commit from a Planner email does not touch the mission file | Add a Planner commit with that id that modifies the mission, or legislate under a fresh id ([Missions](../concepts/missions.md#the-planner-commit)) |
-| Pre-push passes, full verify fails on trace | The handoff worked; execution is incomplete | The executor fills `EXECUTOR_LOG.md`, the trace rows are aligned with it, then full verify runs again |
+| Pre-push passes, full verify says `GXT_RUN_RECORD_MISSING` | The handoff worked; nobody has recorded a run yet | Commit the work, run `gantry verify --record`, commit the record |
+| `gantry verify --record` wants a clean tree | Something is not committed | `git status --short` names it. After an upgrade from 4.x, `gantry init` adds the mission pin to `.gitignore` |
+| `GXT_INTERROGATION_PATH_DRIFT` | A `[MSN-NNNN]` commit changed a Tier-3 path the mission does not declare | Take the change out, or let the Planner legislate again with `--path <file>` |
+| CI says `PLANNER_IDENTITY_UNCONFIGURED`, your machine does not | Your allowlist is the local file, which Git ignores | Commit `.gitagent/foreman/PLANNER.allowlist` ([Planner identity](../start/install.md#planner-identity)) |
+| Pre-push passes, full verify fails with `GXT_TRACE_PENDING` | A mission with trace rows that nobody has filled in | Quote the gate output from `EXECUTOR_LOG.md` in each row and set it to `PASS`; or let the Planner empty `trace_rows` and use a run record |
 | Full verify fails after execution | A quote is wrong or the gate failed | Fix the quotes in `EXECUTOR_LOG.md`, or the code until the gate passes |
 
 ## Trace evidence

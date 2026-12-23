@@ -183,15 +183,15 @@ When a check already fails at the base, run `--baseline` once there and commit `
 
 ## The result
 
-`--json` and `--out` give `opengantry.verify-result.v1` ([`opengantry.verify-result.v2`](verify-dependencies.md#the-dependencies-section) with `dependencies`): status, mode, head and base, the contract's path, sha256 and source, the changed, outside and forbidden paths, the size against the budget, rule violations as `file:line`, each check's exit code, seconds, verdict and failure names, and `criticality`. It never holds file contents or command output; a failing check's output tail goes to stderr only. Keep `--out` files outside the tree or gitignored: a later `--check-result` needs a clean tree.
+`--json` and `--out` give `opengantry.verify-result.v1` ([`opengantry.verify-result.v2`](verify-dependencies.md#the-dependencies-section) with `dependencies`): status, mode, head and base, the contract's path, sha256 and source, the changed, outside and forbidden paths, the size against the budget, rule violations as `file:line`, each check's exit code, seconds, verdict and failure names, and `criticality`. It never holds file contents or command output; a failing check's output tail goes to stderr only. Write results outside the checkout, for example to `$RUNNER_TEMP`: verify refuses a tree with untracked files.
 
 ## Signed results
 
 `--sign` adds a `signature` block to the result written by `--out`, made with the key git signs commits with (`gpg.format ssh` and `user.signingkey`, or GPG), in the same format as OpenGantry receipts. Whoever later runs `--check-result` with `--allowed-signers` (one `principal key` line per allowed signer, the format of `ssh-keygen -Y verify`) gets VERIFIED only for a result signed by a listed key and unchanged since; the output names the signer.
 
 ```bash
-gantry verify --contract --base origin/main --out out/verify.json --sign
-gantry verify --contract --base origin/main --check-result out/verify.json --allowed-signers .github/allowed_signers
+gantry verify --contract --base origin/main --out ../verify.json --sign
+gantry verify --contract --base origin/main --check-result ../verify.json --allowed-signers .github/allowed_signers
 ```
 
 ### Keyless signatures
@@ -201,17 +201,17 @@ In CI there is usually no signing key. `--sign keyless` signs with Sigstore inst
 ```yaml
 permissions: { contents: read, id-token: write }
 # ...
-- run: npx -y @jeger-ai/opengantry-verify --base ${{ github.event.pull_request.base.sha }} --out verify.json --sign keyless
+- run: npx -y @jeger-ai/opengantry-verify --base ${{ github.event.pull_request.base.sha }} --out "$RUNNER_TEMP/verify.json" --sign keyless
 ```
 
 Check it anywhere with the workflow that must have signed it:
 
 ```bash
-gantry verify --contract --base origin/main --check-result verify.json \
+gantry verify --contract --base origin/main --check-result ../verify.json \
   --certificate-identity '^https://github\.com/acme/app/\.github/workflows/verify\.yml@'
 ```
 
-The log entry shows the repository and workflow that signed, never the change: the result holds only digests.
+The log entry shows the repository and workflow that signed, never the change: the log gets a digest of the result. The result file itself names changed paths and checks.
 
 ## In CI
 
@@ -223,16 +223,16 @@ The log entry shows the repository and workflow that signed, never the change: t
 - run: npx -y @jeger-ai/opengantry-verify --base ${{ github.event.pull_request.base.sha }}
 ```
 
-To see the problems as code-scanning alerts on the pull request, write SARIF and upload it:
+For code-scanning alerts on the pull request, upload SARIF:
 
 ```yaml
-- run: npx -y @jeger-ai/opengantry-verify --base ${{ github.event.pull_request.base.sha }} --format sarif > verify.sarif
+- run: npx -y @jeger-ai/opengantry-verify --base ${{ github.event.pull_request.base.sha }} --format sarif > "$RUNNER_TEMP/verify.sarif"
 - uses: github/codeql-action/upload-sarif@v3
   if: always()
-  with: { sarif_file: verify.sarif }
+  with: { sarif_file: "${{ runner.temp }}/verify.sarif" }
 ```
 
-SARIF has one result per changed path outside `allowed_paths` (`verify/outside-allowed-paths`) or under `forbidden_paths` (`verify/forbidden-path`), per added line a rule, import rule or layer forbids (`verify/rule`, `verify/import`, `verify/layer`, at that line), and one on the contract for the size budget (`verify/size`), each failing check (`verify/check`) and an uncommitted tree (`verify/uncommitted`). JUnit has a case for scope and size, one per rule, import rule, layer and check, and an `uncommitted` case when the run refused the tree. Neither holds file contents or command output.
+SARIF has one result per changed path outside `allowed_paths` (`verify/outside-allowed-paths`) or under `forbidden_paths` (`verify/forbidden-path`), per added line a rule, import rule or layer forbids (`verify/rule`, `verify/import`, `verify/layer`, at that line), and one on the contract for the size budget (`verify/size`), each failing check (`verify/check`) and an uncommitted tree (`verify/uncommitted`). JUnit has a case for scope and size, and one per rule, import rule, layer and check. Neither holds file contents or command output.
 
 Make the job a required check to block merges. Run [`gantry cage check`](../cage/check.md) in the same pipeline: verify judges only what the contract says, and the cage covers CI configs, `.env` files and git hooks.
 

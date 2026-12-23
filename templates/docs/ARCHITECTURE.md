@@ -16,7 +16,7 @@ Agents discover how to read architecture via the pointer on first substantive wo
 1. **`.gitagent/planner/RULES.md`** — law (SOD, trace, TMVC, Rule 4.4).
 2. **`.gitagent/foreman/MANIFEST.yaml`** — skill routing, `tmvc_roots`, forbidden zones.
 
-Workflow orientation: **`.gitagent/README.md`**.
+Workflow orientation: **`.gitagent/planner/MISSION-ARCHITECT.md`**.
 
 ## Your architecture notes
 

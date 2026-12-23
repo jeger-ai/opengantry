@@ -46,7 +46,7 @@ It scans the repository and proposes `protect:` entries, each with a category an
 - Without flags it prints the proposal. `--write` saves it as `.cage.yaml.suggested`; `--force` replaces an existing one, otherwise it stops with `GXT_CAGE_SUGGEST_EXISTS`. `--json` prints the suggestions as JSON.
 - It never writes `.cage.yaml`, and the cage never reads `.cage.yaml.suggested`. Review the proposal, move what you keep into `.cage.yaml`, and commit it.
 - The cage sets `GANTRY_CAGE_SESSION=1` for the command it runs, and `cage suggest` refuses to run inside a session (`GXT_CAGE_SUGGEST_IN_SESSION`). No MCP tool exposes it.
-- `gantry cage -- suggest` runs a command named `suggest`. The `gantry-cage` command has no subcommands.
+- `gantry cage -- suggest` runs a command named `suggest`. The slim `gantry-cage` command has no `suggest`.
 
 ## Relax one path for one session
 

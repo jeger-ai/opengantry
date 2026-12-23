@@ -29,7 +29,7 @@ The command that `gxt_verify` or `gxt_runtime_exec` runs is stopped when the cli
 | Tool | Does |
 |------|------|
 | `gxt_resolve_mission` | Resolves the active mission (explicit path, `GANTRY_MISSION`, `GANTRY_MISSION_FILE`, the `gantry mission pin` file, legacy `ACTIVE_MISSION` files) |
-| `gxt_runtime_env` | Returns the `GXT_*` environment for a mission ([Session variables](session-variables.md)) |
+| `gxt_runtime_env` | Returns the `GANTRY_*` environment for a mission ([Session variables](session-variables.md)) |
 | `gxt_runtime_exec` | Runs an executor command with the mission environment and forbidden-zone enforcement |
 | `gxt_last_error` | Reads the machine-oriented remediation from `GANTRY_LAST_ERROR_FILE` |
 | `gxt_admission_request` | Experimental (issue #356): sends one message to the session's admission broker (`GANTRY_BROKER_SOCKET`, set by the hidden `gantry admission launch`) and returns its answer; `unavailable` when no broker serves the session or the socket is not the one `broker.json` records. The answer is advisory: the broker journal is the authority |

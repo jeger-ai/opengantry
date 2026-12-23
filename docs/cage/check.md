@@ -11,7 +11,7 @@ order: 2
 gantry cage check --base <ref> [--head <ref>] [--lock-deps] [--allow-only <glob>] [--json]
 ```
 
-`cage check` lists every path changed by the commits in `base..head` (`--head` defaults to `HEAD`) and classifies it with the [protected-path rules](protected-paths.md). It is in the full package, `@jeger-ai/opengantry`, so run it as `npx -p @jeger-ai/opengantry gantry cage check …` or install the package. The slim `gantry-cage` command has no subcommands, and `gantry cage -- check` runs a command named `check`.
+`cage check` lists every path changed by the commits in `base..head` (`--head` defaults to `HEAD`) and classifies it with the [protected-path rules](protected-paths.md). It is in the full package, `@jeger-ai/opengantry`, so run it as `npx -p @jeger-ai/opengantry gantry cage check …` or install the package. The slim `gantry-cage` command has no `check`, and `gantry cage -- check` runs a command named `check`.
 
 ## Where to run it
 
@@ -31,6 +31,14 @@ A failing check blocks the merge only when you make it a required status in bran
 
 ```bash
 gantry cage check --base origin/main
+```
+
+**Committed hooks.** On your machine the check protects the folder `core.hooksPath` names. A fresh CI checkout has no such setting, so `.githooks/` and `.husky/` are not protected there until `.cage.yaml` lists them. `gantry cage suggest` proposes the entries ([`.cage.yaml`](cage-yaml.md#let-the-cage-propose-rules)):
+
+```yaml
+protect:
+  - path: .githooks
+    mode: revert
 ```
 
 A local pre-push check can be skipped, and an agent that edits `.git/hooks` can disable it. CI is the place that holds.

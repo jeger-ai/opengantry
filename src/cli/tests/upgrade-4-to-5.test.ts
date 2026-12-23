@@ -148,6 +148,13 @@ test("G12: 4.1.0 to 5 through npx, with the Planner commit under the 4.1.0 hooks
   const doctor = JSON.parse(ok(repo, with5, "gantry", "doctor", "--json")) as { exit_code: number; lines: { level: string; message: string }[] };
   assert.equal(doctor.exit_code, 0);
   assert.deepEqual(doctor.lines.filter((l) => l.level !== "ok"), []);
+
+  // 6. The run record is the evidence CI asks for (MSN-0508).
+  assert.ok(applied.includes(`gantry verify --mission ${mission} --record`), applied);
+  ok(repo, with5, "gantry", "verify", "--mission", mission, "--record");
+  ok(repo, with5, "git", "add", ".gitagent/runs/MSN-9000.json");
+  ok(repo, with5, "git", "commit", "-qm", "[MSN-9000] Run record");
+  assert.match(ok(repo, with5, "gantry", "ci", "verify-missions", "--base", "HEAD~3", "--head", "HEAD"), /verify-missions OK \(1 mission/);
   const remote = path.join(tmp, "remote.git");
   ok(tmp, with5, "git", "init", "-q", "--bare", remote);
   ok(repo, with5, "git", "remote", "add", "origin", remote);

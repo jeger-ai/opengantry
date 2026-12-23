@@ -17,7 +17,7 @@ import { isStubOperatorAnswer } from "#missions/interrogate/answers.js";
 import { runInterrogate } from "#missions/interrogate/run.js";
 import { runVerifyCore } from "../flows/verify-run.js";
 
-const ADOPTION_DOC = "docs/ADOPTION.md";
+const GUIDE = "https://opengantry.ai/docs/start/first-mission/";
 /** Tutorial mission id (9000 band — distinct from production MSN sequence). */
 const TUTORIAL_MSN_ID = "MSN-9001";
 
@@ -40,17 +40,20 @@ function missionAbsolute(repoRoot: string, missionRel: string): string {
   return path.join(repoRoot, fromPosix(missionRel));
 }
 
+/** The setup is committed first: what changes after the Planner's commit is judged as the mission's work. */
+export const stampCommands = (missionPath: string): string[] => [
+  'gantry planner set "$(git config user.email)"  # if not already configured',
+  `git add -A -- ":!${missionPath}" && git commit -m "Add OpenGantry"  # takes every open change: commit or stash other work first`,
+  `git add ${missionPath} && git commit -m "[${TUTORIAL_MSN_ID}] legislate mission"`,
+];
+
 function confirmTeacherStamp(
   repoRoot: string,
   missionPath: string,
 ): Effect.Effect<boolean, unknown, CommandEnv> {
   return Effect.gen(function* () {
     while (true) {
-      logInfo([
-        `git add ${missionPath}`,
-        `git commit -m "[${TUTORIAL_MSN_ID}] legislate mission"`,
-        "gantry planner set \"$(git config user.email)\"  # if not already configured",
-      ].join("\n  "));
+      logInfo(stampCommands(missionPath).join("\n  "));
       const ready = yield* p.confirm({
         message:
           "I've run the git commands above (gantry will check git history before continuing)",
@@ -137,7 +140,7 @@ function scaffoldTutorialMission(
     const mission = tutorialMission(skillKey);
     const rows = yield* answerTutorialQuestions(repoRoot, mission, askPlanner);
     if (rows === null) {
-      p.outro(`Tutorial paused before the mission was written — see ${ADOPTION_DOC}`);
+      p.outro(`Tutorial paused before the mission was written — see ${GUIDE}`);
       return null;
     }
     const result = yield* runLegislate({ ...mission, interrogation: { source: "operator_file", rows }, silent: true });
@@ -152,54 +155,22 @@ function scaffoldTutorialMission(
   });
 }
 
-function runTutorialVerifyStep(
-  missionPath: string,
-): Effect.Effect<{ verifyOk: boolean; ranVerify: boolean; verifyExitCode?: number }, unknown, CommandEnv> {
+/** Step 5: the gate runs and gantry writes the run record; false when it did not pass or the user stopped (both said so). */
+function recordTutorialRun(missionPath: string): Effect.Effect<boolean, unknown, CommandEnv> {
   return Effect.gen(function* () {
-    p.log.step("Step 5 — Verify");
-    logInfo(`  gantry verify --mission ${missionPath} --fix`);
-    const runVerifyNow = yield* p.confirm({
-      message: "Run gantry verify now (git-proof, gate, trace — expect errors until trace is complete)?",
-      initialValue: true,
-    });
-    if (p.isCancel(runVerifyNow) || !runVerifyNow) {
-      return { verifyOk: true, ranVerify: false };
+    p.log.step("Step 5 — Verify and record");
+    logInfo(`  gantry verify --mission ${missionPath} --record`);
+    const now = yield* p.confirm({ message: "Run it now (approval, scope, gate; then it writes the run record)?", initialValue: true });
+    if (p.isCancel(now) || !now) {
+      p.outro(`Tutorial paused — run the command above when you are ready — see ${GUIDE}`);
+      return false;
     }
-
-    const verifyResult = yield* runVerifyCore({
-      mission: missionPath,
-      fix: true,
-      fixNonInteractive: true,
-      audience: "planner",
-    });
-    const verifyOk = verifyResult.ok;
-    if (!verifyOk) {
-      p.log.warn("Verify did not pass yet — expected until gate runs and trace rows cite EXECUTOR_LOG.md");
-    }
-    return { verifyOk, ranVerify: true, verifyExitCode: verifyResult.exitCode };
+    const result = yield* runVerifyCore({ mission: missionPath, record: true, audience: "planner" });
+    if (result.ok) return true;
+    setExitCode(result.exitCode || 1);
+    p.outro(`Tutorial incomplete — fix what verify names, then run the command above — see ${GUIDE}`);
+    return false;
   });
-}
-
-function emitTutorialOutro(
-  missionPath: string,
-  verifyOk: boolean,
-  ranVerify: boolean,
-  verifyExitCode?: number,
-): void {
-  if (!verifyOk) {
-    setExitCode(verifyExitCode ?? 1);
-    p.outro(
-      `Tutorial incomplete — finish stamp/trace, then: gantry verify --mission ${missionPath} — see ${ADOPTION_DOC}`,
-    );
-    return;
-  }
-  if (!ranVerify) {
-    p.outro(
-      `Tutorial paused before verify — run: gantry verify --mission ${missionPath} — see ${ADOPTION_DOC}`,
-    );
-    return;
-  }
-  p.outro(`Tutorial complete — full loop: ${ADOPTION_DOC}`);
 }
 
 export function runInitTutorial(): Effect.Effect<void, unknown, CommandEnv> {
@@ -213,7 +184,7 @@ export function runInitTutorial(): Effect.Effect<void, unknown, CommandEnv> {
 
     p.intro(`${CLI_NAME} init --tutorial — first mission graph (~3 min)`);
     const confirm = yield* p.confirm({
-      message: "Walk through scaffold → Planner stamp → trace → verify (strict checks)?",
+      message: "Walk through mission → Planner commit → verify → run record?",
       initialValue: true,
     });
     if (p.isCancel(confirm) || !confirm) {
@@ -236,22 +207,16 @@ export function runInitTutorial(): Effect.Effect<void, unknown, CommandEnv> {
         "Verify will fail until git-proof passes. Re-run: gantry verify --mission " + missionPath,
         "Paused",
       );
-      p.outro(`Tutorial paused — see ${ADOPTION_DOC}`);
+      p.outro(`Tutorial paused — see ${GUIDE}`);
       return;
     }
 
-    p.log.step("Step 4 — Executor trace");
-    logInfo(`  eval "$(gantry runtime env --mission ${missionPath})"`);
-    logInfo(
-      "  Append a unique gate evidence line to EXECUTOR_LOG.md, then set mission trace_row PASS + trace_quote",
-    );
-    logInfo(
-      "  Init merged EXECUTOR_LOG.md into .prettierignore — keep formatters off the trace log so line anchors stay stable",
-    );
+    p.log.step("Step 4 — The work");
+    logInfo("  This mission changes no code. In a real one the executor edits inside the skill's roots and commits as [MSN-NNNN].");
 
-    const { verifyOk, ranVerify, verifyExitCode } = yield* runTutorialVerifyStep(missionPath);
-    p.log.step("Step 6 — Status dashboard");
-    logInfo("  gantry doctor --json");
-    emitTutorialOutro(missionPath, verifyOk, ranVerify, verifyExitCode);
+    if (!(yield* recordTutorialRun(missionPath))) return;
+    p.log.step("Step 6 — Commit the record");
+    logInfo([`  git add .gitagent/runs/${TUTORIAL_MSN_ID}.json`, `git commit -m "[${TUTORIAL_MSN_ID}] Run record"`, `gantry verify --mission ${missionPath}  # what CI checks`].join("\n  "));
+    p.outro(`Tutorial complete — your first real mission: ${GUIDE}`);
   });
 }

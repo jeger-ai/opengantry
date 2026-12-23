@@ -204,9 +204,9 @@ process.stdout.write(JSON.stringify({
     `- Forbidden: ${forbidden.join(", ") || "(none)"}`,
     `- Trace sink: ${payload.GANTRY_EXECUTOR_LOG || "EXECUTOR_LOG.md"}`,
     "",
-    "Executor graph: edit within TMVC → append PASS quotes to EXECUTOR_LOG.md → gantry verify --mission … → npm run validate",
+    "Executor graph: edit within TMVC → commit as [MSN-NNNN] → gantry verify --mission … --record → commit the run record (missions with trace rows: PASS quotes from EXECUTOR_LOG.md)",
     "MCP tools: gxt_draft_legislation, gxt_execute_legislation, gxt_check_signature, gxt_pin_mission, gxt_runtime_env, gxt_verify (see .cursor/mcp.json).",
-    "IDE Agent edits are advisory TMVC; shell substrate writes are hook-guarded. Full graph: docs/DEVELOPMENT.md",
+    "IDE Agent edits are advisory TMVC; shell substrate writes are hook-guarded. Guide: https://opengantry.ai/docs/guides/agents/",
   ].join("\n"),
 }));
 ' "$RUNTIME_JSON"

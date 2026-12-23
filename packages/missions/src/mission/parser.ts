@@ -1,7 +1,7 @@
 import path from "node:path";
 import { Effect } from "effect";
 import YAML from "yaml";
-import { CLI_NAME, LEGISLATE_TRACE_PLACEHOLDER, MSN_ID_PATTERN, REL_MISSION_SCHEMA } from "#core/constants.js";
+import { CLI_NAME, MSN_ID_PATTERN, REL_MISSION_SCHEMA } from "#core/constants.js";
 import { contractSha256, normalizeContract } from "../contract/contract-hash.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
@@ -98,13 +98,6 @@ export function extractMsnIdFromMissionPath(missionAbsolutePath: string): Effect
   });
 }
 
-interface MissionTraceRowStub {
-  dod_id: string;
-  trace_quote: string;
-  anchor: string;
-  status: string;
-}
-
 interface MissionYamlEmitOptions {
   header: string;
   doc: Record<string, unknown>;
@@ -113,18 +106,6 @@ interface MissionYamlEmitOptions {
 /** Shared mission YAML emitter for legislate and upgrade scaffolds. */
 export function buildMissionYamlScaffold(opts: MissionYamlEmitOptions): string {
   return `${opts.header}${YAML.stringify(opts.doc)}`;
-}
-
-/** Shared legislative trace stub row for mission YAML scaffolds. */
-export function buildLegislativeTraceRows(): MissionTraceRowStub[] {
-  return [
-    {
-      dod_id: "1",
-      trace_quote: LEGISLATE_TRACE_PLACEHOLDER,
-      anchor: "1",
-      status: "PENDING",
-    },
-  ];
 }
 
 function ensureMissionSchemaFileExists(root: string): Effect.Effect<void, FsError | Refusal, FsService> {

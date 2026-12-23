@@ -14,7 +14,7 @@ npx -p @jeger-ai/opengantry gantry cage watch
 # cage watch: .env changed (secrets, modified, sha256 3467a14afa0c). Keep it? [a]ccept / [r]eject; rejected in 20s
 ```
 
-Start it in its own terminal **before** the agent: a change made before the watch starts is part of its baseline. It is in the full package only; the slim `gantry-cage` command has no subcommands, and `gantry cage -- watch` runs a command named `watch`.
+Start it in its own terminal **before** the agent: a change made before the watch starts is part of its baseline. It is in the full package only; the slim `gantry-cage` command has no `watch`, and `gantry cage -- watch` runs a command named `watch`.
 
 ## How a change is decided
 

@@ -1,76 +1,120 @@
 ---
 title: "Your first mission"
-description: "Legislate, approve, execute and verify one scoped change in about 15 minutes, with a headless variant for every step."
+description: "From an empty repository to a planned, approved, executed and recorded change, with commands you can copy."
 section: start
 order: 3
 ---
 
 # Your first mission
 
-About 15 minutes from an empty repository to a verified, scoped change. Every step has a headless variant for CI and IDE agents. Use a throwaway branch if the repository is not empty.
+This page takes an empty repository to one verified change: planned, approved, done and recorded. Every command below runs in a test of each release, in this order, in a new repository. In a repository of your own, work on a new branch.
 
-## The steps
+You need Git and Node.js 24.15 or a later 24.x, or Node.js 26 or newer ([Install](install.md)). To be asked instead of typing the commands, run `gantry init --tutorial`.
 
-| # | Goal | Interactive | Headless |
-|---|------|-------------|----------|
-| 1 | Install the CLI | `npm install -g @jeger-ai/opengantry` | `npx @jeger-ai/opengantry --version` |
-| 2 | Scaffold | `gantry init --tutorial` | `gantry init --yes --no-ci` |
-| 3 | Planner identity | `gantry planner set "$(git config user.email)"` | same (needs `git config user.email`) |
-| 4 | Health check | `gantry doctor` | `gantry doctor --json`, exit 0 |
-| 5 | Legislate | `gantry legislate "First change" --msn MSN-0001 --skill-key logic --gate-command "npm test"` | same, plus `--yes` |
-| 6 | Planner commit | Review the YAML, then `git commit -m "[MSN-0001] legislate mission"` | same |
-| 7 | Executor env | `eval "$(gantry runtime env --mission .gitagent/missions/MSN-0001.*.yaml)"` | `gantry runtime env --mission … --json` |
-| 8 | Make the change | Edit inside the mission's `tmvc_roots` | `gantry runtime exec --mission … -- <agent command>`, so the agent runs inside the process boundary |
-| 9 | Record evidence | Append the gate output as a unique line to `EXECUTOR_LOG.md` | same |
-| 10 | Verify | `gantry verify --mission …` | `gantry verify --mission … --json` |
-| 11 | Audit | `git log --grep='MSN-0001' --oneline` | same |
-
-Use the mission id and file name that step 5 wrote.
-
-## The same graph, day to day
+## 1. Set up the repository
 
 ```bash
-# 1. The Planner reviews the mission before any executor runs
-gantry legislate "Fix login spinner" --msn MSN-0001 --skill-key ui --gate-command "npm test"
-git add .gitagent/missions/MSN-0001.<slug>.yaml
-git commit -m "[MSN-0001] legislate mission"
-
-# 2. Pin the mission and load the executor environment
-gantry mission pin .gitagent/missions/MSN-0001.<slug>.yaml
-eval "$(gantry runtime env)"
-
-# 3. Verify and audit
-gantry verify --fix
-gantry verify --json | jq -r '.error_code // "passed"'
-git log --grep='MSN-0001' --oneline
+npm install -g @jeger-ai/opengantry
+gantry init --yes --no-ci
+gantry planner set "$(git config user.email)"
+git config core.hooksPath .githooks
+git add -A
+git commit -m "Add OpenGantry"
 gantry doctor
 ```
 
-`gantry legislate --from-intent "<story>"` proposes the scope from the repository and asks you to approve it ([Missions](../concepts/missions.md)).
+`gantry planner set` makes you the **Planner**, the person whose commits approve work. It writes a file that Git ignores. For your team and for CI, commit the list instead ([Planner identity](install.md#planner-identity)).
 
-Pinning is optional but saves typing: `gantry mission pin <file>` makes `verify` and `runtime env` default to that mission, `gantry mission pin` with no argument shows the pin, and `gantry mission unpin` clears it.
+Leave out `--no-ci` to get the pull request checks as a GitHub workflow.
 
-## What success looks like
+## 2. Plan the mission
 
-- `gantry verify` exits `0`, with the gate and every trace row PASS.
-- `git log --grep='MSN-'` shows the legislation commit from an allowlisted Planner email.
-- `gantry mission pin` with no argument prints the pinned mission.
+A mission names the work, the skill that sets its scope, and the **gate**: the command that must pass. The skill `logic` of the starter manifest may edit `src/lib/` and `src/utils/`.
+
+```bash
+gantry interrogate "logic: add a sum function" --skill-key logic --gate-command "node --test"
+```
+
+This exits 2 with one question. The gate is not on the skill's list of known gates, so a person has to accept it. Write the answer to a file, in your own words. The `finding_id`, the kind, the question and the hypothesis are the ones the command printed:
+
+```bash
+mkdir -p .gitagent/tmp
+cat > .gitagent/tmp/answers.json <<'JSON'
+[
+  {
+    "finding_id": "a443c7679bb1",
+    "kind": "missing_test_criteria",
+    "question": "Gate command is not on the skill allowlist. Authorize this gate and its success criteria on the record.",
+    "hypothesis": "Planner accepts gate_command \"node --test\" with documented success substring for verify.",
+    "operator_answer": "Yes. node --test runs every test file of the repository and exits 1 when one fails."
+  }
+]
+JSON
+gantry legislate "logic: add a sum function" --msn MSN-0001 --skill-key logic --gate-command "node --test" --interrogation-file .gitagent/tmp/answers.json
+```
+
+When `legislate` still misses an answer, it prints the array to complete, so you can also start there. A question about a **Tier-3** risk also needs `"adr_refs": ["ADR-0001"]`, the decision record that allows the work. An intent that does not name a skill, such as "First change", raises such a question.
+
+To save the question next time, list the gate in the manifest under the skill's `gate_commands`.
+
+## 3. Approve it
+
+The approval is a commit of the mission file by the Planner. Read the file first.
+
+```bash
+git add .gitagent/missions/MSN-0001.*.yaml
+git commit -m "[MSN-0001] Plan: add a sum function"
+gantry mission pin .gitagent/missions/MSN-0001.*.yaml
+```
+
+The pin is optional: `verify` and `runtime env` then use this mission without `--mission`.
+
+## 4. Do the work
+
+You or an agent edit inside the scope and commit under the mission's id:
+
+```bash
+mkdir -p src/lib
+echo 'export const sum = (a, b) => a + b;' > src/lib/sum.mjs
+cat > src/lib/sum.test.mjs <<'JS'
+import test from "node:test";
+import assert from "node:assert/strict";
+import { sum } from "./sum.mjs";
+test("sum adds", () => assert.equal(sum(2, 3), 5));
+JS
+git add src
+git commit -m "[MSN-0001] Add sum"
+```
+
+To run an agent inside the scope, wrap its command: `gantry runtime exec --mission <file> -- <agent command>` gives it the scope, and fails when the agent has changed a forbidden zone by the time it ends ([Enforcement boundary](../concepts/enforcement-boundary.md)). `eval "$(gantry runtime env)"` gives a shell the scope as `GANTRY_*` variables.
+
+## 5. Verify and record
+
+```bash
+gantry verify --record
+git add .gitagent/runs/MSN-0001.json
+git commit -m "[MSN-0001] Run record"
+gantry verify
+```
+
+`gantry verify --record` checks the approval, the scope and the gate on the committed tree and writes the **run record**. Commit it: from now on `gantry verify` passes only while the code is the one the record names. When something fails, `gantry verify --fix` shows what to do, and `gantry verify --json` gives an agent the findings.
+
+```bash
+git log --grep='MSN-0001' --oneline
+```
+
+lists the plan, the work and the record. That is the audit trail.
+
+## In a pull request
+
+The checks of `gxt-validate.yml` ask for the same three commits in the pull request: one plan, the work, one record. An approval counts for one pull request. `gantry ci verify-missions --base origin/main --head HEAD` runs the check on your machine.
 
 ## When a step fails
 
-Capture what happened. It is the most useful adoption feedback there is:
+Look the `GXT_*` code up in [Troubleshooting](../guides/troubleshooting.md). If the page does not help, file an issue with the command, its output and the version from `gantry --version`.
 
-```text
-step: <number>
-expected: <what should happen>
-actual: <what happened>
-error_code: <GXT_* from --json, if any>
-```
+## Let an agent draft the mission
 
-Look the code up in [Troubleshooting](../guides/troubleshooting.md), then file an issue or add it to your team runbook.
-
-## Compare it yourself
-
-The repository ships a contrast benchmark: an improvised agent orchestrator script next to the same task under OpenGantry. Clone the repository, run `npm ci && npm run build`, then `npm run examples:benchmark` (`-- --json` for machine output). The specimens live in [`examples/contrast-agent-script/`](https://github.com/jeger-ai/opengantry/tree/main/examples/contrast-agent-script) and [`examples/gantry-minimal/`](https://github.com/jeger-ai/opengantry/tree/main/examples/gantry-minimal). The raw script compresses common anti-patterns into one file; most teams do not ship a monolithic orchestrator, but without a Git-native protocol, structure and auditability are improvised.
+`gantry legislate --from-intent "<story>"` proposes the scope from the repository and asks you to approve it. In Cursor the Mission Architect does the same in the chat ([Missions](../concepts/missions.md)).
 
 Next, [wire your agent](../guides/agents.md).

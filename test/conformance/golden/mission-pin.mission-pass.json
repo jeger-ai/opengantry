@@ -9,7 +9,5 @@
   "exit": 0,
   "stdout": "Pinned active mission: .gitagent/missions/m-MSN-0101.yaml\n",
   "stderr_codes": [],
-  "tree": [
-    "?? .gitagent/missions/.active-mission"
-  ]
+  "tree": []
 }

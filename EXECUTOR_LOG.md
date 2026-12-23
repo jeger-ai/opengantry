@@ -2300,3 +2300,7 @@ MSN-0505 at 4b9b3575. policy pull ran a source.url that starts with an option as
 ## MSN-0506 — Packages and the public API (issue #400, review before 5.0.0, 8 of 9)
 
 MSN-0506 at 47d4cfe2. The slim packages shipped without the MIT and ISC notices of what they inline; three generated schema files had lost their number limits and a mission accepted max_age_days .inf; the documented decoder of factory input dropped unknown keys and gave another type than VerifyInput; two aliases announced for removal in this major were still there; the API snapshot did not see the methods of the exported services; a mistaken tag could have published 5.0.0; names from a pull request stood in the text of workflow scripts. All corrected, with tests for the notices, the numbers and the decoder.
+
+## MSN-0508 — First steps (issue #400, review before 5.0.0, 9 of 9)
+
+MSN-0508 at cbf98fac. No documented way to a first mission ended in a passing verify, in 4.x either: legislate stopped at a question without showing the answer's form, wrote a trace row that contradicted RULES §3, the committed run record counted as drift, the mission pin made the tree dirty, the tutorial ended unfinished and init named files it did not write. All corrected; the guide's commands run in a new repository in src/cli/tests/docs-commands.test.ts, the tutorial's in init-tutorial.test.ts, and the upgrade test records the upgrade and passes ci verify-missions.

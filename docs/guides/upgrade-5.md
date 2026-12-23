@@ -7,6 +7,8 @@ order: 16
 
 # Upgrade from 4.x to 5
 
+**Do not wait with this upgrade if you use the session cage or `cage watch` with a scope** (`--allow-only`, or `allow_only:` in `.cage.yaml`). In every 4.x version they can delete files of yours: when the agent removes a line from `.gitignore`, the cage takes the files that line had hidden, for example a local database, `data/` or `*.key`, for new ones and deletes them. Git has no copy of ignored files. Fixes ship for 5.x only. Until you upgrade, run 4.x without a scope, or keep a backup of ignored files.
+
 Missions, contracts, run records and signatures from 4.x stay valid. What changes is how you call the cage, a few removed flags, the exit code of usage errors, and the library API. Upgrade the repository first, then adapt your scripts.
 
 ## Upgrade the repository
@@ -18,27 +20,32 @@ The git hooks of a 4.x repository refuse gantry 5, and those of a 5.x repository
 npx -y @jeger-ai/opengantry@5 upgrade plan --stage
 
 # 2. Review .gitagent/.upgrade-tmp/, then approve: a Planner commit of the mission file only
-git add .gitagent/missions/MSN-9001.upgrade-v5.0.0.yaml
-git commit -m "[MSN-9001] approve substrate upgrade to v5.0.0"
+git add .gitagent/missions/MSN-9000.upgrade-v5.0.0.yaml
+git commit -m "[MSN-9000] approve substrate upgrade to v5.0.0"
 
 # 3. Write the files; the version pin moves last
-npx -y @jeger-ai/opengantry@5 upgrade apply --mission .gitagent/missions/MSN-9001.upgrade-v5.0.0.yaml
+npx -y @jeger-ai/opengantry@5 upgrade apply --mission .gitagent/missions/MSN-9000.upgrade-v5.0.0.yaml
 
 # 4. Install 5 before the next commit
 npm install -g @jeger-ai/opengantry@5
 
 # 5. Commit the upgrade
 git add -A
-git commit -m "[MSN-9001] apply substrate upgrade to v5.0.0"
+git commit -m "[MSN-9000] apply substrate upgrade to v5.0.0"
 gantry doctor
+
+# 6. Record the check, before you open the pull request
+gantry verify --mission .gitagent/missions/MSN-9000.upgrade-v5.0.0.yaml --record
+git add .gitagent/runs/MSN-9000.json
+git commit -m "[MSN-9000] Run record"
 ```
 
-The plan prints the mission's real name and these commands.
+The mission takes the first free id from 9000 on; the plan prints its real name and the next command.
 
 - **A commit before step 4 is refused.** The hook names the version to install.
 - **If `apply` is interrupted or fails, run it again.** The staged files stay until the pin is written.
 - **Your global install serves every repository.** After step 4 the hooks of repositories still on 4.x refuse until you upgrade those too ([Install](../start/install.md#upgrade-the-substrate)).
-- **CI:** the upgrade replaces `gxt-validate.yml`, and `gxt-attest-ingest.yml` if you have it, so that they install `@jeger-ai/opengantry@^5`. Local edits to these files are replaced as well. Change the version in workflows you wrote yourself.
+- **CI:** the upgrade replaces `gxt-validate.yml`, and `gxt-attest-ingest.yml` if you have it, so that they install `@jeger-ai/opengantry@^5`. Local edits to these files are replaced as well. Change the version in workflows you wrote yourself. `gxt-attest-ingest.yml` runs verify with `--ci`, which asks every mission for answered questions. The upgrade mission has none, so that one check fails on the upgrade's pull request; `gxt-validate.yml` decides.
 
 ## Protect test-runner config in your manifest
 
@@ -64,9 +71,10 @@ A key with `*` is a glob in 5; in 4.x every key was a path prefix.
 | 4.x | 5 |
 |-----|---|
 | `gantry cage npm test` | `gantry cage -- npm test`. The command always follows `--`, also for `gantry-cage` |
-| Exit 1 for a wrong command line | Exit 2 for an unknown command or option, a missing value or argument, and a wrong `--format`. Exit 1 still means that a check failed |
+| Exit 1 for a wrong command line | Exit 2 for an unknown command or option, a missing value or argument, and a wrong `--format` of `gantry verify`. Exit 1 still means that a check failed |
 | Exit 1 when `.gitagent/foreman/MANIFEST.yaml` is missing | Exit 2 with `GXT_MANIFEST_MISSING` |
 | Exit 0 from `gantry ledger verify`, `push` and `fetch` when they fail | Exit 1 |
+| `gantry legislate` writes a `PENDING` trace row, which you replace by a quote from `EXECUTOR_LOG.md` | It writes none: `gantry verify --record` writes the evidence. Missions with trace rows are verified as before |
 | `gantry -V` | `gantry --version` or `gantry -v` |
 | `gantry verify --json-out <file>` | `gantry verify --json > <file>` |
 | `gantry verify --require-interrogation` | `gantry verify --ci`, or `GANTRY_REQUIRE_INTERROGATION=1` |

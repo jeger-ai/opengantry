@@ -30,6 +30,14 @@ The cage prints one start line, `cage: watching N protected file(s); live events
 
 When the command ends, a human summary goes to stderr. With `--json`, the report is printed on stdout as `gantry.cage-report.v1`. It carries digests and outcomes, never file contents.
 
+The command shares that stdout. To parse the report, keep the command's own output off it:
+
+```bash
+gantry cage --json -- sh -c 'npm test >&2' > ../cage.json
+```
+
+`gantry runtime exec --json` mirrors the worker too; add `--no-stream`.
+
 | Field | Contents |
 |-------|----------|
 | `status`, `exit_code` | The rows of the table above |

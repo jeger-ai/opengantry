@@ -52,8 +52,8 @@ The payload carries no gate output and no source text. The executor reads the ga
 For an asynchronous pattern where a Planner legislates locally and a remote worker executes:
 
 1. **Planner, locally:** `gantry legislate … --msn MSN-NNNN`, tune the mission, then `git commit -m "[MSN-NNNN] legislate …"` modifying the mission file.
-2. **Planner push:** the pre-push hook runs `gantry verify --mission … --pre-push`. A mission whose trace rows are still placeholders passes on the Planner stamp alone.
-3. **Remote worker:** `source scripts/gxt-runtime-env.sh <mission>`, do the work, append gate output to `EXECUTOR_LOG.md`.
+2. **Planner push:** the pre-push hook runs `gantry verify --mission … --pre-push`. A mission without a run record yet passes on the Planner stamp alone.
+3. **Remote worker:** `source scripts/gxt-runtime-env.sh <mission>`, do the work, commit it, then `gantry verify --mission <mission> --record` and commit the record.
 4. **Verifier, before merge:** full `gantry verify --mission <path>`, gate and evidence.
 
 A mission file without a Planner `[MSN-NNNN]` stamp still fails pre-push.

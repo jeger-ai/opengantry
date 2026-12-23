@@ -46,6 +46,11 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `argv.no-arguments.bare-git` | MSN-0501 | the cage help does not name test-runner config | it does | MSN-0501: the root help repeats the cage's description |
 | `ledger-push.mission-pass` | MSN-0505 | exit 0 with `status` `error` | exit 1 with the same document | MSN-0505: a failed `ledger push` fails the command (owner decision) |
 | `ledger-fetch.mission-pass` | MSN-0505 | exit 0 with `status` `error` | exit 1 with the same document | MSN-0505: a failed `ledger fetch` fails the command (owner decision) |
+| `init.bare-git` | MSN-0508 | exit 0, `wrote 27 files` | exit 0, `wrote 28 files`, `.gitagent/planner/AGENT-SETUP.md` among them | MSN-0508: `AGENTS.md` and the agent files send an agent to that page |
+| `init.dry-run.bare-git` | MSN-0508 | exit 0, `would write 29 file(s)` | exit 0, `would write 30 file(s)`, `AGENT-SETUP.md` among them; the composed `docs/INTEGRATIONS.md` has another size | as above; its checklist ends with the run record |
+| `mission-pin.mission-pass` | MSN-0508 | exit 0, `.active-mission` untracked in the tree | exit 0, the tree is clean | MSN-0508: the ignore fragment lists the pin, so `verify --record` finds a clean tree |
+| `upgrade-plan.adopter-4.1.0` | MSN-0508 | exit 0, 11 planned writes | exit 0, 14 planned writes: `AGENT-SETUP.md` new, the Cursor rule and `EXECUTOR_LOG.template.md` updated | MSN-0508: the templates point only at files that exist |
+| `upgrade-plan-stage.adopter-4.1.0` | MSN-0508 | exit 0, 11 staged files | exit 0, 14 staged files, the same three | as above |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

@@ -55,7 +55,7 @@ It prints a JSON fragment and never edits `.claude/settings.json` itself. Review
 | `sandbox.credentials.files` | The credential stores in your home directory | The same stores, denied as credentials (`mode: deny`). |
 | `sandbox.network.strictAllowlist: true` | Only with `--strict-network` | Shell commands cannot reach a host outside the allowlist, and Claude Code does not ask you to approve one. See [Strict network](#strict-network). |
 
-Claude Code's file tools run outside the sandbox and obey only permission rules, while shell commands obey only the sandbox, so every path is denied in both forms.
+Claude Code's file tools run outside the sandbox and obey the permission rules. Shell commands are held by the sandbox; Claude Code also applies `Read` and `Edit` rules to some commands it recognizes, which is no complete protection. So every path is denied in both forms.
 
 ## How paths are written
 

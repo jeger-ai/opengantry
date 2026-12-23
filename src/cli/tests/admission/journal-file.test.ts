@@ -13,7 +13,7 @@ import path from "node:path";
 import { evaluateRunRecord, RUN_RECORD_SCHEMA, type RunRecord } from "#core/run-record.js";
 import { verifyAdmissionJournal } from "#core/admission-journal.js";
 import { ADMISSION_JOURNAL_REL, AdmissionJournalFile, isAdmissionJournalRefusal, admissionJournalPath, withAdmissionJournalLock } from "#missions/admission/journal-file.js";
-import { ADMISSION_JOURNAL_NOT_VERIFIED_LABEL, admissionJournalAnchorForRecord, admissionJournalProblem, checkAdmissionJournalAnchor, evaluateRunRecordPhase, writeRunRecord } from "#missions/mission-verify/run-record.js";
+import { ADMISSION_JOURNAL_NOT_VERIFIED_LABEL, admissionJournalAnchorForRecord, admissionJournalProblem, assertCleanTreeForRecord, checkAdmissionJournalAnchor, evaluateRunRecordPhase, writeRunRecord } from "#missions/mission-verify/run-record.js";
 import { brokerStateDir } from "#missions/admission/serve.js";
 import { loadManifestEffect } from "#missions/manifest.js";
 import { parseMissionFile } from "#missions/mission/parser.js";
@@ -304,7 +304,7 @@ function phaseRepo() {
   const ctx = async () => ({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive), mission: await runTest(parseMissionFile(dest, missionRel), PlatformLive), options: {}, executorLogPath: path.join(dest, "EXECUTOR_LOG.md") });
   const recordFile = path.join(dest, ".gitagent", "runs", `${msn}.json`);
   const record = async (): Promise<void> => {
-    await runTest(writeRunRecord(await ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" }), PlatformLive);
+    await runTest(writeRunRecord(await ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" }, await runTest(assertCleanTreeForRecord(dest), PlatformLive)), PlatformLive);
     gitCommit(dest, `[${msn}] Run record`, planner);
   };
   return { msn, planner, dest, ctx, recordFile, record };
@@ -370,7 +370,7 @@ test("anchor removed: a run record without admission_journal fails where the loc
   await withEnv(freshHomeAndState(), async () => {
     const { journal } = await runTest(AdmissionJournalFile.open((await runTest(admissionJournalPath(dest), PlatformLive))!), PlatformLive);
     await runTest(journal.append(receipt(0)), PlatformLive);
-    await runTest(writeRunRecord(await ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" }), PlatformLive);
+    await runTest(writeRunRecord(await ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" }, await runTest(assertCleanTreeForRecord(dest), PlatformLive)), PlatformLive);
     const rec = JSON.parse(fs.readFileSync(recordFile, "utf8")) as RunRecord;
     assert.equal(rec.admission_journal?.count, 1);
     delete rec.admission_journal;

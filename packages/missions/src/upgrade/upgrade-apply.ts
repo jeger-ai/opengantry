@@ -8,7 +8,7 @@ import YAML from "yaml";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { CLI_NAME } from "#core/constants.js";
 import { errorMessage } from "#core/user-error.js";
-import { fromPosix } from "#core/posix-path.js";
+import { fromPosix, toPosixRel } from "#core/posix-path.js";
 import { promoteFileAtomic } from "../atomic-fs.js";
 import { assertPlannerMissionProof } from "../git/git-proof.js";
 import {
@@ -165,12 +165,15 @@ export function runUpgradeApply(options: RunUpgradeApplyOptions): Apply<UpgradeA
     yield* quietly(tmpRoot);
 
     const appliedPaths = payload.planned_writes;
+    const rel = toPosixRel(repoRoot, missionAbs);
+    const record = `gantry verify --mission ${/^[\w./-]+$/.test(rel) ? rel : `'${rel.replaceAll("'", "'\\''")}'`} --record`;
     const message = [
       `${CLI_NAME} upgrade: applied substrate ${payload.from_version} → ${payload.to_version}`,
       `Updated ${appliedPaths.length} managed asset(s).`,
       crossesMajor(payload.from_version, payload.to_version)
-        ? `Next: npm install -g ${npmSpec(payload.to_version)} (the hooks now refuse ${payload.from_version.split(".")[0]!}.x), then commit the upgrade, restart Cursor, confirm MCP enabled, run gantry doctor.`
-        : "Next: restart Cursor, confirm MCP enabled, run gantry doctor.",
+        ? `Next: npm install -g ${npmSpec(payload.to_version)} (the hooks now refuse ${payload.from_version.split(".")[0]!}.x), then commit the upgrade and run gantry doctor.`
+        : "Next: commit the upgrade and run gantry doctor.",
+      `Before the pull request: ${record}, and commit the record. With Cursor: restart it and check that MCP is enabled.`,
     ].join("\n");
 
     return { status: "applied", message, to_version: payload.to_version, applied_paths: appliedPaths, warnings, merged } satisfies UpgradeApplyResult;

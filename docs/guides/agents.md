@@ -13,8 +13,8 @@ OpenGantry is tool-agnostic: any agent that can run shell commands can work insi
 
 1. The Planner legislates a mission under `.gitagent/missions/` ([Missions](../concepts/missions.md)). In IDE chat, the Mission Architect produces one copy-paste `gantry legislate` command or drafts it through MCP.
 2. Load the mission's runtime environment before the executor starts.
-3. Append gate evidence to `EXECUTOR_LOG.md`.
-4. Finish with `gantry verify --mission <path>` before merge or before claiming the work is done.
+3. Commit the work as `[MSN-NNNN]`.
+4. Finish with `gantry verify --mission <path> --record` and commit the run record, before merge and before claiming the work is done.
 
 ```bash
 # Process boundary: the strongest scope trap, for subprocess executors
@@ -61,9 +61,9 @@ How strongly each setup holds the scope is on [Enforcement boundary](../concepts
 
 ## Checklist for any tool
 
-1. `gantry init`, `export GANTRY_PLANNER_EMAILS="$(git config user.email)"`, `gantry doctor`
+1. `gantry init`, `gantry planner set "$(git config user.email)"`, `gantry doctor`
 2. `gantry legislate "<intent>" --msn MSN-NNNN --skill-key <key>`, then the Planner `[MSN-NNNN]` commit
 3. `source scripts/gxt-runtime-env.sh .gitagent/missions/<file>.yaml`
-4. The executor works and appends PASS quotes to `EXECUTOR_LOG.md`
-5. `gantry verify --mission .gitagent/missions/<file>.yaml`
+4. The executor works and commits as `[MSN-NNNN]`
+5. `gantry verify --mission .gitagent/missions/<file>.yaml --record`, then commit `.gitagent/runs/MSN-NNNN.json`
 6. `git push` (the pre-push hook uses `--pre-push` handoff rules)

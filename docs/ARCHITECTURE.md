@@ -17,21 +17,23 @@ Layered layout for [`src/cli/`](../src/cli/). Agents locate this file via [`.git
 | **cage** (package) | `packages/cage/src/**` | the cage runtime: check, watch, session, suggest, push guard; imports core and git only |
 | **plane** (package) | `packages/plane/src/**` | the org plane: policy pointer, bundle and floor, ledger chain and append, cross-repository dependency checks, the export envelope; imports core and git only; identity, config and logging come in as parameters |
 | **CLI delivery** | `src/cli/index.ts`, `src/cli/effect-cli/**`, `src/cli/commands/**` | argv, stdin, exit codes, human output |
-| **Application** | `*orchestrator*.ts`, `commands/*` orchestration | compose domain steps into use-cases |
-| **Domain** | `mission-*.ts`, `trace.ts`, `triage-logic.ts`, `git-proof.ts`, `gate.ts`, `manifest.ts`, … | policy and pure rules |
-| **Infrastructure** | `git-service.ts`, `proc-service.ts`, `fs-service.ts`, `runtime-exec-process.ts` | git, subprocess, FS |
+| **verify** (package) | `packages/verify/src/**` | verify against one `verify.yaml`, and the factory verifier; imports core and git only |
+| **missions** (package) | `packages/missions/src/**` | missions, interrogation, git proof, mission verify, init and upgrade plans, admission; imports core, git, plane and verify |
+| **CLI support** | `src/cli/{output,mcp,doctor,report,init,flows}/**` | presentation, prompts and the use-cases the commands share |
 | **Governance surface** | `.githooks/`, `scripts/`, `.github/workflows/` | shell out to `gantry`; no duplicated policy |
 
 ```mermaid
 flowchart TB
-  commands[commands]
-  program[program.ts]
-  domain[lib domain]
-  infra[lib infra]
-  commands --> domain
-  commands --> infra
-  program --> commands
-  domain --> infra
+  delivery[effect-cli and commands] --> support[output, mcp, flows, ...]
+  delivery --> missions
+  delivery --> cage
+  support --> missions
+  missions --> verify
+  missions --> plane
+  cage --> git
+  verify --> git
+  plane --> git
+  git --> core
 ```
 
 ## Packages (ADR-0052 step 2)

@@ -10,7 +10,7 @@ import { resolvePlannerEmails } from "../planner-identity.js";
 import { isStubOperatorAnswer } from "../interrogate/answers.js";
 import { interrogationSha256 } from "#core/interrogation.js";
 import { isLegislativeStub } from "../mission/formatter.js";
-import { missionRunRecord } from "./run-record.js";
+import { missionRunRecord, runRecordRelPath } from "./run-record.js";
 import type { Manifest } from "#core/manifest.js";
 import type { ParsedMission } from "#core/mission-types.js";
 import { pathRiskTier } from "../tmvc-path.js";
@@ -135,24 +135,20 @@ interface PathDriftInput {
 function evaluatePathDrift(input: PathDriftInput): Effect.Effect<{ failures: string[]; warnings: string[] }, MissionVerifyRefusal, GitService | FsService> {
   const { root, manifest, mission, missionRel, msnId, scanDepth } = input;
   return Effect.gen(function* () {
-    const stampHash = yield* resolvePlannerStampHash(root, msnId, scanDepth, missionRel);
     // Shallow clones may yield no MSN commits; drift passes vacuously (GXT_PERIMETER_SHALLOW_HISTORY posture).
-    const changed = yield* changedByMsnCommits(root, msnId, normalizeRepoRelativePath(missionRel), stampHash, scanDepth);
+    const changed = yield* changedByMsnCommits(root, msnId, scanDepth);
+    // The mission's own file (its law is sealed by the stamp) and its run record belong to every mission (MSN-0508).
+    for (const own of [normalizeRepoRelativePath(missionRel), runRecordRelPath(msnId)]) changed.delete(own);
     return driftOf(manifest, mission, changed);
   });
 }
 
-/** Paths the mission's [MSN] commits changed, without the stamp's own edit of the mission file. */
-function changedByMsnCommits(root: string, msnId: string, normMissionRel: string, stampHash: string | null, scanDepth?: number): Effect.Effect<Set<string>, MissionVerifyRefusal, GitService> {
+/** Paths the mission's [MSN] commits changed. */
+function changedByMsnCommits(root: string, msnId: string, scanDepth?: number): Effect.Effect<Set<string>, MissionVerifyRefusal, GitService> {
   return Effect.gen(function* () {
     const changed = new Set<string>();
     for (const row of yield* listMsnSubjectCommitsEffect(root, msnId, resolveMsnScanDepth(scanDepth))) {
-      for (const p of yield* listCommitChangedPaths(root, row.hash)) {
-        const norm = normalizeRepoRelativePath(p);
-        // With a stamp, only its own edit of the mission file is skipped; without one, every edit of it is.
-        if (norm === normMissionRel && (!stampHash || row.hash === stampHash)) continue;
-        changed.add(norm);
-      }
+      for (const p of yield* listCommitChangedPaths(root, row.hash)) changed.add(normalizeRepoRelativePath(p));
     }
     return changed;
   });
