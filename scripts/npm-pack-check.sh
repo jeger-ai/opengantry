@@ -29,6 +29,11 @@ if grep -qE 'package/dist/(cli|packages/[^/]+)/tests/' <<<"$listing"; then
   exit 1
 fi
 
+if grep -qE '\.tsbuildinfo$' <<<"$listing"; then
+  echo "npm-pack-check: unexpected .tsbuildinfo files in tarball" >&2
+  exit 1
+fi
+
 # gxt-attest-ingest.yml loads yaml from the installed package (F18), so it stays a runtime dependency.
 tar -xOzf "$TARBALL" package/package.json | node scripts/lib/runtime-deps.mjs yaml
 

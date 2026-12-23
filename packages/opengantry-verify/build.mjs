@@ -3,9 +3,10 @@
 // declarations. Third-party modules are inlined except sigstore (loaded only by
 // `--sign keyless` and `--certificate-identity`, ADR-0055), which stays a runtime dependency.
 import { build } from "esbuild";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeBundleNotices } from "../../scripts/lib/bundle-notices.mjs";
 import { appendYamlLicense } from "./yaml-license.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -51,6 +52,7 @@ const built = await build({
   },
 });
 appendYamlLicense(built.metafile, process.cwd(), repoRoot);
+writeBundleNotices(built.metafile, repoRoot, dist);
 chmodSync(join(dist, "cli.js"), 0o755);
 
 // Types: the entry's declarations as dist/index.d.ts, and the package declarations it reaches under dist/types/,
@@ -90,6 +92,10 @@ for (let grew = true; grew; ) {
   }
 }
 for (const file of dropped) rmSync(file);
+// The maps are not published, so no declaration may point to one.
+for (const file of [join(dist, "index.d.ts"), ...declarations.keys()]) {
+  if (!dropped.has(file)) writeFileSync(file, readFileSync(file, "utf8").replace(/^\/\/# sourceMappingURL=.*\n?/m, ""));
+}
 // cpSync copies the directory tree; drop directories left empty by the filter.
 function pruneEmpty(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

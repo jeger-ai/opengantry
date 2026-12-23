@@ -1,5 +1,5 @@
-// MSN-0440 (#400 S2.8, spec §5): the factory verify input as an Effect Schema. Decode it with
-// `Schema.decodeUnknownSync(verifyInput)`; the verdicts and issue paths are zod's, frozen before the port
+// MSN-0440 (#400 S2.8, spec §5): the factory verify input as an Effect Schema. `decodeVerifyInput`
+// (factory-verify.ts) decodes it strictly; the verdicts and issue paths are zod's, frozen before the port
 // (src/cli/tests/edge-schema-equivalence.test.ts). MSN-0442 (S2.8c, spec v5.4 C2, ADR-0065): structured test evidence.
 import { Schema, type Types } from "effect";
 import { taggedUnion } from "#core/schemas/issues.js";
@@ -40,14 +40,12 @@ export const verifyInput = Schema.Struct({
   }).check(Schema.makeFilter((a: { gates: readonly string[]; testGates?: readonly string[] }) =>
     (a.testGates ?? []).every(g => a.gates.includes(g)) || "every test gate must be one of gates")),
   candidate: sha,
-  policy: Schema.Struct({
-    base: sha, forbidden: paths, tier2: paths, tier3: paths,
-    protectedChecks: paths, executableChanges: paths,
-  }),
+  policy: Schema.Struct({ base: sha, forbidden: paths, tier2: paths, tier3: paths, protectedChecks: paths, executableChanges: paths }),
   inventory: Schema.Struct({ candidate: sha, dirty: paths }),
   evidence: Schema.Array(Schema.Struct({ gate, candidate: sha, record: name, passed: Schema.Boolean, report: Schema.optionalKey(report) })),
   /** The test gates' reports at policy.base, from the same trusted runner; a row counts only for candidate === policy.base. */
   baseEvidence: Schema.optionalKey(Schema.Array(Schema.Struct({ gate, candidate: sha, report }))),
   amendments: Schema.Array(taggedUnion("kind", [literalAmendment, testCountAmendment])),
 });
+/** Mutable, as in 4.x: callers build it step by step, and `decodeVerifyInput` returns it. */
 export type VerifyInput = Types.DeepMutable<typeof verifyInput.Type>;

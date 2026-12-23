@@ -9,6 +9,7 @@ import { build } from "esbuild";
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { NOTICE_FILES, writeBundleNotices } from "../../scripts/lib/bundle-notices.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
@@ -21,7 +22,8 @@ if (!existsSync(join(repoRoot, "src", "cli", "version.gen.ts"))) {
   process.exit(1);
 }
 
-await build({
+const built = await build({
+  metafile: true,
   entryPoints: [entry],
   outfile: bundle,
   bundle: true,
@@ -49,8 +51,9 @@ writeFileSync(
   "#!/usr/bin/env node\n// Bin entry; the cage session pre-push hook resolves this exact path (see build.mjs).\nimport \"../packages/cage/src/opengantry-cage.js\";\n",
 );
 chmodSync(bin, 0o755);
+writeBundleNotices(built.metafile, repoRoot, join(here, "dist"));
 
-// The package publishes all of dist/, so keep exactly the two outputs above (MSN-0273): a file left by an older
+// The package publishes all of dist/, so keep exactly the outputs above (MSN-0273): a file left by an older
 // layout would otherwise ship in the next publish from this working copy.
 function pruneDist(dir, keep) {
   let removed = 0;
@@ -66,6 +69,6 @@ function pruneDist(dir, keep) {
   }
   return removed;
 }
-const strays = pruneDist(join(here, "dist"), new Set([bundle, bin]));
+const strays = pruneDist(join(here, "dist"), new Set([bundle, bin, ...NOTICE_FILES.map((f) => join(here, "dist", f))]));
 if (strays > 0) console.log(`opengantry-cage build: removed ${strays} stray file(s) from dist/`);
 console.log(`opengantry-cage build: wrote ${bundle} and ${bin}`);

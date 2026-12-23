@@ -101,6 +101,11 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
 - **`gantry upgrade apply` says why it is blocked (ADR-0064, MSN-0505);** it exited 2 without a word.
 - **The admission broker (experimental; ADR-0064, MSN-0505):** a revocation while the decision is journaled voids the request, a cancelled dispatch gets an outcome in the journal, and a named pipe as the executable no longer stops the broker.
 - **A missing manifest exits 2 (ADR-0064, MSN-0461):** commands that need `.gitagent/foreman/MANIFEST.yaml` say `GXT_MANIFEST_MISSING`; in 4.x they exited 1.
+- **Factory input is decoded strictly (ADR-0064, MSN-0506):** `decodeVerifyInput` from `@jeger-ai/opengantry-verify` replaces `verifyInput.parse` of 4.x: it refuses unknown keys and returns a `VerifyInput`.
+- **`COMMITLY_GATE_SCHEMA` is removed, as announced in 4.0.3 (ADR-0064, MSN-0506):** use `GATE_SCHEMA`. Contracts that say `commitly.gate.v1` are still read.
+- **Schema files state their number limits again (ADR-0064, MSN-0506):** `max_age_days` must be above 0 and finite, admission signals lie between 0 and 1. The files of the prereleases allowed any number, and a mission accepted `.inf`.
+- **The slim packages ship every license notice (ADR-0064, MSN-0506),** in `dist/THIRD-PARTY-NOTICES.txt`. The packages no longer ship build files nobody reads.
+- **The attest and validate workflows keep names from a pull request out of their scripts (ADR-0064, MSN-0506):** `gantry upgrade` brings the new versions.
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
 - **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,559 lines over 4.1.0, the limit the owner signed.
 

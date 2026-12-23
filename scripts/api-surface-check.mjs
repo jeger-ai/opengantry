@@ -54,6 +54,15 @@ function printed(checker, sym, decl, kind) {
   return checker.typeToString(type, decl, FLAGS | ts.TypeFormatFlags.InTypeAlias);
 }
 
+/** An Effect service class prints as `typeof X`; what a consumer calls or implements is its `Service` shape (MSN-0506). */
+function serviceMethods(checker, sym, decl) {
+  if (!(sym.flags & ts.SymbolFlags.Class)) return [];
+  const shape = checker.getPropertyOfType(checker.getTypeOfSymbolAtLocation(sym, decl), "Service");
+  if (!shape) return [];
+  const type = checker.getTypeOfSymbolAtLocation(shape, decl);
+  return checker.getPropertiesOfType(type).map((p) => [p.name, checker.typeToString(checker.getTypeOfSymbolAtLocation(p, decl), decl, FLAGS)]);
+}
+
 /** Collapse whitespace outside string literals only, so `"a  b"` and `"a b"` stay different types. */
 export function oneLine(type) {
   return type
@@ -83,6 +92,7 @@ export function currentSurface(root = repoRoot) {
       const sym = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
       const decl = sym.declarations?.[0] ?? exported.declarations?.[0];
       for (const kind of kindsOf(sym)) lines.add(`${e.entry} ${exported.name} ${kind} ${decl ? oneLine(printed(checker, sym, decl, kind)) : "?"}`);
+      for (const [method, type] of decl ? serviceMethods(checker, sym, decl) : []) lines.add(`${e.entry} ${exported.name}.${method} service ${oneLine(type)}`);
     }
   });
   return [...lines].sort();

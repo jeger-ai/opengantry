@@ -104,8 +104,9 @@ Use the `Effect` from the package, not your own copy of `effect`: the package ca
 | `signVerifyResultKeyless`, `checkKeylessSignature` return a Promise | Effects; `VerifyLive` includes the Sigstore client |
 | `await verifyMission(input)` from the kernel | `await Effect.runPromise(verifyMission(input).pipe(Effect.provide(KernelLive)))` |
 | `loadGovernanceBundle` | An Effect; `evaluateScope` stays a plain function |
-| `error instanceof GantryUserError` | `isRefusal(error)`. `gxtCode`, `message`, `hint` and `exitCode` are the same |
-| `verifyInput.parse(value)` (zod) | `Schema.decodeUnknownSync(verifyInput)(value)`, with `Schema` from `effect` |
+| `error instanceof GantryUserError` | `isRefusal(error)` of the same package. `gxtCode`, `message`, `hint` and `exitCode` are the same. A file that cannot be read fails with a tagged error (`_tag` `NotFound`, `TransientIo` or `FsFailed`) |
+| `verifyInput.parse(value)` (zod) | `Effect.runSync(decodeVerifyInput(value))`: refuses unknown keys as before and returns a `VerifyInput` |
+| `COMMITLY_GATE_SCHEMA` | Removed. Use `GATE_SCHEMA`; contracts with the older name are still read |
 
 `verifyResultSarif`, `verifyResultJUnit`, `verifyDependenciesProblem`, the schema constants and the result types are unchanged.
 

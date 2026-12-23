@@ -14,7 +14,7 @@ import { type FsError, FsService, GitService } from "#git/services.js";
  * files that are not ignored, so the implementer can check before committing.
  */
 
-export interface AddedLine {
+interface AddedLine {
   file: string;
   line: number;
   text: string;

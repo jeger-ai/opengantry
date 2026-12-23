@@ -1,7 +1,7 @@
 {
   "name": "@jeger-ai/opengantry",
   "version": "5.0.0",
-  "description": "Open Source Gantry — vendor-neutral GXT substrate and Gantry CLI for local git-native agent governance",
+  "description": "Checks what AI coding agents changed: a cage for CI configs, secrets, git hooks and test settings, verify against one committed contract (scope, size, rules, imports, weakened tests, required commands), and approved, scoped missions. A local CLI for your repository and your CI.",
   "type": "module",
   "bin": {
     "gantry": "dist/cli/index.js",
@@ -24,6 +24,7 @@
   },
   "files": [
     "dist",
+    "!dist/**/.tsbuildinfo",
     "!dist/cli/tests",
     "!dist/packages/*/tests",
     "!dist/packages/*/src/testing",
@@ -64,14 +65,22 @@
     "access": "public"
   },
   "keywords": [
-    "gxt",
-    "gantry",
-    "gantry-cli",
-    "open-source-gantry",
-    "git-hooks",
     "ai-agents",
+    "coding-agents",
+    "claude-code",
+    "codex",
+    "cursor",
+    "guardrails",
+    "verify",
+    "code-review",
+    "ci",
+    "git-hooks",
+    "mcp",
+    "sarif",
     "governance",
-    "devtools"
+    "devtools",
+    "gantry",
+    "opengantry"
   ],
   "engines": {
     "node": "^24.15.0 || >=26"

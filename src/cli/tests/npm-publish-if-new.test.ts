@@ -207,7 +207,11 @@ test("npm-publish.yml: tag pushes and a guarded workflow_dispatch; both publishe
   assert.equal(guard.env?.TAG, "${{ inputs.tag }}");
   assert.ok(!guard.run!.includes("${{"), "the tag reaches the shell through env, never interpolated into the script");
   const published = /^\s*published=\((.*)\)\s*$/m.exec(guard.run!)?.[1]?.trim().split(/\s+/);
-  assert.deepEqual(published, ["src", "':(exclude)src/cli/tests'", "packages", "package.json", "package-lock.json", "templates", "README.md", "LICENSE", "NOTICE"]);
+  assert.deepEqual(published, ["src", "':(exclude)src/cli/tests'", "packages", "package.json", "package-lock.json", "tsconfig.json", "tsconfig.base.json", "templates", "README.md", "LICENSE", "NOTICE", "'scripts/gen-*.mjs'", "scripts/prune-dist.mjs", "scripts/lib"]);
+  const named = steps.findIndex((s) => s.name === "The tag names the version of all three packages");
+  assert.ok(named >= 0 && named < steps.findIndex((s) => s.name === "Install Node deps"), "a wrong tag stops before anything is installed");
+  assert.equal(steps[named]!.if, undefined, "for tag pushes too");
+  assert.equal(steps[named]!.env?.TAG, "${{ inputs.tag || github.ref_name }}");
 
   const publishes = steps.filter((s) => s.name?.startsWith("Publish "));
   assert.deepEqual(
@@ -262,10 +266,6 @@ test("npm-publish.yml guard: passes only when the published inputs on HEAD equal
   const ok = runGuard(repo, "v1.2.3");
   assert.equal(ok.status, 0, ok.out);
   assert.match(ok.out, /publishes the same inputs as v1\.2\.3/);
-
-  const mismatch = runGuard(repo, "v1.2.4");
-  assert.equal(mismatch.status, 1);
-  assert.match(mismatch.out, /does not match package\.json version v1\.2\.3/);
 
   fs.writeFileSync(path.join(repo, "package.json"), JSON.stringify({ name: "@acme/root", version: "1.2.4" }));
   gitIn(repo, "commit", "-qam", "bump without a tag");
@@ -378,4 +378,20 @@ test("npm-publish-if-new: no oidc diagnostics outside GitHub Actions or when the
   assert.equal(ok.status, 0, ok.stderr);
   assert.ok(!`${ok.stdout}${ok.stderr}`.includes("oidc"), "no diagnostics when the publish succeeds");
   assert.match(ok.stdout, /\+ published/, "npm's output is still shown");
+});
+
+test("npm-publish.yml: the tag must name the version of all three packages (MSN-0506)", POSIX_ONLY, () => {
+  const step = loadWorkflow().steps.find((s) => s.name === "The tag names the version of all three packages")!;
+  const run = (tag: string, versions: [string, string, string]): { status: number | null; out: string } => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-npm-tag-"));
+    ["package.json", "packages/opengantry-cage/package.json", "packages/opengantry-verify/package.json"].forEach((file, i) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), JSON.stringify({ version: versions[i] }));
+    });
+    const r = spawnSync("bash", ["-c", step.run!], { cwd: dir, encoding: "utf8", env: { ...process.env, TAG: tag } });
+    return { status: r.status, out: r.stdout + r.stderr };
+  };
+  assert.equal(run("v5.0.0", ["5.0.0", "5.0.0", "5.0.0"]).status, 0);
+  assert.match(run("v5.0.1", ["5.0.0", "5.0.0", "5.0.0"]).out, /tag 'v5\.0\.1' does not match package\.json version v5\.0\.0/);
+  assert.match(run("v5.0.0", ["5.0.0", "5.0.0", "4.1.1"]).out, /does not match packages\/opengantry-verify\/package\.json version v4\.1\.1/);
 });

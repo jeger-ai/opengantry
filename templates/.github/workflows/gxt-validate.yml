@@ -28,9 +28,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Enforce base branch isolation
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          EXPECTED: ${{ vars.GXT_INTEGRATION_BRANCH || github.event.repository.default_branch }}
         run: |
-          base="${{ github.event.pull_request.base.ref }}"
-          expected="${{ vars.GXT_INTEGRATION_BRANCH || github.event.repository.default_branch }}"
+          base="$BASE_REF"
+          expected="$EXPECTED"
           if [ "$base" != "$expected" ]; then
             echo "::error::Governance Violation: Mission PR targets '$base' instead of '$expected'. Stacking missions violates blast-radius isolation. Re-target the PR to '$expected'."
             exit 1
