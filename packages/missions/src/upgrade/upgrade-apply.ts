@@ -165,7 +165,8 @@ export function runUpgradeApply(options: RunUpgradeApplyOptions): Apply<UpgradeA
     yield* quietly(tmpRoot);
 
     const appliedPaths = payload.planned_writes;
-    const record = `gantry verify --mission ${toPosixRel(repoRoot, missionAbs)} --record`;
+    const rel = toPosixRel(repoRoot, missionAbs);
+    const record = `gantry verify --mission ${/^[\w./-]+$/.test(rel) ? rel : `'${rel.replaceAll("'", "'\\''")}'`} --record`;
     const message = [
       `${CLI_NAME} upgrade: applied substrate ${payload.from_version} → ${payload.to_version}`,
       `Updated ${appliedPaths.length} managed asset(s).`,

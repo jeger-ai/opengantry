@@ -53,7 +53,7 @@ npx @jeger-ai/opengantry-cage -- claude -p "…"
 
 ## Then govern agent work with missions
 
-The cage protects a fixed set of paths. Missions add a scope for each task, work approved before it starts, and evidence a reviewer can check in CI. The scope is checked at commit and by `gantry verify`, and while the agent runs under `gantry runtime exec`; it does not stop an IDE agent from writing a file ([Enforcement boundary](docs/concepts/enforcement-boundary.md)).
+The cage protects a fixed set of paths. Missions add a scope for each task, work approved before it starts, and evidence a reviewer can check in CI. The scope is checked at commit, by `gantry verify`, and after each run under `gantry runtime exec`; it does not stop an IDE agent from writing a file ([Enforcement boundary](docs/concepts/enforcement-boundary.md)).
 
 ```mermaid
 flowchart LR

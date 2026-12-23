@@ -17,7 +17,7 @@ Missions, contracts, run records and signatures from 4.x stay valid.
 
 - **Fixes a data loss of 4.x:** with a scope (`--allow-only`, `allow_only:`) the session cage and `cage watch` could delete your ignored files, such as a local database or `*.key`, after an agent edited `.gitignore`. All 4.x versions have this. After a killed session, files the cage could not read, or that changed later, could be lost too. 5.0.0 removes a file only when it knows the file is new.
 - **An agent cannot switch your tests off unseen:** the cage protects test-runner config such as `pytest.ini`, `conftest.py`, `vitest.config.*` and `jest.config.*`. `verify.yaml` sees lines hidden behind `.gitattributes`, more forms of skipped tests and more import forms.
-- **A pull request cannot change what judges it:** the approval seals the whole mission and counts for one pull request, and the rules and the Planner's keys come from the base branch.
+- **A pull request cannot change what judges it:** the approval seals what the Planner decided (scope, skill, gate, answers) and counts for one pull request, and the rules and the Planner's keys come from the base branch.
 - **The first mission works as documented:** `gantry legislate` prints the answers it needs, new missions are proven by a run record instead of copied log quotes, and `gantry init --tutorial` runs to the end. The guide's commands are tested with every release.
 - **Stopping gantry stops what it started:** Ctrl-C, SIGTERM and a closed terminal end the gate, the agent or the npm run, and temporary folders are removed.
 - **Safer upgrades:** `npx @jeger-ai/opengantry@5` works, and an interrupted `gantry upgrade apply` can be run again.

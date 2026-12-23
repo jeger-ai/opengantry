@@ -9,7 +9,7 @@ order: 3
 
 This page takes an empty repository to one verified change: planned, approved, done and recorded. Every command below runs in a test of each release, in this order, in a new repository. In a repository of your own, work on a new branch.
 
-You need Git and Node.js 24.15 or newer ([Install](install.md)). To be asked instead of typing the commands, run `gantry init --tutorial`.
+You need Git and Node.js 24.15 or a later 24.x, or Node.js 26 or newer ([Install](install.md)). To be asked instead of typing the commands, run `gantry init --tutorial`.
 
 ## 1. Set up the repository
 
@@ -86,7 +86,7 @@ git add src
 git commit -m "[MSN-0001] Add sum"
 ```
 
-To run an agent inside the scope, wrap its command: `gantry runtime exec --mission <file> -- <agent command>` ends it when it writes in a forbidden zone ([Enforcement boundary](../concepts/enforcement-boundary.md)). `eval "$(gantry runtime env)"` gives a shell the scope as `GANTRY_*` variables.
+To run an agent inside the scope, wrap its command: `gantry runtime exec --mission <file> -- <agent command>` gives it the scope, and fails when the agent has changed a forbidden zone by the time it ends ([Enforcement boundary](../concepts/enforcement-boundary.md)). `eval "$(gantry runtime env)"` gives a shell the scope as `GANTRY_*` variables.
 
 ## 5. Verify and record
 

@@ -73,7 +73,7 @@ contract_sha256: <digest>
 
 - `contract.tmvc_roots` must be a subset of the skill's roots; a skill with empty roots accepts Planner-declared roots.
 - Forbidden zones and banned imports are the union of skill, contract and org policy.
-- `gantry verify` re-reads the contract from the Planner stamp commit. A difference is `GXT_CONTRACT_TAMPERED`, and so is a changed skill, gate, interrogation, declared path or dependency. It also scans import sites, including `import()`, `require()` and `export … from`.
+- `gantry verify` re-reads the contract from the Planner stamp commit. A difference is `GXT_CONTRACT_TAMPERED`, and so is a changed skill, gate, interrogation, declared path or dependency, and a trace row added to a mission approved without any. It also scans import sites, including `import()`, `require()` and `export … from`.
 - `gantry runtime env` exports `GANTRY_ALLOWED_IMPORTS` and `GANTRY_BANNED_IMPORTS`; `gantry runtime exec` reports `contract_violation`.
 
 ```bash

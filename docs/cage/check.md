@@ -38,6 +38,7 @@ gantry cage check --base origin/main
 ```yaml
 protect:
   - path: .githooks
+    mode: revert
 ```
 
 A local pre-push check can be skipped, and an agent that edits `.git/hooks` can disable it. CI is the place that holds.

@@ -6,8 +6,8 @@ OpenGantry is **tool-agnostic** and **vendor-neutral** — any agent that can ru
 
 1. Planner legislates a mission under `.gitagent/missions/` (IDE chat: [`.gitagent/planner/MISSION-ARCHITECT.md`](.gitagent/planner/MISSION-ARCHITECT.md) — one copy-paste `gantry legislate` command).
 2. Bootstrap mission-scoped runtime env before executor execution.
-3. Append trace evidence to `EXECUTOR_LOG.md`.
-4. Finish with `gantry verify --mission <path>` (full verify before merge / claiming done).
+3. Commit the work as `[MSN-NNNN]`.
+4. Finish with `gantry verify --mission <path> --record` and commit the run record, before merge and before claiming done.
 
 ```bash
 gantry runtime exec --mission .gitagent/missions/MSN-0001.<slug>.yaml -- <your-agent-command>

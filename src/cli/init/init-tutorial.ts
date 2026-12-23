@@ -43,7 +43,7 @@ function missionAbsolute(repoRoot: string, missionRel: string): string {
 /** The setup is committed first: what changes after the Planner's commit is judged as the mission's work. */
 export const stampCommands = (missionPath: string): string[] => [
   'gantry planner set "$(git config user.email)"  # if not already configured',
-  `git add -A -- ":!${missionPath}" && git commit -m "Add OpenGantry"  # the files gantry init wrote`,
+  `git add -A -- ":!${missionPath}" && git commit -m "Add OpenGantry"  # takes every open change: commit or stash other work first`,
   `git add ${missionPath} && git commit -m "[${TUTORIAL_MSN_ID}] legislate mission"`,
 ];
 

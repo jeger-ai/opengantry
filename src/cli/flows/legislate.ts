@@ -163,8 +163,8 @@ function resolveInterrogationForLegislate(
 
     if (interrogation.status === "halt") {
       const { finding_id, kind, question, hypothesis, risk_tier } = interrogation.next_question;
-      const row = { finding_id, kind, question, hypothesis, operator_answer: "<your answer>", ...(risk_tier === "Tier-3" ? { adr_refs: ["ADR-NNNN"] } : {}) };
-      logError(`legislate: interrogation required (finding ${finding_id}): ${question}\nAnswer it in a JSON file and pass --interrogation-file <file>:\n${JSON.stringify([...(options.interrogation?.rows ?? []), row], null, 2)}`);
+      const row = { finding_id, kind, question, hypothesis, operator_answer: "PENDING_OPERATOR_RESPONSE", ...(risk_tier === "Tier-3" ? { adr_refs: ["ADR-NNNN"] } : {}) };
+      logError(`legislate: interrogation required (finding ${finding_id}): ${question}\nReplace PENDING_OPERATOR_RESPONSE by your answer in a JSON file and pass --interrogation-file <file>:\n${JSON.stringify([...(options.interrogation?.rows ?? []), row], null, 2)}`);
       return { ok: false };
     }
     if (options.interrogation?.source === "draft_token" && options.interrogation.sha256 !== interrogation.interrogation_sha256) {

@@ -40,12 +40,7 @@ export function stampedContractDigest(body: string): string | null | undefined {
   }
 }
 
-function contractFailure(
-  input: ContractPhaseInput,
-  code: GxtErrorCode,
-  message: string,
-  findings: VerifyFinding[] = [],
-): ContractPhaseOutcome {
+function contractFailure(input: ContractPhaseInput, code: GxtErrorCode, message: string, findings: VerifyFinding[] = []): ContractPhaseOutcome {
   return {
     kind: "fail",
     failure: {
@@ -73,6 +68,7 @@ function checkSeal(input: ContractPhaseInput, stampHash: string): Effect.Effect<
     const outcome = sealOutcome(input, stampHash, body);
     if (outcome !== null || body === null) return outcome;
     const stamped = yield* parseMissionBody(input.root, input.mission.rawPath, body);
+    if (stamped.traceRows.length === 0 && input.mission.traceRows.length > 0) return contractFailure(input, GXT_ERROR.CONTRACT_TAMPERED, `trace rows added after Planner stamp ${stampHash}: a mission approved without them is judged by its run record (gantry verify --record)`);
     if (plannerLaw(stamped) === plannerLaw(input.mission)) return null;
     return contractFailure(input, GXT_ERROR.CONTRACT_TAMPERED, `skill, gate, interrogation, declared paths or dependencies changed after Planner stamp ${stampHash}`);
   });

@@ -114,6 +114,21 @@ test("an honest mission passes; its gate or skill rewritten after the stamp does
   }
 });
 
+test("a mission approved without trace rows cannot take log quotes as evidence later; the Planner can allow it", async () => {
+  const r = await recorded();
+  const file = path.join(r.root, MISSION);
+  r.write("EXECUTOR_LOG.md", "all done\n");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("trace_rows: []", 'trace_rows:\n  - {dod_id: "1", trace_quote: "all done", anchor: "1", status: PASS}'));
+  r.commit(EXECUTOR, "[MSN-0001] quote");
+  const quoted = await r.verdict();
+  assert.notEqual(quoted.code, 0);
+  assert.match(quoted.out, /trace rows added after Planner stamp/);
+  fs.appendFileSync(file, "# quotes are fine here\n");
+  r.commit(PLANNER, "[MSN-0001] plan again");
+  const allowed = await r.verdict();
+  assert.equal(allowed.code, 0, allowed.out);
+});
+
 test("a mission approved in an earlier pull request does not cover the next one; a new stamp does", async () => {
   const r = repo();
   r.onMain(() => r.mission(), "[MSN-0001] plan");

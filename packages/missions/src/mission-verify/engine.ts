@@ -155,7 +155,7 @@ export function evaluateVerifyPhases(
     const proof = yield* evaluateGitProof(root, mission, options, executorLogPath);
     if (proof.kind === "fail") return proof.failure;
     const { proofMsnId, warnings: proofWarnings } = proof;
-    if (options.record === true) yield* assertCleanTreeForRecord(root);
+    const checked = options.record === true ? yield* assertCleanTreeForRecord(root) : null;
 
     const missionRel = formatRepoRelative(root, mission.rawPath);
     const contract = yield* evaluateContractPhase({ ...phaseCtx, proofMsnId, missionRel });
@@ -192,7 +192,7 @@ export function evaluateVerifyPhases(
     if (trace.kind === "fail") return trace.failure;
     const runRecordPath = mission.traceRows.length === 0 ? runRecordRelPath(proofMsnId) : undefined;
     if (options.record === true) {
-      yield* writeRunRecord(phaseCtx, proofMsnId, { command: gate.command, exit: gateOutcome.exitCode, durationMs: gateMs, logText: gateOutcome.logText });
+      yield* writeRunRecord(phaseCtx, proofMsnId, { command: gate.command, exit: gateOutcome.exitCode, durationMs: gateMs, logText: gateOutcome.logText }, checked);
     }
 
     return buildFullVerifySuccess({

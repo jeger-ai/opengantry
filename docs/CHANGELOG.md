@@ -107,7 +107,7 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
 - **The slim packages ship every license notice (ADR-0064, MSN-0506),** in `dist/THIRD-PARTY-NOTICES.txt`. The packages no longer ship build files nobody reads.
 - **The attest and validate workflows keep names from a pull request out of their scripts (ADR-0064, MSN-0506):** `gantry upgrade` brings the new versions.
 - **The first mission works as documented (ADR-0064, MSN-0508):** none of the documented ways to a first mission ended in a passing verify, in 4.x either. A test now runs the commands of [the guide](start/first-mission.md) in a new repository.
-  - `gantry legislate` and `gantry upgrade plan` write missions without trace rows: `gantry verify --record` writes the evidence. Missions with trace rows are verified as before.
+  - `gantry legislate` and `gantry upgrade plan` write missions without trace rows: `gantry verify --record` writes the evidence. Missions with trace rows are verified as before. A mission approved without them cannot get them later without a new Planner commit, and nothing is recorded when `HEAD` moves while the checks run.
   - When an answer is missing, `legislate` prints the answers file to complete, and it no longer writes a mission that its own schema refuses.
   - The mission's own file and its run record no longer count as undeclared Tier-3 paths. The Planner's part of the file is sealed since MSN-0502.
   - The mission pin is in the `.gitignore` that `init` and `upgrade` complete, so `verify --record` finds a clean tree. `eval "$(gantry runtime env)"` works with a pinned mission.

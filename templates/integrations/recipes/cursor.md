@@ -9,7 +9,7 @@
 
 ```bash
 gantry mission pin .gitagent/missions/MSN-0001.<slug>.yaml
-source scripts/gxt-runtime-env.sh
+source scripts/gxt-runtime-env.sh .gitagent/missions/MSN-0001.<slug>.yaml
 ```
 
 - **Enforcement:** Advisory for Agent edits; MCP two-step gate for legislation; shell hook fallback for non-MCP paths; use `runtime exec` for headless CLI/SDK runs.

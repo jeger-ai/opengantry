@@ -63,7 +63,11 @@ test("docs: legislate prints the answers to complete, and refuses a mission no c
   let asked = legislate();
   for (let i = 0; i < 2; i++) {
     assert.equal(asked.status, 2, asked.out);
-    fs.writeFileSync(file, asked.out.slice(asked.out.indexOf("\n[") + 1).replaceAll("<your answer>", "yes, tests only"));
+    const draft = asked.out.slice(asked.out.indexOf("\n[") + 1);
+    fs.writeFileSync(file, draft);
+    const unchanged = legislate("--interrogation-file answers.json");
+    assert.equal(unchanged.status, 2, "the draft itself is no answer");
+    fs.writeFileSync(file, draft.replaceAll("PENDING_OPERATOR_RESPONSE", "yes, tests only"));
     asked = legislate("--interrogation-file answers.json");
   }
   assert.match(asked.out, /adr_refs/, "ADR-NNNN is no decision record");
@@ -71,6 +75,16 @@ test("docs: legislate prints the answers to complete, and refuses a mission no c
   fs.writeFileSync(file, fs.readFileSync(file, "utf8").replaceAll("ADR-NNNN", "ADR-0001"));
   const written = legislate("--interrogation-file answers.json");
   assert.equal(written.status, 0, written.out);
+});
+
+test("docs: verify --record writes nothing when HEAD moved while the gate ran", () => {
+  const { root, paste } = reader();
+  const setup = paste(`gantry init --yes --no-ci && gantry planner set ${EMAIL} && printf 'msn_id: MSN-0001\\nskill_key: logic\\ngate_command: git commit -q --allow-empty -m moved\\ntrace_rows: []\\n' > .gitagent/missions/MSN-0001.move.yaml && git add -A && git commit -qm "[MSN-0001] plan"`);
+  assert.equal(setup.status, 0, setup.out);
+  const r = paste("gantry verify --mission .gitagent/missions/MSN-0001.move.yaml --record");
+  assert.notEqual(r.status, 0);
+  assert.match(r.out, /HEAD moved while the checks ran/);
+  assert.equal(fs.existsSync(path.join(root, ".gitagent/runs/MSN-0001.json")), false);
 });
 
 test("docs: gantry init writes every file its own instructions send an agent to", () => {

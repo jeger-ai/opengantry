@@ -112,4 +112,4 @@ gantry legislate "<intent summary>" --msn MSN-NNNN --skill-key <key> \
 
 ## Executor phase (after pin)
 
-Edit within TMVC → append PASS quotes to `EXECUTOR_LOG.md` → `gantry verify --mission …` (or `gxt_verify` MCP tool) → pin stays until mission complete.
+Edit within TMVC → commit the work as `[MSN-NNNN]` → `gantry verify --mission … --record` in a terminal → commit `.gitagent/runs/MSN-NNNN.json` → pin stays until mission complete. The `gxt_verify` MCP tool checks but writes no record; without a terminal, ask the operator to run the recording step. A mission that carries trace rows needs PASS quotes from `EXECUTOR_LOG.md` instead.
