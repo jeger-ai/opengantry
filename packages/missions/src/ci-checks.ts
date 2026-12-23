@@ -11,6 +11,7 @@ import type { Refusal } from "#core/refusal.js";
 import type { FsError, FsService, GitService } from "#git/services.js";
 import { gitOutput, gitRunOk } from "./git-io.js";
 import { discoverChangedMissions, integrationDefault, ownRange, releaseProblems } from "./mission-changed.js";
+import { compareMerge, type ReleaseRange } from "./release-range.js";
 import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange, manifestMsnEnforcedPrefixes } from "./trusted-automation.js";
 import type { Manifest } from "#core/manifest.js";
 
@@ -99,29 +100,9 @@ function syncMerges(root: string, baseSha: string, headSha: string): Ci<{ pure: 
     let compared = true;
     const report: string[] = [];
     for (const merge of merges) {
-      const parents = (yield* lines(root, ["rev-list", "--parents", "-n", "1", merge]))[0]!.split(" ").slice(1);
-      const short = merge.slice(0, 12);
-      const unknown = (why: string) => {
-        compared = false;
-        return `  merge ${short} ${why}; not compared, so the range needs a mission`;
-      };
-      if (parents.length !== 2) {
-        report.push(unknown(`has ${parents.length} parents`));
-        continue;
-      }
-      const auto = yield* gitRunOk(root, ["merge-tree", "--write-tree", "--no-messages", "--name-only", parents[0]!, parents[1]!]);
-      const [tree = "", ...conflicted] = auto.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
-      if (!/^[0-9a-f]{40,64}$/.test(tree)) {
-        report.push(unknown("could not be recomputed by git"));
-        continue;
-      }
-      const differ = yield* lines(root, ["diff-tree", "-r", "--name-only", "--no-renames", tree, merge]);
-      const conflicts = auto.ok ? "" : `; git's merge conflicted in: ${conflicted.join(", ") || "(paths not listed)"}`;
-      report.push(
-        differ.length === 0
-          ? `  merge ${short} equals git's automatic merge of its parents${conflicts}`
-          : `  merge ${short} differs from git's automatic merge in: ${differ.join(", ")}${conflicts}`,
-      );
+      const m = yield* compareMerge(root, merge);
+      compared &&= m.compared;
+      report.push(m.compared ? m.line : `${m.line}, so the range needs a mission`);
     }
     return { pure: compared && (yield* lines(root, ["rev-list", "--no-merges", ...own])).length === 0, report };
   });
@@ -144,8 +125,16 @@ export function missionsForRange(root: string, manifest: Manifest, baseSha: stri
   });
 }
 
+function releaseSummary(r: ReleaseRange): string {
+  const syncs = r.merges - r.carried;
+  const summary = `${r.branch}: ${r.merges} merges, ${r.carried} with one stamped mission and its passing run record${syncs > 0 ? `, ${syncs} without a mission` : ""}; the newest mission is verified in full`;
+  return r.edited.length === 0 ? summary : [`${summary}\n  edited by hand, so review them; no run record covers them:`, ...r.edited].join("\n");
+}
+
 function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha: string, pureSync: boolean): Ci<RangeVerdict> {
   return Effect.gen(function* () {
+    const forks = (yield* gitRunOk(root, ["merge-base", "--all", baseSha, headSha])).stdout.split("\n").filter(Boolean).length;
+    if (forks > 1) return { kind: "fail", message: `the base and the head have ${String(forks)} merge bases, so the change cannot be told apart; merge the base branch into this branch first` } satisfies RangeVerdict;
     const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
     const diff = yield* lines(root, ["diff", "--name-only", "-z", "--no-renames", `${baseSha}...${headSha}`]);
     const needsMission = diff.some((f) => isMsnEnforcedPath(f, enforced));
@@ -164,7 +153,7 @@ function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha
       return {
         kind: "verify",
         missions: changed.missions,
-        ...(release ? { release: `${release.branch}: ${release.merges} merges, each with one stamped mission and its passing run record; the newest is verified in full` } : {}),
+        ...(release ? { release: releaseSummary(release) } : {}),
       } satisfies RangeVerdict;
     }
     if (!needsMission) return { kind: "none", message: `no changed mission files (${baseSha}...${headSha})` } satisfies RangeVerdict;

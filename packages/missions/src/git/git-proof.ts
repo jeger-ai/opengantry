@@ -81,12 +81,22 @@ function firstTouching(root: string, rows: readonly MsnCommitRow[], repoRelMissi
  * on the Planner allowlist and which modifies the mission file; null when there is none or no allowlist is configured.
  * The planner allowlist and the MSN commit listing port in their own slices and run inside this Effect.
  */
-export function findPlannerStamp(root: string, msnId: string, repoRelMission: string, scanDepth?: number): Effect.Effect<MsnCommitRow | null, Refusal | FsError, GitService | FsService> {
+export function findPlannerStamp(root: string, msnId: string, repoRelMission: string, scanDepth?: number, range?: string): Effect.Effect<MsnCommitRow | null, Refusal | FsError, GitService | FsService> {
   return Effect.gen(function* () {
     const plannerEmails = (yield* resolvePlannerEmails(root)).emails;
     if (plannerEmails.length === 0) return null;
-    const rows = (yield* listMsnSubjectCommitsEffect(root, msnId, resolveMsnScanDepth(scanDepth))).filter((r) => isPlannerEmail(r.authorEmail, plannerEmails));
+    const rows = (yield* listMsnSubjectCommitsEffect(root, msnId, resolveMsnScanDepth(scanDepth), range)).filter((r) => isPlannerEmail(r.authorEmail, plannerEmails));
     return yield* firstTouching(root, rows, repoRelMission);
+  });
+}
+
+/** Whether the commits `range` brought hold a Planner stamp of the mission, signed as the signature tier asks. */
+export function stampedInRange(root: string, msnId: string, repoRelMission: string, range: string, baseRef: string): Effect.Effect<boolean, Refusal | FsError, GitService | FsService> {
+  return Effect.gen(function* () {
+    const stamp = yield* findPlannerStamp(root, msnId, repoRelMission, 1_000_000, range);
+    if (stamp === null) return false;
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unsigned stamp under `require` is no stamp
+    return (yield* Effect.exit(enforcePlannerStampSignature(root, stamp, { root, missionPath: repoRelMission, msnId, repoRelMission }, { baseRef })))._tag === "Success";
   });
 }
 

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { Cause, Clock, Effect } from "effect";
-import { canonicalJson } from "#core/canonical-json.js";
+import { canonicalJson, sha256Hex } from "#core/canonical-json.js";
 import { CLI_NAME, REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
@@ -26,10 +26,6 @@ interface BypassAuditPayload {
   ts: string;
   msn_id?: string;
   mission_file?: string;
-}
-
-function sha256Hex(value: string): string {
-  return crypto.createHash("sha256").update(value, "utf8").digest("hex");
 }
 
 function timingSafeEqualHex(a: string, b: string): boolean {

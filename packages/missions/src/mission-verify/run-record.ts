@@ -8,12 +8,12 @@
 // GXT_ADMISSION_JOURNAL_INVALID. Only a missing path is absent.
 import path from "node:path";
 import { Clock, Effect } from "effect";
-import { canonicalJson } from "#core/canonical-json.js";
+import { canonicalJson, sha256Hex } from "#core/canonical-json.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { refusal } from "#core/refusal.js";
 import { REL_RUNS_DIR } from "#core/constants.js";
-import { evaluateRunRecord, RUN_RECORD_SCHEMA, sha256Hex, type RunRecord, type RunRecordAdmissionJournal } from "#core/run-record.js";
+import { evaluateRunRecord, RUN_RECORD_SCHEMA, type RunRecord, type RunRecordAdmissionJournal } from "#core/run-record.js";
 import { ADMISSION_JOURNAL_GENESIS } from "#core/admission-journal.js";
 import { ADMISSION_JOURNAL_REL, readAdmissionJournalFile } from "../admission/journal-file.js";
 import { BrokerSetupError, brokerStateDir } from "../admission/serve.js";
@@ -173,7 +173,7 @@ export function admissionJournalAnchorForRecord(root: string): Effect.Effect<Run
 }
 
 /** How a record's admission journal anchor was judged here. */
-export type AdmissionJournalCheck =
+type AdmissionJournalCheck =
   | { status: "verified" }
   | { status: "not_verified_here"; detail: string }
   | { status: "mismatch"; problem: string };

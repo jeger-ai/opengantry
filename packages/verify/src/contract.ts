@@ -1,7 +1,7 @@
 // MSN-0450 (#400 S3.2c): the contract parsers and loader on Effect. Every validator is an Effect that fails with
 // GXT_VERIFY_CONTRACT_INVALID (ContractRefusal, exit 2) and today's message; the loader reads through FsService and
 // GitService, and a tracked contract missing at the base refuses GXT_VERIFY_CONTRACT_NOT_AT_BASE (exit 2).
-import crypto from "node:crypto";
+import { isObj, sha256Hex } from "#core/canonical-json.js";
 import path from "node:path";
 import { Effect } from "effect";
 import { parseDocument } from "yaml";
@@ -112,10 +112,6 @@ export function contractError(message: string, hint?: string): ContractRefusal {
 const invalid = (message: string): Parse<never> => Effect.fail(contractError(message));
 
 type Obj = Record<string, unknown>;
-
-function isObj(v: unknown): v is Obj {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /** A thrown parse error (YAML, JSON, RegExp) as the refusal; anything else stays the defect it was. */
 function attempt<A>(f: () => A, message: (err: unknown) => string): Parse<A> {
@@ -442,10 +438,6 @@ export function parseVerifyContract(text: string, file: string): Effect.Effect<V
   return file.toLowerCase().endsWith(".json") ? parseGate(text) : parseVerifyYaml(text);
 }
 
-function sha256(text: string): string {
-  return crypto.createHash("sha256").update(text).digest("hex");
-}
-
 function readDisk(abs: string): Effect.Effect<string, ContractRefusal, FsService> {
   return Effect.flatMap(Effect.service(FsService), (fs) => fs.readText(abs)).pipe(
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable contract is the GXT_VERIFY_CONTRACT_INVALID refusal 4.x threw, with the errno code
@@ -493,7 +485,7 @@ export function loadVerifyContract<E, R>(
     const disk = yield* parseVerifyContract(diskText, abs);
     const rel = yield* trackedRel(root, abs);
     const base = yield* resolveBase(rel ? null : disk.base, rel !== null);
-    if (!rel) return { loaded: { contract: disk, path: abs, sha256: sha256(diskText), source: "disk" as const }, base };
+    if (!rel) return { loaded: { contract: disk, path: abs, sha256: sha256Hex(diskText), source: "disk" as const }, base };
     const at = yield* blobAtBase(root, base, rel);
     if (at === null) {
       return yield* Effect.fail(
@@ -503,6 +495,6 @@ export function loadVerifyContract<E, R>(
         }),
       );
     }
-    return { loaded: { contract: yield* parseVerifyContract(at, rel), path: rel, sha256: sha256(at), source: "base" as const }, base };
+    return { loaded: { contract: yield* parseVerifyContract(at, rel), path: rel, sha256: sha256Hex(at), source: "base" as const }, base };
   });
 }

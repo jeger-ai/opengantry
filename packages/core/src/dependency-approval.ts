@@ -1,7 +1,7 @@
 import { GXT_ERROR } from "./error-codes.js";
 import { refusal } from "./refusal.js";
 import { createHash, createPublicKey, verify } from "node:crypto";
-import { canonicalJson } from "./canonical-json.js";
+import { canonicalJson, isObj } from "./canonical-json.js";
 import { canonicalRegistry } from "./dependency-policy.js";
 
 /**
@@ -66,10 +66,6 @@ type Obj = Record<string, unknown>;
 /** An approval or revocation file that does not parse (MSN-0465: a `GXT_PARSE_ERROR` refusal; callers show its message). */
 function fail(message: string): never {
   throw refusal(GXT_ERROR.PARSE_ERROR, message);
-}
-
-function isObj(v: unknown): v is Obj {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 function closed(v: unknown, where: string, keys: readonly string[]): Obj {

@@ -3,8 +3,7 @@
  * `gantry verify --record` after a full pass on a clean, committed head; read by every later verify. A PASS binds to
  * the record, not to a quote an agent copied. Pure: the loader supplies the git facts.
  */
-import { canonicalJson } from "./canonical-json.js";
-import { createHash } from "node:crypto";
+import { canonicalJson, sha256Hex } from "./canonical-json.js";
 
 export const RUN_RECORD_SCHEMA = "opengantry.run-record.v1" as const;
 
@@ -43,10 +42,6 @@ export interface RunRecord {
   status: "PASS";
   issued_at: string;
   admission_journal?: RunRecordAdmissionJournal;
-}
-
-export function sha256Hex(data: string | Uint8Array): string {
-  return createHash("sha256").update(data).digest("hex");
 }
 
 /** Digest of a record in canonical form (the envelope payload bytes): the ledger receipt entry's run_record_sha256. */

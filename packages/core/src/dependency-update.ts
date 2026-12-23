@@ -1,4 +1,4 @@
-import { canonicalJson } from "./canonical-json.js";
+import { canonicalJson, isObj } from "./canonical-json.js";
 
 /**
  * The `dependency_update` structural kind of trusted automation (ADR-0057): what a dependency bot may change without
@@ -13,7 +13,7 @@ type Json = unknown;
 const DEPENDENCY_SECTIONS = new Set(["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides"]);
 const LOCKFILE_TOP = new Set(["packages", "dependencies"]);
 
-export type DependencyFileKind = "manifest" | "lockfile";
+type DependencyFileKind = "manifest" | "lockfile";
 
 /** `package.json` is a manifest, `package-lock.json` and `npm-shrinkwrap.json` are lockfiles; anything else is null. */
 export function dependencyFileKind(path: string): DependencyFileKind | null {
@@ -21,10 +21,6 @@ export function dependencyFileKind(path: string): DependencyFileKind | null {
   if (base === "package.json") return "manifest";
   if (base === "package-lock.json" || base === "npm-shrinkwrap.json") return "lockfile";
   return null;
-}
-
-function isObject(v: Json): v is Record<string, Json> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
 }
 
 function same(a: Json, b: Json): boolean {
@@ -39,7 +35,7 @@ function sameKeys(a: Record<string, Json>, b: Record<string, Json>): boolean {
 
 /** A dependency section (or a nested `overrides` object): the same names, string values may differ. */
 function sectionProblem(where: string, before: Json, after: Json): string | null {
-  if (!isObject(before) || !isObject(after)) return same(before, after) ? null : `${where} changed shape`;
+  if (!isObj(before) || !isObj(after)) return same(before, after) ? null : `${where} changed shape`;
   if (!sameKeys(before, after)) return `${where}: a dependency was added or removed`;
   for (const name of Object.keys(after)) {
     const b = before[name];
@@ -53,7 +49,7 @@ function sectionProblem(where: string, before: Json, after: Json): string | null
 
 /** Why a `package.json` change is more than a version bump, or null when it is only that. */
 export function manifestUpdateProblem(before: Json, after: Json): string | null {
-  if (!isObject(before) || !isObject(after)) return "not a JSON object";
+  if (!isObj(before) || !isObj(after)) return "not a JSON object";
   if (!sameKeys(before, after)) return "a top-level field was added or removed";
   for (const key of Object.keys(after)) {
     if (DEPENDENCY_SECTIONS.has(key)) {
@@ -67,7 +63,7 @@ export function manifestUpdateProblem(before: Json, after: Json): string | null 
 }
 
 function entryProblem(where: string, entry: Json, registries: readonly string[]): string | null {
-  if (!isObject(entry)) return `${where}: not an object`;
+  if (!isObj(entry)) return `${where}: not an object`;
   if (entry.link === true) return `${where}: a new or changed link to a local package`;
   if (entry.inBundle === true && entry.resolved === undefined) return null; // npm installs the tarball an entry names, bundled or not
   const resolved = entry.resolved;
@@ -89,26 +85,26 @@ function isLocalPackage(key: string): boolean {
  */
 function localPackageProblem(key: string, before: Json, after: Json): string | null {
   if (before === undefined) return `${key}: a new local package`;
-  if (!isObject(after)) return `${key}: not an object`;
+  if (!isObj(after)) return `${key}: not an object`;
   if (after.link === true || typeof after.resolved === "string") return `${key}: a local package that now links or resolves elsewhere`;
   return null;
 }
 
 /** lockfileVersion 2's legacy `dependencies` tree: every new or changed entry, at any depth. */
 function legacyProblem(where: string, before: Json, after: Json, registries: readonly string[]): string | null {
-  if (!isObject(after)) return null;
-  const prev = isObject(before) ? before : {};
+  if (!isObj(after)) return null;
+  const prev = isObj(before) ? before : {};
   for (const [name, entry] of Object.entries(after)) {
     const old = prev[name];
     if (same(old, entry)) continue;
     const here = `${where} ${name}`;
-    const { dependencies: nested, requires: _requires, ...own } = isObject(entry) ? entry : {};
-    const { dependencies: _oldNested, requires: _oldRequires, ...oldOwn } = isObject(old) ? old : {};
+    const { dependencies: nested, requires: _requires, ...own } = isObj(entry) ? entry : {};
+    const { dependencies: _oldNested, requires: _oldRequires, ...oldOwn } = isObj(old) ? old : {};
     if (!same(own, oldOwn)) {
       const problem = entryProblem(here, entry, registries);
       if (problem) return problem;
     }
-    const deeper = legacyProblem(here, isObject(old) ? old.dependencies : undefined, nested, registries);
+    const deeper = legacyProblem(here, isObj(old) ? old.dependencies : undefined, nested, registries);
     if (deeper) return deeper;
   }
   return null;
@@ -116,15 +112,15 @@ function legacyProblem(where: string, before: Json, after: Json, registries: rea
 
 /** Why an npm lockfile change is more than a registry update, or null (lockfileVersion 2 and 3). */
 export function lockfileUpdateProblem(before: Json, after: Json, registries: readonly string[]): string | null {
-  if (!isObject(before) || !isObject(after)) return "not a JSON object";
+  if (!isObj(before) || !isObj(after)) return "not a JSON object";
   for (const doc of [before, after]) {
     if (doc.lockfileVersion !== 2 && doc.lockfileVersion !== 3) return `lockfileVersion ${String(doc.lockfileVersion)} is not supported (2 or 3)`;
   }
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
     if (!LOCKFILE_TOP.has(key) && !same(before[key], after[key])) return `${key} changed`;
   }
-  const bp = isObject(before.packages) ? before.packages : {};
-  const ap = isObject(after.packages) ? after.packages : {};
+  const bp = isObj(before.packages) ? before.packages : {};
+  const ap = isObj(after.packages) ? after.packages : {};
   const root = manifestUpdateProblem(bp[""] ?? {}, ap[""] ?? {});
   if (root) return `the root entry: ${root}`;
   for (const [key, entry] of Object.entries(ap)) {

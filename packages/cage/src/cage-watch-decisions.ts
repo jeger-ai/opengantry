@@ -1,5 +1,5 @@
+import { sha256Hex } from "#core/canonical-json.js";
 import { Effect } from "effect";
-import { sha256Hex } from "#core/run-record.js";
 import path from "node:path";
 import type { Refusal } from "#core/refusal.js";
 import { FsFailed, type FsError } from "#git/services.js";

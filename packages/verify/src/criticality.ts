@@ -2,6 +2,7 @@
 // through ProcService (A3.4), the record is written through FsService at a Clock time. A broken classifier or diff is
 // still the `unknown` verdict, never a failure. MSN-0450 (#400 S3.2c): parseCriticality refuses GXT_VERIFY_CONTRACT_INVALID
 // as an Effect; mergeCriticality stays pure.
+import { isObj } from "#core/canonical-json.js";
 import path from "node:path";
 import { Clock, Effect } from "effect";
 import { patternCoversPath } from "#core/path-glob.js";
@@ -49,10 +50,6 @@ export interface CriticalityVerdict {
 
 function invalid(message: string): Effect.Effect<never, ContractRefusal> {
   return Effect.fail(refusal(GXT_ERROR.VERIFY_CONTRACT_INVALID, `verify contract: criticality${message}`, { exitCode: EXIT_CODE.USAGE }));
-}
-
-function isObj(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 function keys(v: unknown, allowed: readonly string[], where: string): Effect.Effect<Record<string, unknown>, ContractRefusal> {
