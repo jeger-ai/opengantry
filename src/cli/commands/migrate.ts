@@ -1,11 +1,13 @@
-import fs from "node:fs";
+import { Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { REL_MANIFEST_JSON, REL_MANIFEST_YAML, CLI_NAME } from "#core/constants.js";
 import { LAW_FILES, parseLawFileDocument, type LawFileId } from "#core/law-file.js";
 import { validateManifestShape, type Manifest } from "#core/manifest.js";
-import { getRepoRoot } from "#git/git.js";
-import { readLawFileAt, repoAbs, writeLawFileYaml } from "#git/repo-text.js";
+import { FsService, GitService } from "#git/services.js";
+import { readLawFileAtEffect, repoAbs, writeLawFileYaml } from "#git/repo-text.js";
 import { parsePolicyPointerDocument } from "#plane/policy-resolve.js";
+import type { Refusal } from "#core/refusal.js";
+import { type CommandEffect, runCommandEffect } from "../output/command-boundary.js";
 import { logError, logInfo, setExitCode, writeStdout } from "../output/cli-io.js";
 import { validateArchitecturePointer } from "#missions/arch/external/architecture-pointer.js";
 
@@ -36,17 +38,19 @@ export function migratedManifest(manifest: Manifest): { doc: Manifest; changes: 
 }
 
 /** Each file's JSON document is validated the way its reader validates it before it is written as YAML. */
-const PREPARE: Readonly<Record<LawFileId, (doc: unknown) => Migrated>> = {
-  manifest: (doc) => {
-    validateManifestShape(doc);
-    return migratedManifest(doc);
-  },
-  config: (doc) => {
-    if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error(`${LAW_FILES.config.json} must be an object`);
-    return { doc, changes: [] };
-  },
-  "architecture-pointer": (doc) => ({ doc: validateArchitecturePointer(doc), changes: [] }),
-  "policy-pointer": (doc) => ({ doc: parsePolicyPointerDocument(LAW_FILES["policy-pointer"].json, doc), changes: [] }),
+const PREPARE: Readonly<Record<LawFileId, (doc: unknown) => Effect.Effect<Migrated, Refusal>>> = {
+  manifest: (doc) =>
+    Effect.sync(() => {
+      validateManifestShape(doc);
+      return migratedManifest(doc);
+    }),
+  config: (doc) =>
+    Effect.sync(() => {
+      if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error(`${LAW_FILES.config.json} must be an object`);
+      return { doc, changes: [] };
+    }),
+  "architecture-pointer": (doc) => Effect.map(validateArchitecturePointer(doc), (valid) => ({ doc: valid, changes: [] })),
+  "policy-pointer": (doc) => Effect.map(parsePolicyPointerDocument(LAW_FILES["policy-pointer"].json, doc), (valid) => ({ doc: valid, changes: [] })),
 };
 
 /**
@@ -54,26 +58,23 @@ const PREPARE: Readonly<Record<LawFileId, (doc: unknown) => Migrated>> = {
  * is read as every reader reads it (the YAML form wins; both present and different fail closed); a JSON form is
  * parsed strictly (a broken file is not migrated), written as YAML and removed. Nothing else changes.
  */
-export function runMigrate(id: LawFileId, options: MigrateOptions = {}): MigrateResult {
-  const file = LAW_FILES[id];
-  const root = getRepoRoot();
-  const source = readLawFileAt(root, id);
-  let result: MigrateResult;
-  if (!source) {
-    result = { status: "nothing_to_migrate", wrote: null, removed: null, changes: [] };
-  } else if (source.kind === "yaml") {
-    result = { status: "already_yaml", wrote: null, removed: null, changes: [] };
-  } else {
-    const { doc, changes } = PREPARE[id](parseLawFileDocument(source));
-    if (options.dryRun !== true) {
-      writeLawFileYaml(root, id, doc);
-      fs.rmSync(repoAbs(root, source.rel));
-    }
-    result = { status: "migrated", wrote: file.yaml, removed: file.json, changes };
-  }
-  report(id, result, options);
-  return result;
-}
+export const runMigrate = (id: LawFileId, options: MigrateOptions = {}): CommandEffect =>
+  runCommandEffect(
+    { json: options.json },
+    Effect.gen(function* () {
+      const file = LAW_FILES[id];
+      const root = yield* (yield* GitService).repoRoot(process.cwd());
+      const source = yield* readLawFileAtEffect(root, id);
+      if (!source) return report(id, { status: "nothing_to_migrate", wrote: null, removed: null, changes: [] }, options);
+      if (source.kind === "yaml") return report(id, { status: "already_yaml", wrote: null, removed: null, changes: [] }, options);
+      const { doc, changes } = yield* PREPARE[id](parseLawFileDocument(source));
+      if (options.dryRun !== true) {
+        yield* writeLawFileYaml(root, id, doc);
+        yield* (yield* FsService).remove(repoAbs(root, source.rel));
+      }
+      report(id, { status: "migrated", wrote: file.yaml, removed: file.json, changes }, options);
+    }),
+  );
 
 function report(id: LawFileId, result: MigrateResult, options: MigrateOptions): void {
   const file = LAW_FILES[id];

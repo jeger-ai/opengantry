@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -64,14 +66,14 @@ const e = require(variable);
   assert.equal(sites.find((s) => s.spec === "pkg-b")?.line, 5);
 });
 
-test("resolve specifier: builtin, bare package name, relative, and tsconfig alias", () => {
+test("resolve specifier: builtin, bare package name, relative, and tsconfig alias", async () => {
   const dest = tmpRepo({
     "tsconfig.json": `{
   // comment allowed
   "compilerOptions": { "baseUrl": ".", "paths": { "@app/*": ["src/*"], }, },
 }`,
   });
-  const ts = loadTsconfigPaths(dest);
+  const ts = await runTest(loadTsconfigPaths(dest), PlatformLive);
   assert.ok(ts);
   assert.equal(classifySpecifier("node:fs", "src/ui/a.ts", ts).kind, "builtin");
   assert.equal(classifySpecifier("path", "src/ui/a.ts", ts).kind, "builtin");
@@ -86,7 +88,7 @@ test("resolve specifier: builtin, bare package name, relative, and tsconfig alia
   assert.equal(classifySpecifier("@other/thing", "src/ui/a.ts", ts).kind, "bare");
 });
 
-test("contract scan: banned, unlisted, dynamic, and forbidden-zone escapes are reported in order", () => {
+test("contract scan: banned, unlisted, dynamic, and forbidden-zone escapes are reported in order", async () => {
   const dest = tmpRepo({
     "src/ui/a.ts": `import React from "react";
 import { db } from "../db/client.js";
@@ -96,10 +98,10 @@ import left from "left-pad";
 `,
     "src/db/client.ts": `export const db = 1;`,
   });
-  const violations = scanContractImports(
+  const violations = await runTest(scanContractImports(
     dest,
     scope({ allowedImports: ["react", "prisma"], bannedImports: ["prisma"] }),
-  );
+  ), PlatformLive);
   assert.deepEqual(
     violations.map((v) => [v.kind, v.line, v.specifier]),
     [
@@ -112,37 +114,37 @@ import left from "left-pad";
   assert.equal(violations[0]!.file, "src/ui/a.ts");
 });
 
-test("contract scan: strict_relative_imports flags TMVC exits; default allows them", () => {
+test("contract scan: strict_relative_imports flags TMVC exits; default allows them", async () => {
   const dest = tmpRepo({
     "src/ui/a.ts": `import { util } from "../shared/util.js";\n`,
     "src/shared/util.ts": `export const util = 1;`,
   });
-  assert.deepEqual(scanContractImports(dest, scope()), []);
-  const strict = scanContractImports(dest, scope({ strictRelativeImports: true }));
+  assert.deepEqual(await runTest(scanContractImports(dest, scope()), PlatformLive), []);
+  const strict = await runTest(scanContractImports(dest, scope({ strictRelativeImports: true })), PlatformLive);
   assert.equal(strict.length, 1);
   assert.equal(strict[0]!.kind, "scope_escape");
   assert.match(strict[0]!.detail, /outside effective TMVC roots/);
 });
 
-test("contract scan: allow_dynamic_specifiers permits non-literal arguments; builtins never flagged", () => {
+test("contract scan: allow_dynamic_specifiers permits non-literal arguments; builtins never flagged", async () => {
   const dest = tmpRepo({
     "src/ui/a.ts": `import fs from "node:fs";\nimport path from "path";\nconst m = require(name);\n`,
   });
-  assert.deepEqual(scanContractImports(dest, scope({ allowDynamicSpecifiers: true, allowedImports: ["react"] })), []);
-  assert.equal(scanContractImports(dest, scope({ allowedImports: ["react"] })).length, 1);
+  assert.deepEqual(await runTest(scanContractImports(dest, scope({ allowDynamicSpecifiers: true, allowedImports: ["react"] })), PlatformLive), []);
+  assert.equal((await runTest(scanContractImports(dest, scope({ allowedImports: ["react"] })), PlatformLive)).length, 1);
 });
 
-test("contract scan: explicit files option restricts scan and skips non-source files", () => {
+test("contract scan: explicit files option restricts scan and skips non-source files", async () => {
   const dest = tmpRepo({
     "src/ui/a.ts": `import x from "banned-pkg";\n`,
     "src/ui/b.ts": `import y from "banned-pkg";\n`,
     "src/ui/c.md": `import z from "banned-pkg";\n`,
   });
-  const v = scanContractImports(dest, scope({ bannedImports: ["banned-pkg"] }), { files: ["src/ui/b.ts", "src/ui/c.md"] });
+  const v = await runTest(scanContractImports(dest, scope({ bannedImports: ["banned-pkg"] }), { files: ["src/ui/b.ts", "src/ui/c.md"] }), PlatformLive);
   assert.deepEqual(v.map((x) => x.file), ["src/ui/b.ts"]);
 });
 
-test("empty-roots scan: dirty sources only; deleted paths skipped; untracked ts included", () => {
+test("empty-roots scan: dirty sources only; deleted paths skipped; untracked ts included", async () => {
   const dest = tmpRepo({
     "gone.ts": `import x from "banned-pkg";\n`,
     "keep.md": "not source\n",
@@ -150,13 +152,13 @@ test("empty-roots scan: dirty sources only; deleted paths skipped; untracked ts 
   gitInitCommit(dest, "init", "planner@example.com");
   fs.unlinkSync(path.join(dest, "gone.ts"));
   fs.writeFileSync(path.join(dest, "dirty.ts"), `import y from "banned-pkg";\n`);
-  const changed = listChangedSourceFiles(dest);
+  const changed = await runTest(listChangedSourceFiles(dest), PlatformLive);
   assert.deepEqual(changed, ["dirty.ts"]);
-  const v = scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] }));
+  const v = await runTest(scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] })), PlatformLive);
   assert.deepEqual(v.map((x) => x.file), ["dirty.ts"]);
 });
 
-test("empty-roots scan: fresh repo with no HEAD scans staged and untracked sources", () => {
+test("empty-roots scan: fresh repo with no HEAD scans staged and untracked sources", async () => {
   const dest = tmpRepo({
     "staged.ts": `import x from "banned-pkg";\n`,
     "-h.ts": `import y from "banned-pkg";\n`,
@@ -164,18 +166,18 @@ test("empty-roots scan: fresh repo with no HEAD scans staged and untracked sourc
   });
   gitInitStaged(dest, "planner@example.com");
   fs.writeFileSync(path.join(dest, "untracked.ts"), `import z from "banned-pkg";\n`);
-  assert.deepEqual(listChangedSourceFiles(dest), ["-h.ts", "staged.ts", "untracked.ts"]);
-  const v = scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] }));
+  assert.deepEqual(await runTest(listChangedSourceFiles(dest), PlatformLive), ["-h.ts", "staged.ts", "untracked.ts"]);
+  const v = await runTest(scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] })), PlatformLive);
   assert.deepEqual(v.map((x) => x.file), ["-h.ts", "staged.ts", "untracked.ts"]);
 });
 
-test("empty-roots scan: fresh repo staged-then-deleted path is dropped, not read", () => {
+test("empty-roots scan: fresh repo staged-then-deleted path is dropped, not read", async () => {
   const dest = tmpRepo({
     "gone.ts": `import x from "banned-pkg";\n`,
     "kept.ts": `import y from "banned-pkg";\n`,
   });
   gitInitStaged(dest, "planner@example.com");
   fs.unlinkSync(path.join(dest, "gone.ts"));
-  assert.deepEqual(listChangedSourceFiles(dest), ["kept.ts"]);
-  assert.doesNotThrow(() => scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] })));
+  assert.deepEqual(await runTest(listChangedSourceFiles(dest), PlatformLive), ["kept.ts"]);
+  await assert.doesNotReject(async () => runTest(scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] })), PlatformLive));
 });

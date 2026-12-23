@@ -1,6 +1,8 @@
+// MSN-0449 (#400 S3.2b): the test files are read through a SourceTree, so the evaluation is an Effect.
+import { Effect } from "effect";
 import { blankComments } from "#core/import-scanner.js";
 import { patternCoversPath } from "#core/path-glob.js";
-import type { SourceTree } from "./imports.js";
+import type { SourceTree, Tree } from "./imports.js";
 import { blankPython } from "./python-imports.js";
 
 /**
@@ -77,9 +79,11 @@ export function countTestSignals(text: string, lang: "js" | "py"): Record<TestMe
   return out;
 }
 
-function count(tree: SourceTree, file: string, lang: "js" | "py"): Record<TestMetric, number> {
-  const text = tree.has(file) ? tree.read(file) : null;
-  return text === null ? { ...ZERO } : countTestSignals(text, lang);
+function count(tree: SourceTree, file: string, lang: "js" | "py"): Tree<Record<TestMetric, number>> {
+  return Effect.gen(function* () {
+    const text = (yield* tree.has(file)) ? yield* tree.read(file) : null;
+    return text === null ? { ...ZERO } : countTestSignals(text, lang);
+  });
 }
 
 const LABEL: Record<TestMetric, string> = {
@@ -97,28 +101,30 @@ function detail(files: readonly TestFileCounts[], metric: TestMetric): string {
 }
 
 /** Judge the changed test files of a contract between the base and the head. */
-export function evaluateTestIntegrity(rule: VerifyTestsRule, changed: readonly string[], head: SourceTree, base: SourceTree): TestIntegrity {
-  const covered = changed.filter((f) => rule.files.some((g) => patternCoversPath(g, f)));
-  const skipped: string[] = [];
-  const files: TestFileCounts[] = [];
-  for (const file of covered) {
-    const lang = languageOf(file);
-    if (!lang) {
-      skipped.push(file);
-      continue;
+export function evaluateTestIntegrity(rule: VerifyTestsRule, changed: readonly string[], head: SourceTree, base: SourceTree): Tree<TestIntegrity> {
+  return Effect.gen(function* () {
+    const covered = changed.filter((f) => rule.files.some((g) => patternCoversPath(g, f)));
+    const skipped: string[] = [];
+    const files: TestFileCounts[] = [];
+    for (const file of covered) {
+      const lang = languageOf(file);
+      if (!lang) {
+        skipped.push(file);
+        continue;
+      }
+      files.push({ file, base: yield* count(base, file, lang), head: yield* count(head, file, lang) });
     }
-    files.push({ file, base: count(base, file, lang), head: count(head, file, lang) });
-  }
-  const problems: string[] = [];
-  const worse: TestMetric[] = [];
-  for (const metric of METRICS) {
-    const judged = metric === "assertions" ? files.filter((f) => !rule.allowReduction.some((g) => patternCoversPath(g, f.file))) : files;
-    const b = judged.reduce((n, f) => n + f.base[metric], 0);
-    const h = judged.reduce((n, f) => n + f.head[metric], 0);
-    if (metric === "assertions" ? h < b : h > b) {
-      worse.push(metric);
-      problems.push(`tests: ${LABEL[metric]} (${String(b)} -> ${String(h)}: ${detail(judged, metric)})`);
+    const problems: string[] = [];
+    const worse: TestMetric[] = [];
+    for (const metric of METRICS) {
+      const judged = metric === "assertions" ? files.filter((f) => !rule.allowReduction.some((g) => patternCoversPath(g, f.file))) : files;
+      const b = judged.reduce((n, f) => n + f.base[metric], 0);
+      const h = judged.reduce((n, f) => n + f.head[metric], 0);
+      if (metric === "assertions" ? h < b : h > b) {
+        worse.push(metric);
+        problems.push(`tests: ${LABEL[metric]} (${String(b)} -> ${String(h)}: ${detail(judged, metric)})`);
+      }
     }
-  }
-  return { files, skipped, worse, problems };
+    return { files, skipped, worse, problems };
+  });
 }

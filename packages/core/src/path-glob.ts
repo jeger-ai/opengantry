@@ -37,12 +37,23 @@ export function pathMatchesGlobPattern(repoRelPath: string, glob: string): boole
   return globToRegExp(glob).test(normalize(repoRelPath));
 }
 
-/** True when the pattern matches the path or a folder above it; `.` and an empty pattern cover everything. */
-export function patternCoversPath(pattern: string, repoRelPath: string): boolean {
+const covering = new Map<string, RegExp | null>();
+
+/** The pattern's anchored RegExp, null when it covers everything; compiled once per pattern (MSN-0470: the cage judges every file). */
+function coverRegExp(pattern: string): RegExp | null {
+  let re = covering.get(pattern);
+  if (re !== undefined) return re;
   let g = normalize(pattern);
   while (g.endsWith("/")) g = g.slice(0, -1); // a loop: /\/+$/ is quadratic on many slashes (CodeQL)
-  if (g === "" || g === ".") return true;
-  const re = globToRegExp(g);
+  re = g === "" || g === "." ? null : globToRegExp(g);
+  covering.set(pattern, re);
+  return re;
+}
+
+/** True when the pattern matches the path or a folder above it; `.` and an empty pattern cover everything. */
+export function patternCoversPath(pattern: string, repoRelPath: string): boolean {
+  const re = coverRegExp(pattern);
+  if (re === null) return true;
   const p = normalize(repoRelPath);
   if (re.test(p)) return true;
   for (let i = p.indexOf("/"); i !== -1; i = p.indexOf("/", i + 1)) if (re.test(p.slice(0, i))) return true;

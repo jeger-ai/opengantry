@@ -1,14 +1,18 @@
 /**
  * `gantry cage policy --agent claude-code` (ADR-0060): the cage's law as a Claude Code settings fragment, pinned.
  */
+import { EFFECT_IMPORTS } from "./test-shared.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
-import { CAGE_SESSION_ENV, assertOutsideCageSession, cageAgentPolicy } from "#cage/cage-suggest.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
+import { CAGE_SESSION_ENV, assertOutsideCageSession, cageAgentPolicyEffect } from "#cage/cage-suggest.js";
 import { writeManifest } from "./test-fixtures.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
@@ -67,6 +71,21 @@ const BUILTIN: Fragment = {
       "Edit(**/.env)",
       "Edit(**/.env.*)",
       "Edit(**/.env/**)",
+      // The runner_config rule (spec v5.4 C1, MSN-0474).
+      "Edit(**/.mocharc.*)",
+      "Edit(**/conftest.py)",
+      "Edit(**/conftest.py/**)",
+      "Edit(**/jest.config.*)",
+      "Edit(**/pyproject.toml)",
+      "Edit(**/pyproject.toml/**)",
+      "Edit(**/pytest.ini)",
+      "Edit(**/pytest.ini/**)",
+      "Edit(**/setup.cfg)",
+      "Edit(**/setup.cfg/**)",
+      "Edit(**/tox.ini)",
+      "Edit(**/tox.ini/**)",
+      "Edit(**/vitest.config.*)",
+      "Edit(**/vitest.workspace.*)",
       "Edit(/.cage.yaml)",
       "Edit(/.cage.yaml/**)",
       "Edit(/.circleci)",
@@ -114,6 +133,15 @@ const BUILTIN: Fragment = {
       denyWrite: [
         "./**/.env",
         "./**/.env.*",
+        "./**/.mocharc.*",
+        "./**/conftest.py",
+        "./**/jest.config.*",
+        "./**/pyproject.toml",
+        "./**/pytest.ini",
+        "./**/setup.cfg",
+        "./**/tox.ini",
+        "./**/vitest.config.*",
+        "./**/vitest.workspace.*",
         "./.cage.yaml",
         "./.circleci",
         "./.git/config",
@@ -130,19 +158,19 @@ const BUILTIN: Fragment = {
   },
 };
 
-test("cage policy: built-ins only give the pinned Claude Code fragment, in stable key order with a trailing newline", () => {
+test("cage policy: built-ins only give the pinned Claude Code fragment, in stable key order with a trailing newline", async () => {
   const dest = makeRepo("og-cage-policy-builtin-");
-  const text = cageAgentPolicy(dest, "claude-code");
+  const text = await runTest(cageAgentPolicyEffect(dest, "claude-code"), PlatformLive);
   assert.equal(text, `${JSON.stringify(BUILTIN, null, 2)}\n`);
-  assert.equal(cageAgentPolicy(dest, "claude-code"), text, "deterministic");
+  assert.equal(await runTest(cageAgentPolicyEffect(dest, "claude-code"), PlatformLive), text, "deterministic");
   assert.ok(!text.includes("Write("), "Write(...) rules never match in Claude Code; Edit(...) covers them");
 });
 
-test("cage policy: .cage.yaml revert entries and manifest forbidden zones join the write denies; report entries do not", () => {
+test("cage policy: .cage.yaml revert entries and manifest forbidden zones join the write denies; report entries do not", async () => {
   const dest = makeRepo("og-cage-policy-law-");
   writeManifest(dest, { app: { trust_threshold: "Tier-2", tmvc_roots: ["src/"], forbidden_zones: ["infra/"] } });
   fs.writeFileSync(path.join(dest, ".cage.yaml"), 'protect:\n  - path: db/migrations\n  - glob: "**/*.tf"\n  - path: docs/notes.md\n    mode: report\n');
-  const fragment = JSON.parse(cageAgentPolicy(dest, "claude-code")) as Fragment;
+  const fragment = JSON.parse(await runTest(cageAgentPolicyEffect(dest, "claude-code"), PlatformLive)) as Fragment;
   const added = fragment.permissions.deny.filter((r) => !BUILTIN.permissions.deny.includes(r));
   assert.deepEqual(added, ["Edit(**/*.tf)", "Edit(/db/migrations)", "Edit(/db/migrations/**)", "Edit(/infra)", "Edit(/infra/**)"]);
   const writes = fragment.sandbox.filesystem.denyWrite.filter((p) => !BUILTIN.sandbox.filesystem.denyWrite.includes(p));
@@ -150,7 +178,7 @@ test("cage policy: .cage.yaml revert entries and manifest forbidden zones join t
   assert.deepEqual(fragment.sandbox.filesystem.denyRead, BUILTIN.sandbox.filesystem.denyRead);
 
   fs.writeFileSync(path.join(dest, ".cage.yaml"), "protect: []\ndependencies: revert\n");
-  const frozen = JSON.parse(cageAgentPolicy(dest, "claude-code")) as Fragment;
+  const frozen = JSON.parse(await runTest(cageAgentPolicyEffect(dest, "claude-code"), PlatformLive)) as Fragment;
   assert.ok(frozen.permissions.deny.includes("Edit(**/package-lock.json)") && frozen.permissions.deny.includes("Edit(**/package.json)"), "a dependency freeze denies lockfiles and manifests");
   assert.ok(!fragment.permissions.deny.includes("Edit(**/package-lock.json)"), "lockfiles are report-only without a freeze");
 });
@@ -177,11 +205,11 @@ test("cage policy: --contract adds forbidden_paths; two runs print the same byte
   assert.match(bad.stderr, /\[GXT_CAGE_POLICY_INVALID\].*not root-relative/);
 });
 
-test("cage policy --strict-network adds sandbox.network.strictAllowlist; without it the fragment stays byte-identical (MSN-0395)", () => {
+test("cage policy --strict-network adds sandbox.network.strictAllowlist; without it the fragment stays byte-identical (MSN-0395)", async () => {
   const dest = makeRepo("og-cage-policy-strict-");
-  assert.equal(cageAgentPolicy(dest, "claude-code"), `${JSON.stringify(BUILTIN, null, 2)}\n`, "default unchanged");
-  assert.equal(cageAgentPolicy(dest, "claude-code", [], process.env, { strictNetwork: false }), `${JSON.stringify(BUILTIN, null, 2)}\n`);
-  const strict = JSON.parse(cageAgentPolicy(dest, "claude-code", [], process.env, { strictNetwork: true })) as Fragment & { sandbox: { network?: unknown } };
+  assert.equal(await runTest(cageAgentPolicyEffect(dest, "claude-code"), PlatformLive), `${JSON.stringify(BUILTIN, null, 2)}\n`, "default unchanged");
+  assert.equal(await runTest(cageAgentPolicyEffect(dest, "claude-code", [], process.env, { strictNetwork: false }), PlatformLive), `${JSON.stringify(BUILTIN, null, 2)}\n`);
+  const strict = JSON.parse(await runTest(cageAgentPolicyEffect(dest, "claude-code", [], process.env, { strictNetwork: true }), PlatformLive)) as Fragment & { sandbox: { network?: unknown } };
   assert.deepEqual(strict.sandbox.network, { strictAllowlist: true });
   assert.deepEqual({ ...strict, sandbox: { ...strict.sandbox, network: undefined } }, { ...BUILTIN, sandbox: { ...BUILTIN.sandbox, network: undefined } }, "nothing else changes");
 
@@ -233,7 +261,7 @@ test("cage policy: --out writes the printed fragment and refuses to replace a fi
 test("cage policy: refused inside a cage session", () => {
   assert.throws(
     () => assertOutsideCageSession({ [CAGE_SESSION_ENV]: "1" }, "policy"),
-    (err: Error & { code?: string }) => err.code === "GXT_CAGE_POLICY_IN_SESSION" && /cage policy: refused inside a cage session/.test(err.message),
+    (err: Error & { gxtCode?: string }) => err.gxtCode === "GXT_CAGE_POLICY_IN_SESSION" && /cage policy: refused inside a cage session/.test(err.message),
   );
   const dest = makeRepo("og-cage-policy-session-");
   const inside = cli(dest, ["--agent", "claude-code", "--out", "policy.json"], { [CAGE_SESSION_ENV]: "1" });
@@ -242,10 +270,10 @@ test("cage policy: refused inside a cage session", () => {
   assert.equal(fs.existsSync(path.join(dest, "policy.json")), false);
 });
 
-test("cage policy: a GANTRY_STATE_DIR set when it runs is denied too (absolute as //path in rules, /path in the sandbox)", () => {
+test("cage policy: a GANTRY_STATE_DIR set when it runs is denied too (absolute as //path in rules, /path in the sandbox)", async () => {
   const dest = makeRepo("og-cage-policy-statedir-");
-  const extraOf = (env: NodeJS.ProcessEnv) => {
-    const f = JSON.parse(cageAgentPolicy(dest, "claude-code", [], env)) as Fragment & { sandbox: { credentials: { files: { path: string }[] } } };
+  const extraOf = async (env: NodeJS.ProcessEnv) => {
+    const f = JSON.parse(await runTest(cageAgentPolicyEffect(dest, "claude-code", [], env), PlatformLive)) as Fragment & { sandbox: { credentials: { files: { path: string }[] } } };
     return {
       deny: f.permissions.deny.filter((r) => !BUILTIN.permissions.deny.includes(r)),
       denyWrite: f.sandbox.filesystem.denyWrite.filter((p) => !BUILTIN.sandbox.filesystem.denyWrite.includes(p)),
@@ -254,15 +282,15 @@ test("cage policy: a GANTRY_STATE_DIR set when it runs is denied too (absolute a
     };
   };
   const none = { deny: [], denyWrite: [], denyRead: [], credentials: [] };
-  assert.deepEqual(extraOf({}), none, "unset: the pinned fragment");
-  assert.deepEqual(extraOf({ GANTRY_STATE_DIR: "relative/state" }), none, "relative: the draft token refuses it");
-  assert.deepEqual(extraOf({ GANTRY_STATE_DIR: "/srv/og-state" }), {
+  assert.deepEqual(await extraOf({}), none, "unset: the pinned fragment");
+  assert.deepEqual(await extraOf({ GANTRY_STATE_DIR: "relative/state" }), none, "relative: the draft token refuses it");
+  assert.deepEqual(await extraOf({ GANTRY_STATE_DIR: "/srv/og-state" }), {
     deny: ["Edit(//srv/og-state)", "Edit(//srv/og-state/**)", "Read(//srv/og-state)", "Read(//srv/og-state/**)"],
     denyWrite: ["/srv/og-state"],
     denyRead: ["/srv/og-state"],
     credentials: ["/srv/og-state"],
   });
-  assert.deepEqual(extraOf({ GANTRY_STATE_DIR: path.join(os.homedir(), "state", "og") }), {
+  assert.deepEqual(await extraOf({ GANTRY_STATE_DIR: path.join(os.homedir(), "state", "og") }), {
     deny: ["Edit(~/state/og)", "Edit(~/state/og/**)", "Read(~/state/og)", "Read(~/state/og/**)"],
     denyWrite: ["~/state/og"],
     denyRead: ["~/state/og"],
@@ -270,13 +298,13 @@ test("cage policy: a GANTRY_STATE_DIR set when it runs is denied too (absolute a
   });
 });
 
-test("cage policy: a symlinked state dir is denied at the physical path too, where the draft token writes its key (review round 2)", () => {
+test("cage policy: a symlinked state dir is denied at the physical path too, where the draft token writes its key (review round 2)", async () => {
   const dest = makeRepo("og-cage-policy-statelink-");
   const real = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-cage-policy-real-")));
   const linkParent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-cage-policy-link-")));
   const link = path.join(linkParent, "state");
   fs.symlinkSync(real, link);
-  const f = JSON.parse(cageAgentPolicy(dest, "claude-code", [], { GANTRY_STATE_DIR: link })) as Fragment;
+  const f = JSON.parse(await runTest(cageAgentPolicyEffect(dest, "claude-code", [], { GANTRY_STATE_DIR: link }), PlatformLive)) as Fragment;
   for (const dir of [link, real]) {
     for (const rule of [`Edit(/${dir})`, `Edit(/${dir}/**)`, `Read(/${dir})`, `Read(/${dir}/**)`]) assert.ok(f.permissions.deny.includes(rule), rule);
     assert.ok(f.sandbox.filesystem.denyWrite.includes(dir), `denyWrite ${dir}`);
@@ -284,8 +312,9 @@ test("cage policy: a symlinked state dir is denied at the physical path too, whe
     assert.ok(f.sandbox.credentials.files.some((c) => c.path === dir), `credentials ${dir}`);
   }
   // The key really lands under the physical path the fragment now denies.
-  const r = spawnSync(process.execPath, ["--input-type=module", "-e", `import { createDraftToken } from ${JSON.stringify(new URL("../../packages/missions/src/draft-token.js", import.meta.url).href)};
-createDraftToken(process.argv[1], { title: "t", msn_id: "MSN-0101", skill_key: "gantry", gate_command: "npm test", interrogation: [], interrogation_sha256: "${"0".repeat(64)}", declared_paths: [] });`, dest], { cwd: getRepoRoot(), encoding: "utf8", env: { ...gitChildEnv(), GANTRY_STATE_DIR: link } });
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", `${EFFECT_IMPORTS}
+import { createDraftTokenEffect } from ${JSON.stringify(new URL("../../packages/missions/src/draft-token.js", import.meta.url).href)};
+await runTest(createDraftTokenEffect(process.argv[1], { title: "t", msn_id: "MSN-0101", skill_key: "gantry", gate_command: "npm test", interrogation: [], interrogation_sha256: "${"0".repeat(64)}", declared_paths: [] }), PlatformLive);`, dest], { cwd: getRepoRoot(), encoding: "utf8", env: { ...gitChildEnv(), GANTRY_STATE_DIR: link } });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(fs.existsSync(path.join(real, "draft-token.json")), "the key is under the physical dir");
 });
@@ -388,7 +417,7 @@ test("cage policy: a `..` after a linked component leaves the link's target, as 
   assert.equal(JSON.stringify(f).includes(`${dotfiles}/netrc-missing`), false, "not the lexical path");
 });
 
-test("cage policy: the admission journal dir under the git dir is denied, in a linked worktree by its absolute path", () => {
+test("cage policy: the admission journal dir under the git dir is denied, in a linked worktree by its absolute path", async () => {
   const main = makeRepo("og-cage-policy-wt-main-");
   const env = gitChildEnv();
   const git = (cwd: string, args: string[]): void => {
@@ -398,18 +427,18 @@ test("cage policy: the admission journal dir under the git dir is denied, in a l
   git(main, ["commit", "-q", "--allow-empty", "-m", "init"]);
   const wt = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-cage-policy-wt-"))), "linked");
   git(main, ["worktree", "add", "-q", wt]);
-  const f = JSON.parse(cageAgentPolicy(wt, "claude-code")) as Fragment;
+  const f = JSON.parse(await runTest(cageAgentPolicyEffect(wt, "claude-code"), PlatformLive)) as Fragment;
   const journalDir = `${fs.realpathSync(main)}/.git/worktrees/linked/opengantry`;
   for (const rule of [`Edit(/${journalDir})`, `Edit(/${journalDir}/**)`, `Read(/${journalDir})`, `Read(/${journalDir}/**)`]) assert.ok(f.permissions.deny.includes(rule), rule);
   assert.ok(f.sandbox.filesystem.denyWrite.includes(journalDir) && f.sandbox.filesystem.denyRead.includes(journalDir));
   assert.equal(f.sandbox.credentials.files.some((c) => c.path === journalDir), false, "a journal is not a credential file");
-  const plain = JSON.parse(cageAgentPolicy(main, "claude-code")) as Fragment;
+  const plain = JSON.parse(await runTest(cageAgentPolicyEffect(main, "claude-code"), PlatformLive)) as Fragment;
   assert.equal(JSON.stringify(plain).includes("/worktrees/"), false, "a main checkout needs only ./.git/opengantry");
 });
 
-test("cage policy: the host brokers' App key and host config under the state dir are denied, and inherited host tokens are unset", () => {
+test("cage policy: the host brokers' App key and host config under the state dir are denied, and inherited host tokens are unset", async () => {
   const dest = makeRepo("og-cage-policy-host-");
-  const f = JSON.parse(cageAgentPolicy(dest, "claude-code", [], { ...process.env, GANTRY_STATE_DIR: "" })) as Fragment;
+  const f = JSON.parse(await runTest(cageAgentPolicyEffect(dest, "claude-code", [], { ...process.env, GANTRY_STATE_DIR: "" }), PlatformLive)) as Fragment;
   // The key lives at <state root>/admission/github-app.pem and the config next to it: both under ~/.opengantry.
   assert.ok(f.sandbox.filesystem.denyRead.includes("~/.opengantry"));
   assert.ok(f.sandbox.filesystem.denyWrite.includes("~/.opengantry"));

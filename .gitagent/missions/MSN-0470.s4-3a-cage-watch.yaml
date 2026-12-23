@@ -1,0 +1,276 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0470]. Executor must not run until the [MSN-0470] legislation commit + pin.
+#
+# Legislated intent: S4.3a of issue 400 (spec v5.3 phase 4): cage-watch, cage-watch-run and cage-watch-decisions on
+# Effect with A4.3, plus the S4.2b snapshot slowdown fix (owner decisions). S4.3b (push guard, scope) follows.
+#
+# Owner request (2026-12-21). No trace rows: the evidence is .gitagent/runs/MSN-0470.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0470
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 18377d44c5d2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0055. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0055 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No network path; the cage bundle's
+      network scan stays clean.
+    adr_refs:
+      - ADR-0052
+      - ADR-0055
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plane change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S4.3a bullet:
+      runCageWatchEffect as one scoped Effect (host lock, scope index, raw mode
+      and signal traps, tick fiber, FiberSet for answers and notifiers,
+      one-permit Semaphore); an interrupt stops the watch as Ctrl-C does; the
+      engine, live watcher and session log on Effect; desktopNotify over
+      ProcService, so cage-watch-run.ts leaves OWNER-CHILD-PROCESS; the S4.2b
+      slowdown fixed by CagePlatformLive and the path-glob pattern cache; A4.3
+      test; arch baseline raised (core +11 lines, git +6 lines/+1 export, cage
+      +90 lines/+5 exports)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, amend (implementation only). The watch and the live
+      watcher keep their rules, caps, outcomes, prompts and messages; a stopped
+      or interrupted watch rejects and restores pending changes and removes its
+      journal as Ctrl-C does, and a failed restore still keeps the journal for
+      recovery. The cage reads files through synchronous node:fs calls again
+      (CagePlatformLive); the trusted host's pinned no-follow reads are
+      unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: 4ebd9f67f396
+    kind: adr_conflict
+    question: Intent may relate to ADR-0050. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0050 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. cage watch stays the file-watch form with
+      the same decisions, timeout, reject limit, limits text and report; only
+      its runtime moves to Effect.
+    adr_refs:
+      - ADR-0052
+      - ADR-0050
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: "Accept, unchanged. No assertion is weakened: three watch tests
+      wait for the start line before checking it (runCageWatch no longer starts
+      synchronously), the engine test's journal stub returns an Effect, and the
+      new A4.3 test adds checks."
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. patternCoversPath judges every path as
+      before; it now compiles each pattern once and reuses it.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: bcae8d4d76db
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0470.s4-3a-cage-watch.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0470.json, packages/cage/src/cage-run.ts,
+      packages/cage/src/cage-snapshot.ts,
+      packages/cage/src/cage-watch-decisions.ts,
+      packages/cage/src/cage-watch-run.ts, packages/cage/src/cage-watch.ts,
+      packages/core/src/path-glob.ts, packages/git/src/platform.ts,
+      src/cli/tests/cage-scope.test.ts,
+      src/cli/tests/cage-watch-decisions.test.ts,
+      src/cli/tests/cage-watch-interrupt.test.ts,
+      src/cli/tests/cage-watch.test.ts, TARGET_ARCHITECTURE.yaml. Changed:
+      packages/cage/src cage-watch-run.ts (runCageWatchEffect, one scoped
+      Effect; desktopNotify over ProcService.spawnScoped; runCageWatch over
+      CagePlatformLive), cage-watch-decisions.ts (the engine's tick, answer and
+      stop as Effects; sync bridges), cage-watch.ts (the session log on
+      FsService, the live watcher as a scoped fiber), cage-run.ts (yields them;
+      CagePlatformLive), cage-snapshot.ts (readCagePinnedFile exported);
+      packages/git/src/platform.ts (CagePlatformLive);
+      packages/core/src/path-glob.ts (compiled-pattern cache in
+      patternCoversPath); TARGET_ARCHITECTURE.yaml (cage-watch-run.ts leaves
+      OWNER-CHILD-PROCESS); src/cli/tests cage-watch-interrupt.test.ts (A4.3,
+      new), cage-watch-decisions.test.ts, cage-watch.test.ts and
+      cage-scope.test.ts (wait for the start line; the engine's journal stub is
+      an Effect); ADR-0064 gains the S4.3a bullet; ARCH_BASELINE.json raised.
+      Not changed: cage exits, outcomes, messages, reports, the I3 and I4 cases,
+      conformance goldens, cage-push-guard, cage-scope, cage-scope-raw."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0470.s4-3a-cage-watch.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0470.json, packages/cage/src/cage-run.ts,
+      packages/cage/src/cage-snapshot.ts,
+      packages/cage/src/cage-watch-decisions.ts,
+      packages/cage/src/cage-watch-run.ts, packages/cage/src/cage-watch.ts,
+      packages/core/src/path-glob.ts, packages/git/src/platform.ts,
+      src/cli/tests/cage-scope.test.ts,
+      src/cli/tests/cage-watch-decisions.test.ts,
+      src/cli/tests/cage-watch-interrupt.test.ts,
+      src/cli/tests/cage-watch.test.ts, TARGET_ARCHITECTURE.yaml. Changed:
+      packages/cage/src cage-watch-run.ts (runCageWatchEffect, one scoped
+      Effect; desktopNotify over ProcService.spawnScoped; runCageWatch over
+      CagePlatformLive), cage-watch-decisions.ts (the engine's tick, answer and
+      stop as Effects; sync bridges), cage-watch.ts (the session log on
+      FsService, the live watcher as a scoped fiber), cage-run.ts (yields them;
+      CagePlatformLive), cage-snapshot.ts (readCagePinnedFile exported);
+      packages/git/src/platform.ts (CagePlatformLive);
+      packages/core/src/path-glob.ts (compiled-pattern cache in
+      patternCoversPath); TARGET_ARCHITECTURE.yaml (cage-watch-run.ts leaves
+      OWNER-CHILD-PROCESS); src/cli/tests cage-watch-interrupt.test.ts (A4.3,
+      new), cage-watch-decisions.test.ts, cage-watch.test.ts and
+      cage-scope.test.ts (wait for the start line; the engine's journal stub is
+      an Effect); ADR-0064 gains the S4.3a bullet; ARCH_BASELINE.json raised.
+      Not changed: cage exits, outcomes, messages, reports, the I3 and I4 cases,
+      conformance goldens, cage-push-guard, cage-scope, cage-scope-raw. Owner
+      decisions (2026-12-21, approved in chat): (1) S4.3 is cut into S4.3a
+      (cage-watch, cage-watch-run, cage-watch-decisions, A4.3) and S4.3b
+      (cage-push-guard, cage-scope, cage-scope-raw); (2) the S4.2b slowdown is
+      fixed in S4.3a both ways: cage run and cage watch use FsSyncLive over
+      PlatformLive (CagePlatformLive), and path-glob caches each compiled
+      pattern; (3) the S4.3a draft as shown, with an interrupt stopping the
+      watch as Ctrl-C does. (4) at the ADR stamp: the arch baseline raise (core
+      +11 lines; git +6 lines and +1 export; cage +90 lines and +5 exports), a
+      slice of about 470 source lines against the 400 estimate, and
+      cage-watch-run.ts leaving OWNER-CHILD-PROCESS. Implementation findings:
+      ticks and answers run one at a time under a one-permit Semaphore and
+      uninterruptibly, as the single-threaded loop ran them; runCageWatch no
+      longer starts synchronously, so three tests wait for the start line; the
+      engine's journal input is the Effect journal. No trace rows: the evidence
+      is .gitagent/runs/MSN-0470.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No mission contract or seal change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+interrogation_sha256: 2810358414b551e8b21f0a244e87b48c7158b6c5efaec7913d0285405b8c961f
+declared_paths:
+  - .gitagent/missions/MSN-0470.s4-3a-cage-watch.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0470.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - TARGET_ARCHITECTURE.yaml
+  - packages/cage/src/cage-run.ts
+  - packages/cage/src/cage-snapshot.ts
+  - packages/cage/src/cage-watch-decisions.ts
+  - packages/cage/src/cage-watch-run.ts
+  - packages/cage/src/cage-watch.ts
+  - packages/core/src/path-glob.ts
+  - packages/git/src/platform.ts
+  - src/cli/tests/cage-scope.test.ts
+  - src/cli/tests/cage-watch-decisions.test.ts
+  - src/cli/tests/cage-watch-interrupt.test.ts
+  - src/cli/tests/cage-watch.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0470.s4-3a-cage-watch.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0470.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - TARGET_ARCHITECTURE.yaml
+    - packages/cage/src/cage-run.ts
+    - packages/cage/src/cage-snapshot.ts
+    - packages/cage/src/cage-watch-decisions.ts
+    - packages/cage/src/cage-watch-run.ts
+    - packages/cage/src/cage-watch.ts
+    - packages/core/src/path-glob.ts
+    - packages/git/src/platform.ts
+    - src/cli/tests/cage-scope.test.ts
+    - src/cli/tests/cage-watch-decisions.test.ts
+    - src/cli/tests/cage-watch-interrupt.test.ts
+    - src/cli/tests/cage-watch.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+  allow_dynamic_specifiers: true
+contract_sha256: ba2f8eb8bf9e14217aa533be052280a0f28caeadf6a4aff0bdadd1f10f3c2b1c

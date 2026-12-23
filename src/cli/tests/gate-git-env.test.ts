@@ -1,3 +1,6 @@
+import { EFFECT_IMPORTS } from "./test-shared.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -5,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { GIT_REPO_LOCATION_ENV, gitChildEnv, withoutGitRepoEnv } from "#git/git.js";
+import { GIT_REPO_LOCATION_ENV, gitChildEnv, withoutGitRepoEnv } from "#git/git-env.js";
 import { runGate } from "#missions/gate.js";
 import { spawnGateStreaming } from "#missions/gate-adapters/spawn-stream-core.js";
 
@@ -64,8 +67,8 @@ test("gate git env: runGate does not hand an inherited GIT_DIR to the gate (MSN-
   const sentinel = sentinelRepo();
   const before = sentinel.config();
   const cwd = tmp("og-gate-env-cwd-");
-  const result = await withSentinelEnv(sentinel.gitDir, () =>
-    runGate(cwd, { command: FIXTURE_GATE, successSubstring: null, adapter: "generic" }),
+  const result = await withSentinelEnv(sentinel.gitDir, async () =>
+    runTest(runGate(cwd, { command: FIXTURE_GATE, successSubstring: null, adapter: "generic" }), PlatformLive),
   );
   assert.equal(result.exitCode, 0, result.combined);
   assert.ok(!result.stdout.trim().startsWith(sentinel.dir), `the gate's git used its own repo: ${result.stdout.trim()}`);
@@ -77,7 +80,7 @@ test("gate git env: spawnGateStreaming does not hand an inherited GIT_DIR to the
   const before = sentinel.config();
   const cwd = tmp("og-gate-env-stream-");
   const result = await withSentinelEnv(sentinel.gitDir, () =>
-    spawnGateStreaming(FIXTURE_GATE, { cwd, gateLogPath: path.join(cwd, "gate.log"), successSubstring: null }, { captureStdout: true }),
+    runTest(spawnGateStreaming(FIXTURE_GATE, { cwd, gateLogPath: path.join(cwd, "gate.log"), successSubstring: null }, { captureStdout: true }), PlatformLive),
   );
   assert.equal(result.exitCode, 0, fs.readFileSync(path.join(cwd, "gate.log"), "utf8"));
   assert.ok(!result.stdout.trim().startsWith(sentinel.dir), `the gate's git used its own repo: ${result.stdout.trim()}`);
@@ -101,8 +104,9 @@ test("gate git env: a gate run by a linked worktree's pre-push hook cannot write
   const runner = path.join(base, "run-gate.mjs");
   fs.writeFileSync(
     runner,
-    `import { runGate } from ${JSON.stringify(GATE_LIB)};\n` +
-      `const r = runGate(process.cwd(), { command: ${JSON.stringify(FIXTURE_GATE)}, successSubstring: null, adapter: "generic" });\n` +
+    `${EFFECT_IMPORTS}\n` +
+      `import { runGate } from ${JSON.stringify(GATE_LIB)};\n` +
+      `const r = await runTest(runGate(process.cwd(), { command: ${JSON.stringify(FIXTURE_GATE)}, successSubstring: null, adapter: "generic" }), PlatformLive);\n` +
       `process.stderr.write("gate git dir: " + r.stdout);\n` +
       `process.exit(r.exitCode ?? 1);\n`,
   );

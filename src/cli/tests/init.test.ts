@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { parseStrictYaml } from "#core/strict-yaml.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -5,15 +7,16 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { execSync, spawnSync } from "node:child_process";
-import { getRepoRoot } from "#git/git.js";
-import { loadManifest } from "#missions/manifest.js";
+import { getRepoRoot } from "./test-git.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { checkSkillManifestSync } from "#missions/skill-sync.js";
 import { runInit } from "../commands/init.js";
+import { runCommand } from "./test-shared.js";
 
-test("skill sync: manifest keys match skills/*.md", () => {
+test("skill sync: manifest keys match skills/*.md", async () => {
   const root = getRepoRoot();
-  const m = loadManifest(root);
-  const s = checkSkillManifestSync(root, m);
+  const m = await runTest(loadManifestEffect(root), PlatformLive);
+  const s = await runTest(checkSkillManifestSync(root, m), PlatformLive);
   assert.equal(s.ok, true, s.errors.join("\n"));
 });
 
@@ -30,7 +33,7 @@ test("init: preserves mutable files and fails on managed conflicts", async () =>
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    await runInit();
+    await runCommand(runInit());
     assert.equal(process.exitCode, 2);
     assert.match(
       fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
@@ -59,7 +62,7 @@ test("init --force: overwrites only managed files", async () => {
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    await runInit({ force: true });
+    await runCommand(runInit({ force: true }));
     assert.equal(process.exitCode, undefined);
     assert.match(
       fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
@@ -100,13 +103,11 @@ test("distribution: packed gantry init works outside workspace", () => {
     const pkgDir = path.join(extractDir, "package");
     const pkgNodeModules = path.join(pkgDir, "node_modules");
     fs.mkdirSync(pkgNodeModules, { recursive: true });
-    fs.cpSync(path.join(ogRoot, "node_modules", "commander"), path.join(pkgNodeModules, "commander"), {
-      recursive: true,
-    });
     fs.cpSync(path.join(ogRoot, "node_modules", "yaml"), path.join(pkgNodeModules, "yaml"), {
       recursive: true,
     });
-    for (const dep of ["zod", "yaml"]) {
+    // The git helpers run over GitService (MSN-0418), so the packed CLI also needs effect and its platform package.
+    for (const dep of ["zod", "yaml", "effect", "@effect/platform-node-shared"]) {
       const src = path.join(ogRoot, "node_modules", dep);
       if (fs.existsSync(src)) {
         fs.cpSync(src, path.join(pkgNodeModules, dep), { recursive: true });

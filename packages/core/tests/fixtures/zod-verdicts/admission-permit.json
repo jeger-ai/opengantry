@@ -1,0 +1,275 @@
+{
+ "bases": {
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json": "f50d1a9318a4fe6dcf5885fc7f2bf15a995f34d071789d81ed49203833bd6ceb",
+  "admission-permit:test/conformance/admission/invalid.permit.lifetime-1h.json": "d3fb7911d7276753d783277099c938a0aaeebbaeae12d8342e4285284aa905a6",
+  "admission-permit:test/conformance/admission/permit.workspace.write.json": "ff11292304c9e95504042b0404837cee67fe5b9fa999c99c2baed8937b483987"
+ },
+ "verdicts": {
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/requestDigest": {
+   "ok": false,
+   "paths": [
+    "/requestDigest"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/requestDigest": {
+   "ok": false,
+   "paths": [
+    "/requestDigest"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/decisionDigest": {
+   "ok": false,
+   "paths": [
+    "/decisionDigest"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/decisionDigest": {
+   "ok": false,
+   "paths": [
+    "/decisionDigest"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/resolvedPolicyDigest": {
+   "ok": false,
+   "paths": [
+    "/resolvedPolicyDigest"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/resolvedPolicyDigest": {
+   "ok": false,
+   "paths": [
+    "/resolvedPolicyDigest"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/capabilityId": {
+   "ok": false,
+   "paths": [
+    "/capabilityId"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/capabilityId": {
+   "ok": false,
+   "paths": [
+    "/capabilityId"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/capabilityLevel": {
+   "ok": false,
+   "paths": [
+    "/capabilityLevel"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/capabilityLevel": {
+   "ok": false,
+   "paths": [
+    "/capabilityLevel"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/operationId": {
+   "ok": false,
+   "paths": [
+    "/operationId"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/operationId": {
+   "ok": false,
+   "paths": [
+    "/operationId"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/attemptId": {
+   "ok": false,
+   "paths": [
+    "/attemptId"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/attemptId": {
+   "ok": false,
+   "paths": [
+    "/attemptId"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/authority": {
+   "ok": false,
+   "paths": [
+    "/authority"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/authority": {
+   "ok": false,
+   "paths": [
+    "/authority"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/authority/brokerId": {
+   "ok": false,
+   "paths": [
+    "/authority/brokerId"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/authority/brokerId": {
+   "ok": false,
+   "paths": [
+    "/authority/brokerId"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/authority/epoch": {
+   "ok": false,
+   "paths": [
+    "/authority/epoch"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/authority/epoch": {
+   "ok": false,
+   "paths": [
+    "/authority/epoch"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/clock": {
+   "ok": false,
+   "paths": [
+    "/clock"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/clock": {
+   "ok": false,
+   "paths": [
+    "/clock"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/clock/kind": {
+   "ok": false,
+   "paths": [
+    "/clock/kind"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/clock/kind": {
+   "ok": false,
+   "paths": [
+    "/clock/kind"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/clock/clockId": {
+   "ok": false,
+   "paths": [
+    "/clock/clockId"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/clock/clockId": {
+   "ok": false,
+   "paths": [
+    "/clock/clockId"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/issuedAtMs": {
+   "ok": false,
+   "paths": [
+    "/issuedAtMs"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/issuedAtMs": {
+   "ok": false,
+   "paths": [
+    "/issuedAtMs"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#drop:/expiresAtMs": {
+   "ok": false,
+   "paths": [
+    "/expiresAtMs"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#retype:/expiresAtMs": {
+   "ok": false,
+   "paths": [
+    "/expiresAtMs"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#unknown:/authority": {
+   "ok": false,
+   "paths": [
+    "",
+    "/authority"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.expires-before-issue.json#unknown:/clock": {
+   "ok": false,
+   "paths": [
+    "",
+    "/clock"
+   ],
+   "json": false
+  },
+  "admission-permit:test/conformance/admission/invalid.permit.lifetime-1h.json": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": true
+  },
+  "admission-permit:test/conformance/admission/permit.workspace.write.json": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  }
+ }
+}

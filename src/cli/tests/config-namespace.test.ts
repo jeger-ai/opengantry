@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ENV_PLANNER_EMAILS, GIT_CONFIG_PLANNER_EMAILS, readGantryEnv, readGantryGitConfig } from "#missions/config-namespace.js";
@@ -17,11 +19,11 @@ test("canonical names exported", () => {
   assert.equal(GIT_CONFIG_PLANNER_EMAILS, "gantry.plannerEmails");
 });
 
-test("readGantryGitConfig: gantry.* only; no legacy key is read", () => {
+test("readGantryGitConfig: gantry.* only; no legacy key is read", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ns-"));
   execSync("git init", { cwd: dest, stdio: "pipe" });
   execSync('git config other.plannerEmails "legacy@example.com"', { cwd: dest, stdio: "pipe" });
-  assert.equal(readGantryGitConfig(dest, "plannerEmails"), null);
+  assert.equal(await runTest(readGantryGitConfig(dest, "plannerEmails"), PlatformLive), null);
   execSync('git config gantry.plannerEmails "new@example.com"', { cwd: dest, stdio: "pipe" });
-  assert.equal(readGantryGitConfig(dest, "plannerEmails"), "new@example.com");
+  assert.equal(await runTest(readGantryGitConfig(dest, "plannerEmails"), PlatformLive), "new@example.com");
 });

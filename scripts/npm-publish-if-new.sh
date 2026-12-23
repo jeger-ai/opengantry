@@ -84,6 +84,9 @@ fi
 
 args=(publish)
 [[ -n "$workspace" ]] && args+=(--workspace "$workspace")
+# A prerelease (a version with a "-" part, e.g. 5.0.0-next.1) goes out under the dist-tag next, never as latest
+# (spec v5.3 O1, MSN-0444): a plain `npm install` keeps resolving the last release.
+[[ "$version" == *-* ]] && args+=(--tag next)
 if [[ $dry_run -eq 1 ]]; then
   args+=(--dry-run --access public)
   echo "npm-publish-if-new: ${name}@${version} not on npm; dry run: npm ${args[*]}"

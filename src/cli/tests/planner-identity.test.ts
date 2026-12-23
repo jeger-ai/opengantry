@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -15,13 +17,13 @@ function mkRepo(): string {
   return dest;
 }
 
-test("resolvePlannerEmails: repo allowlist.local beats env", () => {
+test("resolvePlannerEmails: repo allowlist.local beats env", async () => {
   const dest = mkRepo();
-  writePlannerAllowlistLocal(dest, ["local@example.com"]);
+  await runTest(writePlannerAllowlistLocal(dest, ["local@example.com"]), PlatformLive);
   const prev = process.env[ENV_PLANNER_EMAILS];
   process.env[ENV_PLANNER_EMAILS] = "env@example.com";
   try {
-    const r = resolvePlannerEmails(dest);
+    const r = await runTest(resolvePlannerEmails(dest), PlatformLive);
     assert.deepEqual(r.emails, ["local@example.com"]);
     assert.equal(r.source, "allowlist_local");
   } finally {
@@ -30,20 +32,20 @@ test("resolvePlannerEmails: repo allowlist.local beats env", () => {
   }
 });
 
-test("resolvePlannerEmails: git config gantry.plannerEmails", () => {
+test("resolvePlannerEmails: git config gantry.plannerEmails", async () => {
   const dest = mkRepo();
   execSync('git config gantry.plannerEmails "gitcfg@example.com"', { cwd: dest, stdio: "pipe" });
-  const r = resolvePlannerEmails(dest);
+  const r = await runTest(resolvePlannerEmails(dest), PlatformLive);
   assert.deepEqual(r.emails, ["gitcfg@example.com"]);
   assert.equal(r.source, "git_config");
 });
 
-test("resolvePlannerEmails: env fallback when no repo config", () => {
+test("resolvePlannerEmails: env fallback when no repo config", async () => {
   const dest = mkRepo();
   const prev = process.env[ENV_PLANNER_EMAILS];
   process.env[ENV_PLANNER_EMAILS] = "ci@example.com";
   try {
-    const r = resolvePlannerEmails(dest);
+    const r = await runTest(resolvePlannerEmails(dest), PlatformLive);
     assert.deepEqual(r.emails, ["ci@example.com"]);
     assert.equal(r.source, "env");
   } finally {
@@ -52,12 +54,12 @@ test("resolvePlannerEmails: env fallback when no repo config", () => {
   }
 });
 
-test("resolvePlannerEmails: implicit git user.email when unset", () => {
+test("resolvePlannerEmails: implicit git user.email when unset", async () => {
   const dest = mkRepo();
   const prev = process.env[ENV_PLANNER_EMAILS];
   delete process.env[ENV_PLANNER_EMAILS];
   try {
-    const r = resolvePlannerEmails(dest);
+    const r = await runTest(resolvePlannerEmails(dest), PlatformLive);
     assert.deepEqual(r.emails, ["repo-teacher@example.com"]);
     assert.equal(r.source, "git_user_email");
   } finally {
@@ -66,20 +68,20 @@ test("resolvePlannerEmails: implicit git user.email when unset", () => {
   }
 });
 
-test("ensurePlannerAllowlistOnInit: writes local allowlist from git email", () => {
+test("ensurePlannerAllowlistOnInit: writes local allowlist from git email", async () => {
   const dest = mkRepo();
-  assert.equal(ensurePlannerAllowlistOnInit(dest), true);
+  assert.equal(await runTest(ensurePlannerAllowlistOnInit(dest), PlatformLive), true);
   const abs = path.join(dest, REL_PLANNER_ALLOWLIST_LOCAL.split("/").join(path.sep));
   assert.ok(fs.existsSync(abs));
   assert.match(fs.readFileSync(abs, "utf8"), /repo-teacher@example.com/);
 });
 
-test("resolvePlannerEmails: merges team allowlist and local", () => {
+test("resolvePlannerEmails: merges team allowlist and local", async () => {
   const dest = mkRepo();
   const teamAbs = path.join(dest, REL_PLANNER_ALLOWLIST.split("/").join(path.sep));
   fs.mkdirSync(path.dirname(teamAbs), { recursive: true });
   fs.writeFileSync(teamAbs, "team@example.com\n", "utf8");
-  writePlannerAllowlistLocal(dest, ["local@example.com"]);
-  const r = resolvePlannerEmails(dest);
+  await runTest(writePlannerAllowlistLocal(dest, ["local@example.com"]), PlatformLive);
+  const r = await runTest(resolvePlannerEmails(dest), PlatformLive);
   assert.deepEqual(r.emails.sort(), ["local@example.com", "team@example.com"].sort());
 });

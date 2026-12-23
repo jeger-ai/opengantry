@@ -22,17 +22,19 @@ row "async spawn calls"   '\b(spawn|execFile|fork)\('
 row "sync fs read/write"  '\b(readFileSync|writeFileSync)\('
 row "git helper calls"    '\bgit(Run|RunBytes|Output|BlobAt)\('
 row "Error subclasses"    'class \w+ extends \w*Error\b'
-row "Date.now/setTimeout" '\b(Date\.now|setTimeout)\('
+# The sandbox canaries are scripts for a plain node inside the sandbox, where effect does not exist (MSN-0484).
+printf '%-30s calls=%-4s files=%s\n' "Date.now/setTimeout" "$(hits '\b(Date\.now|setTimeout)\(' | grep -v '/sandbox-probe/canaries\.ts:' | wc -l)" "$(files '\b(Date\.now|setTimeout)\(' | grep -v '/sandbox-probe/canaries\.ts$' | wc -l)"
 importers "zod importers"                  "zod(/mini)?"
 importers "commander importers"            "commander"
 importers "effect importers"               "effect(/[^\"']*)?"
 importers "platform-node-shared importers" "@effect/platform-node-shared(/[^\"']*)?"
-# S1.3: bridge calls into ported code (0 at S6.8), and the L1 disables that give a refusal-ok reason (reviewers read each).
+# S1.3: bridge calls into ported code (0: S6.3 deleted the bridges), and the L1 disables that give a refusal-ok reason (reviewers read each).
 row "bridges"             '\brunBridge(Sync|Promise)\('
 row "refusal-ok disables" 'refusal-ok:'
-# S1.4: the *Test layer files (G11), and spawn calls outside the git platform files (0 at S3.8).
+# S1.4: the *Test layer files (G11), and spawn calls outside the git platform files (0 once the last OWNER-CHILD-PROCESS
+# exception is ported; MSN-0465 S3.8a). The sandbox probe stays an exception, so its files are left out of the row.
 printf '%-30s files=%s\n' "testing layer files" "$(find packages/*/src/testing -name '*.ts' 2>/dev/null | wc -l)"
-PLATFORM_FILES='^packages/git/src/(platform|proc-service|git-service|fs-service)\.ts:'
+PLATFORM_FILES='^packages/(git/src/(platform|proc-service|git-service|fs-service)|cage/src/sandbox-probe/(fixture|host|probe))\.ts:'
 printf '%-30s calls=%-4s files=%s\n' "spawn outside platform files" \
   "$(hits '\b(spawnSync|execSync|execFileSync|spawn|execFile|fork)\(' | grep -Ev "$PLATFORM_FILES" | grep -v 'Effect\.fork(' | wc -l)" \
   "$(hits '\b(spawnSync|execSync|execFileSync|spawn|execFile|fork)\(' | grep -Ev "$PLATFORM_FILES" | grep -v 'Effect\.fork(' | cut -d: -f1 | sort -u | wc -l)"

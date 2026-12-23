@@ -30,9 +30,9 @@ test("gantry npm ci inspects and installs a script-free tarball from a local reg
   t.after(() => registry.close());
   const artifact = { ...pkg, location: "node_modules/tar-list-fixture", tarball: archive };
   registry.serve(tarballPath(artifact), archive);
-  const { dir, base } = makeRepo(tmp, { registry: registry.url, deps: { [pkg.name]: pkg.version }, pkgs: [artifact] });
+  const { dir, base } = await makeRepo(tmp, { registry: registry.url, deps: { [pkg.name]: pkg.version }, pkgs: [artifact] });
   const cli = fileURLToPath(new URL("../index.js", import.meta.url));
-  const hold = npmTarHold();
+  const hold = await npmTarHold();
   const run = promisify(execFile)(process.execPath, [cli, "npm", "ci", "--base", base, "--json"], {
     cwd: dir, timeout: 60_000, env: { HOME: tmp, PATH: process.env.PATH, NODE_EXTRA_CA_CERTS: cert.certFile },
   });

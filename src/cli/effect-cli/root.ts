@@ -1,0 +1,38 @@
+// The root `gantry` command on effect/cli (#400 S5.1 to S5.7, ADR-0064): every command, each loading its module only when
+// it runs. The global flags are in run.ts, plus our --audience.
+import { Argument, Command } from "effect/cli";
+import { CLI_NAME } from "#core/constants.js";
+import { currentReporter } from "../output/reporter.js";
+import { Audience, json, run } from "./command.js";
+import { ciCommand, perimeterCommand } from "./ci.js";
+import { hookCommand } from "./hook.js";
+import { missionCommand } from "./mission.js";
+import { adaptCommand, contractCommand, interrogateCommand, legislateCommand } from "./legislate.js";
+import { verifyCommand } from "./verify.js";
+import { contextRequestCommand, runtimeCommand } from "./runtime.js";
+import { initCommand, migrateCommand, upgradeCommand } from "./init.js";
+import { archCommand } from "./arch.js";
+import { depsCommand, ledgerCommand, mcpCommand, npmCommand, policyCommand } from "./org.js";
+import { admissionCommand } from "./admission.js";
+import { cageCommand } from "./cage.js";
+import { cageGuardCommand, readGuardCommand } from "./guards.js";
+
+const doctor = Command.make("doctor", { json: json("Emit structured report") }, (o) =>
+  run(o.json, async () => (await import("../commands/doctor.js")).runDoctor({ json: o.json, audience: currentReporter().audience })),
+).pipe(Command.withDescription("Active GXT readiness check (warnings do not fail exit)"));
+
+const plannerShow = Command.make("show", { json: json("Emit structured JSON") }, (o) =>
+  run(o.json, async () => (await import("../commands/planner.js")).runPlannerShow({ json: o.json })),
+).pipe(Command.withDescription("Show resolved Planner emails and source for this repository"));
+
+const plannerSet = Command.make("set", { emails: Argument.String("emails").pipe(Argument.withDescription("One or more Planner emails (comma-separated ok)"), Argument.variadic({ min: 1 })) }, (o) =>
+  run(false, async () => (await import("../commands/planner.js")).runPlannerSet({ emails: [...o.emails] })),
+).pipe(Command.withDescription("Write .gitagent/foreman/PLANNER.allowlist.local (gitignored, per-repo)"));
+
+const planner = Command.make("planner").pipe(Command.withDescription("Repo-local Planner identity (git-proof allowlist)"), Command.withSubcommands([plannerShow, plannerSet]));
+
+export const gantryCommand = Command.make(CLI_NAME).pipe(
+  Command.withDescription("OpenGantry GXT CLI"),
+  Command.withSubcommands([doctor, planner, hookCommand, ciCommand, perimeterCommand, missionCommand, verifyCommand, adaptCommand, contractCommand, legislateCommand, interrogateCommand, runtimeCommand, contextRequestCommand, initCommand, upgradeCommand, migrateCommand, archCommand, policyCommand, ledgerCommand, depsCommand, npmCommand, mcpCommand, admissionCommand, cageCommand, cageGuardCommand, readGuardCommand]),
+  Command.withGlobalFlags([Audience]),
+);

@@ -4,11 +4,11 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { runDoctor } from "../commands/doctor.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { writeMiniGantryRepo, gitInitCommit } from "./test-fixtures.js";
-import { PLANNER_EMAIL } from "./test-shared.js";
+import { PLANNER_EMAIL, runCommand } from "./test-shared.js";
 
-test("runDoctor: implicit git user.email satisfies planner check", () => {
+test("runDoctor: implicit git user.email satisfies planner check", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-doctor-warn-"));
   writeMiniGantryRepo(dest, ogRoot);
@@ -19,7 +19,7 @@ test("runDoctor: implicit git user.email satisfies planner check", () => {
   try {
     process.chdir(dest);
     process.exitCode = undefined;
-    runDoctor();
+    await runCommand(runDoctor());
     assert.equal(process.exitCode, undefined);
   } finally {
     process.chdir(prevCwd);

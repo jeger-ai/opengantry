@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0419",
+  "mission_path": ".gitagent/missions/MSN-0419.fs-service.yaml",
+  "head": "e8b7e6a21ce32158480999c0f0dcbfd67537a06d",
+  "tree": "82581dba6c7a53fbeec84a9a77a5ace615d3c194",
+  "law_sha256": "0370286ccc18dacedf7c5359e6e3c9e939356bdd94676fcd8f54fe2b17831362",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "npm run lint && npm run build && node --test dist/packages/git/tests/fs-service.test.js dist/packages/git/tests/platform-contract.test.js dist/packages/git/tests/platform.test.js dist/packages/git/tests/git.test.js dist/packages/git/tests/git-service.test.js && node --import ./dist/cli/tests/test-tmpdir-setup.js --test dist/cli/tests/authority-bypass-note.test.js dist/cli/tests/verify-standalone-sign.test.js dist/cli/tests/law-files-dual-read.test.js dist/cli/tests/break-glass.test.js dist/cli/tests/verify-break-glass.test.js && npm run test:conformance && node scripts/conformance-ledger-check.mjs origin/release/5.0 && PACK_CHECK_SKIP_BUILD=1 ./scripts/npm-pack-check.sh && node dist/cli/index.js arch check",
+      "exit": 0,
+      "duration_ms": 63500,
+      "output_sha256": "f5535d5ff1c7daa9d1e13a5b1084384fc46253c05a109edcfa6d85580c8b316a"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-11-29T20:22:05.281Z"
+}

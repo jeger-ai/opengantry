@@ -1,11 +1,12 @@
 // Build the slim @jeger-ai/opengantry-verify package (ADR-0051): one ESM bundle per entry with shared chunks, the CLI's
 // own `gantry-verify` bin (src/cli/verify-bin.ts) and the library API (src/cli/verify-lib.ts), plus the library's type
-// declarations. Third-party modules are inlined except zod (the public schema), commander (the bin's parser) and sigstore (loaded only by
-// `--sign keyless` and `--certificate-identity`, ADR-0055), which stay runtime dependencies.
+// declarations. Third-party modules are inlined except sigstore (loaded only by
+// `--sign keyless` and `--certificate-identity`, ADR-0055), which stays a runtime dependency.
 import { build } from "esbuild";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { appendYamlLicense } from "./yaml-license.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
@@ -21,7 +22,8 @@ for (const required of [join(repoRoot, "src", "cli", "version.gen.ts"), join(rep
 // dist/ is rebuilt from scratch: the package publishes all of it, so nothing from an older layout may survive.
 rmSync(dist, { recursive: true, force: true });
 
-await build({
+const built = await build({
+  metafile: true,
   entryPoints: { cli: join(repoRoot, "src", "cli", "verify-bin.ts"), index: join(repoRoot, "src", "cli", "verify-lib.ts") },
   outdir: dist,
   bundle: true,
@@ -30,28 +32,25 @@ await build({
   platform: "node",
   format: "esm",
   target: "node24",
-  external: ["commander", "sigstore", "zod"],
+  external: ["sigstore"],
   minifyWhitespace: true,
   minifySyntax: true,
-  minifyIdentifiers: false,
+  // Short local names keep the bundle, with effect/cli in it, under the signed size budgets (MSN-0480, owner decision);
+  // keepNames leaves function and class names in stack traces.
+  minifyIdentifiers: true,
+  keepNames: true,
   legalComments: "eof",
   logLevel: "warning",
-  // yaml (ISC) carries no legal comment of its own, so its
-  // license travels in a footer.
-  footer: {
-    js: [
-      `/*! Inlined: yaml, ISC license.\n${readFileSync(join(repoRoot, "node_modules", "yaml", "LICENSE"), "utf8").trim()}\n*/`,
-    ].join("\n"),
-  },
   banner: {
     js: [
       "// @jeger-ai/opengantry-verify — bundled from github.com/jeger-ai/opengantry src/cli and packages/ (Apache-2.0).",
-      "// Inlined third-party modules keep their license notices at the end of this file.",
+      "// An inlined third-party module keeps its license notice at the end of the file that holds it.",
       "import { createRequire as __verifyCreateRequire } from 'node:module';",
       "const require = __verifyCreateRequire(import.meta.url);",
     ].join("\n"),
   },
 });
+appendYamlLicense(built.metafile, process.cwd(), repoRoot);
 chmodSync(join(dist, "cli.js"), 0o755);
 
 // Types: the entry's declarations as dist/index.d.ts, and the package declarations it reaches under dist/types/,
@@ -61,7 +60,8 @@ for (const pkg of ["core", "git", "verify"]) {
   const from = join(repoRoot, "dist", "packages", pkg, "src");
   const to = join(dist, "types", pkg);
   mkdirSync(to, { recursive: true });
-  cpSync(from, to, { recursive: true, filter: (src) => !src.endsWith(".js") && !src.endsWith(".map") && !src.endsWith(".tsbuildinfo") });
+  // The *Test layers under testing/ are for tests only and no tarball ships them (A1.10).
+  cpSync(from, to, { recursive: true, filter: (src) => !/[\\/]testing$/.test(src) && !src.endsWith(".js") && !src.endsWith(".map") && !src.endsWith(".tsbuildinfo") });
 }
 // A copied declaration that imports a package this package does not depend on cannot type-check for a consumer, nor can one that imports such a declaration.
 // index.d.ts reaches none of them (the package test walks it), so they are not published.

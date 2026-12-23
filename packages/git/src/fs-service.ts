@@ -5,9 +5,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
-import { Effect, FileSystem, Layer } from "effect";
+import { Effect, FileSystem, Layer, type Scope, Semaphore } from "effect";
 import type { PlatformError } from "effect/PlatformError";
-import { FsFailed, type FsError, FsService, Locked, NotFound, TransientIo } from "./services.js";
+import { type AppendHandle, type DirectoryEntry, type FileKind, FsFailed, type FsError, FsService, Locked, NotFound, type RegularFile, TransientIo } from "./services.js";
 
 const TRANSIENT_ERRNO = new Set(["EAGAIN", "EBUSY", "EMFILE", "ENFILE", "EINTR", "ETIMEDOUT"]);
 const TRANSIENT_TAG = new Set(["Busy", "WouldBlock", "TimedOut"]);
@@ -20,9 +20,19 @@ const bytesOf = (data: string | Uint8Array): Uint8Array => (typeof data === "str
 function fromErrno(path: string, e: unknown): FsError {
   const code = (e as NodeJS.ErrnoException).code ?? "";
   const message = e instanceof Error ? e.message : String(e);
-  if (code === "ENOENT") return new NotFound({ path, message });
+  // ENOTDIR: a parent is a file, so the path cannot exist.
+  if (code === "ENOENT" || code === "ENOTDIR") return new NotFound({ path, message });
   return TRANSIENT_ERRNO.has(code) ? new TransientIo({ path, message }) : new FsFailed({ path, message });
 }
+
+/** NotFound as null: the path holds nothing. */
+const orAbsent = <A>(effect: Effect.Effect<A, FsError>): Effect.Effect<A | null, FsError> =>
+  Effect.catchTag(effect, "NotFound", () => Effect.succeed(null));
+
+const kindOf = (s: { isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean; isSocket(): boolean }): FileKind =>
+  s.isSymbolicLink() ? "symlink" : s.isFile() ? "file" : s.isDirectory() ? "directory" : s.isSocket() ? "socket" : "other";
+
+const PLATFORM_KIND: Partial<Record<FileSystem.File.Type, FileKind>> = { File: "file", Directory: "directory", SymbolicLink: "symlink", Socket: "socket" };
 
 const attempt = <A>(path: string, f: () => A): Effect.Effect<A, FsError> => Effect.try({ try: f, catch: (e) => fromErrno(path, e) });
 
@@ -36,14 +46,138 @@ function writeSync(file: string, data: string | Uint8Array, mode: number | undef
   }
 }
 
+/**
+ * The append handle and directory fsync over node:fs on both layers: effect's FileSystem cannot open with O_NOFOLLOW
+ * or fsync a directory, and these are small durable writes (the admission journal, MSN-0453).
+ */
+function openAppendNode(path: string, mode: number): Effect.Effect<AppendHandle, FsError, Scope.Scope> {
+  const open = attempt(path, () => fs.openSync(path, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_APPEND | fs.constants.O_NOFOLLOW, mode));
+  return Effect.map(
+    Effect.acquireRelease(open, (fd) => Effect.sync(() => fs.closeSync(fd)).pipe(Effect.ignore)),
+    (fd): AppendHandle => ({
+      fd,
+      size: attempt(path, () => fs.fstatSync(fd).size),
+      write: (data, offset) => attempt(path, () => fs.writeSync(fd, data, offset, data.length - offset)),
+      sync: attempt(path, () => fs.fsyncSync(fd)),
+      truncate: (length) => attempt(path, () => fs.ftruncateSync(fd, length)),
+    }),
+  );
+}
+
+function syncDirectoryNode(path: string): Effect.Effect<void, FsError> {
+  return attempt(path, () => {
+    const fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_DIRECTORY);
+    try {
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  });
+}
+
+/**
+ * The cage's file reads and links over node:fs on both layers (MSN-0469): effect's FileSystem cannot open with
+ * O_NOFOLLOW, fstat a held descriptor, list entry kinds or read a link verbatim.
+ */
+function readDirectoryEntriesNode(path: string): Effect.Effect<ReadonlyArray<DirectoryEntry>, FsError> {
+  return attempt(path, () => fs.readdirSync(path, { withFileTypes: true }).map((d) => ({ name: d.name, kind: kindOf(d) })));
+}
+
+const readLinkNode = (path: string): Effect.Effect<string, FsError> => attempt(path, () => fs.readlinkSync(path));
+const makeSymlinkNode = (target: string, path: string): Effect.Effect<void, FsError> => attempt(path, () => fs.symlinkSync(target, path));
+
+const HASH_CHUNK_BYTES = 1024 * 1024;
+
+function openRegularNode(path: string, options: { readonly noFollow?: boolean } = {}): Effect.Effect<RegularFile, FsError, Scope.Scope> {
+  const flags = options.noFollow === true ? fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK : fs.constants.O_RDONLY;
+  const open = attempt(path, () => fs.openSync(path, flags));
+  return Effect.flatMap(
+    Effect.acquireRelease(open, (fd) => Effect.sync(() => fs.closeSync(fd)).pipe(Effect.ignore)),
+    (fd) =>
+      Effect.flatMap(attempt(path, () => fs.fstatSync(fd)), (st) =>
+        st.isFile()
+          ? Effect.succeed<RegularFile>({
+              size: st.size,
+              mode: st.mode & 0o7777,
+              read: attempt(path, () => new Uint8Array(fs.readFileSync(fd))),
+              sha256: attempt(path, () => {
+                const hash = crypto.createHash("sha256");
+                const buf = Buffer.alloc(HASH_CHUNK_BYTES);
+                for (let n = fs.readSync(fd, buf, 0, buf.length, null); n > 0; n = fs.readSync(fd, buf, 0, buf.length, null)) hash.update(buf.subarray(0, n));
+                return hash.digest("hex");
+              }),
+            })
+          : Effect.fail(new FsFailed({ path, message: "cage: expected a regular file" })),
+      ),
+  );
+}
+
+/** A move over node:fs on both layers: effect's FileSystem copy does not keep symbolic links verbatim (npm ci's node_modules, MSN-0456). */
+function moveNode(from: string, to: string): Effect.Effect<void, FsError> {
+  return attempt(from, () => {
+    try {
+      fs.renameSync(from, to);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
+      fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+      fs.rmSync(from, { recursive: true, force: true });
+    }
+  });
+}
+
+/** The operations both layers run over node:fs (see each helper for why effect's FileSystem cannot). */
+const NODE_OPERATIONS = {
+  openAppendScoped: (path: string, options: { readonly mode?: number } = {}) => openAppendNode(path, options.mode ?? 0o600),
+  syncDirectory: syncDirectoryNode,
+  move: moveNode,
+  readDirectoryEntries: readDirectoryEntriesNode,
+  readLink: readLinkNode,
+  makeSymlink: makeSymlinkNode,
+  openRegularScoped: openRegularNode,
+} satisfies Partial<FsService["Service"]>;
+
 export function makeFsSync(): FsService["Service"] {
   return {
     readText: (path) => attempt(path, () => fs.readFileSync(path, "utf8")),
+    readBytes: (path) => attempt(path, () => new Uint8Array(fs.readFileSync(path))),
+    makeDirectory: (path, options = {}) => attempt(path, () => void fs.mkdirSync(path, { recursive: true, ...(options.mode !== undefined ? { mode: options.mode } : {}) })),
+    readDirectory: (path) => attempt(path, () => fs.readdirSync(path).sort()),
+    realPath: (path) => attempt(path, () => fs.realpathSync(path)),
+    stat: (path, options = {}) => orAbsent(attempt(path, () => kindOf(options.follow === true ? fs.statSync(path) : fs.lstatSync(path)))),
+    info: (path, options = {}) =>
+      orAbsent(
+        attempt(path, () => {
+          const s = options.follow === true ? fs.statSync(path) : fs.lstatSync(path);
+          return { kind: kindOf(s), uid: s.uid, size: s.size, mtimeMs: s.mtimeMs, mode: s.mode & 0o7777 };
+        }),
+      ),
+    readTail: (path, maxBytes) =>
+      attempt(path, () => {
+        const size = fs.statSync(path).size;
+        if (size <= maxBytes) return new Uint8Array(fs.readFileSync(path));
+        const fd = fs.openSync(path, "r");
+        try {
+          const buffer = Buffer.alloc(maxBytes);
+          const read = fs.readSync(fd, buffer, 0, maxBytes, size - maxBytes);
+          return new Uint8Array(buffer.buffer, buffer.byteOffset, read);
+        } finally {
+          fs.closeSync(fd);
+        }
+      }),
+    openWriteScoped: (path) =>
+      Effect.map(
+        Effect.acquireRelease(attempt(path, () => fs.openSync(path, "w")), (fd) => Effect.sync(() => fs.closeSync(fd)).pipe(Effect.ignore)),
+        (fd) => (data: Uint8Array) =>
+          attempt(path, () => {
+            for (let at = 0; at < data.length; ) at += fs.writeSync(fd, data, at);
+          }),
+      ),
     writeAtomic: (path, data, options = {}) =>
       attempt(path, () => {
         const tmp = tempNameFor(path);
         try {
           writeSync(tmp, data, options.mode, options.durable === true);
+          if (options.exactMode === true && options.mode !== undefined) fs.chmodSync(tmp, options.mode);
           fs.renameSync(tmp, path);
         } catch (err) {
           fs.rmSync(tmp, { force: true });
@@ -62,6 +196,9 @@ export function makeFsSync(): FsService["Service"] {
             }
           }),
       ),
+    ...NODE_OPERATIONS,
+    remove: (path, options = {}) => attempt(path, () => fs.rmSync(path, { recursive: options.recursive === true, force: true })),
+    chmod: (path, mode) => attempt(path, () => fs.chmodSync(path, mode)),
     lockScoped: (path) => {
       const owner = ownerToken();
       const acquire = Effect.try({
@@ -92,6 +229,29 @@ export function fromPlatform(path: string, e: PlatformError): FsError {
   return TRANSIENT_TAG.has(tag) ? new TransientIo({ path, message: e.message }) : new FsFailed({ path, message: e.message });
 }
 
+/** The async layer's tail read: seek to the last `maxBytes` and read them. */
+function readTailAsync(fsys: FileSystem.FileSystem, path: string, maxBytes: number): Effect.Effect<Uint8Array, FsError> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const file = yield* fsys.open(path, { flag: "r" });
+      const size = Number((yield* file.stat).size);
+      const want = Math.min(size, maxBytes);
+      if (want === 0) return new Uint8Array();
+      const read = yield* file.readAlloc(want, { position: BigInt(size - want) });
+      return read._tag === "Some" ? new Uint8Array(read.value.buffer, read.value.byteOffset, read.value.byteLength) : new Uint8Array();
+    }),
+  ).pipe(Effect.mapError((e) => fromPlatform(path, e)));
+}
+
+/** The async layer's write sink: one write at a time, so concurrent writers never interleave inside a chunk. */
+function openWriteAsync(fsys: FileSystem.FileSystem, path: string): Effect.Effect<(data: Uint8Array) => Effect.Effect<void, FsError>, FsError, Scope.Scope> {
+  return Effect.gen(function* () {
+    const file = yield* fsys.open(path, { flag: "w" }).pipe(Effect.mapError((e) => fromPlatform(path, e)));
+    const lock = yield* Semaphore.make(1);
+    return (data: Uint8Array) => lock.withPermits(1)(file.writeAll(data).pipe(Effect.mapError((e) => fromPlatform(path, e))));
+  });
+}
+
 export const FsAsyncLive = Layer.effect(
   FsService,
   Effect.gen(function* () {
@@ -106,9 +266,47 @@ export const FsAsyncLive = Layer.effect(
       );
     return FsService.of({
       readText: (path) => fsys.readFileString(path).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      readBytes: (path) =>
+        fsys.readFile(path).pipe(
+          // A plain Uint8Array over the same bytes, as the sync layer returns (node's reader gives a Buffer).
+          Effect.map((b) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength)),
+          Effect.mapError((e) => fromPlatform(path, e)),
+        ),
+      makeDirectory: (path, options = {}) =>
+        fsys.makeDirectory(path, { recursive: true, ...(options.mode !== undefined ? { mode: options.mode } : {}) }).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      realPath: (path) => fsys.realPath(path).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      readTail: (path, maxBytes) => readTailAsync(fsys, path, maxBytes),
+      openWriteScoped: (path) => openWriteAsync(fsys, path),
+      stat: (path, options = {}) =>
+        orAbsent(
+          (options.follow === true ? fsys.stat(path) : fsys.lstat(path)).pipe(
+            Effect.map((info): FileKind => PLATFORM_KIND[info.type] ?? "other"),
+            Effect.mapError((e) => fromPlatform(path, e)),
+          ),
+        ),
+      info: (path, options = {}) =>
+        orAbsent(
+          (options.follow === true ? fsys.stat(path) : fsys.lstat(path)).pipe(
+            Effect.map((i) => ({
+              kind: PLATFORM_KIND[i.type] ?? "other",
+              uid: i.uid._tag === "Some" ? i.uid.value : -1,
+              size: Number(i.size),
+              mtimeMs: i.mtime._tag === "Some" ? i.mtime.value.getTime() : 0,
+              mode: i.mode & 0o7777,
+            })),
+            Effect.mapError((e) => fromPlatform(path, e)),
+          ),
+        ),
+      readDirectory: (path) =>
+        fsys.readDirectory(path).pipe(
+          Effect.map((names) => [...names].sort()),
+          Effect.mapError((e) => fromPlatform(path, e)),
+        ),
       writeAtomic: (path, data, options = {}) => {
         const tmp = tempNameFor(path);
+        const exact = options.exactMode === true && options.mode !== undefined ? fsys.chmod(tmp, options.mode!) : Effect.void;
         return write(tmp, bytesOf(data), options.mode, options.durable === true).pipe(
+          Effect.andThen(exact),
           Effect.andThen(fsys.rename(tmp, path)),
           Effect.mapError((e) => fromPlatform(path, e)),
           // On failure and on interruption alike, the temp file goes and the target stays as it was.
@@ -120,6 +318,9 @@ export const FsAsyncLive = Layer.effect(
           fsys.makeTempDirectory({ prefix, directory: directory ?? os.tmpdir() }).pipe(Effect.mapError((e) => fromPlatform(directory ?? os.tmpdir(), e))),
           (dir) => fsys.remove(dir, { recursive: true, force: true }).pipe(Effect.ignore),
         ),
+      ...NODE_OPERATIONS,
+      remove: (path, options = {}) => fsys.remove(path, { recursive: options.recursive === true, force: true }).pipe(Effect.mapError((e) => fromPlatform(path, e))),
+      chmod: (path, mode) => fsys.chmod(path, mode).pipe(Effect.mapError((e) => fromPlatform(path, e))),
       lockScoped: (path) => {
         const owner = ownerToken();
         const acquire = fsys

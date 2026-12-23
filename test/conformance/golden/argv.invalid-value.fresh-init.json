@@ -6,10 +6,12 @@
     "--format",
     "nope"
   ],
-  "exit": 1,
+  "exit": 2,
   "stdout": "",
-  "stderr_codes": [],
+  "stderr_codes": [
+    "GXT_INVALID_ARGUMENT"
+  ],
   "stderr_lines": [
-    "gantry: gantry verify: --format must be text, json, sarif, or junit (got nope)"
+    "gantry: [GXT_INVALID_ARGUMENT] gantry verify: --format must be text, json, sarif, or junit (got nope)"
   ]
 }

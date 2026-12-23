@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -86,7 +88,7 @@ export function writeOrgPolicyRepo(
   return { pointerPath, cachePath, bundleSha, pinnedCommit };
 }
 
-export function appendLedgerFixture(
+export async function appendLedgerFixture(
   root: string,
   input: {
     msn_id?: string;
@@ -94,13 +96,13 @@ export function appendLedgerFixture(
     issued_at?: string;
     sign?: boolean;
   } = {},
-): LedgerEntry {
+): Promise<LedgerEntry> {
   writeLedgerEnabledConfig(root);
-  return appendLedgerEntry(root, {
+  return await runTest(appendLedgerEntry(root, {
     kind: "receipt",
     msn_id: input.msn_id ?? "MSN-0100",
     payload: input.payload ?? { verify_status: "passed" },
     sign: input.sign === true,
     issued_at: input.issued_at,
-  });
+  }), PlatformLive);
 }

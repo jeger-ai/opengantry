@@ -1,4 +1,6 @@
+import { runTest } from "#core/testing/run-test.js";
 import test from "node:test";
+import { PlatformLive } from "#git/platform.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -6,9 +8,9 @@ import path from "node:path";
 import { execSync, spawnSync } from "node:child_process";
 import { contractSha256 } from "#missions/contract/contract-hash.js";
 import { agentErrorAbsolutePath } from "#missions/error-payloads.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { resolvedRuntimeEnvToJsonPayload, resolveRuntimeEnv } from "#missions/runtime-env.js";
 import { runRuntimeExec } from "#missions/runtime-exec.js";
 import { evaluateStagedTmvcGuard } from "#missions/staged-tmvc-guard.js";
@@ -46,14 +48,14 @@ contract_sha256: "${contractSha256(contract)}"
   return dest;
 }
 
-test("runtime env: effective scope narrows GANTRY_TMVC_ROOTS_ABSOLUTE and exports GANTRY_ALLOWED_IMPORTS/GANTRY_BANNED_IMPORTS", () => {
+test("runtime env: effective scope narrows GANTRY_TMVC_ROOTS_ABSOLUTE and exports GANTRY_ALLOWED_IMPORTS/GANTRY_BANNED_IMPORTS", async () => {
   const dest = scaffold({
     tmvc_roots: ["src/ui/"],
     forbidden_zones: ["src/db/"],
     allowed_imports: ["react", "zod"],
     banned_imports: ["prisma"],
   });
-  const r = resolveRuntimeEnv({ root: dest, manifest: loadManifest(dest) }, MISSION_REL);
+  const r = await runTest(resolveRuntimeEnv({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) }, MISSION_REL), PlatformLive);
   assert.deepEqual(r.scope.tmvcRoots, ["src/ui/"]);
   assert.deepEqual(r.scope.forbiddenZones, [".gitagent/foreman/", "src/db/"]);
   const payload = resolvedRuntimeEnvToJsonPayload(r);
@@ -64,28 +66,28 @@ test("runtime env: effective scope narrows GANTRY_TMVC_ROOTS_ABSOLUTE and export
   assert.equal(payload.GANTRY_BANNED_IMPORTS, "prisma");
 });
 
-test("runtime env: GANTRY_TMVC_ROOTS joins repo-relative roots with spaces", () => {
+test("runtime env: GANTRY_TMVC_ROOTS joins repo-relative roots with spaces", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/", "src/cli/"] });
   const payload = resolvedRuntimeEnvToJsonPayload(
-    resolveRuntimeEnv({ root: dest, manifest: loadManifest(dest) }, MISSION_REL),
+    await runTest(resolveRuntimeEnv({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) }, MISSION_REL), PlatformLive),
   );
   assert.equal(payload.GANTRY_TMVC_ROOTS, "src/cli/ src/ui/");
   assert.equal(payload.GANTRY_TMVC_ROOTS.includes("\n"), false);
   assert.equal(payload.GANTRY_TMVC_ROOTS.includes(dest), false);
 });
 
-test("runtime env: contract widening beyond skill roots fails GXT_CONTRACT_SCOPE_ESCAPE", () => {
+test("runtime env: contract widening beyond skill roots fails GXT_CONTRACT_SCOPE_ESCAPE", async () => {
   const dest = scaffold({ tmvc_roots: ["infra/"] });
-  assert.throws(
-    () => resolveRuntimeEnv({ root: dest, manifest: loadManifest(dest) }, MISSION_REL),
+  await assert.rejects(
+    async () => runTest(resolveRuntimeEnv({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) }, MISSION_REL), PlatformLive),
     new RegExp(GXT_ERROR.CONTRACT_SCOPE_ESCAPE),
   );
 });
 
 test("runtime exec: worker introducing a banned import ends the flight as contract_violation (exit 3)", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] }, { "src/ui/a.ts": "export const a = 1;\n" });
-  const result = await runRuntimeExec(
-    { root: dest, manifest: loadManifest(dest) },
+  const result = await runTest(runRuntimeExec(
+    { root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) },
     {
       mission: MISSION_REL,
       workerCommand: [
@@ -95,7 +97,7 @@ test("runtime exec: worker introducing a banned import ends the flight as contra
       ],
       streamOutput: false,
     },
-  );
+  ), PlatformLive);
   assert.equal(result.status, "contract_violation");
   assert.equal(result.exitCode, 3);
   assert.equal(result.contractViolations.length, 1);
@@ -109,33 +111,33 @@ test("runtime exec: worker introducing a banned import ends the flight as contra
 
 test("runtime exec: clean worker under a contract succeeds", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"], banned_imports: ["prisma"] }, { "src/ui/a.ts": `import z from "zod";\n` });
-  const result = await runRuntimeExec(
-    { root: dest, manifest: loadManifest(dest) },
+  const result = await runTest(runRuntimeExec(
+    { root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive) },
     { mission: MISSION_REL, workerCommand: ["node", "-e", "process.exit(0)"], streamOutput: false },
-  );
+  ), PlatformLive);
   assert.equal(result.status, "success");
   assert.deepEqual(result.contractViolations, []);
 });
 
-test("staged tmvc guard: uses contract-narrowed scope when provided", () => {
+test("staged tmvc guard: uses contract-narrowed scope when provided", async () => {
   const dest = scaffold({ tmvc_roots: ["src/ui/"], forbidden_zones: ["src/db/"] }, {
     "src/ui/ok.ts": "export {};\n",
     "src/other/out.ts": "export {};\n",
     "src/db/x.ts": "export {};\n",
   });
   execSync("git init -q && git add -A", { cwd: dest, stdio: "pipe" });
-  const manifest = loadManifest(dest);
-  const resolved = resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL);
-  const withScope = evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope });
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const resolved = await runTest(resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL), PlatformLive);
+  const withScope = await runTest(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope }), PlatformLive);
   const kinds = new Map(withScope.violations.map((v) => [v.path, v.classification]));
   assert.equal(kinds.get("src/other/out.ts"), "outside_tmvc");
   assert.equal(kinds.get("src/db/x.ts"), "forbidden_zone");
   assert.equal(kinds.has("src/ui/ok.ts"), false);
-  const skillOnly = evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui" });
+  const skillOnly = await runTest(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui" }), PlatformLive);
   assert.equal(skillOnly.violations.some((v) => v.path === "src/other/out.ts"), false);
 });
 
-test("staged tmvc guard: a skill without roots judges the contract roots it prints (RULES §4)", () => {
+test("staged tmvc guard: a skill without roots judges the contract roots it prints (RULES §4)", async () => {
   const dest = scaffold({ tmvc_roots: ["docs/CHANGELOG.md", "src/ui/"] }, {
     "docs/CHANGELOG.md": "# x\n",
     "src/ui/ok.ts": "export {};\n",
@@ -143,16 +145,16 @@ test("staged tmvc guard: a skill without roots judges the contract roots it prin
   });
   writeManifest(dest, { ui: { trust_threshold: "Tier-3", tmvc_roots: [], forbidden_zones: [".gitagent/foreman/"] } });
   execSync("git init -q && git add -A", { cwd: dest, stdio: "pipe" });
-  const manifest = loadManifest(dest);
-  const resolved = resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL);
-  const guard = evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope });
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const resolved = await runTest(resolveRuntimeEnv({ root: dest, manifest }, MISSION_REL), PlatformLive);
+  const guard = await runTest(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui", scope: resolved.scope }), PlatformLive);
   assert.deepEqual(guard.tmvcRoots, ["docs/CHANGELOG.md", "src/ui/"]);
   const kinds = new Map(guard.violations.map((v) => [v.path, v.classification]));
   assert.equal(kinds.has("docs/CHANGELOG.md"), false);
   assert.equal(kinds.has("src/ui/ok.ts"), false);
   assert.equal(kinds.get("src/other/out.ts"), "outside_tmvc");
   // Without a mission an empty skill area still denies every path.
-  const skillOnly = evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui" });
+  const skillOnly = await runTest(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "ui" }), PlatformLive);
   assert.equal(new Map(skillOnly.violations.map((v) => [v.path, v.classification])).get("docs/CHANGELOG.md"), "outside_tmvc");
 });
 

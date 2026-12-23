@@ -14,6 +14,7 @@ All three forms of the cage use one rule set: [`cage check`](check.md) fails on 
 | Rule | Paths | Mode |
 |------|-------|------|
 | `ci_config` | `.github/workflows/`, `.gitlab-ci.yml`, `.circleci/`, `azure-pipelines.yml` | revert |
+| `runner_config` | `pytest.ini`, `tox.ini`, `setup.cfg`, `pyproject.toml`, `conftest.py`, `vitest.config.*`, `vitest.workspace.*`, `jest.config.*`, `.mocharc.*`, at any depth (the whole file: a plugin or option set there can turn the tests off without touching a test) | revert |
 | `secrets` | `.env`, `.env.*` except `.env.example`, at any depth | revert |
 | `git_control` | `.git/config`, `.git/hooks/`, the active `core.hooksPath` | revert |
 | `cage_config` | `.cage.yaml` itself, whether or not it exists | revert |
@@ -37,7 +38,7 @@ Package managers rewrite lockfiles as part of ordinary work, so by default a loc
 - in `.cage.yaml`: `dependencies: revert` (committed, so `cage check` applies it from the base commit), or
 - for one run: `--lock-deps` on the session cage, `cage watch` or `cage check`.
 
-Under the freeze, the `lockfile` rule restores and the `dependency_manifest` rule protects the manifests in the table, so an agent cannot add a dependency, swap one for a look-alike name, or add a `postinstall` script without a check failing, a prompt, or a restore. Both switches only add: there is no way to turn the freeze off from the command line once `.cage.yaml` sets it, and `--allow-override <path>` relaxes one frozen path for one session run, announced like any override. Reports carry `dependencies: "revert"` when the freeze was on.
+Under the freeze, the `lockfile` rule restores and the `dependency_manifest` rule protects the manifests in the table (`pyproject.toml` is already protected as `runner_config`, frozen or not), so an agent cannot add a dependency, swap one for a look-alike name, or add a `postinstall` script without a check failing, a prompt, or a restore. Both switches only add: there is no way to turn the freeze off from the command line once `.cage.yaml` sets it, and `--allow-override <path>` relaxes one frozen path for one session run, announced like any override. Reports carry `dependencies: "revert"` when the freeze was on.
 
 The freeze restores files; it does not stop an install. If an agent runs `npm install` against a tampered `package.json`, install scripts have already run on your machine when cage puts the file back. See [Limits](limits.md).
 

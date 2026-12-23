@@ -3,7 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { admissionCapabilityReport } from "#core/admission-capabilities.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
@@ -35,7 +36,7 @@ test("admission capabilities prints a summary line and one line per cell; the gr
 test("admission probe is a hidden subcommand with --runtime, --diagnostic and --json (MSN-0391)", () => {
   const r = gantry(["admission", "probe", "--help"]);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /--runtime <path>/);
+  assert.match(r.stdout, /--runtime\b/);
   assert.match(r.stdout, /--diagnostic/);
   assert.match(r.stdout, /never proves a cell/);
   assert.match(r.stdout, /--strict-network/, "probes the --strict-network policy (MSN-0395)");

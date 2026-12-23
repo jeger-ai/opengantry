@@ -1,10 +1,12 @@
+import { Effect } from "effect";
 import { withCageReadFile } from "./cage-write-path.js";
+import { GitService, type ProcService } from "#git/services.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { trustedCageGit, hostCageConfigCommitted } from "./cage-host-git.js";
 import fs from "node:fs";
 import path from "node:path";
 import { parseDocument } from "yaml";
-import { GantryUserError } from "#core/user-error.js";
-import { gitRun } from "#git/git.js";
 
 /** Per-project cage config at the cage root. Additive only: it can protect more, never less. */
 export const CAGE_CONFIG_FILE = ".cage.yaml";
@@ -65,16 +67,15 @@ const SUBTRACTIVE_KEYS: ReadonlySet<string> = new Set([
 const ENTRY_KEYS: ReadonlySet<string> = new Set(["path", "glob", "mode"]);
 const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set(["protect", "mode", "contest_limit", "dependencies", "allow_only"]);
 
-function configError(message: string): GantryUserError {
-  return new GantryUserError(
-    "GXT_CAGE_CONFIG_INVALID",
+function configError(message: string): Refusal {
+  return refusal(
+    GXT_ERROR.CAGE_CONFIG_INVALID,
     `cage: ${CAGE_CONFIG_FILE}: ${message}`,
-    `${CAGE_CONFIG_FILE} is additive only (protect: entries). Relax a rule for one run with --allow-override <path>.`,
-    2,
+    { hint: `${CAGE_CONFIG_FILE} is additive only (protect: entries). Relax a rule for one run with --allow-override <path>.`, exitCode: 2 },
   );
 }
 
-function unknownKey(key: string, where: string): GantryUserError {
+function unknownKey(key: string, where: string): Refusal {
   if (SUBTRACTIVE_KEYS.has(key)) {
     return configError(`${where}: "${key}" would remove protection; subtractive keys are not allowed`);
   }
@@ -165,6 +166,17 @@ export function parseCageConfigText(text: string): CageConfig {
  * Read `.cage.yaml` at the cage root. A missing file is the zero-config default; anything unreadable,
  * malformed or subtractive throws so cage fails closed before the wrapped command runs.
  */
+export function loadCageConfigEffect(root: string): Effect.Effect<CageConfig, Refusal> {
+  return Effect.suspend(() => {
+    try {
+      return Effect.succeed(loadCageConfig(root));
+    } catch (e) {
+      return isRefusal(e) ? Effect.fail(e) : Effect.die(e);
+    }
+  });
+}
+
+/** The config read itself: the pinned read stays on node:fs (MSN-0473, owner decision); a refusal throws. */
 export function loadCageConfig(root: string): CageConfig {
   const file = path.join(root, CAGE_CONFIG_FILE);
   let text: string;
@@ -181,14 +193,21 @@ export function loadCageConfig(root: string): CageConfig {
  * Whether `.cage.yaml` is on record: tracked and identical to `HEAD`. Null outside a git work tree.
  * Unreviewed rules can only protect more, so cage warns rather than refuses.
  */
-export function cageConfigCommitted(root: string): boolean | null {
-  const host = trustedCageGit(root);
-  if (host) return withCageReadFile(path.join(root, CAGE_CONFIG_FILE), fd =>
-    hostCageConfigCommitted(host, CAGE_CONFIG_FILE, fs.readFileSync(fd)));
-  const tracked = gitRun(root, ["ls-files", "--", CAGE_CONFIG_FILE]);
-  if (!tracked.ok) return null;
-  if (!tracked.stdout.trim()) return false;
-  const status = gitRun(root, ["status", "--porcelain", "--", CAGE_CONFIG_FILE]);
-  return status.ok ? status.stdout.trim() === "" : null;
+export function cageConfigCommittedEffect(root: string): Effect.Effect<boolean | null, never, GitService | ProcService> {
+  return Effect.gen(function* () {
+    const host = trustedCageGit(root);
+    if (host) {
+      const contents = withCageReadFile(path.join(root, CAGE_CONFIG_FILE), (fd) => fs.readFileSync(fd));
+      return yield* hostCageConfigCommitted(host, CAGE_CONFIG_FILE, contents);
+    }
+    const git = yield* GitService;
+    // A git that cannot run reads as unknown, as a failed gitRun did.
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken git run is "not known", never "committed"
+    const run = (args: string[]) => git.run(root, args).pipe(Effect.catchTag("GitBroken", () => Effect.succeed(null)));
+    const tracked = yield* run(["ls-files", "--", CAGE_CONFIG_FILE]);
+    if (!tracked?.ok) return null;
+    if (!tracked.stdout.trim()) return false;
+    const status = yield* run(["status", "--porcelain", "--", CAGE_CONFIG_FILE]);
+    return status?.ok ? status.stdout.trim() === "" : null;
+  });
 }
-

@@ -1,7 +1,9 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { GantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import {
   assertTypedAdapterSingleCommand,
@@ -52,15 +54,14 @@ describe("typedAdapterCommandError", () => {
 });
 
 describe("assertTypedAdapterSingleCommand", () => {
-  it("throws GantryUserError with GXT_GATE_ADAPTER_MISCONFIG", () => {
+  it("refuses with GXT_GATE_ADAPTER_MISCONFIG (MSN-0458: a refusal, no longer the legacy GATE_ADAPTER_COMPOUND_COMMAND GantryUserError)", async () => {
     try {
-      assertTypedAdapterSingleCommand("tsc", "npx tsc && npm test");
+      await runTest(assertTypedAdapterSingleCommand("tsc", "npx tsc && npm test"), PlatformLive);
       assert.fail("expected throw");
     } catch (e) {
-      assert.ok(e instanceof GantryUserError);
-      const err: GantryUserError = e;
-      assert.equal(err.code, "GATE_ADAPTER_COMPOUND_COMMAND");
-      assert.equal(err.gxtCode, GXT_ERROR.GATE_ADAPTER_MISCONFIG);
+      assert.ok(isRefusal(e));
+      assert.equal(e.gxtCode, GXT_ERROR.GATE_ADAPTER_MISCONFIG);
+      assert.match(e.message, /GATE_ADAPTER_COMPOUND_COMMAND/);
     }
   });
 });

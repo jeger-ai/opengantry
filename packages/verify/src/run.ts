@@ -1,9 +1,15 @@
+// MSN-0448 (#400 S3.2a): the contract engine on Effect over GitService, FsService, ProcService and Clock. A usage
+// problem refuses with its GXT_VERIFY_* code (InputRefusal, exit 2). MSN-0449 (#400 S3.2b): imports, test integrity,
+// criticality and dependencies run as Effects. MSN-0450 (#400 S3.2c): so do the contract loader and the signature check.
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
+import { nowIso, nowUtcSeconds } from "#core/clock.js";
 import { dependencyPolicyRevision } from "#core/dependency-policy.js";
-import { GantryUserError } from "#core/user-error.js";
-import { gitBlobAt, gitOutput, gitRevParse, gitRun } from "#git/git.js";
+import { GXT_ERROR, type GxtErrorCode } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { type Refusal, refusal } from "#core/refusal.js";
+import { type FsError, FsService, GitService, type ProcService } from "#git/services.js";
 import {
   parseVerifyBaseline,
   runVerifyCheck,
@@ -12,7 +18,7 @@ import {
   type VerifyCheckResult,
   type VerifyMode,
 } from "./checks.js";
-import { canonicalReceiptUtf8, signReceiptMessage, verifySignatureWithAllowedSigners, type ReceiptSignature } from "#git/receipt-signing.js";
+import { canonicalReceiptUtf8, signReceiptMessageEffect, verifySignatureWithAllowedSignersEffect, type ReceiptSignature } from "#git/receipt-signing.js";
 import {
   contractError,
   loadVerifyContract,
@@ -25,10 +31,18 @@ import { judgeDependencies, verifyDependenciesProblem, type VerifyDependencies }
 import { addedLinesOf, changedFiles, countAddedLines } from "./diff.js";
 import { patternCoversPath } from "#core/path-glob.js";
 import { judgePath, pathLaw } from "#core/path-law.js";
-import { diskSourceTree, evaluateImports, gitSourceTree, type ImportFindings } from "./imports.js";
-import type { KeylessSignature } from "./keyless.js";
+import { diskSourceTree, evaluateImports, gitSourceTree, type ImportFindings, type SourceTree } from "./imports.js";
+import type { KeylessSignature, SigstoreApi } from "./keyless.js";
 import { judgeCriticality, type CriticalityVerdict } from "./criticality.js";
 import { evaluateTestIntegrity, type TestFileCounts, type TestMetric } from "./test-integrity.js";
+
+/**
+ * What the contract engine fails with: a refusal family, or a file error it could not read or write past.
+ */
+export type VerifyRefusal = Refusal | FsError;
+/** The services verify runs over. */
+export type VerifyEnv = GitService | FsService | ProcService | SigstoreApi;
+type Verify<A> = Effect.Effect<A, VerifyRefusal, VerifyEnv>;
 
 export const VERIFY_RESULT_SCHEMA = "opengantry.verify-result.v1" as const;
 /**
@@ -109,61 +123,96 @@ interface Prepared {
   inherited: VerifyContractResult["inherited"];
 }
 
-function prep(code: string, message: string, hint?: string): GantryUserError {
-  return new GantryUserError(code, `verify: ${message}`, hint, 2);
+type VerifyCode = GxtErrorCode & `GXT_VERIFY_${string}`;
+
+function prep(code: VerifyCode, message: string, hint?: string): Refusal {
+  return refusal(code, `verify: ${message}`, { ...(hint === undefined ? {} : { hint }), exitCode: EXIT_CODE.USAGE });
 }
 
-function repoRoot(cwd: string): string {
-  const r = gitRun(cwd, ["rev-parse", "--show-toplevel"]);
-  const top = r.stdout.trim();
-  if (!r.ok || !top) throw prep("GXT_VERIFY_NOT_GIT", "not inside a git work tree", "Run it from the repository you want to verify.");
-  return fs.realpathSync(top);
+/** stdout of a git run, or null when it failed or broke (as gitRun's `ok`). */
+function gitStdout(root: string, args: ReadonlyArray<string>): Effect.Effect<string | null, never, GitService> {
+  return Effect.flatMap(Effect.service(GitService), (g) => g.run(root, args)).pipe(
+    Effect.map((r) => (r.ok ? r.stdout : null)),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: GitBroken is a service failure, not a refusal; gitRun read it as a failed run in 4.x
+    Effect.catchTag("GitBroken", () => Effect.succeed(null)),
+  );
 }
 
-function prepare(opts: VerifyContractOptions): Prepared {
-  const root = repoRoot(path.resolve(opts.cwd ?? process.cwd()));
-  // An explicit file is relative to the working directory; the default lives at the repository root.
-  const file = opts.contract ? path.resolve(opts.cwd ?? process.cwd(), opts.contract) : path.join(root, DEFAULT_VERIFY_CONTRACT);
-  const { loaded, base } = loadVerifyContract(root, file, (contractBase, tracked) => {
-    const ref = opts.base ?? contractBase;
-    if (!ref && tracked) {
-      throw prep(
-        "GXT_VERIFY_BASE_REQUIRED",
-        "the contract is committed in this repository, so it cannot name its own base: pass --base <ref>",
-        "In CI, pass the pull request's base commit, e.g. --base ${{ github.event.pull_request.base.sha }}.",
-      );
-    }
-    if (!ref) throw prep("GXT_VERIFY_BASE_MISSING", "no base commit: pass --base <ref> or set base: in the contract");
-    const sha = gitRevParse(root, ref);
-    if (!sha) throw prep("GXT_VERIFY_BASE_INVALID", `base ${ref} does not resolve to a commit`, "In CI, fetch full history (actions/checkout fetch-depth: 0).");
-    return sha;
+/** The commit `ref` names, or null (as gitRevParse). */
+const revParse = (root: string, ref: string): Effect.Effect<string | null, never, GitService> =>
+  Effect.map(gitStdout(root, ["rev-parse", "--verify", `${ref}^{commit}`]), (out) => (out?.trim() ? out.trim() : null));
+
+function repoRoot(cwd: string): Effect.Effect<string, Refusal | FsError, GitService | FsService> {
+  return Effect.gen(function* () {
+    const top = (yield* gitStdout(cwd, ["rev-parse", "--show-toplevel"]))?.trim();
+    if (!top) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_NOT_GIT, "not inside a git work tree", "Run it from the repository you want to verify."));
+    return yield* Effect.flatMap(Effect.service(FsService), (fs) => fs.realPath(top));
   });
-  const head = gitRevParse(root, "HEAD");
-  if (!head) throw prep("GXT_VERIFY_NO_HEAD", "the repository has no commit at HEAD");
-  const dirty = gitOutput(root, ["status", "--porcelain"], { code: "GXT_VERIFY_GIT_FAILED" }).trim() !== "";
-  const { contract, inherited } = withRepositoryLaw(root, base, loaded);
-  return { root, loaded: { ...loaded, contract }, base, head, dirty, inherited };
+}
+
+function prepare(opts: VerifyContractOptions): Verify<Prepared> {
+  return Effect.gen(function* () {
+    const root = yield* repoRoot(path.resolve(opts.cwd ?? process.cwd()));
+    // An explicit file is relative to the working directory; the default lives at the repository root.
+    const file = opts.contract ? path.resolve(opts.cwd ?? process.cwd(), opts.contract) : path.join(root, DEFAULT_VERIFY_CONTRACT);
+    // The loader reads a tracked contract at the commit this callback resolves.
+    const { loaded, base } = yield* loadVerifyContract(root, file, (contractBase, tracked) =>
+      Effect.gen(function* () {
+        const ref = opts.base ?? contractBase;
+        if (!ref && tracked) {
+          return yield* Effect.fail(
+            prep(
+              GXT_ERROR.VERIFY_BASE_REQUIRED,
+              "the contract is committed in this repository, so it cannot name its own base: pass --base <ref>",
+              "In CI, pass the pull request's base commit, e.g. --base ${{ github.event.pull_request.base.sha }}.",
+            ),
+          );
+        }
+        if (!ref) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASE_MISSING, "no base commit: pass --base <ref> or set base: in the contract"));
+        const sha = yield* revParse(root, ref);
+        if (!sha) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASE_INVALID, `base ${ref} does not resolve to a commit`, "In CI, fetch full history (actions/checkout fetch-depth: 0)."));
+        return sha;
+      }),
+    );
+    const head = yield* revParse(root, "HEAD");
+    if (!head) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_NO_HEAD, "the repository has no commit at HEAD"));
+    const status = yield* Effect.flatMap(Effect.service(GitService), (g) => g.output(root, ["status", "--porcelain"], { code: GXT_ERROR.VERIFY_GIT_FAILED })).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed status read is the GXT_VERIFY_GIT_FAILED refusal gitOutput threw in 4.x
+      Effect.mapError((e) =>
+        refusal(GXT_ERROR.VERIFY_GIT_FAILED, e._tag === "GitFailed" ? e.message : `gantry: git status --porcelain failed: ${e.message.trim().split("\n")[0] || "exit null"}`, { exitCode: EXIT_CODE.USAGE }),
+      ),
+    );
+    const { contract, inherited } = yield* withRepositoryLaw(root, base, loaded);
+    return { root, loaded: { ...loaded, contract }, base, head, dirty: status.trim() !== "", inherited };
+  });
 }
 
 /** A task contract (not the repository's own verify.yaml) also answers to the base commit's verify.yaml. */
-function withRepositoryLaw(root: string, base: string, loaded: LoadedVerifyContract): { contract: VerifyContract; inherited: VerifyContractResult["inherited"] } {
-  if (loaded.source === "base" && loaded.path === DEFAULT_VERIFY_CONTRACT) return { contract: loaded.contract, inherited: null };
-  const at = gitBlobAt(root, base, DEFAULT_VERIFY_CONTRACT); // only an absent verify.yaml means no repository law (MSN-0389)
-  if (!at.ok) throw prep("GXT_VERIFY_GIT_FAILED", `cannot read ${DEFAULT_VERIFY_CONTRACT} at ${base.slice(0, 12)}: ${at.stderr.split("\n")[0] ?? ""}`);
-  if (at.text === null) {
-    // Dependency authority comes from the base verify.yaml only (ADR-0062 owner decision 2): with no floor to tighten,
-    // a task contract's own section would supply it.
-    if (loaded.contract.dependencies) throw contractError(`dependencies: ${loaded.path} cannot supply a dependencies policy; the base commit has no ${DEFAULT_VERIFY_CONTRACT} to inherit one from`);
-    return { contract: loaded.contract, inherited: null };
-  }
-  let repo: VerifyContract;
-  try {
-    repo = parseVerifyYaml(at.text);
-  } catch (err) {
-    throw contractError(`the repository ${DEFAULT_VERIFY_CONTRACT} at ${base.slice(0, 12)}: ${err instanceof Error ? err.message.replace(/^verify contract: /, "") : String(err)}`);
-  }
-  const sha256 = crypto.createHash("sha256").update(at.text).digest("hex");
-  return { contract: mergeRepositoryLaw(loaded.contract, repo), inherited: { path: DEFAULT_VERIFY_CONTRACT, sha256 } };
+function withRepositoryLaw(root: string, base: string, loaded: LoadedVerifyContract): Effect.Effect<{ contract: VerifyContract; inherited: VerifyContractResult["inherited"] }, Refusal, GitService> {
+  if (loaded.source === "base" && loaded.path === DEFAULT_VERIFY_CONTRACT) return Effect.succeed({ contract: loaded.contract, inherited: null });
+  return Effect.gen(function* () {
+    // Only an absent verify.yaml means no repository law (MSN-0389).
+    const text = yield* Effect.flatMap(Effect.service(GitService), (g) => g.blobAt(root, base, DEFAULT_VERIFY_CONTRACT)).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed read of the base verify.yaml is the GXT_VERIFY_GIT_FAILED refusal 4.x threw
+      Effect.mapError((e) =>
+        prep(GXT_ERROR.VERIFY_GIT_FAILED, `cannot read ${DEFAULT_VERIFY_CONTRACT} at ${base.slice(0, 12)}: ${(e.message.trim() || "git ls-tree failed").split("\n")[0] ?? ""}`),
+      ),
+    );
+    if (text === null) {
+      // Dependency authority comes from the base verify.yaml only (ADR-0062 owner decision 2): with no floor to tighten,
+      // a task contract's own section would supply it.
+      if (loaded.contract.dependencies) {
+        return yield* Effect.fail(contractError(`dependencies: ${loaded.path} cannot supply a dependencies policy; the base commit has no ${DEFAULT_VERIFY_CONTRACT} to inherit one from`));
+      }
+      return { contract: loaded.contract, inherited: null };
+    }
+    const repo = yield* parseVerifyYaml(text).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an invalid base verify.yaml stays GXT_VERIFY_CONTRACT_INVALID, with the path in front as in 4.x
+      Effect.mapError((err) => contractError(`the repository ${DEFAULT_VERIFY_CONTRACT} at ${base.slice(0, 12)}: ${err.message.replace(/^verify contract: /, "")}`)),
+    );
+    const sha256 = crypto.createHash("sha256").update(text).digest("hex");
+    return { contract: yield* mergeRepositoryLaw(loaded.contract, repo), inherited: { path: DEFAULT_VERIFY_CONTRACT, sha256 } };
+  });
 }
 
 function baselinePath(p: Prepared, opts: VerifyContractOptions): string {
@@ -177,18 +226,20 @@ function baselinePath(p: Prepared, opts: VerifyContractOptions): string {
  * commit, a baseline inside the repository is read from the base commit too, never from the change under review.
  * It must have been written for this contract (same sha256), or it is refused.
  */
-function loadBaseline(p: Prepared, opts: VerifyContractOptions): VerifyBaselineFailures | null {
-  const file = baselinePath(p, opts);
-  const rel = path.relative(p.root, file).split(path.sep).join("/");
-  const inside = rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
-  let text: string | null;
-  if (p.loaded.source === "base" && inside) {
-    const r = gitRun(p.root, ["cat-file", "blob", `${p.base}:${rel}`]);
-    text = r.ok ? r.stdout : null;
-  } else {
-    text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
-  }
-  return text === null ? null : parseVerifyBaseline(text, file, p.loaded.sha256);
+function loadBaseline(p: Prepared, opts: VerifyContractOptions): Verify<VerifyBaselineFailures | null> {
+  return Effect.gen(function* () {
+    const file = baselinePath(p, opts);
+    const rel = path.relative(p.root, file).split(path.sep).join("/");
+    const inside = rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+    const text =
+      p.loaded.source === "base" && inside
+        ? yield* gitStdout(p.root, ["cat-file", "blob", `${p.base}:${rel}`])
+        : yield* Effect.flatMap(Effect.service(FsService), (fs) => fs.readText(file)).pipe(
+            // eslint-disable-next-line no-restricted-syntax -- refusal-ok: NotFound is a service failure, not a refusal; no baseline file means no baseline
+            Effect.catchTag("NotFound", () => Effect.succeed(null)),
+          );
+    return text === null ? null : yield* parseVerifyBaseline(text, file, p.loaded.sha256);
+  });
 }
 
 function judgePaths(p: Prepared, changed: string[], problems: string[]): VerifyContractResult["paths"] {
@@ -204,122 +255,135 @@ function judgePaths(p: Prepared, changed: string[], problems: string[]): VerifyC
   return { changed, outside, forbidden };
 }
 
-function judgeSize(p: Prepared, changed: string[], worktree: boolean, problems: string[]): VerifyContractResult["size"] {
+function judgeSize(p: Prepared, changed: string[], worktree: boolean, problems: string[]): Verify<VerifyContractResult["size"]> {
   const c = p.loaded.contract;
   const counted = changed.filter((f) => !c.sizeExclude.some((x) => patternCoversPath(x, f)));
-  const added = countAddedLines(p.root, p.base, counted, worktree);
-  if (c.maxAddedLines !== null && added > c.maxAddedLines) {
-    problems.push(`${String(added)} lines added outside size.exclude, the budget is ${String(c.maxAddedLines)}`);
-  }
-  return { added, max: c.maxAddedLines, files: counted.length };
+  return Effect.map(countAddedLines(p.root, p.base, counted, worktree), (added) => {
+    if (c.maxAddedLines !== null && added > c.maxAddedLines) {
+      problems.push(`${String(added)} lines added outside size.exclude, the budget is ${String(c.maxAddedLines)}`);
+    }
+    return { added, max: c.maxAddedLines, files: counted.length };
+  });
 }
 
-function judgeRules(p: Prepared, changed: string[], worktree: boolean, problems: string[]): VerifyContractResult["rules"] {
-  return p.loaded.contract.rules.map((rule) => {
+function judgeRules(p: Prepared, changed: string[], worktree: boolean, problems: string[]): Verify<VerifyContractResult["rules"]> {
+  return Effect.forEach(p.loaded.contract.rules, (rule) => {
     const files = changed.filter((f) => rule.files.some((x) => patternCoversPath(x, f)));
     const forbid = new RegExp(rule.forbid);
-    const violations = addedLinesOf(p.root, p.base, files, worktree)
-      .filter(({ text }) => forbid.test(text))
-      .map(({ file, line }) => ({ file, line }));
-    if (violations.length > 0) {
-      const why = rule.why ? ` (${rule.why})` : "";
-      problems.push(`rule "${rule.name}"${why}: ${violations.map((v) => `${v.file}:${String(v.line)}`).join(", ")}`);
-    }
-    return { name: rule.name, why: rule.why, violations };
+    return Effect.map(addedLinesOf(p.root, p.base, files, worktree), (lines) => {
+      const violations = lines.filter(({ text }) => forbid.test(text)).map(({ file, line }) => ({ file, line }));
+      if (violations.length > 0) {
+        const why = rule.why ? ` (${rule.why})` : "";
+        problems.push(`rule "${rule.name}"${why}: ${violations.map((v) => `${v.file}:${String(v.line)}`).join(", ")}`);
+      }
+      return { name: rule.name, why: rule.why, violations };
+    });
   });
 }
 
 /** Judge the change since the base against the contract: scope, size, rules, then every check. */
-export function runVerifyContract(opts: VerifyContractOptions = {}): VerifyContractResult {
-  const p = prepare(opts);
-  const mode = opts.mode ?? "full";
-  const worktree = mode === "worktree";
-  const problems: string[] = [];
-  if (!worktree && p.dirty) problems.push(UNCOMMITTED_PROBLEM);
-  const changed = changedFiles(p.root, p.base, worktree);
-  // A contract read from disk (untracked) is the one this run was handed, not part of the change it judges, so it is
-  // not held to its own scope or line budget. A tracked contract comes from the base commit; edits to it stay judged.
-  const own = p.loaded.source === "disk" ? path.relative(p.root, p.loaded.path).split(path.sep).join("/") : null;
-  const judged = own ? changed.filter((f) => f !== own) : changed;
-  const paths = judgePaths(p, judged, problems);
-  const size = judgeSize(p, judged, worktree, problems);
-  const rules = judgeRules(p, changed, worktree, problems);
-  const found = judgeImports(p, changed, worktree, problems);
-  const tests = judgeTests(p, changed, worktree, problems);
-  const baseline = loadBaseline(p, opts);
-  const checks = p.loaded.contract.checks.map((check) => {
-    const run = runVerifyCheck(p.root, check, mode, baseline);
-    opts.onCheck?.(run);
-    if (!run.result.ok) problems.push(`check "${check.name}": ${run.result.reason}`);
-    return run.result;
+export function runVerifyContract(opts: VerifyContractOptions = {}): Effect.Effect<VerifyContractResult, VerifyRefusal, VerifyEnv> {
+  return Effect.gen(function* () {
+    const p = yield* prepare(opts);
+    const mode = opts.mode ?? "full";
+    const worktree = mode === "worktree";
+    const problems: string[] = [];
+    if (!worktree && p.dirty) problems.push(UNCOMMITTED_PROBLEM);
+    const changed = yield* changedFiles(p.root, p.base, worktree);
+    // A contract read from disk (untracked) is the one this run was handed, not part of the change it judges, so it is
+    // not held to its own scope or line budget. A tracked contract comes from the base commit; edits to it stay judged.
+    const own = p.loaded.source === "disk" ? path.relative(p.root, p.loaded.path).split(path.sep).join("/") : null;
+    const judged = own ? changed.filter((f) => f !== own) : changed;
+    const paths = judgePaths(p, judged, problems);
+    const size = yield* judgeSize(p, judged, worktree, problems);
+    const rules = yield* judgeRules(p, changed, worktree, problems);
+    const found = yield* judgeImports(p, changed, worktree, problems);
+    const tests = yield* judgeTests(p, changed, worktree, problems);
+    const baseline = yield* loadBaseline(p, opts);
+    const checks: VerifyCheckResult[] = [];
+    for (const check of p.loaded.contract.checks) {
+      const run = yield* runVerifyCheck(p.root, check, mode, baseline);
+      opts.onCheck?.(run);
+      if (!run.result.ok) problems.push(`check "${check.name}": ${run.result.reason}`);
+      checks.push(run.result);
+    }
+    const recordDir = opts.recordDir ? path.resolve(opts.cwd ?? process.cwd(), opts.recordDir) : undefined;
+    const criticality = yield* judgeCriticality(p.loaded.contract.criticality, { root: p.root, base: p.base, head: p.head, worktree, changed, added: size.added, recordDir });
+    const dependencies = yield* judgeDependencySection(p, changed, worktree, problems, opts.now);
+    const { contract, ...loaded } = p.loaded;
+    const result: VerifyContractResult = {
+      schema: dependencies ? VERIFY_RESULT_SCHEMA_V2 : VERIFY_RESULT_SCHEMA,
+      status: problems.length > 0 ? "fail" : "pass",
+      mode,
+      head: p.head,
+      base: p.base,
+      contract: { ...loaded, format: contract.format, ignored: contract.ignored },
+      written: yield* nowIso,
+      paths,
+      size,
+      rules,
+      inherited: p.inherited,
+      imports: found.imports,
+      layers: found.layers,
+      skipped: found.skipped,
+      tests,
+      checks,
+      criticality,
+      ...(dependencies ? { dependencies } : {}),
+      problems,
+    };
+    if (!opts.sign) return result;
+    // Sign exactly what the result file will hold: the JSON round trip drops keys whose value is undefined.
+    const signature = yield* signReceiptMessageEffect(p.root, canonicalReceiptUtf8(JSON.parse(JSON.stringify(result)) as VerifyContractResult), "canonical_json_utf8");
+    if (!signature) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_SIGN_NO_KEY, "--sign needs a git signing key (git config user.signingkey, gpg.format ssh or gpg)"));
+    return { ...result, signature };
   });
-  const recordDir = opts.recordDir ? path.resolve(opts.cwd ?? process.cwd(), opts.recordDir) : undefined;
-  const criticality = judgeCriticality(p.loaded.contract.criticality, { root: p.root, base: p.base, head: p.head, worktree, changed, added: size.added, recordDir });
-  const dependencies = judgeDependencySection(p, changed, worktree, problems, opts.now);
-  const { contract, ...loaded } = p.loaded;
-  const result: VerifyContractResult = {
-    schema: dependencies ? VERIFY_RESULT_SCHEMA_V2 : VERIFY_RESULT_SCHEMA,
-    status: problems.length > 0 ? "fail" : "pass",
-    mode,
-    head: p.head,
-    base: p.base,
-    contract: { ...loaded, format: contract.format, ignored: contract.ignored },
-    written: new Date().toISOString(),
-    paths,
-    size,
-    rules,
-    inherited: p.inherited,
-    imports: found.imports,
-    layers: found.layers,
-    skipped: found.skipped,
-    tests,
-    checks,
-    criticality,
-    ...(dependencies ? { dependencies } : {}),
-    problems,
-  };
-  if (!opts.sign) return result;
-  // Sign exactly what the result file will hold: the JSON round trip drops keys whose value is undefined.
-  const signature = signReceiptMessage(p.root, canonicalReceiptUtf8(JSON.parse(JSON.stringify(result)) as VerifyContractResult), "canonical_json_utf8");
-  if (!signature) throw prep("GXT_VERIFY_SIGN_NO_KEY", "--sign needs a git signing key (git config user.signingkey, gpg.format ssh or gpg)");
-  return { ...result, signature };
 }
 
 /** The dependency section when the effective contract has a policy; under enforce a hold or fail is a problem. */
-function judgeDependencySection(p: Prepared, changed: string[], worktree: boolean, problems: string[], now?: string): VerifyDependencies | undefined {
+function judgeDependencySection(p: Prepared, changed: string[], worktree: boolean, problems: string[], now?: string): Verify<VerifyDependencies | undefined> {
   const policy = p.loaded.contract.dependencies;
-  if (!policy) return undefined;
-  const at = now ?? new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-  const found = judgeDependencies({ root: p.root, base: p.base, head: p.head, worktree, changed, policy, now: at });
-  if (policy.mode === "enforce" && found.outcome !== "pass") {
-    const codes = [...new Set(found.reasons.filter((r) => r.severity !== "info").map((r) => r.code))];
-    problems.push(`dependencies: ${found.outcome} under mode enforce (${codes.join(", ")})`);
-  }
-  return found;
+  if (!policy) return Effect.succeed(undefined);
+  return Effect.gen(function* () {
+    const at = now ?? (yield* nowUtcSeconds);
+    const found = yield* judgeDependencies({ root: p.root, base: p.base, head: p.head, worktree, changed, policy, now: at });
+    if (policy.mode === "enforce" && found.outcome !== "pass") {
+      const codes = [...new Set(found.reasons.filter((r) => r.severity !== "info").map((r) => r.code))];
+      problems.push(`dependencies: ${found.outcome} under mode enforce (${codes.join(", ")})`);
+    }
+    return found;
+  });
 }
 
-function judgeTests(p: Prepared, changed: string[], worktree: boolean, problems: string[]): VerifyContractResult["tests"] {
+/** The head tree (the working tree with --worktree) and the base tree. */
+function trees(p: Prepared, worktree: boolean): Verify<[SourceTree, SourceTree]> {
+  return Effect.all([worktree ? diskSourceTree(p.root) : gitSourceTree(p.root, p.head), gitSourceTree(p.root, p.base)]);
+}
+
+function judgeTests(p: Prepared, changed: string[], worktree: boolean, problems: string[]): Verify<VerifyContractResult["tests"]> {
   const rule = p.loaded.contract.tests;
-  if (!rule) return null;
-  const head = worktree ? diskSourceTree(p.root) : gitSourceTree(p.root, p.head);
-  const found = evaluateTestIntegrity(rule, changed, head, gitSourceTree(p.root, p.base));
-  problems.push(...found.problems);
-  return { allow_reduction: rule.allowReduction, files: found.files, skipped: found.skipped, worse: found.worse };
+  if (!rule) return Effect.succeed(null);
+  return Effect.gen(function* () {
+    const found = yield* evaluateTestIntegrity(rule, changed, ...(yield* trees(p, worktree)));
+    problems.push(...found.problems);
+    return { allow_reduction: rule.allowReduction, files: found.files, skipped: found.skipped, worse: found.worse };
+  });
 }
 
-function judgeImports(p: Prepared, changed: string[], worktree: boolean, problems: string[]): ImportFindings {
+function judgeImports(p: Prepared, changed: string[], worktree: boolean, problems: string[]): Verify<ImportFindings> {
   const c = p.loaded.contract;
-  if (c.imports.length === 0 && !c.layers.some((l) => l.mayNotImport.length > 0)) return { imports: [], layers: [], skipped: [] };
-  const head = worktree ? diskSourceTree(p.root) : gitSourceTree(p.root, p.head);
-  const found = evaluateImports(c, changed, head, gitSourceTree(p.root, p.base));
-  for (const r of found.imports.filter((x) => x.violations.length > 0)) {
-    const why = r.why ? ` (${r.why})` : "";
-    problems.push(`import rule "${r.name}"${why}: ${r.violations.map((v) => `${v.file}:${String(v.line)} ${v.spec}`).join(", ")}`);
-  }
-  for (const l of found.layers.filter((x) => x.violations.length > 0)) {
-    problems.push(`layer "${l.name}": ${l.violations.map((v) => `${v.file}:${String(v.line)} ${v.spec} -> ${v.target} (${v.layer})`).join(", ")}`);
-  }
-  return found;
+  if (c.imports.length === 0 && !c.layers.some((l) => l.mayNotImport.length > 0)) return Effect.succeed({ imports: [], layers: [], skipped: [] });
+  return Effect.gen(function* () {
+    const found = yield* evaluateImports(c, changed, ...(yield* trees(p, worktree)));
+    for (const r of found.imports.filter((x) => x.violations.length > 0)) {
+      const why = r.why ? ` (${r.why})` : "";
+      problems.push(`import rule "${r.name}"${why}: ${r.violations.map((v) => `${v.file}:${String(v.line)} ${v.spec}`).join(", ")}`);
+    }
+    for (const l of found.layers.filter((x) => x.violations.length > 0)) {
+      problems.push(`layer "${l.name}": ${l.violations.map((v) => `${v.file}:${String(v.line)} ${v.spec} -> ${v.target} (${v.layer})`).join(", ")}`);
+    }
+    return found;
+  });
 }
 
 export interface VerifyBaselineReport {
@@ -333,57 +397,63 @@ export interface VerifyBaselineReport {
 }
 
 /** At the base, on a clean tree: record which exit0 checks already fail, and how, for later runs. */
-export function writeVerifyBaseline(opts: VerifyContractOptions = {}): VerifyBaselineReport {
-  const p = prepare(opts);
-  if (p.head !== p.base) throw prep("GXT_VERIFY_BASELINE_NOT_AT_BASE", `--baseline runs at the base ${p.base.slice(0, 12)}; HEAD is ${p.head.slice(0, 12)}`);
-  if (p.dirty) throw prep("GXT_VERIFY_BASELINE_DIRTY", "--baseline needs a clean tree");
-  const checks: VerifyBaselineReport["checks"] = {};
-  for (const check of p.loaded.contract.checks.filter((c) => c.expect === "exit0")) {
-    const run = runVerifyCheck(p.root, check, "full", null);
-    opts.onCheck?.(run);
-    checks[check.name] = { exit: run.result.exit, failures: run.result.failures ?? [] };
-  }
-  const file = baselinePath(p, opts);
-  const doc = { schema: VERIFY_BASELINE_SCHEMA, base: p.base, contract_sha256: p.loaded.sha256, written: new Date().toISOString(), checks };
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
-  return { ...doc, file };
+export function writeVerifyBaseline(opts: VerifyContractOptions = {}): Effect.Effect<VerifyBaselineReport, VerifyRefusal, VerifyEnv> {
+  return Effect.gen(function* () {
+    const p = yield* prepare(opts);
+    if (p.head !== p.base) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASELINE_NOT_AT_BASE, `--baseline runs at the base ${p.base.slice(0, 12)}; HEAD is ${p.head.slice(0, 12)}`));
+    if (p.dirty) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASELINE_DIRTY, "--baseline needs a clean tree"));
+    const checks: VerifyBaselineReport["checks"] = {};
+    for (const check of p.loaded.contract.checks.filter((c) => c.expect === "exit0")) {
+      const run = yield* runVerifyCheck(p.root, check, "full", null);
+      opts.onCheck?.(run);
+      checks[check.name] = { exit: run.result.exit, failures: run.result.failures ?? [] };
+    }
+    const file = baselinePath(p, opts);
+    const doc = { schema: VERIFY_BASELINE_SCHEMA, base: p.base, contract_sha256: p.loaded.sha256, written: yield* nowIso, checks };
+    const fs = yield* FsService;
+    yield* fs.makeDirectory(path.dirname(file));
+    yield* fs.writeAtomic(file, `${JSON.stringify(doc, null, 2)}\n`);
+    return { ...doc, file };
+  });
 }
 
 /** Whether a stored result passed in full mode for this HEAD and this contract, on a clean tree. */
 export function checkVerifyResult(
   resultFile: string,
   opts: VerifyContractOptions & { allowedSigners?: string } = {},
-): { ok: boolean; problems: string[]; signer: string | null; result: Partial<VerifyContractResult> } {
-  const p = prepare(opts);
-  let result: Partial<VerifyContractResult>;
-  try {
-    result = JSON.parse(fs.readFileSync(path.resolve(opts.cwd ?? process.cwd(), resultFile), "utf8")) as Partial<VerifyContractResult>;
-  } catch (err) {
-    throw prep("GXT_VERIFY_RESULT_UNREADABLE", `cannot read result ${resultFile}: ${err instanceof Error ? err.message : String(err)}`);
-  }
-  const problems = [
-    result.schema !== VERIFY_RESULT_SCHEMA && result.schema !== VERIFY_RESULT_SCHEMA_V2 && `not a ${VERIFY_RESULT_SCHEMA} or ${VERIFY_RESULT_SCHEMA_V2} result`,
-    result.status !== "pass" && `the result says ${String(result.status)}`,
-    result.mode !== "full" && `the result is a ${String(result.mode)} run, not a full run`,
-    result.head !== p.head && `the result is for ${String(result.head).slice(0, 12)}, HEAD is ${p.head.slice(0, 12)}`,
-    result.base !== p.base && `the result was measured from ${String(result.base).slice(0, 12)}, the base is ${p.base.slice(0, 12)}`,
-    result.contract?.sha256 !== p.loaded.sha256 && "the contract changed after the result was written",
-    p.dirty && "the tree has uncommitted changes",
-    ...dependencyResultProblems(result, p),
-  ].filter((x): x is string => typeof x === "string");
-  let signer: string | null = null;
-  if (opts.allowedSigners) {
-    const signers = path.resolve(opts.cwd ?? process.cwd(), opts.allowedSigners);
-    if (!result.signature) problems.push("the result is not signed");
-    else if (result.signature.kind === "sigstore") problems.push("the result is signed keyless (Sigstore): check it with --certificate-identity");
-    else {
-      const v = verifySignatureWithAllowedSigners(canonicalReceiptUtf8(result), result.signature, signers);
-      if (v.status === "good") signer = v.principal;
-      else problems.push(`the signature does not verify against ${opts.allowedSigners} (${v.status})`);
+): Effect.Effect<{ ok: boolean; problems: string[]; signer: string | null; result: Partial<VerifyContractResult> }, VerifyRefusal, VerifyEnv> {
+  return Effect.gen(function* () {
+    const p = yield* prepare(opts);
+    const unreadable = (err: unknown) => prep(GXT_ERROR.VERIFY_RESULT_UNREADABLE, `cannot read result ${resultFile}: ${err instanceof Error ? err.message : String(err)}`);
+    const text = yield* Effect.flatMap(Effect.service(FsService), (fs) => fs.readText(path.resolve(opts.cwd ?? process.cwd(), resultFile))).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable result file is the GXT_VERIFY_RESULT_UNREADABLE refusal 4.x threw
+      Effect.mapError(unreadable),
+    );
+    const result = yield* Effect.try({ try: () => JSON.parse(text) as Partial<VerifyContractResult>, catch: unreadable });
+    const problems = [
+      result.schema !== VERIFY_RESULT_SCHEMA && result.schema !== VERIFY_RESULT_SCHEMA_V2 && `not a ${VERIFY_RESULT_SCHEMA} or ${VERIFY_RESULT_SCHEMA_V2} result`,
+      result.status !== "pass" && `the result says ${String(result.status)}`,
+      result.mode !== "full" && `the result is a ${String(result.mode)} run, not a full run`,
+      result.head !== p.head && `the result is for ${String(result.head).slice(0, 12)}, HEAD is ${p.head.slice(0, 12)}`,
+      result.base !== p.base && `the result was measured from ${String(result.base).slice(0, 12)}, the base is ${p.base.slice(0, 12)}`,
+      result.contract?.sha256 !== p.loaded.sha256 && "the contract changed after the result was written",
+      p.dirty && "the tree has uncommitted changes",
+      ...dependencyResultProblems(result, p),
+    ].filter((x): x is string => typeof x === "string");
+    let signer: string | null = null;
+    if (opts.allowedSigners) {
+      const signers = path.resolve(opts.cwd ?? process.cwd(), opts.allowedSigners);
+      if (!result.signature) problems.push("the result is not signed");
+      else if (result.signature.kind === "sigstore") problems.push("the result is signed keyless (Sigstore): check it with --certificate-identity");
+      else {
+        const signature = result.signature;
+        const v = yield* verifySignatureWithAllowedSignersEffect(canonicalReceiptUtf8(result), signature, signers);
+        if (v.status === "good") signer = v.principal;
+        else problems.push(`the signature does not verify against ${opts.allowedSigners} (${v.status})`);
+      }
     }
-  }
-  return { ok: problems.length === 0, problems, signer, result };
+    return { ok: problems.length === 0, problems, signer, result };
+  });
 }
 
 /**

@@ -2,12 +2,8 @@
 schema: opengantry.registry.v1
 kind: dependencies
 law: "ADR-0052 B3: adding an entry is a Planner edit in a substrate mission; the step-3 evaluator fails a build that uses a name not listed here."
-note: Runtime and dev dependencies of @jeger-ai/opengantry (the slim cage package depends on commander only). native marks modules with compiled bindings; ADR-0052 A10 moves the contract drift index and its native modules out of core.
+note: Runtime and dev dependencies of @jeger-ai/opengantry (the slim cage package has none). native marks modules with compiled bindings; ADR-0052 A10 moves the contract drift index and its native modules out of core.
 entries:
-  - name: "@clack/prompts"
-    scope: runtime
-    range: ^1.8.1
-    since: commit 12461b8
   - name: "@effect/platform-node-shared"
     scope: runtime
     range: 4.1.5
@@ -16,10 +12,6 @@ entries:
     scope: runtime
     range: ^1.32.1
     since: MSN-9000
-  - name: commander
-    scope: runtime
-    range: ^15.0.0
-    since: MSN-0010
   - name: effect
     scope: runtime
     range: 4.2.1
@@ -32,10 +24,6 @@ entries:
     scope: runtime
     range: ^2.6.1
     since: MSN-0010
-  - name: zod
-    scope: runtime
-    range: ^4.6.7
-    since: MSN-9000
   - name: "@eslint/js"
     scope: dev
     range: ^10.0.1

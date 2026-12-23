@@ -1,17 +1,19 @@
+import { runTest } from "#core/testing/run-test.js";
 import test from "node:test";
+import { PlatformLive } from "#git/platform.js";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { resolveRuntimeEnv } from "#missions/runtime-env.js";
 import { runRuntimeExec } from "#missions/runtime-exec.js";
 import { hashProcessChunk } from "#missions/runtime-exec-process.js";
 import { agentErrorAbsolutePath } from "#missions/error-payloads.js";
 import { copyMissionSchema, writeManifest, writeRuntimeExecRepo } from "./test-fixtures.js";
-import { loadManifest } from "#missions/manifest.js";
-test("runtime env: resolves manifest TMVC/forbidden zones for YAML mission", () => {
+import { loadManifestEffect } from "#missions/manifest.js";
+test("runtime env: resolves manifest TMVC/forbidden zones for YAML mission", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-runtime-env-fix"));
   copyMissionSchema(path.join(ogRoot, ".gitagent", "planner"), path.join(dest, ".gitagent", "planner"));
@@ -30,8 +32,8 @@ gate_success_substring: OK
 trace_rows: []
 `;
   fs.writeFileSync(path.join(dest, ".gitagent", "missions", "x.yaml"), missionYaml, "utf8");
-  const manifest = loadManifest(dest);
-  const r = resolveRuntimeEnv({ root: dest, manifest }, ".gitagent/missions/x.yaml");
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const r = await runTest(resolveRuntimeEnv({ root: dest, manifest }, ".gitagent/missions/x.yaml"), PlatformLive);
   assert.equal(r.skill_key, "logic");
   assert.equal(r.msn_id, "MSN-0701");
   assert.match(r.executor_log, /EXECUTOR_LOG\.md$/);
@@ -40,7 +42,7 @@ trace_rows: []
 });
 
 
-test("runtime env: rejects unknown manifest skill_key", () => {
+test("runtime env: rejects unknown manifest skill_key", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-runtime-unknown-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -61,9 +63,9 @@ gate_success_substring: "OK"
 trace_rows: []
 `;
   fs.writeFileSync(path.join(dest, ".gitagent", "missions", "m.yaml"), missionYaml, "utf8");
-  const manifest = loadManifest(dest);
-  assert.throws(
-    () => resolveRuntimeEnv({ root: dest, manifest }, ".gitagent/missions/m.yaml"),
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  await assert.rejects(
+    async () => runTest(resolveRuntimeEnv({ root: dest, manifest }, ".gitagent/missions/m.yaml"), PlatformLive),
     /manifest has no skill/,
   );
 });
@@ -73,15 +75,15 @@ test("runtime exec: captures stream telemetry and succeeds", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-runtime-exec-ok-"));
   writeRuntimeExecRepo(dest, ogRoot, []);
-  const manifest = loadManifest(dest);
-  const result = await runRuntimeExec(
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const result = await runTest(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
       workerCommand: ["node", "-e", "process.stdout.write('OUT'); process.stderr.write('ERR');"],
       streamOutput: false,
     },
-  );
+  ), PlatformLive);
   assert.equal(result.status, "success");
   assert.equal(result.exitCode, 0);
   assert.equal(fs.existsSync(path.join(dest, "EXECUTOR_LOG.md")), true);
@@ -104,15 +106,15 @@ test("runtime exec: full telemetry mode includes chunk_b64", async () => {
     JSON.stringify({ flight_telemetry: { body_mode: "full" } }, null, 2),
     "utf8",
   );
-  const manifest = loadManifest(dest);
-  const result = await runRuntimeExec(
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const result = await runTest(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
       workerCommand: ["node", "-e", "process.stdout.write('OUT');"],
       streamOutput: false,
     },
-  );
+  ), PlatformLive);
   assert.equal(result.status, "success");
   const body = fs.readFileSync(path.join(dest, "EXECUTOR_LOG.md"), "utf8");
   assert.match(body, /"chunk_b64"/);
@@ -123,8 +125,8 @@ test("runtime exec: timeout kills long worker", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-runtime-timeout-"));
   writeRuntimeExecRepo(dest, ogRoot, []);
-  const manifest = loadManifest(dest);
-  const result = await runRuntimeExec(
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const result = await runTest(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
@@ -132,7 +134,7 @@ test("runtime exec: timeout kills long worker", async () => {
       streamOutput: false,
       timeoutMs: 80,
     },
-  );
+  ), PlatformLive);
   assert.equal(result.status, "timeout");
   assert.equal(result.exitCode, 124);
 });
@@ -168,16 +170,16 @@ test("runtime exec: forbidden-zone write returns violation code", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-runtime-exec-fz-"));
   fs.mkdirSync(path.join(dest, "forbidden"), { recursive: true });
   writeRuntimeExecRepo(dest, ogRoot, ["forbidden/"]);
-  const manifest = loadManifest(dest);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   const js = "require('node:fs').writeFileSync('forbidden/pwn.txt','x')";
-  const result = await runRuntimeExec(
+  const result = await runTest(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
       workerCommand: ["node", "-e", js],
       streamOutput: false,
     },
-  );
+  ), PlatformLive);
   assert.equal(result.status, "forbidden_zone_violation");
   assert.equal(result.exitCode, 3);
   assert.ok(result.violations.some((v) => v.path === "forbidden/pwn.txt"));
@@ -198,16 +200,16 @@ test("runtime exec: writes isolated agent error file on forbidden zone", async (
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-runtime-agent-err-"));
   fs.mkdirSync(path.join(dest, "forbidden"), { recursive: true });
   writeRuntimeExecRepo(dest, ogRoot, ["forbidden/"]);
-  const manifest = loadManifest(dest);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   const js = "require('node:fs').writeFileSync('forbidden/pwn.txt','x')";
-  await runRuntimeExec(
+  await runTest(runRuntimeExec(
     { root: dest, manifest },
     {
       mission: ".gitagent/missions/runtime.yaml",
       workerCommand: ["node", "-e", js],
       streamOutput: false,
     },
-  );
+  ), PlatformLive);
   const errPath = agentErrorAbsolutePath(dest);
   assert.equal(fs.existsSync(errPath), true);
   const payload = JSON.parse(fs.readFileSync(errPath, "utf8")) as { summary: string };

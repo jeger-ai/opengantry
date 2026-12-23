@@ -328,7 +328,7 @@ test("resolveSandboxRuntime: only @anthropic-ai/sandbox-runtime is accepted; its
     try {
       fn();
     } catch (e) {
-      return (e as { code?: string }).code;
+      return (e as { gxtCode?: string }).gxtCode;
     }
     return undefined;
   };

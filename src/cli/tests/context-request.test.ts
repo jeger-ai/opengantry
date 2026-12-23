@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { isPathUnderRoot } from "#core/law.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -18,8 +20,9 @@ import {
 } from "#missions/staged-tmvc-guard.js";
 import { runContextRequest } from "../commands/context-request.js";
 import { runTmvcGuard } from "../commands/tmvc-guard.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { copyMissionSchema, writeManifest } from "./test-fixtures.js";
+import { runCommand } from "./test-shared.js";
 
 function initGitRepo(dest: string): void {
   execSync("git init", { cwd: dest, stdio: "pipe" });
@@ -80,7 +83,7 @@ test("tmvc-path: isPathUnderRoot", () => {
   assert.equal(isPathUnderRoot("src/core/x.ts", "src/cli/"), false);
 });
 
-test("context-request: format and append scaffold", () => {
+test("context-request: format and append scaffold", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ctx-req-"));
   const logPath = path.join(dest, "EXECUTOR_LOG.md");
   const line = formatContextRequestLine({
@@ -92,15 +95,15 @@ test("context-request: format and append scaffold", () => {
   });
   assert.match(line, /Context Request PENDING/);
   assert.match(line, /`docs\/FOO\.md`/);
-  appendContextRequest({
+  await runTest(appendContextRequest({
     executorLogPath: logPath,
     entry: { status: "PENDING", paths: ["docs/FOO.md"], reason: "doc sync" },
-  });
+  }), PlatformLive);
   const body = fs.readFileSync(logPath, "utf8");
   assert.match(body, /Context Request PENDING/);
 });
 
-test("staged-tmvc-guard: governance files never violate", () => {
+test("staged-tmvc-guard: governance files never violate", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-guard-gov-"));
   initGitRepo(dest);
@@ -109,15 +112,15 @@ test("staged-tmvc-guard: governance files never violate", () => {
   fs.writeFileSync(path.join(dest, "README.md"), "# readme\n", "utf8");
   execSync("git add EXECUTOR_LOG.md README.md", { cwd: dest, stdio: "pipe" });
 
-  const manifest = loadManifest(dest);
-  const result = evaluateStagedTmvcGuard({
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const result = await runTest(evaluateStagedTmvcGuard({
     repoRoot: dest,
     manifest,
     skillKey: "gantry",
-  });
+  }), PlatformLive);
   assert.equal(result.violations.length, 1);
   assert.equal(result.violations[0]!.path, "README.md");
-  assert.equal(gitStagedNameOnly(dest).length, 2);
+  assert.equal((await runTest(gitStagedNameOnly(dest), PlatformLive)).length, 2);
 });
 
 test("staged-tmvc-guard: advisory formatting", () => {
@@ -134,7 +137,7 @@ test("staged-tmvc-guard: advisory formatting", () => {
   assert.match(lines.join("\n"), /Unstage or revert those paths/);
 });
 
-test("runTmvcGuard: advisory exits 0 with stderr warnings", () => {
+test("runTmvcGuard: advisory exits 0 with stderr warnings", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-guard-cli-"));
   initGitRepo(dest);
@@ -151,7 +154,7 @@ test("runTmvcGuard: advisory exits 0 with stderr warnings", () => {
   process.chdir(dest);
   process.exitCode = undefined;
   try {
-    runTmvcGuard({ mission: ".gitagent/missions/wave3.yaml" });
+    await runCommand(runTmvcGuard({ mission: ".gitagent/missions/wave3.yaml" }));
     assert.equal(process.exitCode, undefined);
     const errText = chunks.join("\n");
     assert.match(errText, /tmvc guard/);
@@ -162,7 +165,7 @@ test("runTmvcGuard: advisory exits 0 with stderr warnings", () => {
   }
 });
 
-test("runTmvcGuard: strict mode blocks", () => {
+test("runTmvcGuard: strict mode blocks", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-guard-strict-"));
   initGitRepo(dest);
@@ -174,7 +177,7 @@ test("runTmvcGuard: strict mode blocks", () => {
   process.chdir(dest);
   process.exitCode = undefined;
   try {
-    runTmvcGuard({ mission: ".gitagent/missions/wave3.yaml", strict: true });
+    await runCommand(runTmvcGuard({ mission: ".gitagent/missions/wave3.yaml", strict: true }));
     assert.equal(process.exitCode, 1);
   } finally {
     process.chdir(prevCwd);
@@ -182,7 +185,7 @@ test("runTmvcGuard: strict mode blocks", () => {
   }
 });
 
-test("runContextRequest: requires reason and mission", () => {
+test("runContextRequest: requires reason and mission", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ctx-cli-"));
   initGitRepo(dest);
@@ -192,11 +195,11 @@ test("runContextRequest: requires reason and mission", () => {
   process.chdir(dest);
   process.exitCode = undefined;
   try {
-    runContextRequest({ paths: ["README.md"], reason: "" });
+    await runCommand(runContextRequest({ paths: ["README.md"], reason: "" }));
     assert.equal(process.exitCode, 2);
     process.exitCode = undefined;
     fs.unlinkSync(path.join(dest, ".gitagent", "missions", ".active-mission"));
-    runContextRequest({ paths: ["README.md"], reason: "need docs" });
+    await runCommand(runContextRequest({ paths: ["README.md"], reason: "need docs" }));
     assert.equal(process.exitCode, 2);
   } finally {
     process.chdir(prevCwd);
@@ -204,7 +207,7 @@ test("runContextRequest: requires reason and mission", () => {
   }
 });
 
-test("runContextRequest: --stage-worker-log stages only when opted in", () => {
+test("runContextRequest: --stage-worker-log stages only when opted in", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ctx-stage-"));
   initGitRepo(dest);
@@ -214,11 +217,11 @@ test("runContextRequest: --stage-worker-log stages only when opted in", () => {
   process.chdir(dest);
   process.exitCode = undefined;
   try {
-    runContextRequest({
+    await runCommand(runContextRequest({
       paths: ["README.md"],
       reason: "doc update",
       mission: ".gitagent/missions/wave3.yaml",
-    });
+    }));
     assert.equal(process.exitCode, undefined);
     const stagedDefault = execSync("git diff --cached --name-only", {
       cwd: dest,
@@ -226,12 +229,12 @@ test("runContextRequest: --stage-worker-log stages only when opted in", () => {
     }).trim();
     assert.equal(stagedDefault, "");
 
-    runContextRequest({
+    await runCommand(runContextRequest({
       paths: ["docs/X.md"],
       reason: "more docs",
       mission: ".gitagent/missions/wave3.yaml",
       stageExecutorLog: true,
-    });
+    }));
     const stagedOptIn = execSync("git diff --cached --name-only", {
       cwd: dest,
       encoding: "utf8",
@@ -243,11 +246,11 @@ test("runContextRequest: --stage-worker-log stages only when opted in", () => {
   }
 });
 
-test("stageExecutorLogIfRequested: no stage by default", () => {
+test("stageExecutorLogIfRequested: no stage by default", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ctx-nostage-"));
   initGitRepo(dest);
   const logPath = path.join(dest, "EXECUTOR_LOG.md");
   fs.writeFileSync(logPath, "# log\n", "utf8");
-  const r = stageExecutorLogIfRequested(dest, logPath, false);
+  const r = await runTest(stageExecutorLogIfRequested(dest, logPath, false), PlatformLive);
   assert.equal(r.staged, false);
 });

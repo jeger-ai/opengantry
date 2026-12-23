@@ -51,17 +51,17 @@ MSN-enforced paths for commits and PR guards come from **fixed substrate paths**
 | UI (if present) | `ui` | `src/components/`, `src/styles/` |
 | `.gitagent/`, hooks, workflows | Planner + mission | Tier-3 — legislate first |
 
-### CLI registrar conventions (`program-core.ts`, `program-workflow.ts`)
+### CLI command conventions (`src/cli/effect-cli/`)
 
-Commander `.action()` handlers MUST extract options from the **typed callback parameter** — never `this.opts()` (arrow handlers have no Command `this`).
+Commands are `effect/cli` commands under `gantryCommand` in `root.ts`; `run.ts` runs every bin.
 
 | Pattern | When | Example |
 |---------|------|---------|
-| **Pass-through** | CLI flag names match the command `*Options` interface | `init`: `(options: InitOptions) => runInit(options)` |
-| **Typed adapter** | Commander names differ or values need coercion | `start` (`--no-write` → `writeMission`), `verify` (`--reason` → `breakGlassReason`, `--scan-depth` string → number) |
-| **Positional + options** | Variadic intent args | `(intentParts, options, _cmd)` — options is the second arg; join positionals before calling `run*` |
+| **Pass-through** | Flag names match the command's `*Options` interface | `doctor`: `(o) => run(o.json, async () => …runDoctor(o))` |
+| **Typed adapter** | Names differ or values need coercion | `verify`: `verifyOptionsFromCli` in `src/cli/flows/cli-options.ts` (`--reason` → `breakGlassReason`, `--scan-depth` string → number) |
+| **Value forms** | Callers write `--flag a b` or an optional value | `effect-cli/argv.ts` rewrites them per command before parsing |
 
-Numeric or transformed flags MUST coerce in `.option()` parsers or the command adapter — never blind pass-through. See `verifyOptionsFromCli` in `program-workflow.ts`.
+A command in `src/cli/commands/` returns a `CommandEffect`. `run()` (`command.ts`) loads its module and the platform only when it runs, sets the reporter, reports a failure once, and interrupts the command on a signal. A command that ends on its own signal handlers runs `ownSignals` first. Every command name is in `.gitagent/registry/commands.yaml`.
 
 ## Mission graph (required for substantive work)
 
@@ -267,11 +267,15 @@ npm deprecate @jeger-ai/opengantry-verify@0.0.0-bootstrap.0 "placeholder for the
 
 On npmjs.com the trusted publisher form allows only `npm stage publish` unless **Allow npm publish** is checked; `npm-publish.yml` runs `npm publish`, so check it (dist-tags are not needed: the publish moves `latest`).
 - **Once releases publish from CI:** set both packages to disallow tokens on npmjs.com and delete any `NPM_TOKEN` repository secret.
-- **Partial release:** if one package published and the other failed, do not re-run the tag run (it uses the workflow file at the tagged commit) and never move the tag. Fix the cause, then start a run from `main` with the tag. It refuses unless the tag matches `package.json` and everything that gets published on `main` is identical to the tag; the package already on npm is skipped. Provenance for that run names the `main` commit it used.
+- **Before the tag:** run `npm run validate -- origin/<branch>` on the merge commit, with the branch that carries it (`main`, or `release/*` for a prerelease). The publish job runs the same command first, and it checks more than the pull request does.
+- **Partial release:** if one package published and the other failed, do not re-run the tag run (it uses the workflow file at the tagged commit) and never move the tag. Fix the cause, then start a run with the tag from the branch that carries it: `main`, or the `release/*` branch of a prerelease. It refuses unless the tag matches `package.json` and everything that gets published on that branch is identical to the tag; the package already on npm is skipped. Provenance for that run names the branch commit it used.
 
 ```bash
-gh workflow run npm-publish.yml -f tag=v<version>
+gh workflow run npm-publish.yml -f tag=v<version>                      # a release from main
+gh workflow run npm-publish.yml --ref release/5.0 -f tag=v<version>   # a prerelease from release/5.0
 ```
+
+- **Prereleases (MSN-0444, MSN-0445):** a version with a `-` part (`5.0.0-next.1`) publishes under the npm dist-tag `next`, never `latest`. Its tag sits on a `release/*` branch, so the workflow validates against the remote branch that contains the tagged commit (`origin/main` first, then `origin/release/*`), not always `origin/main`.
 
 - **Emergency local publish** (no provenance): from a clean checkout of the tag, after `npm run build`, run `npm publish --access public` for the root package or add `--workspace @jeger-ai/opengantry-cage` (or `@jeger-ai/opengantry-verify`). `publishConfig` no longer forces provenance, so this works outside CI; npm asks for two-factor approval in the browser or for `--otp <code>`.
 
@@ -314,7 +318,7 @@ Local `npm run validate` is the full superset (includes `gantry ci verify-missio
 
 `gantry init` ships the workflow when CI is enabled; it calls `gantry ci msn-range` and `gantry ci verify-missions` (ADR-0052 step 5b). Existing installs: run `gantry upgrade apply` or re-init managed CI assets.
 
-The shipped workflows are not copies of this repository's CI. [`templates/.github/workflows/gxt-validate.yml`](../templates/.github/workflows/gxt-validate.yml) is what adopters get: it installs `@jeger-ai/opengantry@^4` from npm and keeps the jobs `pr_governance`, `manifest` (`gantry doctor`, `gantry perimeter --ci`), `msn_commits` and `mission_verify`. [`.github/workflows/gxt-validate.yml`](../.github/workflows/gxt-validate.yml) builds the CLI from source and adds the unit tests, `code_quality`, `npm_pack` and the iii example steps. The same split holds for `gxt-attest-ingest.yml`. `npm run gen:dogfood` mirrors only `templates/scripts/` and the planner schemas, and `scripts/assert-dogfood-sync.sh` checks those; a change to the CI logic goes into both workflow files by hand. `src/cli/tests/ci-template-adopter.test.ts` fails a template that references this repository's build, scripts or examples, or calls a command missing from `.gitagent/registry/commands.yaml`.
+The shipped workflows are not copies of this repository's CI. [`templates/.github/workflows/gxt-validate.yml`](../templates/.github/workflows/gxt-validate.yml) is what adopters get: it installs `@jeger-ai/opengantry@^5` from npm and keeps the jobs `pr_governance`, `manifest` (`gantry doctor`, `gantry perimeter --ci`), `msn_commits` and `mission_verify`. [`.github/workflows/gxt-validate.yml`](../.github/workflows/gxt-validate.yml) builds the CLI from source and adds the unit tests, `code_quality`, `npm_pack` and the iii example steps. The same split holds for `gxt-attest-ingest.yml`. `npm run gen:dogfood` mirrors only `templates/scripts/` and the planner schemas, and `scripts/assert-dogfood-sync.sh` checks those; a change to the CI logic goes into both workflow files by hand. `src/cli/tests/ci-template-adopter.test.ts` fails a template that references this repository's build, scripts or examples, or calls a command missing from `.gitagent/registry/commands.yaml`.
 
 ## Troubleshooting verify / hooks
 

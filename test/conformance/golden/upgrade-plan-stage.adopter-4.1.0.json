@@ -1,0 +1,12 @@
+{
+  "id": "upgrade-plan-stage.adopter-4.1.0",
+  "fixture": "adopter-4.1.0",
+  "args": [
+    "upgrade",
+    "plan",
+    "--stage"
+  ],
+  "exit": 0,
+  "stdout": "gantry upgrade: staged 11 file(s) under .gitagent/.upgrade-tmp/\n  - .cursor/hooks/gxt-before-shell.sh\n  - .cursor/hooks/gxt-session-start.sh\n  - .gitagent/planner/MISSION.schema.yaml\n  - .gitagent/planner/ORG-POLICY.schema.yaml\n  - .githooks/post-checkout\n  - .githooks/pre-commit\n  - .githooks/pre-push\n  - .github/workflows/gxt-validate.yml\n  - scripts/gxt-runtime-env.sh\n  - scripts/gxt-shell-agent.sh\n  - scripts/mcp-launcher.sh\nWrote upgrade mission: .gitagent/missions/MSN-9000.upgrade-<SEMVER>.yaml\nReview staged diff, then:\ngit add .gitagent/missions/MSN-9000.upgrade-<SEMVER>.yaml\ngit commit -m \"[MSN-9000] approve substrate upgrade to <SEMVER>\"\nAfter Planner commit: npx -y @jeger-ai/opengantry@<NPM_SPEC> upgrade apply --mission .gitagent/missions/MSN-9000.upgrade-<SEMVER>.yaml\n",
+  "stderr_codes": []
+}

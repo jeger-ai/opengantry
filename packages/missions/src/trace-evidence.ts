@@ -1,7 +1,9 @@
 import path from "node:path";
 import { EXECUTOR_LOG_FILENAME } from "#core/constants.js";
 import { toPosixRel } from "#core/posix-path.js";
-import { gitDiffNameOnlySinceCommit, gitRun, type GitDiffSinceCommitResult } from "#git/git.js";
+import { Effect } from "effect";
+import type { GitService } from "#git/services.js";
+import { gitRun } from "./git-io.js";
 import { tmvcRootsForSkill } from "./tmvc-path.js";
 import type { Manifest } from "#core/manifest.js";
 import type { TraceRow } from "#core/mission-types.js";
@@ -62,10 +64,19 @@ export function parseBlamePorcelainByLine(blameOutput: string): Map<number, stri
   return byLine;
 }
 
-export function readBlamePorcelainByLine(repoRoot: string, executorLogRelPath: string): Map<number, string> {
-  const r = gitRun(repoRoot, ["blame", "--porcelain", "--", executorLogRelPath]);
-  if (!r.ok) return new Map();
-  return parseBlamePorcelainByLine(r.stdout);
+export function readBlamePorcelainByLine(repoRoot: string, executorLogRelPath: string): Effect.Effect<Map<number, string>, never, GitService> {
+  return Effect.map(gitRun(repoRoot, ["blame", "--porcelain", "--", executorLogRelPath]), (r) => (r.ok ? parseBlamePorcelainByLine(r.stdout) : new Map()));
+}
+
+type DiffSince = { ok: true; paths: string[] } | { ok: false; stderr: string };
+
+/** The TMVC paths changed since `commit` (as gitDiffNameOnlySinceCommit). */
+function diffNameOnlySinceCommit(repoRoot: string, commit: string, tmvcRoots: readonly string[]): Effect.Effect<DiffSince, never, GitService> {
+  const roots = tmvcRoots.map((r) => r.trim()).filter((r) => r.length > 0);
+  if (roots.length === 0) return Effect.succeed({ ok: true, paths: [] });
+  return Effect.map(gitRun(repoRoot, ["diff", "--name-only", commit, "--", ...roots]), (r): DiffSince =>
+    r.ok ? { ok: true, paths: r.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) } : { ok: false, stderr: r.stderr.trim() || "git diff failed" },
+  );
 }
 
 function formatStaleReason(
@@ -91,7 +102,8 @@ export function verifyTraceEvidenceFreshness(
   executorLogPath: string,
   resolvedLines: ResolvedQuoteLine[],
   options: TraceEvidenceOptions = {},
-): { failures: TraceEvidenceFailure[]; skippedUncommitted: number } {
+): Effect.Effect<{ failures: TraceEvidenceFailure[]; skippedUncommitted: number }, never, GitService> {
+  return Effect.gen(function* () {
   if (options.skipStaleEvidence === true) {
     return { failures: [], skippedUncommitted: 0 };
   }
@@ -102,8 +114,8 @@ export function verifyTraceEvidenceFreshness(
   }
 
   const executorLogRel = executorLogRelPath(executorLogPath, repoRoot);
-  const blameByLine = readBlamePorcelainByLine(repoRoot, executorLogRel);
-  const diffCache = new Map<string, GitDiffSinceCommitResult>();
+  const blameByLine = yield* readBlamePorcelainByLine(repoRoot, executorLogRel);
+  const diffCache = new Map<string, DiffSince>();
   const failures: TraceEvidenceFailure[] = [];
   let skippedUncommitted = 0;
 
@@ -127,7 +139,7 @@ export function verifyTraceEvidenceFreshness(
 
     let diffResult = diffCache.get(attestationCommit);
     if (diffResult === undefined) {
-      diffResult = gitDiffNameOnlySinceCommit(repoRoot, attestationCommit, tmvcRoots);
+      diffResult = yield* diffNameOnlySinceCommit(repoRoot, attestationCommit, tmvcRoots);
       diffCache.set(attestationCommit, diffResult);
     }
 
@@ -154,4 +166,5 @@ export function verifyTraceEvidenceFreshness(
   }
 
   return { failures, skippedUncommitted };
+  });
 }

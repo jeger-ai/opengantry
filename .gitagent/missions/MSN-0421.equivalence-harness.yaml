@@ -1,0 +1,166 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated intent: Add the schema equivalence harnesses (issue 400 slice S2.4, on release/5.0): scripts/freeze-zod-verdicts.mjs freezes today's zod verdicts and issue paths, and today's JSON Schema verdicts, into packages/core/tests/fixtures/zod-verdicts over the schema corpus of packages/core/tests/schema-corpus.ts (the admission conformance files and missions of spec F11, a seed per schema F11 has no document for, and mutants of a covering set); schema-equivalence.test.ts and json-schema-equivalence.test.ts (ajv/dist/2020) hold the decoders and the generated JSON Schema files to them, so S2.5 ports each schema to Effect Schema against zod's verdicts; run records stay out, as no schema parses them
+msn_id: MSN-0421
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  dist/packages/core/tests/schema-equivalence.test.js
+  dist/packages/core/tests/json-schema-equivalence.test.js
+  dist/packages/core/tests/schemas.test.js
+  dist/packages/core/tests/admission-schema.test.js
+  dist/packages/core/tests/dependency-install.test.js && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 1362fca0b3bc
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: schema. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "Skill substrate (Tier-3): packages/core is substrate; the
+      slice adds tests, fixtures and a script, no production code. The roots are
+      the 10 declared paths, and .gitagent/foreman, .gitagent/planner and
+      templates/ are forbidden (the harness reads templates/ and changes nothing
+      there)."
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accepted: slice S2.4 on release/5.0. By the owner's choice
+      (2026-11-29) the corpus is spec F11 plus a seed for each schema F11 has no
+      document for (org-policy, dependency-install, verify-dependencies, and
+      admission receipt, advisory, capabilities and capability row) plus mutants
+      of a covering set (a key dropped, a value retyped, an unknown key added);
+      the JSON Schema harness freezes today's ajv verdicts, which differ from
+      zod's on cross-field rules; run records stay out, as no schema parses
+      them."
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+  - finding_id: 5419d95d5302
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: The paths are tests, test fixtures, a dev script and records,
+      not layer files; no production file changes, so no layer budget moves.
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+  - finding_id: 6390c6b59d47
+    kind: adr_conflict
+    question: Intent may relate to ADR-0052. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0052 before
+      legislation proceeds.
+    operator_answer: "Accepted as ADR-0064 amends A6: zod stays the decoder until
+      S2.5 ports it, and the harnesses freeze its verdicts so the port to Effect
+      Schema can be held to them. ajv returns only as the dev dependency
+      ADR-0064 registered (8.20.0, ajv/dist/2020) for the JSON Schema verdict
+      checks; the CLI does not use it."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: "Accepted: no existing test is changed or weakened; the slice
+      adds two harnesses and their fixtures. A frozen verdict changes only on
+      purpose, with a CHANGES-5.0.md row."
+    adr_refs:
+      - ADR-0058
+      - ADR-0064
+  - finding_id: bbbb95bd011b
+    kind: adr_conflict
+    question: Intent may relate to ADR-0063. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0063 before
+      legislation proceeds.
+    operator_answer: "Accepted and unchanged: the admission conformance files are
+      decoded as they are; the harness adds verdicts for the request, decision,
+      permit, policy, journal, capability, receipt and advisory schemas without
+      changing them."
+    adr_refs:
+      - ADR-0063
+      - ADR-0064
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: "Does not apply: no command, mission key or record changes. The
+      harness decodes the mission schema only; the parser's removed-key checks
+      (kpi_gate and the rest) stay outside it."
+    adr_refs:
+      - ADR-0061
+      - ADR-0064
+  - finding_id: cf90b0aa26f3
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test dist/packages/core/tests/schema-equivalence.test.js
+      dist/packages/core/tests/json-schema-equivalence.test.js
+      dist/packages/core/tests/schemas.test.js
+      dist/packages/core/tests/admission-schema.test.js
+      dist/packages/core/tests/dependency-install.test.js && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: "Gate authorized: lint, build, the schema-equivalence and
+      json-schema-equivalence harnesses, the schemas, admission-schema and
+      dependency-install tests, and arch check; success is exit 0 with no
+      substring."
+    adr_refs:
+      - ADR-0064
+      - ADR-0052
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: "Accepted and unchanged: the corpus reads missions as YAML with
+      the yaml package, as the mission parser does, and the JSON records with
+      JSON.parse; no file format changes."
+    adr_refs:
+      - ADR-0047
+      - ADR-0064
+interrogation_sha256: 4da1223a25710c24796b0565e3058a0a57b209668b3735408abd78375bf7a690
+declared_paths:
+  - .gitagent/missions/MSN-0421.equivalence-harness.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0421.json
+  - EXECUTOR_LOG.md
+  - packages/core/tests/fixtures/schema-seeds/
+  - packages/core/tests/fixtures/zod-verdicts/
+  - packages/core/tests/json-schema-equivalence.test.ts
+  - packages/core/tests/schema-corpus.ts
+  - packages/core/tests/schema-equivalence.test.ts
+  - scripts/freeze-zod-verdicts.mjs
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0421.equivalence-harness.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0421.json
+    - EXECUTOR_LOG.md
+    - packages/core/tests/fixtures/schema-seeds/
+    - packages/core/tests/fixtures/zod-verdicts/
+    - packages/core/tests/json-schema-equivalence.test.ts
+    - packages/core/tests/schema-corpus.ts
+    - packages/core/tests/schema-equivalence.test.ts
+    - scripts/freeze-zod-verdicts.mjs
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .gitagent/planner/
+    - templates/
+contract_sha256: 5fbdc280e28f7c666e8565f81e3458f57683a838ff3c2ffaf1a91b0e8c2e0a95

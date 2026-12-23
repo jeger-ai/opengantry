@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-deps.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "deps",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Cross-repo mission dependencies (ADR-0044)\n\nUSAGE\n  gantry deps <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  fetch    Fetch depends_on ledger refs\n  check    Evaluate depends_on against fetched refs (one mission, or every mission changed since a ref)\n",
+  "stderr_codes": []
+}

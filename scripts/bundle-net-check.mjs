@@ -22,6 +22,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
+import { appendYamlLicense } from "../packages/opengantry-verify/yaml-license.mjs";
 
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -75,10 +76,10 @@ export const EFFECT_DATA_MODULES = [
 export const NET_IMPORT_EXCEPTIONS = {
   "packages/cage/src/sandbox-probe/probe.ts": ["net", "dgram"],
   "packages/missions/src/npm-ci/fetch.ts": ["https", "tls"],
-  // Until S2.6 (the local admission broker socket); from S2.6, packages/git/src/platform.ts.
+  // Until S2.6 (the local admission broker socket); from S2.6, packages/git/src/broker-socket-live.ts (not platform.ts, which the cage bundles).
   "packages/missions/src/admission/client.ts": ["net"],
   "packages/missions/src/admission/serve.ts": ["net"],
-  "packages/git/src/platform.ts": ["net"],
+  "packages/git/src/broker-socket-live.ts": ["net"],
 };
 
 function loadNetGlobalsRule() {
@@ -98,7 +99,6 @@ const cageOptions = () => ({
   platform: "node",
   format: "esm",
   target: "node24",
-  external: ["commander"],
   minifyWhitespace: true,
   minifySyntax: true,
   minifyIdentifiers: false,
@@ -122,19 +122,17 @@ const verifyOptions = () => ({
   platform: "node",
   format: "esm",
   target: "node24",
-  external: ["commander", "sigstore", "zod"],
+  external: ["sigstore"],
   minifyWhitespace: true,
   minifySyntax: true,
-  minifyIdentifiers: false,
+  minifyIdentifiers: true,
+  keepNames: true,
   legalComments: "eof",
   logLevel: "warning",
-  footer: {
-    js: [`/*! Inlined: yaml, ISC license.\n${readFileSync(path.join(repoRoot, "node_modules", "yaml", "LICENSE"), "utf8").trim()}\n*/`].join("\n"),
-  },
   banner: {
     js: [
       "// @jeger-ai/opengantry-verify — bundled from github.com/jeger-ai/opengantry src/cli and packages/ (Apache-2.0).",
-      "// Inlined third-party modules keep their license notices at the end of this file.",
+      "// An inlined third-party module keeps its license notice at the end of the file that holds it.",
       "import { createRequire as __verifyCreateRequire } from 'node:module';",
       "const require = __verifyCreateRequire(import.meta.url);",
     ].join("\n"),
@@ -154,12 +152,14 @@ export const BUNDLES = {
     outfile: "opengantry-cage.js",
     shippedDir: path.join(cagePkg, "dist", "packages", "cage", "src"),
     shippedFiles: () => ["opengantry-cage.js"],
-    /** The file a user runs as `gantry-cage` (resolves commander from the repository node_modules). */
+    /** The file a user runs as `gantry-cage`. */
     bin: path.join(cagePkg, "dist", "cli", "index.js"),
   },
   verify: {
     absWorkingDir: verifyPkg,
     options: verifyOptions,
+    /** What build.mjs does to the written files. */
+    finish: (metafile) => appendYamlLicense(metafile, verifyPkg, repoRoot),
     entries: { cli: path.join(repoRoot, "src", "cli", "verify-bin.ts"), index: path.join(repoRoot, "src", "cli", "verify-lib.ts") },
     probeEffects: { cli: path.join(probeDir, "verify-cli-effects.ts"), index: path.join(probeDir, "verify-index-effects.ts") },
     shippedDir: path.join(verifyPkg, "dist"),
@@ -204,6 +204,7 @@ export async function buildBundle(name, { probe = false, outDir }) {
   const entryPoints = probe ? writeProbeEntries(cfg, outDir) : cfg.entries;
   const placement = cfg.outfile ? { outfile: path.join(outDir, cfg.outfile) } : { outdir: outDir };
   const result = await build({ ...cfg.options(), entryPoints: cfg.outfile ? Object.values(entryPoints) : entryPoints, ...placement, absWorkingDir: cfg.absWorkingDir, metafile: true });
+  cfg.finish?.(result.metafile);
   return { metafile: result.metafile, absWorkingDir: cfg.absWorkingDir, files: listJs(outDir) };
 }
 
@@ -338,7 +339,7 @@ export async function checkBundle(name, { probe = false, keep = false } = {}) {
 }
 
 /**
- * Make a temp output dir runnable: its externals (commander, zod, sigstore) resolve through a node_modules symlink to
+ * Make a temp output dir runnable: its external (sigstore) resolves through a node_modules symlink to
  * the repository's. rmSync on the dir removes the link, not its target.
  */
 export function linkNodeModules(dir) {

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { admissionDigest, decide, decisionDigest, decisionSeverity, requestDigest } from "../src/admission.js";
 import { admissionCapabilityReport } from "../src/admission-capabilities.js";
 import { ADMISSION_FAMILIES, admissionDecisionSchema, type AdmissionPolicy } from "../src/schemas/admission-schema.js";
+import { schemaProblems } from "../src/schemas/issues.js";
 import { CTX, DECIDED_AT, policy, request } from "./admission-fixtures.js";
 
 const CAPS = admissionCapabilityReport();
@@ -26,7 +27,7 @@ test("decide: an allowed request is allow, with the rule ids, policy digest, cel
   assert.equal(d.capabilityId, "ubuntu-26.04-x64/claude-code/workspace.write");
   assert.equal(d.capabilityLevel, "unproven", "the level is the matched cell's, from the report");
   assert.equal(d.decisionDigest, decisionDigest(d));
-  assert.equal(admissionDecisionSchema.safeParse(d).success, true);
+  assert.equal(schemaProblems(admissionDecisionSchema, d) === null, true);
   assert.deepEqual(run(req), d, "deterministic");
 });
 
@@ -206,7 +207,7 @@ test("decide: a malformed context (decidedAt not ISO, unknown host) is a deny co
     assert.deepEqual(d.reasonCodes, ["context_invalid"]);
     assert.equal(d.requestDigest, requestDigest(req));
     assert.equal(d.decisionDigest, decisionDigest(d));
-    assert.equal(admissionDecisionSchema.safeParse(d).success, true);
+    assert.equal(schemaProblems(admissionDecisionSchema, d) === null, true);
   }
   assert.equal(decide(req, policy(), CAPS, undefined, { ...ctx, decidedAt: "yesterday" }).decidedAt, null);
   assert.deepEqual(decide({}, policy(), CAPS, undefined, { ...ctx, decidedAt: "yesterday" }).reasonCodes, ["request_malformed"], "a malformed request still reports first");
@@ -228,7 +229,7 @@ test("decide: the full rule id list fits the decision, never truncated, never a 
   const dMax = run(req, pMax, advisory([{ name: "complexity", value: 1 }]), [{ requestDigest: requestDigest(req) }]);
   assert.equal(dMax.decision, "allow");
   assert.equal(dMax.policyRuleIds.length, 320);
-  assert.equal(admissionDecisionSchema.safeParse(dMax).success, true);
+  assert.equal(schemaProblems(admissionDecisionSchema, dMax) === null, true);
 });
 
 test("spawn allow rule binds the requested executable digest", () => {

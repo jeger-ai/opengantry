@@ -37,21 +37,26 @@
  * lost answer is `unknown`, settled by looking the pull request up in every state (it may have been merged or closed
  * since), never by a second POST. The lookup before the create runs before the intent, and its floor is bound into the
  * `dispatch-intent` record, so the journal alone says which closed pull requests may be ours.
+ *
+ * MSN-0455 (#400 S3.4c): on Effect. Git runs through ProcService.spawnScoped in its own process group, SIGKILLed at
+ * the timeout as before; bwrap runs through ProcService.run. The git session and the npm work dir are
+ * FsService.mkdtempScoped dirs whose scope the check's `release` closes. The fd-held reads of the project and its
+ * lockfile stay node:fs (the TOCTOU defence, owner decision).
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { execFile, spawn } from "node:child_process";
-import { promisify } from "node:util";
+import { Cause, Effect, Exit, Option, Schema, Scope, Stream } from "effect";
 import { fileURLToPath } from "node:url";
-import { z } from "zod";
+import { FsService, type ProcBroken, ProcService } from "#git/services.js";
 import { admissionDigest } from "#core/admission.js";
+import { decodeStrict } from "#core/schemas/issues.js";
 import type { AdmissionReasonCode, AdmissionRequest } from "#core/schemas/admission-schema.js";
 import type { DispatchCheck, DispatchOutcome } from "./dispatch.js";
-import { GitHubAmbiguousError, GitHubClient, GitHubRefusedError, type GitHubPull } from "./github-client.js";
+import { GitHubAmbiguous, GitHubClient, GitHubRefused, type GitHubPull } from "./github-client.js";
 import { branchMatches, configuredApiHost, configuredRemote, canonicalRemoteUrl, validBranchName, type HostConfig } from "./host-config.js";
-import { HostCredentialError, type HostCredentialProvider, type SecretToken } from "./host-credentials.js";
-import { CandidateRepoError, candidateRemoteUrls, copyObjects, pinnedCommonDir } from "./host-git-objects.js";
+import { type HostCredentialProvider, isHostCredentialRefusal, type SecretToken } from "./host-credentials.js";
+import { type CandidateRepoRefusal, candidateRemoteUrls, copyObjects, pinnedCommonDir } from "./host-git-objects.js";
 
 type PublishRequest = Extract<AdmissionRequest, { kind: "git.publish" }>;
 type MutateRequest = Extract<AdmissionRequest, { kind: "delivery.mutate" }>;
@@ -64,18 +69,23 @@ const DEFAULT_PUSH_TIMEOUT_MS = 120_000;
 const DEFAULT_READ_TIMEOUT_MS = 30_000;
 const MAX_GIT_OUTPUT_BYTES = 256 * 1024;
 
-const gitObject = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
-const branch = z.string().min(1).max(200).refine(validBranchName, "not a valid branch name");
+// MSN-0440 (S2.8): Effect Schema; decode with decodeStrict (#core/schemas/issues.js), unknown keys refused.
+const gitObject = Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u));
+const branch = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200), Schema.makeFilter((b: string) => validBranchName(b) || "not a valid branch name"));
+const noNul = Schema.isPattern(/^[^\0]*$/u);
 
 /** The raw arguments of each host family; `argsDigest` is the digest of exactly this value. */
-const hostArgsSchemas = {
-  "git.publish": z.object({ remote: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/), branch, commit: gitObject }).strict(),
-  "delivery.mutate": z
-    .object({ head: branch, base: branch, title: z.string().min(1).max(256).regex(/^[^\0]*$/), body: z.string().max(65_536).regex(/^[^\0]*$/) })
-    .strict(),
+export const hostArgsSchemas = {
+  "git.publish": Schema.Struct({ remote: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/u)), branch, commit: gitObject }),
+  "delivery.mutate": Schema.Struct({
+    head: branch,
+    base: branch,
+    title: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256), noNul),
+    body: Schema.String.check(Schema.isMaxLength(65_536), noNul),
+  }),
 } as const;
-type PublishArgs = z.infer<(typeof hostArgsSchemas)["git.publish"]>;
-type PullArgs = z.infer<(typeof hostArgsSchemas)["delivery.mutate"]>;
+type PublishArgs = (typeof hostArgsSchemas)["git.publish"]["Type"];
+type PullArgs = (typeof hostArgsSchemas)["delivery.mutate"]["Type"];
 
 const sha256 = (s: string | Buffer): string => crypto.createHash("sha256").update(s).digest("hex");
 
@@ -107,10 +117,9 @@ type Refusal = { reason: AdmissionReasonCode; rule: string } | null;
  */
 export function bindHostArgs(r: HostRequest, args: unknown, ctx: HostBrokerContext): Refusal {
   if (r.kind === "git.publish") {
-    const parsed = hostArgsSchemas["git.publish"].safeParse(args);
-    if (!parsed.success) return { reason: "request_malformed", rule: "broker-args-schema" };
-    if (admissionDigest(parsed.data) !== r.argsDigest) return { reason: "request_changed", rule: "broker-args-digest" };
-    const a = parsed.data;
+    const a = decodeStrict(hostArgsSchemas["git.publish"], args);
+    if (a === null) return { reason: "request_malformed", rule: "broker-args-schema" };
+    if (admissionDigest(a) !== r.argsDigest) return { reason: "request_changed", rule: "broker-args-digest" };
     const res = r.resourceIdentity;
     if (res.ref !== `refs/heads/${a.branch}` || res.newHead !== a.commit) return { reason: "request_changed", rule: "broker-publish-binding" };
     if (res.remoteUrl !== configuredRemote(ctx.config)) return { reason: "policy_denied", rule: "broker-host-repository" };
@@ -118,10 +127,9 @@ export function bindHostArgs(r: HostRequest, args: unknown, ctx: HostBrokerConte
     if (branchMatches(a.branch, ctx.config.github.protectedBranches)) return { reason: "policy_denied", rule: "broker-protected-branch" };
     return null;
   }
-  const parsed = hostArgsSchemas["delivery.mutate"].safeParse(args);
-  if (!parsed.success) return { reason: "request_malformed", rule: "broker-args-schema" };
-  if (admissionDigest(parsed.data) !== r.argsDigest) return { reason: "request_changed", rule: "broker-args-digest" };
-  const a = parsed.data;
+  const a = decodeStrict(hostArgsSchemas["delivery.mutate"], args);
+  if (a === null) return { reason: "request_malformed", rule: "broker-args-schema" };
+  if (admissionDigest(a) !== r.argsDigest) return { reason: "request_changed", rule: "broker-args-digest" };
   const res = r.resourceIdentity;
   if (res.host !== configuredApiHost(ctx.config) || res.project !== ctx.config.github.repository) return { reason: "policy_denied", rule: "broker-host-repository" };
   if (res.objectType !== "pull-request" || res.mutation !== "create" || res.precondition.kind !== "absent") return { reason: "policy_denied", rule: "broker-host-operation" };
@@ -146,8 +154,11 @@ interface GitSession {
   url: string;
   env: NodeJS.ProcessEnv;
   binary: string;
-  remove: () => void;
+  /** Closing it removes the private repository. */
+  scope: Scope.Closeable;
 }
+
+type Host<A> = Effect.Effect<A, never, ProcService | FsService>;
 
 /** The environment of one git command: nothing inherited but PATH, every config source but ours switched off. */
 function gitEnv(home: string, token: SecretToken | null, protocols: readonly string[]): NodeJS.ProcessEnv {
@@ -181,37 +192,35 @@ function gitEnv(home: string, token: SecretToken | null, protocols: readonly str
   return env;
 }
 
-/** Run git with an argv array (never a shell), in its own process group, killed at the timeout. */
-function runGit(binary: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<GitRun> {
-  return new Promise((resolve) => {
-    let stdout = "";
-    let stderr = "";
-    let timedOut = false;
-    let done = false;
-    const finish = (r: GitRun): void => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      resolve(r);
-    };
-    const child = spawn(binary, [...args], { cwd, env, shell: false, detached: true, stdio: ["ignore", "pipe", "pipe"] });
-    child.stdout.on("data", (c: Buffer) => {
-      if (stdout.length < MAX_GIT_OUTPUT_BYTES) stdout += c.toString("utf8");
-    });
-    child.stderr.on("data", (c: Buffer) => {
-      if (stderr.length < MAX_GIT_OUTPUT_BYTES) stderr += c.toString("utf8");
-    });
-    const timer = setTimeout(() => {
-      timedOut = true;
-      try {
-        if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-      } catch {
-        /* already gone */
-      }
-    }, timeoutMs);
-    child.on("error", (err) => finish({ status: null, stdout, stderr, timedOut, spawnError: (err as NodeJS.ErrnoException).code ?? String(err) }));
-    child.on("close", (status) => finish({ status, stdout, stderr, timedOut, spawnError: null }));
-  });
+/** Run git with an argv array (never a shell), in its own process group, SIGKILLed at the timeout. */
+function runGit(binary: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs: number): Effect.Effect<GitRun, never, ProcService> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const proc = yield* ProcService;
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a git that cannot start is the run's spawnError, as the 'error' event was
+      const started = yield* Effect.result(proc.spawnScoped(binary, args, { cwd, env, group: true, stdio: ["ignore", "pipe", "pipe"] }));
+      if (started._tag === "Failure") return { status: null, stdout: "", stderr: "", timedOut: false, spawnError: started.failure.code ?? started.failure.message };
+      const child = started.success;
+      const out = { stdout: "", stderr: "" };
+      const read = (stream: Stream.Stream<Uint8Array, ProcBroken>, key: "stdout" | "stderr") =>
+        Stream.runForEach(stream, (b) =>
+          Effect.sync(() => {
+            if (out[key].length < MAX_GIT_OUTPUT_BYTES) out[key] += Buffer.from(b).toString("utf8");
+          }),
+        );
+      // A git killed by a signal (the timeout's SIGKILL) has no exit status, as its close event reported.
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a signal-killed git has status null, not a failure
+      const status = Effect.catchTag(child.exit, "ProcBroken", () => Effect.succeed(null));
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable stream ends the read, as the dropped data event did
+      const reads = Effect.all([Effect.ignore(read(child.stdout, "stdout")), Effect.ignore(read(child.stderr, "stderr"))], { concurrency: "unbounded" });
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the timeout is the run's timedOut flag, then the group is killed
+      const finished = yield* Effect.timeoutOption(Effect.andThen(reads, status), timeoutMs);
+      if (Option.isSome(finished)) return { status: finished.value, ...out, timedOut: false, spawnError: null };
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a group already gone needs no kill, as the caught ESRCH was
+      yield* Effect.ignore(child.signal("SIGKILL"));
+      return { status: yield* status, ...out, timedOut: true, spawnError: null };
+    }),
+  );
 }
 
 /** The first line of git's stderr, for a refusal detail (git never echoes the extra header). */
@@ -219,63 +228,68 @@ const firstLine = (s: string): string => s.split("\n").find((l) => l.trim() !== 
 
 /**
  * A broker-private bare repository. With `objectsFrom` (a pinned common dir) it holds a copy of that repository's object
- * files; it never has alternates. Reconciliation needs no objects and passes null.
+ * files; it never has alternates. Reconciliation needs no objects and passes null. Its dir lives in `scope`.
  */
-async function openGitSession(privateDir: string, ctx: HostBrokerContext, token: SecretToken | null, objectsFrom: string | null): Promise<GitSession | { detail: string }> {
-  const binary = ctx.git?.binary ?? "git";
-  const canonical = configuredRemote(ctx.config);
-  const url = ctx.git?.transport?.(canonical) ?? `${ctx.config.github.gitBaseUrl}/${ctx.config.github.repository}.git`;
-  const scheme = /^([a-z]+):\/\//.exec(url)?.[1] ?? "file";
-  const protocols = ["https", ...(scheme === "http" ? ["http"] : []), ...(ctx.git?.allowFileTransport ? ["file"] : [])];
-  if (!protocols.includes(scheme)) return { detail: `the push transport ${scheme} is not allowed` };
-  const dir = path.join(privateDir, `git-${crypto.randomBytes(12).toString("hex")}`);
-  const remove = (): void => fs.rmSync(dir, { recursive: true, force: true });
-  try {
-    fs.mkdirSync(dir, { mode: 0o700 });
-    const env = gitEnv(dir, token, protocols);
-    const readEnv = gitEnv(dir, null, protocols);
-    const init = await runGit(binary, ["init", "-q", "--bare", "."], dir, readEnv, DEFAULT_READ_TIMEOUT_MS);
-    if (init.status !== 0) throw new Error(`git init: ${firstLine(init.stderr) || init.spawnError}`);
-    if (objectsFrom !== null) copyObjects(objectsFrom, path.join(dir, "objects"));
-    for (const f of ["alternates", "http-alternates"]) if (fs.existsSync(path.join(dir, "objects", "info", f))) throw new Error(`the private repository has objects/info/${f}`);
-    return { dir, url, env, binary, remove };
-  } catch (err) {
-    remove();
-    return { detail: err instanceof Error ? err.message : String(err) };
-  }
+function openGitSession(privateDir: string, ctx: HostBrokerContext, token: SecretToken | null, objectsFrom: string | null): Host<GitSession | { detail: string }> {
+  return Effect.gen(function* () {
+    const binary = ctx.git?.binary ?? "git";
+    const canonical = configuredRemote(ctx.config);
+    const url = ctx.git?.transport?.(canonical) ?? `${ctx.config.github.gitBaseUrl}/${ctx.config.github.repository}.git`;
+    const scheme = /^([a-z]+):\/\//.exec(url)?.[1] ?? "file";
+    const protocols = ["https", ...(scheme === "http" ? ["http"] : []), ...(ctx.git?.allowFileTransport ? ["file"] : [])];
+    if (!protocols.includes(scheme)) return { detail: `the push transport ${scheme} is not allowed` };
+    const fs_ = yield* FsService;
+    const scope = yield* Scope.make();
+    const opened = Effect.gen(function* () {
+      const dir = yield* Scope.provide(scope)(fs_.mkdtempScoped("git-", privateDir));
+      const env = gitEnv(dir, token, protocols);
+      const readEnv = gitEnv(dir, null, protocols);
+      const init = yield* runGit(binary, ["init", "-q", "--bare", "."], dir, readEnv, DEFAULT_READ_TIMEOUT_MS);
+      if (init.status !== 0) return yield* Effect.fail(`git init: ${firstLine(init.stderr) || init.spawnError}`);
+      if (objectsFrom !== null) yield* copyObjects(objectsFrom, path.join(dir, "objects"));
+      for (const f of ["alternates", "http-alternates"]) if ((yield* fs_.stat(path.join(dir, "objects", "info", f))) !== null) return yield* Effect.fail(`the private repository has objects/info/${f}`);
+      return { dir, url, env, binary, scope };
+    });
+    // Any failure (or defect) removes the private repository and becomes the session's detail, as the catch did.
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a session that cannot be opened is the dispatch's refusal detail, as in 4.x
+    const exit = yield* Effect.exit(opened);
+    if (Exit.isSuccess(exit)) return exit.value;
+    yield* Scope.close(scope, Exit.void);
+    const err = Cause.squash(exit.cause);
+    return { detail: typeof err === "string" ? err : err instanceof Error ? err.message : String(err) };
+  });
 }
 
 /** `git ls-remote --symref <url> HEAD <ref>`: the remote's default branch and the ref's value (null: absent). */
-async function readRemote(s: GitSession, ref: string, timeoutMs: number): Promise<{ defaultRef: string | null; value: string | null } | { detail: string }> {
-  const r = await runGit(s.binary, ["ls-remote", "--symref", s.url, "HEAD", ref], s.dir, s.env, timeoutMs);
-  if (r.status !== 0) return { detail: `reading the remote failed${r.timedOut ? " (timed out)" : ""}: ${firstLine(r.stderr) || r.spawnError || `exit ${r.status}`}` };
-  let defaultRef: string | null = null;
-  let value: string | null = null;
-  for (const line of r.stdout.split("\n")) {
-    const sym = /^ref: (refs\/heads\/\S+)\tHEAD$/.exec(line);
-    if (sym) defaultRef = sym[1]!;
-    const val = /^([0-9a-f]{40}|[0-9a-f]{64})\t(\S+)$/.exec(line);
-    if (val && val[2] === ref) value = val[1]!;
-  }
-  return { defaultRef, value };
+function readRemote(s: GitSession, ref: string, timeoutMs: number): Effect.Effect<{ defaultRef: string | null; value: string | null } | { detail: string }, never, ProcService> {
+  return Effect.map(runGit(s.binary, ["ls-remote", "--symref", s.url, "HEAD", ref], s.dir, s.env, timeoutMs), (r) => {
+    if (r.status !== 0) return { detail: `reading the remote failed${r.timedOut ? " (timed out)" : ""}: ${firstLine(r.stderr) || r.spawnError || `exit ${r.status}`}` };
+    let defaultRef: string | null = null;
+    let value: string | null = null;
+    for (const line of r.stdout.split("\n")) {
+      const sym = /^ref: (refs\/heads\/\S+)\tHEAD$/.exec(line);
+      if (sym) defaultRef = sym[1]!;
+      const val = /^([0-9a-f]{40}|[0-9a-f]{64})\t(\S+)$/.exec(line);
+      if (val && val[2] === ref) value = val[1]!;
+    }
+    return { defaultRef, value };
+  });
 }
 
 /** The candidate's remote `name` must be the configured repository: its `url` lines, parsed without running git. */
-function checkRemoteName(commonDir: string, name: string, ctx: HostBrokerContext): string | null {
-  const urls = candidateRemoteUrls(commonDir, name);
-  if (urls.length === 0) return `the repository has no remote ${name}`;
-  for (const url of urls) {
-    if (canonicalRemoteUrl(url) !== configuredRemote(ctx.config)) return `remote ${name} (${canonicalRemoteUrl(url) ?? "an unrecognized URL"}) is not the configured repository ${configuredRemote(ctx.config)}`;
-  }
-  return null;
+function checkRemoteName(commonDir: string, name: string, ctx: HostBrokerContext): Effect.Effect<string | null, CandidateRepoRefusal> {
+  return Effect.map(candidateRemoteUrls(commonDir, name), (urls) => {
+    if (urls.length === 0) return `the repository has no remote ${name}`;
+    for (const url of urls) {
+      if (canonicalRemoteUrl(url) !== configuredRemote(ctx.config)) return `remote ${name} (${canonicalRemoteUrl(url) ?? "an unrecognized URL"}) is not the configured repository ${configuredRemote(ctx.config)}`;
+    }
+    return null;
+  });
 }
 
-async function token(ctx: HostBrokerContext): Promise<SecretToken | { detail: string }> {
-  try {
-    return await ctx.credentials.token();
-  } catch (err) {
-    return { detail: err instanceof HostCredentialError ? err.message : `the host credential: ${err instanceof Error ? err.message : String(err)}` };
-  }
+function token(ctx: HostBrokerContext): Effect.Effect<SecretToken | { detail: string }> {
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a token that cannot be had is the dispatch's refusal detail, as the catch was
+  return Effect.catch(ctx.credentials.token(), (err) => Effect.succeed({ detail: isHostCredentialRefusal(err) ? err.message : `the host credential: ${String(err)}` }));
 }
 
 const refuse = (detail: string): DispatchCheck => ({ ok: false, detail });
@@ -301,53 +315,49 @@ function definiteRefusal(porcelain: string, ref: string): string | null {
   return null;
 }
 
-async function preflightPublish(r: PublishRequest, a: PublishArgs, privateDir: string, ctx: HostBrokerContext): Promise<DispatchCheck> {
-  const res = r.resourceIdentity;
-  let commonDir: string;
-  try {
-    commonDir = pinnedCommonDir(ctx.gitDir);
-    const remoteProblem = checkRemoteName(commonDir, a.remote, ctx);
-    if (remoteProblem !== null) return refuse(remoteProblem);
-  } catch (err) {
-    if (err instanceof CandidateRepoError) return refuse(err.message);
-    throw err;
-  }
-  const t = await token(ctx);
-  if ("detail" in t) return refuse(t.detail);
-  const s = await openGitSession(privateDir, ctx, t, commonDir);
-  if ("detail" in s) return refuse(s.detail);
-  const fail = (detail: string): DispatchCheck => {
-    s.remove();
-    return refuse(detail);
-  };
-  const has = await runGit(s.binary, ["cat-file", "-e", `${a.commit}^{commit}`], s.dir, s.env, DEFAULT_READ_TIMEOUT_MS);
-  if (has.status !== 0) return fail(`${a.commit} is not a commit in this repository`);
-  // The whole closure must be in the copy: no alternates exist, so nothing outside the repository can complete it.
-  const closure = await runGit(s.binary, ["rev-list", "--objects", "--missing=error", "--quiet", a.commit], s.dir, s.env, ctx.pushTimeoutMs ?? DEFAULT_PUSH_TIMEOUT_MS);
-  if (closure.status !== 0) return fail(`the history of ${a.commit} is not complete in this repository's own objects (${firstLine(closure.stderr) || closure.spawnError || `exit ${closure.status}`}); refusing to push`);
-  const readMs = ctx.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS;
-  const seen = await readRemote(s, res.ref, readMs);
-  if ("detail" in seen) return fail(seen.detail);
-  if (seen.defaultRef === null) return fail("the remote does not name its default branch (HEAD); refusing to push without knowing it");
-  if (seen.defaultRef === res.ref) return fail(`${res.ref} is the remote's default branch; the broker pushes only to other branches`);
-  if (seen.value !== res.expectedOldHead) return fail(`${res.ref} is ${seen.value ?? "absent"} on the remote, not the expected ${res.expectedOldHead ?? "absent"}; nothing was pushed`);
-  const run = async (): Promise<DispatchOutcome> => {
-    const lease = `--force-with-lease=${res.ref}:${res.expectedOldHead ?? ""}`;
-    const push = await runGit(s.binary, ["push", "--porcelain", "--no-verify", lease, s.url, `${a.commit}:${res.ref}`], s.dir, s.env, ctx.pushTimeoutMs ?? DEFAULT_PUSH_TIMEOUT_MS);
-    if (push.spawnError !== null) return outcome("failed", `git push could not start: ${push.spawnError}`, {}, null);
-    const after = await readRemote(s, res.ref, readMs);
-    const observed = "detail" in after ? null : after.value;
-    const result = { ref: res.ref, newHead: a.commit, observedHead: observed, pushExit: push.status };
-    const evidence = { ref: res.ref, observedHead: observed, pushExit: push.status, timedOut: push.timedOut };
-    if ("detail" in after) return outcome("unknown", `the push ran but the remote could not be read back: ${after.detail}`, result, evidence, push.timedOut ? "timeout" : "lost-acknowledgement");
-    if (observed === a.commit) return outcome("confirmed", `pushed ${a.commit} to ${res.ref}`, result, evidence);
-    // Only git's own per-ref verdict proves the update never happened; an exit status alone does not (the remote may
-    // have accepted the update and lost the acknowledgement, and another writer may have moved the ref since).
-    const refused = push.timedOut ? null : definiteRefusal(push.stdout, res.ref);
-    if (refused !== null) return outcome("failed", `the remote refused the update of ${res.ref} (${refused}); ${res.ref} is ${observed ?? "absent"}`, result, { ...evidence, refused });
-    return outcome("unknown", `the push ${push.timedOut ? "timed out" : `exited ${push.status}`} without a definite refusal and ${res.ref} is ${observed ?? "absent"}, not ${a.commit}; reconcile by reading the ref`, result, evidence, push.timedOut ? "timeout" : "lost-acknowledgement");
-  };
-  return { ok: true, run, release: s.remove };
+function preflightPublish(r: PublishRequest, a: PublishArgs, privateDir: string, ctx: HostBrokerContext): Host<DispatchCheck> {
+  return Effect.gen(function* () {
+    const res = r.resourceIdentity;
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a candidate repository that cannot be read refuses the dispatch with its message, as the catch did
+    const pinned = yield* Effect.result(Effect.flatMap(pinnedCommonDir(ctx.gitDir), (commonDir) => Effect.map(checkRemoteName(commonDir, a.remote, ctx), (problem) => ({ commonDir, problem }))));
+    if (pinned._tag === "Failure") return refuse(pinned.failure.message);
+    if (pinned.success.problem !== null) return refuse(pinned.success.problem);
+    const commonDir = pinned.success.commonDir;
+    const t = yield* token(ctx);
+    if ("detail" in t) return refuse(t.detail);
+    const s = yield* openGitSession(privateDir, ctx, t, commonDir);
+    if ("detail" in s) return refuse(s.detail);
+    const remove = Scope.close(s.scope, Exit.void);
+    const fail = (detail: string) => Effect.as(remove, refuse(detail));
+    const has = yield* runGit(s.binary, ["cat-file", "-e", `${a.commit}^{commit}`], s.dir, s.env, DEFAULT_READ_TIMEOUT_MS);
+    if (has.status !== 0) return yield* fail(`${a.commit} is not a commit in this repository`);
+    // The whole closure must be in the copy: no alternates exist, so nothing outside the repository can complete it.
+    const closure = yield* runGit(s.binary, ["rev-list", "--objects", "--missing=error", "--quiet", a.commit], s.dir, s.env, ctx.pushTimeoutMs ?? DEFAULT_PUSH_TIMEOUT_MS);
+    if (closure.status !== 0) return yield* fail(`the history of ${a.commit} is not complete in this repository's own objects (${firstLine(closure.stderr) || closure.spawnError || `exit ${closure.status}`}); refusing to push`);
+    const readMs = ctx.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS;
+    const seen = yield* readRemote(s, res.ref, readMs);
+    if ("detail" in seen) return yield* fail(seen.detail);
+    if (seen.defaultRef === null) return yield* fail("the remote does not name its default branch (HEAD); refusing to push without knowing it");
+    if (seen.defaultRef === res.ref) return yield* fail(`${res.ref} is the remote's default branch; the broker pushes only to other branches`);
+    if (seen.value !== res.expectedOldHead) return yield* fail(`${res.ref} is ${seen.value ?? "absent"} on the remote, not the expected ${res.expectedOldHead ?? "absent"}; nothing was pushed`);
+    const run = Effect.gen(function* () {
+      const lease = `--force-with-lease=${res.ref}:${res.expectedOldHead ?? ""}`;
+      const push = yield* runGit(s.binary, ["push", "--porcelain", "--no-verify", lease, s.url, `${a.commit}:${res.ref}`], s.dir, s.env, ctx.pushTimeoutMs ?? DEFAULT_PUSH_TIMEOUT_MS);
+      if (push.spawnError !== null) return outcome("failed", `git push could not start: ${push.spawnError}`, {}, null);
+      const after = yield* readRemote(s, res.ref, readMs);
+      const observed = "detail" in after ? null : after.value;
+      const result = { ref: res.ref, newHead: a.commit, observedHead: observed, pushExit: push.status };
+      const evidence = { ref: res.ref, observedHead: observed, pushExit: push.status, timedOut: push.timedOut };
+      if ("detail" in after) return outcome("unknown", `the push ran but the remote could not be read back: ${after.detail}`, result, evidence, push.timedOut ? "timeout" : "lost-acknowledgement");
+      if (observed === a.commit) return outcome("confirmed", `pushed ${a.commit} to ${res.ref}`, result, evidence);
+      // Only git's own per-ref verdict proves the update never happened; an exit status alone does not (the remote may
+      // have accepted the update and lost the acknowledgement, and another writer may have moved the ref since).
+      const refused = push.timedOut ? null : definiteRefusal(push.stdout, res.ref);
+      if (refused !== null) return outcome("failed", `the remote refused the update of ${res.ref} (${refused}); ${res.ref} is ${observed ?? "absent"}`, result, { ...evidence, refused });
+      return outcome("unknown", `the push ${push.timedOut ? "timed out" : `exited ${push.status}`} without a definite refusal and ${res.ref} is ${observed ?? "absent"}, not ${a.commit}; reconcile by reading the ref`, result, evidence, push.timedOut ? "timeout" : "lost-acknowledgement");
+    });
+    return { ok: true, run, release: remove } satisfies DispatchCheck;
+  });
 }
 
 // --- pull requests -----------------------------------------------------------------------------------------------
@@ -385,51 +395,59 @@ function recoverPullFloor(r: HostRequest, intentEvidence: string, all: readonly 
   return null;
 }
 
-async function preflightPull(r: HostRequest, a: PullArgs, ctx: HostBrokerContext): Promise<DispatchCheck> {
-  const t = await token(ctx);
-  if ("detail" in t) return refuse(t.detail);
-  const client = new GitHubClient({ apiBaseUrl: ctx.config.github.apiBaseUrl, timeoutMs: ctx.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS });
-  const repo = ctx.config.github.repository;
-  // The lookup runs before the permit is consumed and before the intent, as a push reads its remote: a failed lookup
-  // refuses with nothing journaled beyond the decision, and the floor it yields is bound into the intent record.
-  let all: GitHubPull[];
-  try {
-    all = await client.listPulls(t, repo, a.head, a.base, "all");
-  } catch (err) {
-    return refuse(`looking up existing pull requests failed: ${err instanceof Error ? err.message : String(err)}`);
-  }
-  const existing = all.find((p) => p.state === "open");
-  const floor = all.reduce((m, p) => Math.max(m, p.number), 0);
-  const run = async (): Promise<DispatchOutcome> => {
-    if (existing !== undefined) return outcome("confirmed", existingDetail(existing, a), pullResult(existing, true, a), pullEvidence(existing, true, a));
-    try {
-      const created = await client.createPull(t, repo, a);
-      return outcome("confirmed", `created pull request #${created.number}`, pullResult(created, false, a), pullEvidence(created, false, a));
-    } catch (err) {
-      if (err instanceof GitHubRefusedError) {
-        if (err.status === 422 && /already exists/i.test(err.githubMessage)) {
-          const again = await client.listPulls(t, repo, a.head, a.base, "open").catch(() => [] as GitHubPull[]);
-          if (again.length > 0) return outcome("confirmed", existingDetail(again[0]!, a), pullResult(again[0]!, true, a), pullEvidence(again[0]!, true, a));
-        }
-        return outcome("failed", `GitHub refused the pull request: ${err.message}`, { status: err.status }, { status: err.status });
+/** The create's outcome: a 422 "already exists" confirms the open one; another 4xx fails; anything else is unknown. */
+function createOutcome(client: GitHubClient, t: SecretToken, repo: string, a: PullArgs): Effect.Effect<DispatchOutcome> {
+  return client.createPull(t, repo, a).pipe(
+    Effect.map((created) => outcome("confirmed", `created pull request #${created.number}`, pullResult(created, false, a), pullEvidence(created, false, a))),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: GitHub's answer is the dispatch's outcome (failed or unknown), as the catch was
+    Effect.catch((err) => {
+      if (err instanceof GitHubRefused) {
+        const failedOutcome = outcome("failed", `GitHub refused the pull request: ${err.message}`, { status: err.status }, { status: err.status });
+        if (!(err.status === 422 && /already exists/i.test(err.githubMessage))) return Effect.succeed(failedOutcome);
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed re-read finds nothing, as the caught [] did
+        return Effect.map(Effect.orElseSucceed(client.listPulls(t, repo, a.head, a.base, "open"), () => [] as GitHubPull[]), (again) =>
+          again.length > 0 ? outcome("confirmed", existingDetail(again[0]!, a), pullResult(again[0]!, true, a), pullEvidence(again[0]!, true, a)) : failedOutcome,
+        );
       }
-      const ambiguity = err instanceof GitHubAmbiguousError ? err.ambiguity : "lost-acknowledgement";
-      return outcome("unknown", `the create request got no definite answer (${err instanceof Error ? err.message : String(err)}); reconcile by lookup, never by a second create`, {}, { ambiguity }, ambiguity);
-    }
-  };
-  // Nothing is held between the check and the effect: the request was bound by bindHostArgs.
-  return { ok: true, run, release: () => undefined, intentEvidence: pullFloorDigest(r, floor) };
+      const ambiguity = err instanceof GitHubAmbiguous ? err.ambiguity : "lost-acknowledgement";
+      return Effect.succeed(outcome("unknown", `the create request got no definite answer (${err.message}); reconcile by lookup, never by a second create`, {}, { ambiguity }, ambiguity));
+    }),
+  );
+}
+
+function preflightPull(r: HostRequest, a: PullArgs, ctx: HostBrokerContext): Effect.Effect<DispatchCheck> {
+  return Effect.gen(function* () {
+    const t = yield* token(ctx);
+    if ("detail" in t) return refuse(t.detail);
+    const client = new GitHubClient({ apiBaseUrl: ctx.config.github.apiBaseUrl, timeoutMs: ctx.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS });
+    const repo = ctx.config.github.repository;
+    // The lookup runs before the permit is consumed and before the intent, as a push reads its remote: a failed lookup
+    // refuses with nothing journaled beyond the decision, and the floor it yields is bound into the intent record.
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed lookup refuses the dispatch with its message, as the catch did
+    const listed = yield* Effect.result(client.listPulls(t, repo, a.head, a.base, "all"));
+    if (listed._tag === "Failure") return refuse(`looking up existing pull requests failed: ${listed.failure.message}`);
+    const all = listed.success;
+    const existing = all.find((p) => p.state === "open");
+    const floor = all.reduce((m, p) => Math.max(m, p.number), 0);
+    const run = existing !== undefined ? Effect.succeed(outcome("confirmed", existingDetail(existing, a), pullResult(existing, true, a), pullEvidence(existing, true, a))) : createOutcome(client, t, repo, a);
+    // Nothing is held between the check and the effect: the request was bound by bindHostArgs.
+    return { ok: true, run, release: Effect.void, intentEvidence: pullFloorDigest(r, floor) } satisfies DispatchCheck;
+  });
 }
 
 /** The asynchronous check before the permit is consumed: token, remote and repository reads only, no effect. */
-export async function preflightHost(r: HostRequest, args: unknown, privateDir: string, ctx: HostBrokerContext): Promise<DispatchCheck> {
-  try {
-    if (r.kind === "git.publish") return await preflightPublish(r, hostArgsSchemas["git.publish"].parse(args), privateDir, ctx);
-    return await preflightPull(r, hostArgsSchemas["delivery.mutate"].parse(args), ctx);
-  } catch (err) {
-    return refuse(`the host check failed: ${err instanceof Error ? err.message : String(err)}`);
-  }
+export function preflightHost(r: HostRequest, args: unknown, privateDir: string, ctx: HostBrokerContext): Host<DispatchCheck> {
+  const checked = Effect.suspend(() =>
+    r.kind === "git.publish"
+      ? preflightPublish(r, Schema.decodeUnknownSync(hostArgsSchemas["git.publish"])(args, { onExcessProperty: "error" }), privateDir, ctx)
+      : preflightPull(r, Schema.decodeUnknownSync(hostArgsSchemas["delivery.mutate"])(args, { onExcessProperty: "error" }), ctx),
+  );
+  // Whatever the check throws (undecodable arguments included) refuses it, as the catch did.
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a check that dies refuses the dispatch with its message
+  return Effect.map(Effect.exit(checked), (exit) => (Exit.isSuccess(exit) ? exit.value : refuse(`the host check failed: ${messageOf(Cause.squash(exit.cause))}`)));
 }
+
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 // --- reconciliation ----------------------------------------------------------------------------------------------
 
@@ -457,54 +475,53 @@ interface Reconciliation {
  * never `reconciled-failed`. Only a missing intent record proves the create was never sent, and then the attempt is
  * not unknown. The operator settles a create known not to have happened (`gantry admission reconcile --assume-failed`).
  */
-export async function reconcileHost(r: HostRequest, args: unknown, privateDir: string, ctx: HostBrokerContext, intentEvidence: string | null): Promise<Reconciliation> {
+export function reconcileHost(r: HostRequest, args: unknown, privateDir: string, ctx: HostBrokerContext, intentEvidence: string | null): Host<Reconciliation> {
   const inconclusive = (detail: string): Reconciliation => ({ state: null, detail, evidenceDigest: null, result: {} });
-  const t = await token(ctx);
-  if ("detail" in t) return inconclusive(t.detail);
-  if (r.kind === "git.publish") {
-    const a = hostArgsSchemas["git.publish"].parse(args);
-    const res = r.resourceIdentity;
-    const s = await openGitSession(privateDir, ctx, t, null);
-    if ("detail" in s) return inconclusive(s.detail);
-    try {
-      const seen = await readRemote(s, res.ref, ctx.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS);
-      if ("detail" in seen) return inconclusive(seen.detail);
-      const evidence = admissionDigest({ ref: res.ref, observedHead: seen.value, reconciled: true });
-      const result = { ref: res.ref, observedHead: seen.value };
-      if (seen.value === a.commit) return { state: "reconciled-confirmed", detail: `${res.ref} holds ${a.commit}: the push landed`, evidenceDigest: evidence, result };
-      // The expected old value is no proof of failure: the push may have landed and another writer reset the ref.
-      const settle = "reconcile again once the ref holds it, or, if the push is known not to have landed, assert that outside the sandbox with `gantry admission reconcile --assume-failed`";
-      if (seen.value === res.expectedOldHead) return { ...inconclusive(`${res.ref} holds the expected old value ${res.expectedOldHead ?? "(absent)"}, not ${a.commit}; that does not prove the push failed (another writer may have reset it after the push landed); ${settle}`), result };
-      return { ...inconclusive(`${res.ref} holds ${seen.value ?? "nothing"}, not ${a.commit}; ${settle}`), result };
-    } finally {
-      s.remove();
+  return Effect.gen(function* () {
+    const t = yield* token(ctx);
+    if ("detail" in t) return inconclusive(t.detail);
+    if (r.kind === "git.publish") {
+      const a = Schema.decodeUnknownSync(hostArgsSchemas["git.publish"])(args, { onExcessProperty: "error" });
+      const res = r.resourceIdentity;
+      const s = yield* openGitSession(privateDir, ctx, t, null);
+      if ("detail" in s) return inconclusive(s.detail);
+      return yield* Effect.ensuring(
+        Effect.map(readRemote(s, res.ref, ctx.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS), (seen): Reconciliation => {
+          if ("detail" in seen) return inconclusive(seen.detail);
+          const evidence = admissionDigest({ ref: res.ref, observedHead: seen.value, reconciled: true });
+          const result = { ref: res.ref, observedHead: seen.value };
+          if (seen.value === a.commit) return { state: "reconciled-confirmed", detail: `${res.ref} holds ${a.commit}: the push landed`, evidenceDigest: evidence, result };
+          // The expected old value is no proof of failure: the push may have landed and another writer reset the ref.
+          const settle = "reconcile again once the ref holds it, or, if the push is known not to have landed, assert that outside the sandbox with `gantry admission reconcile --assume-failed`";
+          if (seen.value === res.expectedOldHead) return { ...inconclusive(`${res.ref} holds the expected old value ${res.expectedOldHead ?? "(absent)"}, not ${a.commit}; that does not prove the push failed (another writer may have reset it after the push landed); ${settle}`), result };
+          return { ...inconclusive(`${res.ref} holds ${seen.value ?? "nothing"}, not ${a.commit}; ${settle}`), result };
+        }),
+        Scope.close(s.scope, Exit.void),
+      );
     }
-  }
-  const a = hostArgsSchemas["delivery.mutate"].parse(args);
-  const client = new GitHubClient({ apiBaseUrl: ctx.config.github.apiBaseUrl, timeoutMs: ctx.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS });
-  let all: GitHubPull[];
-  try {
-    all = await client.listPulls(t, ctx.config.github.repository, a.head, a.base, "all");
-  } catch (err) {
-    return inconclusive(`looking up the pull request failed: ${err instanceof Error ? err.message : String(err)}`);
-  }
-  const floor = intentEvidence === null ? null : recoverPullFloor(r, intentEvidence, all);
-  const ours = all.find((p) => p.state === "open") ?? all.find((p) => floor !== null && p.number > floor && p.title === a.title && (p.body ?? "") === a.body);
-  if (ours !== undefined) {
-    const detail = `pull request #${ours.number} (${ours.merged_at ? "merged" : ours.state}) exists for ${a.head} -> ${a.base}`;
-    return { state: "reconciled-confirmed", detail, evidenceDigest: admissionDigest(pullEvidence(ours, true, a, { state: ours.state, merged: ours.merged_at ? 1 : 0, reconciled: true })), result: { ...pullResult(ours, true, a), state: ours.state } };
-  }
-  const settle = "reconcile again later, or, if the create is known not to have happened, assert that outside the sandbox with `gantry admission reconcile --assume-failed`";
-  // The intent record, fsynced before the POST, bound the floor: the POST may have been sent and may still complete on
-  // GitHub after its answer was lost, so no match yet is not a failure. The attempt stays unknown, and no new attempt
-  // can start, until a later reconcile finds the pull request or the operator asserts the failure.
-  if (floor === null) return inconclusive(`no open pull request for ${a.head} -> ${a.base}, and the floor the dispatch intent journaled cannot be recovered from the pull requests listed now; the create may have been sent; ${settle}`);
-  return inconclusive(`no pull request for ${a.head} -> ${a.base} (open, or merged or closed, newer than #${floor}, with the requested title and body) yet; the create may still complete; ${settle}`);
+    const a = Schema.decodeUnknownSync(hostArgsSchemas["delivery.mutate"])(args, { onExcessProperty: "error" });
+    const client = new GitHubClient({ apiBaseUrl: ctx.config.github.apiBaseUrl, timeoutMs: ctx.readTimeoutMs ?? DEFAULT_READ_TIMEOUT_MS });
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed lookup is inconclusive, as the catch was
+    const listed = yield* Effect.result(client.listPulls(t, ctx.config.github.repository, a.head, a.base, "all"));
+    if (listed._tag === "Failure") return inconclusive(`looking up the pull request failed: ${listed.failure.message}`);
+    const all = listed.success;
+    const floor = intentEvidence === null ? null : recoverPullFloor(r, intentEvidence, all);
+    const ours = all.find((p) => p.state === "open") ?? all.find((p) => floor !== null && p.number > floor && p.title === a.title && (p.body ?? "") === a.body);
+    if (ours !== undefined) {
+      const detail = `pull request #${ours.number} (${ours.merged_at ? "merged" : ours.state}) exists for ${a.head} -> ${a.base}`;
+      return { state: "reconciled-confirmed", detail, evidenceDigest: admissionDigest(pullEvidence(ours, true, a, { state: ours.state, merged: ours.merged_at ? 1 : 0, reconciled: true })), result: { ...pullResult(ours, true, a), state: ours.state } } satisfies Reconciliation;
+    }
+    const settle = "reconcile again later, or, if the create is known not to have happened, assert that outside the sandbox with `gantry admission reconcile --assume-failed`";
+    // The intent record, fsynced before the POST, bound the floor: the POST may have been sent and may still complete on
+    // GitHub after its answer was lost, so no match yet is not a failure. The attempt stays unknown, and no new attempt
+    // can start, until a later reconcile finds the pull request or the operator asserts the failure.
+    if (floor === null) return inconclusive(`no open pull request for ${a.head} -> ${a.base}, and the floor the dispatch intent journaled cannot be recovered from the pull requests listed now; the create may have been sent; ${settle}`);
+    return inconclusive(`no pull request for ${a.head} -> ${a.base} (open, or merged or closed, newer than #${floor}, with the requested title and body) yet; the create may still complete; ${settle}`);
+  });
 }
 
 type DependencyRequest = Extract<AdmissionRequest, { kind: "dependency.materialize" }>;
 const LOCK_NAMES = ["npm-shrinkwrap.json", "package-lock.json"];
-const runFile = promisify(execFile);
 
 /** Read one bounded ordinary file below a held project directory. Never copy Git or npm configuration. */
 function snapshotFile(root: string, name: string): Buffer {
@@ -529,7 +546,7 @@ function snapshotProject(root: string) {
   return { name, lock, manifest, digest: admissionDigest([name, sha256(lock), sha256(manifest)]) };
 }
 
-const workerResult = z.object({ verdict: z.enum(["installed", "refused"]), reason: z.string(), receiptDigest: z.string().regex(/^[0-9a-f]{64}$/).nullable() }).strict();
+const workerResult = Schema.Struct({ verdict: Schema.Literals(["installed", "refused"]), reason: Schema.String, receiptDigest: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))) });
 
 function dependencyOutcome(verdict: string, reason: string, receiptDigest: string | null): DispatchOutcome {
   const result = { verdict, reason, receiptDigest };
@@ -538,18 +555,19 @@ function dependencyOutcome(verdict: string, reason: string, receiptDigest: strin
 
 /** Git and npm only see the operator's bundle and two copied candidate input files, in a fresh private checkout. */
 export function dependencyDispatch(r: DependencyRequest, root: string, privateDir: string, config: { base: string; bundle: string }): DispatchCheck {
-  return { ok: true, release() {}, run: async () => {
-    let work: string | undefined;
-    let dir: number | undefined;
-    try {
-      dir = fs.openSync(root, fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+  const run = Effect.scoped(
+    Effect.gen(function* () {
+      const fs_ = yield* FsService;
+      const proc = yield* ProcService;
+      // The project root is held as an fd (node:fs, the TOCTOU defence); the work dir is a scoped temp dir.
+      const dir = yield* Effect.acquireRelease(Effect.sync(() => fs.openSync(root, fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW)), (fd) => Effect.sync(() => fs.closeSync(fd)));
       const held = `/proc/self/fd/${dir}`;
       if (fs.readlinkSync(held) !== root) throw new Error("project root changed");
       const inputs = snapshotProject(held);
-      work = fs.mkdtempSync(path.join(privateDir, "npm-"));
+      const work = yield* fs_.mkdtempScoped("npm-", privateDir);
       const project = path.join(work, "project");
-      fs.writeFileSync(path.join(work, inputs.name), inputs.lock);
-      fs.writeFileSync(path.join(work, "package.json"), inputs.manifest);
+      yield* fs_.writeAtomic(path.join(work, inputs.name), inputs.lock);
+      yield* fs_.writeAtomic(path.join(work, "package.json"), inputs.manifest);
       const install = fileURLToPath(new URL("../../../../../", import.meta.url));
       if (install.startsWith(root + "/")) throw new Error("untrusted worker installation");
       const node = fs.realpathSync(process.execPath);
@@ -568,24 +586,24 @@ export function dependencyDispatch(r: DependencyRequest, root: string, privateDi
         ...runtime, "--bind", work, "/work", "--ro-bind", config.bundle, "/policy.bundle", "--chdir", "/work",
         "--setenv", "HOME", "/home/worker", "--setenv", "PATH", "/tool/bin:/usr/bin:/bin", "--setenv", "LANG", "C",
         "--setenv", "GIT_CONFIG_NOSYSTEM", "1", "--setenv", "GIT_TERMINAL_PROMPT", "0"];
-      const output = await runFile("/usr/bin/bwrap", [...sandbox, "/tool/bin/node", "/gantry/dist/packages/missions/src/npm-ci/execute.js", config.base, JSON.stringify(r.resourceIdentity)],
-        { cwd: work, env: {}, timeout: 120_000, killSignal: "SIGKILL", maxBuffer: 64 * 1024 });
-      const result = workerResult.parse(JSON.parse(output.stdout));
+      const output = yield* proc.run("/usr/bin/bwrap", [...sandbox, "/tool/bin/node", "/gantry/dist/packages/missions/src/npm-ci/execute.js", config.base, JSON.stringify(r.resourceIdentity)], {
+        cwd: work,
+        env: {},
+        timeout: 120_000,
+        maxBuffer: 64 * 1024,
+      });
+      // A non-zero exit failed the worker, as execFile's rejection did.
+      if (output.status !== 0) throw new Error(`the dependency worker exited ${output.status}`);
+      const result = Schema.decodeUnknownSync(workerResult)(JSON.parse(Buffer.from(output.stdout).toString("utf8")), { onExcessProperty: "error" });
       if (result.verdict === "installed") {
         if (fs.readlinkSync(held) !== root || inputs.digest !== snapshotProject(held).digest) return dependencyOutcome("refused", "inputs_changed", result.receiptDigest);
         // An atomic publication. A populated existing installation, or a different filesystem, refuses.
         fs.renameSync(path.join(project, "node_modules"), path.join(held, "node_modules"));
       }
       return dependencyOutcome(result.verdict, result.reason, result.receiptDigest);
-    } catch {
-      return dependencyOutcome("refused", "dependency_worker_failed", null);
-    } finally {
-      if (dir !== undefined) fs.closeSync(dir);
-      try {
-        if (work !== undefined) fs.rmSync(work, { recursive: true, force: true });
-      } catch {
-        process.emitWarning("dependency worker staging cleanup failed");
-      }
-    }
-  } };
+    }),
+  );
+  // Any failure or defect is the worker failure, as the catch-all was.
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a worker that fails for any reason refuses the dependency, as in 4.x
+  return { ok: true, release: Effect.void, run: Effect.map(Effect.exit(run), (exit) => (Exit.isSuccess(exit) ? exit.value : dependencyOutcome("refused", "dependency_worker_failed", null))) };
 }

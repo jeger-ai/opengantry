@@ -1,4 +1,6 @@
-import { gitRunOk } from "#git/git.js";
+import { Effect } from "effect";
+import type { GitService } from "#git/services.js";
+import { gitRunOk, trimmedOrNull } from "./git-io.js";
 
 /** Canonical env and git config namespaces (user-facing). One prefix each since 4.0 (ADR-0052 A9). */
 const ENV_PREFIX = "GANTRY_" as const;
@@ -13,15 +15,13 @@ export function readGantryEnv(suffix: string, env: NodeJS.ProcessEnv = process.e
   return value || undefined;
 }
 
-function readGitConfigKey(repoRoot: string, key: string): string | null {
-  const local = gitRunOk(repoRoot, ["config", "--local", "--get", key]);
-  if (local.ok && local.stdout.trim()) return local.stdout.trim();
-  const global = gitRunOk(repoRoot, ["config", "--global", "--get", key]);
-  if (global.ok && global.stdout.trim()) return global.stdout.trim();
-  return null;
+function readGitConfigKey(repoRoot: string, key: string): Effect.Effect<string | null, never, GitService> {
+  return Effect.gen(function* () {
+    return trimmedOrNull(yield* gitRunOk(repoRoot, ["config", "--local", "--get", key])) ?? trimmedOrNull(yield* gitRunOk(repoRoot, ["config", "--global", "--get", key]));
+  });
 }
 
 /** Read gantry.<suffix> from the local git config, then the global one. */
-export function readGantryGitConfig(repoRoot: string, suffix: string): string | null {
+export function readGantryGitConfig(repoRoot: string, suffix: string): Effect.Effect<string | null, never, GitService> {
   return readGitConfigKey(repoRoot, `${GIT_CONFIG_PREFIX}${suffix}`);
 }

@@ -1,7 +1,10 @@
+import { Effect } from "effect";
 import { isPathUnderRoot } from "#core/law.js";
+import type { Io } from "./contract-io.js";
 import { loadPolicyBundleQuiet } from "./effective-scope.js";
 import { normalizeContract, normalizeContractPath } from "./contract-hash.js";
 import type { MissionContract } from "#core/contract-types.js";
+import { isPathRiskGlob } from "../tmvc-path.js";
 import { existingHintedPaths } from "./intent-path-tokens.js";
 import { proposeGate, type ProposedGate } from "./propose-gate.js";
 import { proposeImports } from "./propose-imports.js";
@@ -25,8 +28,11 @@ interface ProposeContractResult {
   rationale: string[];
 }
 
-function proposeTmvcRoots(input: ProposeContractInput, skillRoots: readonly string[]): { roots: string[]; rationale: string } {
-  const narrowed = existingHintedPaths(input.root, input.intent, input.paths, skillRoots);
+function proposeTmvcRoots(input: ProposeContractInput, skillRoots: readonly string[]): Io<{ roots: string[]; rationale: string }> {
+  return Effect.map(existingHintedPaths(input.root, input.intent, input.paths, skillRoots), (narrowed) => tmvcRootsOf(narrowed, skillRoots));
+}
+
+function tmvcRootsOf(narrowed: string[], skillRoots: readonly string[]): { roots: string[]; rationale: string } {
   if (narrowed.length > 0) {
     return {
       roots: narrowed,
@@ -49,7 +55,8 @@ function proposeForbidden(
   const policyAdd = (policy?.manifest_constraints?.forbidden_zones_add ?? []).map(normalizeContractPath);
   const tier3: string[] = [];
   for (const [prefix, tier] of Object.entries(manifest.path_risks)) {
-    if (tier !== "Tier-3") continue;
+    // A glob raises the tier of a mission; it does not forbid the files (MSN-0492).
+    if (tier !== "Tier-3" || isPathRiskGlob(prefix)) continue;
     const norm = normalizeContractPath(prefix);
     const covered = proposedRoots.some((r) => isPathUnderRoot(norm, r) || isPathUnderRoot(r, norm));
     if (!covered) tier3.push(norm);
@@ -65,22 +72,23 @@ function proposeForbidden(
  * Deterministic contract proposal (ADR-0030: no LLM). Same inputs always yield the same
  * normalized contract, gate, and sorted rationale.
  */
-export function proposeContract(input: ProposeContractInput): ProposeContractResult {
+export function proposeContract(input: ProposeContractInput): Io<ProposeContractResult> {
+  return Effect.gen(function* () {
   const skillKey = input.skillKey;
   const skill = input.manifest.skills[skillKey];
   const skillRoots = (skill?.tmvc_roots ?? []).map(normalizeContractPath);
   const skillForbidden = (skill?.forbidden_zones ?? []).map(normalizeContractPath);
-  const policy = input.policy !== undefined ? input.policy : loadPolicyBundleQuiet(input.root);
+  const policy = input.policy !== undefined ? input.policy : yield* loadPolicyBundleQuiet(input.root);
 
-  const tmvc = proposeTmvcRoots(input, skillRoots);
+  const tmvc = yield* proposeTmvcRoots(input, skillRoots);
   const forbidden = proposeForbidden(skillForbidden, policy, input.manifest, tmvc.roots);
-  const imports = proposeImports({
+  const imports = yield* proposeImports({
     root: input.root,
     proposedRoots: tmvc.roots,
     forbiddenZones: forbidden.zones,
     policy,
   });
-  const gate = proposeGate({
+  const gate = yield* proposeGate({
     root: input.root,
     skill,
     proposedRoots: tmvc.roots,
@@ -100,4 +108,5 @@ export function proposeContract(input: ProposeContractInput): ProposeContractRes
     gate: gate.gate,
     rationale: [tmvc.rationale, ...forbidden.rationale, ...imports.rationale, gate.rationale],
   };
+  });
 }

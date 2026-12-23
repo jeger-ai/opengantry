@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -5,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { execSync, spawnSync } from "node:child_process";
 import { ZERO_SHA, parsePrePushRefLines, pushRangesFromRefLines } from "#missions/git/git-hooks.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
 
@@ -41,19 +43,19 @@ test("parsePrePushRefLines keeps well-formed ref lines and drops the rest", () =
   assert.deepEqual(lines, [{ localRef: "refs/heads/x", localSha: a, remoteRef: "refs/heads/x", remoteSha: ZERO_SHA }]);
 });
 
-test("pushRangesFromRefLines: deletion contributes nothing, update is remote..local, new ref falls back to the parent", () => {
+test("pushRangesFromRefLines: deletion contributes nothing, update is remote..local, new ref falls back to the parent", async () => {
   const dir = tempRepo();
   const head = sha(dir, "HEAD");
   const parent = sha(dir, "HEAD~1");
   const del = { localRef: "(delete)", localSha: ZERO_SHA, remoteRef: "refs/heads/old", remoteSha: head };
   const upd = { localRef: "refs/heads/x", localSha: head, remoteRef: "refs/heads/x", remoteSha: parent };
-  assert.deepEqual(pushRangesFromRefLines(dir, [del]), []);
-  assert.deepEqual(pushRangesFromRefLines(dir, [upd]), [{ base: parent, head }]);
+  assert.deepEqual(await runTest(pushRangesFromRefLines(dir, [del]), PlatformLive), []);
+  assert.deepEqual(await runTest(pushRangesFromRefLines(dir, [upd]), PlatformLive), [{ base: parent, head }]);
   const fresh = { localRef: "refs/heads/x", localSha: head, remoteRef: "refs/heads/x", remoteSha: ZERO_SHA };
-  assert.deepEqual(pushRangesFromRefLines(dir, [fresh]), [{ base: sha(dir, "main"), head }]);
+  assert.deepEqual(await runTest(pushRangesFromRefLines(dir, [fresh]), PlatformLive), [{ base: sha(dir, "main"), head }]);
 });
 
-test("pushRangesFromRefLines: a new ref from the remote's main starts at that merge-base when local main lags", () => {
+test("pushRangesFromRefLines: a new ref from the remote's main starts at that merge-base when local main lags", async () => {
   const dir = tempRepo("main");
   const run = (cmd: string) => execSync(cmd, { cwd: dir, stdio: "pipe" });
   fs.writeFileSync(path.join(dir, "merged.txt"), "already merged\n");
@@ -66,13 +68,13 @@ test("pushRangesFromRefLines: a new ref from the remote's main starts at that me
   run("git add c.txt && git commit -q -m four");
   const head = sha(dir, "HEAD");
   const fresh = { localRef: "refs/heads/feature/y", localSha: head, remoteRef: "refs/heads/feature/y", remoteSha: ZERO_SHA };
-  assert.deepEqual(pushRangesFromRefLines(dir, [fresh], "upstream"), [{ base: remoteMain, head }]);
+  assert.deepEqual(await runTest(pushRangesFromRefLines(dir, [fresh], "upstream"), PlatformLive), [{ base: remoteMain, head }]);
   // A remote-tracking ref older than local main loses to it: the newest merge-base wins.
   run(`git update-ref refs/remotes/upstream/main ${sha(dir, "main~1")}`);
-  assert.deepEqual(pushRangesFromRefLines(dir, [fresh], "upstream"), [{ base: sha(dir, "main"), head }]);
+  assert.deepEqual(await runTest(pushRangesFromRefLines(dir, [fresh], "upstream"), PlatformLive), [{ base: sha(dir, "main"), head }]);
 });
 
-test("pushRangesFromRefLines: an update after merging the remote's main starts at that main, not the old remote sha", () => {
+test("pushRangesFromRefLines: an update after merging the remote's main starts at that main, not the old remote sha", async () => {
   const dir = tempRepo();
   const run = (cmd: string) => execSync(cmd, { cwd: dir, stdio: "pipe" });
   const pushed = sha(dir, "HEAD");
@@ -83,7 +85,7 @@ test("pushRangesFromRefLines: an update after merging the remote's main starts a
   run("git checkout -q feature/x && git merge -q --no-edit refs/remotes/origin/main");
   const head = sha(dir, "HEAD");
   const upd = { localRef: "refs/heads/feature/x", localSha: head, remoteRef: "refs/heads/feature/x", remoteSha: pushed };
-  assert.deepEqual(pushRangesFromRefLines(dir, [upd], "origin"), [{ base: sha(dir, "refs/remotes/origin/main"), head }]);
+  assert.deepEqual(await runTest(pushRangesFromRefLines(dir, [upd], "origin"), PlatformLive), [{ base: sha(dir, "refs/remotes/origin/main"), head }]);
 });
 
 test("gantry hook pre-push: a ref deletion exits 0 without verifying; a range without missions passes", () => {

@@ -1,0 +1,109 @@
+---
+title: "Upgrade from 4.x to 5"
+description: "The order of the upgrade from OpenGantry 4.x to 5, and what changes for commands, scripts, CI and code that uses the libraries."
+section: guides
+order: 16
+---
+
+# Upgrade from 4.x to 5
+
+Missions, contracts, run records and signatures from 4.x stay valid. What changes is how you call the cage, a few removed flags, the exit code of usage errors, and the library API. Upgrade the repository first, then adapt your scripts.
+
+## Upgrade the repository
+
+The git hooks of a 4.x repository refuse gantry 5, and those of a 5.x repository refuse gantry 4. Keep 4.x installed until step 4 and run the new version through `npx`:
+
+```bash
+# 1. Stage the new files and draft the upgrade mission
+npx -y @jeger-ai/opengantry@5 upgrade plan --stage
+
+# 2. Review .gitagent/.upgrade-tmp/, then approve: a Planner commit of the mission file only
+git add .gitagent/missions/MSN-9001.upgrade-v5.0.0.yaml
+git commit -m "[MSN-9001] approve substrate upgrade to v5.0.0"
+
+# 3. Write the files; the version pin moves last
+npx -y @jeger-ai/opengantry@5 upgrade apply --mission .gitagent/missions/MSN-9001.upgrade-v5.0.0.yaml
+
+# 4. Install 5 before the next commit
+npm install -g @jeger-ai/opengantry@5
+
+# 5. Commit the upgrade
+git add -A
+git commit -m "[MSN-9001] apply substrate upgrade to v5.0.0"
+gantry doctor
+```
+
+The plan prints the mission's real name and these commands.
+
+- **A commit before step 4 is refused.** The hook names the version to install.
+- **If `apply` is interrupted or fails, run it again.** The staged files stay until the pin is written.
+- **Your global install serves every repository.** After step 4 the hooks of repositories still on 4.x refuse until you upgrade those too ([Install](../start/install.md#upgrade-the-substrate)).
+- **CI:** the upgrade replaces `gxt-validate.yml`, and `gxt-attest-ingest.yml` if you have it, so that they install `@jeger-ai/opengantry@^5`. Local edits to these files are replaced as well. Change the version in workflows you wrote yourself.
+
+## Protect test-runner config in your manifest
+
+Files such as `conftest.py` or `vitest.config.ts` can switch tests off without touching a test. The cage protects them in every repository, with nothing to set up. New repositories also list them as Tier-3 in the manifest, so work on them needs the Planner. The upgrade does not edit your manifest; to get the same, add this to `path_risks` in `.gitagent/foreman/MANIFEST.yaml` with a Planner commit:
+
+```yaml
+path_risks:
+  "**/pytest.ini": Tier-3
+  "**/tox.ini": Tier-3
+  "**/setup.cfg": Tier-3
+  "**/pyproject.toml": Tier-3
+  "**/conftest.py": Tier-3
+  "**/vitest.config.*": Tier-3
+  "**/vitest.workspace.*": Tier-3
+  "**/jest.config.*": Tier-3
+  "**/.mocharc.*": Tier-3
+```
+
+A key with `*` is a glob in 5; in 4.x every key was a path prefix.
+
+## Commands and scripts
+
+| 4.x | 5 |
+|-----|---|
+| `gantry cage npm test` | `gantry cage -- npm test`. The command always follows `--`, also for `gantry-cage` |
+| Exit 1 for a wrong command line | Exit 2 for an unknown command or option, a missing value or argument, and a wrong `--format`. Exit 1 still means that a check failed |
+| `gantry -V` | `gantry --version` or `gantry -v` |
+| `gantry verify --json-out <file>` | `gantry verify --json > <file>` |
+| `gantry verify --require-interrogation` | `gantry verify --ci`, or `GANTRY_REQUIRE_INTERROGATION=1` |
+| `gantry verify --commit`, `gantry verify --cwd` | Removed. The break-glass note goes on `HEAD`, and the gate runs in the repository |
+| `gantry runtime exec --cwd`, `--executor-log`, `--append` | Removed. The worker runs in the repository and its output goes to `EXECUTOR_LOG.md` |
+| `gantry init --docs-path`, `--arch-source`, `--arch-location` | Removed. The init wizard asks for them |
+
+Two changes in behaviour:
+
+- **Signals reach what gantry runs.** On SIGINT or SIGTERM, `gantry verify`, `gantry runtime exec` and `gantry npm ci` stop the command they started, then end by the signal. A command that ignores SIGTERM is killed after 3 seconds.
+- **The cage stops when it cannot read the manifest's directory.** In 4.x it ran without the manifest's forbidden zones.
+
+Output of `--json`, SARIF and JUnit, the `GXT_*` codes and the exit codes of checks stay the same. Schema error messages have new wording.
+
+## Libraries
+
+`@jeger-ai/opengantry-verify` and `@jeger-ai/opengantry/kernel` are written with [Effect](https://effect.website). A function that reads files, runs git or signs returns an Effect, which you run with the `Effect` and the live layer the same package exports:
+
+```ts
+// 4.x
+import { runVerifyContract } from "@jeger-ai/opengantry-verify";
+const result = runVerifyContract({ cwd: repo, base: "origin/main" });
+
+// 5
+import { Effect, VerifyLive, runVerifyContract } from "@jeger-ai/opengantry-verify";
+const result = await Effect.runPromise(runVerifyContract({ cwd: repo, base: "origin/main" }).pipe(Effect.provide(VerifyLive)));
+```
+
+Use the `Effect` from the package, not your own copy of `effect`: the package carries its own runtime.
+
+| 4.x | 5 |
+|-----|---|
+| `runVerifyContract`, `checkVerifyResult`, `writeVerifyBaseline`, `parseVerifyContract`, `adaptPlan`, `contentDigestAt`, `verifyFactoryCandidate` return a value or throw | Effects; run them as above |
+| `signVerifyResultKeyless`, `checkKeylessSignature` return a Promise | Effects; `VerifyLive` includes the Sigstore client |
+| `await verifyMission(input)` from the kernel | `await Effect.runPromise(verifyMission(input).pipe(Effect.provide(KernelLive)))` |
+| `loadGovernanceBundle` | An Effect; `evaluateScope` stays a plain function |
+| `error instanceof GantryUserError` | `isRefusal(error)`. `gxtCode`, `message`, `hint` and `exitCode` are the same |
+| `verifyInput.parse(value)` (zod) | `Schema.decodeUnknownSync(verifyInput)(value)`, with `Schema` from `effect` |
+
+`verifyResultSarif`, `verifyResultJUnit`, `verifyDependenciesProblem`, the schema constants and the result types are unchanged.
+
+Every single change is in the [changelog](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).

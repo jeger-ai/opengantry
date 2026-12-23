@@ -1,3 +1,6 @@
+import { EFFECT_IMPORTS } from "../test-shared.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 /**
  * `gantry admission serve` as a real process (issue #356 slice 3): untrusted socket input, concurrent clients in separate
  * processes, and a broker killed between the dispatch intent and the outcome (ADM-T04).
@@ -9,13 +12,14 @@ import os from "node:os";
 import path from "node:path";
 import net from "node:net";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { getRepoRoot } from "../test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import type { BrokerResponse, RequestTemplate } from "#missions/admission/broker.js";
 import { buildAdmissionRequest, posixFileRef, sendBrokerMessage, sendBrokerRaw, sha256File } from "#missions/admission/client.js";
 import { environmentNamesDigest } from "#missions/admission/dispatch.js";
 import { admissionJournalPath } from "#missions/admission/journal-file.js";
-import { BrokerMessageReader, startBroker } from "#missions/admission/serve.js";
-import { CONTRACT_DIGEST, brokerRepo, journalTrail, resolveExecutable, writePolicy } from "./fixtures.js";
+import { BrokerMessageReader } from "#missions/admission/serve.js";
+import { CONTRACT_DIGEST, brokerRepo, journalTrail, resolveExecutable, writePolicy, runningBroker } from "./fixtures.js";
 
 const OG = getRepoRoot();
 const CLI = path.join(OG, "dist", "cli", "index.js");
@@ -98,7 +102,7 @@ function stop(child: ChildProcess): Promise<number | null> {
 }
 
 async function prepare(socket: string, kind: string, operationId?: string): Promise<BrokerResponse> {
-  return (await sendBrokerMessage(socket, { type: "prepare", kind, ...(operationId ? { operationId } : {}) })) as BrokerResponse;
+  return (await runTest(sendBrokerMessage(socket, { type: "prepare", kind, ...(operationId ? { operationId } : {}) }), PlatformLive)) as BrokerResponse;
 }
 
 async function spawnDispatch(socket: string, cwd: string, argv: string[]): Promise<{ type: "dispatch"; request: Record<string, unknown>; args: unknown }> {
@@ -117,10 +121,10 @@ test("socket: malformed and oversized input gets a deny and the broker keeps ser
   try {
     assert.equal((fs.statSync(f.socket).mode & 0o777).toString(8), "600");
     const answers = [
-      await sendBrokerRaw(f.socket, "not json\n"),
-      await sendBrokerRaw(f.socket, Buffer.alloc(2 * 1024 * 1024, 0x61)),
-      await sendBrokerRaw(f.socket, `${JSON.stringify({ type: "dispatch", request: { schema: "opengantry.admission-request.v1", pad: "x".repeat(70 * 1024) }, args: {} })}\n`),
-      await sendBrokerRaw(f.socket, '{"type":"dispatch","request":null,"args":null}\n'),
+      await runTest(sendBrokerRaw(f.socket, "not json\n"), PlatformLive),
+      await runTest(sendBrokerRaw(f.socket, Buffer.alloc(2 * 1024 * 1024, 0x61)), PlatformLive),
+      await runTest(sendBrokerRaw(f.socket, `${JSON.stringify({ type: "dispatch", request: { schema: "opengantry.admission-request.v1", pad: "x".repeat(70 * 1024) }, args: {} })}\n`), PlatformLive),
+      await runTest(sendBrokerRaw(f.socket, '{"type":"dispatch","request":null,"args":null}\n'), PlatformLive),
     ];
     for (const raw of answers) {
       const res = JSON.parse(raw) as BrokerResponse;
@@ -128,7 +132,7 @@ test("socket: malformed and oversized input gets a deny and the broker keeps ser
       assert.equal(res.refusal, "request_malformed");
       assert.equal(res.decision?.decision, "deny");
     }
-    const caps = (await sendBrokerMessage(f.socket, { type: "capabilities" })) as BrokerResponse;
+    const caps = (await runTest(sendBrokerMessage(f.socket, { type: "capabilities" }), PlatformLive)) as BrokerResponse;
     assert.equal(caps.ok, true, "still serving");
     assert.equal(caps.capabilities?.rows.some((r) => r.level === "prevention"), false);
   } finally {
@@ -145,9 +149,10 @@ test("concurrent dispatch of one attempt from separate client processes produces
     const msgFile = path.join(f.outside, "msg.json");
     fs.writeFileSync(msgFile, JSON.stringify(msg));
     const script = `import { readFileSync } from "node:fs";
+${EFFECT_IMPORTS}
 import { sendBrokerMessage } from ${JSON.stringify(new URL(`file://${CLIENT}`).href)};
 const m = JSON.parse(readFileSync(process.argv[2], "utf8"));
-process.stdout.write(JSON.stringify(await sendBrokerMessage(process.argv[1], m)));`;
+process.stdout.write(JSON.stringify(await runTest(sendBrokerMessage(process.argv[1], m), PlatformLive)));`;
     const clients = Array.from({ length: 8 }, () =>
       new Promise<BrokerResponse>((resolve, reject) => {
         const c = spawn(process.execPath, ["--input-type=module", "-e", script, f.socket, msgFile], { cwd: OG, stdio: ["ignore", "pipe", "pipe"] });
@@ -171,12 +176,12 @@ test("crash between intent and outcome: after kill -9 a restart records unknown 
   const pidFile = path.join(f.outside, "pid");
   const msg = await spawnDispatch(f.socket, f.root, ["sh", "-c", `echo run >> runs.log; echo $$ > ${pidFile}; exec sleep 30`]);
   const { operationId } = msg.request as { operationId: string };
-  sendBrokerMessage(f.socket, msg).catch(() => undefined);
+  runTest(sendBrokerMessage(f.socket, msg), PlatformLive).catch(() => undefined);
   for (let i = 0; i < 200 && !fs.existsSync(pidFile); i += 1) await new Promise((r) => setTimeout(r, 25));
   child.kill("SIGKILL");
   await new Promise((r) => child.once("exit", r));
   process.kill(Number(fs.readFileSync(pidFile, "utf8").trim()), "SIGKILL");
-  const journalFile = admissionJournalPath(f.root)!;
+  const journalFile = (await runTest(admissionJournalPath(f.root), PlatformLive))!;
   assert.deepEqual(journalTrail(journalFile), ["decision:allow", "effect:dispatch-intent"], "the intent was durable before the effect");
 
   // No stale takeover: the crashed broker's lock and socket refuse a restart until the operator removes them.
@@ -191,7 +196,7 @@ test("crash between intent and outcome: after kill -9 a restart records unknown 
   child = await serve(f);
   try {
     assert.deepEqual(journalTrail(journalFile), ["decision:allow", "effect:dispatch-intent", "effect:unknown"]);
-    const replay = (await sendBrokerMessage(f.socket, msg)) as BrokerResponse;
+    const replay = (await runTest(sendBrokerMessage(f.socket, msg), PlatformLive)) as BrokerResponse;
     assert.equal(replay.refusal, "permit_unknown");
     const retry = await prepare(f.socket, "process.spawn", operationId);
     assert.equal(retry.ok, false, "an unknown operation gets no new attempt until reconciled");
@@ -263,11 +268,11 @@ test("a spawn that runs longer than the 10 s connection timeout gets its true re
   const child = await serve(f);
   try {
     const msg = await spawnDispatch(f.socket, f.root, ["sh", "-c", "sleep 11; echo slept > slept.txt"]);
-    const res = (await sendBrokerMessage(f.socket, msg, 45_000)) as BrokerResponse;
+    const res = (await runTest(sendBrokerMessage(f.socket, msg, 45_000), PlatformLive)) as BrokerResponse;
     assert.equal(res.state, "confirmed", JSON.stringify(res).slice(0, 300));
     assert.equal(res.refusal, null);
     assert.equal(fs.readFileSync(path.join(f.root, "slept.txt"), "utf8"), "slept\n");
-    assert.deepEqual(journalTrail(admissionJournalPath(f.root)!), ["decision:allow", "effect:dispatch-intent", "effect:confirmed"]);
+    assert.deepEqual(journalTrail((await runTest(admissionJournalPath(f.root), PlatformLive))!), ["decision:allow", "effect:dispatch-intent", "effect:confirmed"]);
   } finally {
     await stop(child);
   }
@@ -310,13 +315,13 @@ function inProcessOptions(f: Fixture, extra: Record<string, unknown> = {}) {
 
 test("a flood of malformed and oversized input is counted per window, not journaled per message", async () => {
   const f = fixture();
-  const running = await startBroker(inProcessOptions(f, { summaryWindowMs: 60_000 }));
-  const journalFile = admissionJournalPath(f.root)!;
+  const running = await runningBroker(inProcessOptions(f, { summaryWindowMs: 60_000 }));
+  const journalFile = (await runTest(admissionJournalPath(f.root), PlatformLive))!;
   const sizeBefore = fs.existsSync(journalFile) ? fs.statSync(journalFile).size : 0;
   try {
     const sends: Promise<string>[] = [];
-    for (let i = 0; i < 150; i += 1) sends.push(sendBrokerRaw(f.socket, i % 3 === 0 ? "{not json\n" : i % 3 === 1 ? '{"type":"dispatch","request":{"x":1},"args":null}\n' : "[]\n"));
-    for (let i = 0; i < 3; i += 1) sends.push(sendBrokerRaw(f.socket, Buffer.alloc(BROKER_MAX + 10, 0x61)));
+    for (let i = 0; i < 150; i += 1) sends.push(runTest(sendBrokerRaw(f.socket, i % 3 === 0 ? "{not json\n" : i % 3 === 1 ? '{"type":"dispatch","request":{"x":1},"args":null}\n' : "[]\n"), PlatformLive));
+    for (let i = 0; i < 3; i += 1) sends.push(runTest(sendBrokerRaw(f.socket, Buffer.alloc(BROKER_MAX + 10, 0x61)), PlatformLive));
     for (const raw of await Promise.all(sends)) assert.equal((JSON.parse(raw) as BrokerResponse).refusal, "request_malformed");
   } finally {
     await running.close();
@@ -333,23 +338,23 @@ const BROKER_MAX = 1024 * 1024 + 64 * 1024;
 
 test("denial budget over the socket: once spent, new connections get a fixed refusal and an authorized dispatch in flight completes", async () => {
   const f = fixture();
-  const running = await startBroker(inProcessOptions(f, { journalDenialMaxBytes: 4000 }));
-  const journalFile = admissionJournalPath(f.root)!;
+  const running = await runningBroker(inProcessOptions(f, { journalDenialMaxBytes: 4000 }));
+  const journalFile = (await runTest(admissionJournalPath(f.root), PlatformLive))!;
   try {
     const slow = await spawnDispatch(f.socket, f.root, ["sh", "-c", "sleep 1.5; echo done > done.txt"]);
-    const inflight = sendBrokerMessage(f.socket, slow) as Promise<BrokerResponse>;
+    const inflight = runTest(sendBrokerMessage(f.socket, slow), PlatformLive) as Promise<BrokerResponse>;
     await new Promise((r) => setTimeout(r, 200));
     let exhausted = false;
     for (let i = 0; i < 50 && !exhausted; i += 1) {
       const msg = await spawnDispatch(f.socket, f.root, ["true"]).catch(() => null);
       if (msg === null) break;
-      const res = (await sendBrokerMessage(f.socket, { ...msg, request: { ...msg.request, nonce: `${i}`.padStart(32, "0") } })) as BrokerResponse;
+      const res = (await runTest(sendBrokerMessage(f.socket, { ...msg, request: { ...msg.request, nonce: `${i}`.padStart(32, "0") } }), PlatformLive)) as BrokerResponse;
       exhausted = res.refusal === "denial_budget_exhausted";
     }
     const size = fs.statSync(journalFile).size;
-    const refused = (await sendBrokerMessage(f.socket, { type: "capabilities" })) as BrokerResponse;
+    const refused = (await runTest(sendBrokerMessage(f.socket, { type: "capabilities" }), PlatformLive)) as BrokerResponse;
     assert.equal(refused.refusal, "denial_budget_exhausted");
-    assert.equal((JSON.parse(await sendBrokerRaw(f.socket, "garbage\n")) as BrokerResponse).refusal, "denial_budget_exhausted");
+    assert.equal((JSON.parse(await runTest(sendBrokerRaw(f.socket, "garbage\n"), PlatformLive)) as BrokerResponse).refusal, "denial_budget_exhausted");
     const done = await inflight;
     assert.equal(done.state, "confirmed", JSON.stringify(done).slice(0, 300));
     assert.equal(fs.readFileSync(path.join(f.root, "done.txt"), "utf8"), "done\n");
@@ -398,7 +403,7 @@ test("an existing broker state dir that is group or world accessible is narrowed
   const f = fixture();
   fs.mkdirSync(path.join(f.stateDir, "admission"), { recursive: true, mode: 0o755 });
   fs.chmodSync(path.join(f.stateDir, "admission"), 0o755);
-  const running = await startBroker(inProcessOptions(f));
+  const running = await runningBroker(inProcessOptions(f));
   try {
     const admission = path.join(f.stateDir, "admission");
     assert.equal((fs.statSync(admission).mode & 0o777).toString(8), "700");
@@ -439,7 +444,7 @@ function trickle(socket: string, everyMs: number, maxMs: number): Promise<{ answ
 
 test("the connection timeout is a deadline from accept: a client trickling a byte every 300 ms is cut off at the deadline", async () => {
   const f = fixture();
-  const running = await startBroker(inProcessOptions(f, { connectionTimeoutMs: 1000 }));
+  const running = await runningBroker(inProcessOptions(f, { connectionTimeoutMs: 1000 }));
   try {
     const { answer, elapsedMs } = await trickle(f.socket, 300, 5000);
     assert.ok(elapsedMs < 2500, `closed after ${elapsedMs} ms; the deadline is 1000 ms`);
@@ -453,7 +458,7 @@ test("the connection timeout is a deadline from accept: a client trickling a byt
 
 test("concurrent connections are capped: over the cap a new connection is refused at once and counted", async () => {
   const f = fixture();
-  const running = await startBroker(inProcessOptions(f, { connectionTimeoutMs: 20_000, maxConnections: 3, summaryWindowMs: 60_000 }));
+  const running = await runningBroker(inProcessOptions(f, { connectionTimeoutMs: 20_000, maxConnections: 3, summaryWindowMs: 60_000 }));
   const idle: net.Socket[] = [];
   try {
     for (let i = 0; i < 3; i += 1) {
@@ -464,32 +469,32 @@ test("concurrent connections are capped: over the cap a new connection is refuse
     }
     await new Promise((r) => setTimeout(r, 100));
     const started = Date.now();
-    const res = JSON.parse(await sendBrokerRaw(f.socket, '{"type":"capabilities"}\n', 5000)) as BrokerResponse;
+    const res = JSON.parse(await runTest(sendBrokerRaw(f.socket, '{"type":"capabilities"}\n', 5000), PlatformLive)) as BrokerResponse;
     assert.equal(res.ok, false, JSON.stringify(res));
     assert.equal(res.refusal, "too_many_connections");
     assert.ok(Date.now() - started < 2000, "refused at once, not after the deadline");
     for (const s of idle) s.destroy();
     await new Promise((r) => setTimeout(r, 200));
-    const caps = (await sendBrokerMessage(f.socket, { type: "capabilities" })) as BrokerResponse;
+    const caps = (await runTest(sendBrokerMessage(f.socket, { type: "capabilities" }), PlatformLive)) as BrokerResponse;
     assert.equal(caps.ok, true, "a connection is served again once others closed");
   } finally {
     for (const s of idle) s.destroy();
     await running.close();
   }
-  const summary = fs.readFileSync(path.join(path.dirname(admissionJournalPath(f.root)!), "input-summary.jsonl"), "utf8");
+  const summary = fs.readFileSync(path.join(path.dirname((await runTest(admissionJournalPath(f.root), PlatformLive))!), "input-summary.jsonl"), "utf8");
   assert.match(summary, /"connection_limit":1/);
 });
 
 test("one write holding a valid line and a tail: the line is the message, the tail is dropped (not chunk-dependent)", async () => {
   const f = fixture();
-  const running = await startBroker(inProcessOptions(f));
+  const running = await runningBroker(inProcessOptions(f));
   try {
     for (const payload of [
       '{"type":"capabilities"}\nXXXX',
       '{"type":"capabilities"}\n{"type":"capabilities"}\n',
       Buffer.concat([Buffer.from('{"type":"capabilities"}\n'), Buffer.alloc(2 * 1024 * 1024, 0x58)]),
     ]) {
-      const raw = await sendBrokerRaw(f.socket, payload);
+      const raw = await runTest(sendBrokerRaw(f.socket, payload), PlatformLive);
       const lines = raw.split("\n").filter(Boolean);
       assert.equal(lines.length, 1, raw.slice(0, 200));
       const res = JSON.parse(lines[0]!) as BrokerResponse;
@@ -532,5 +537,5 @@ test("serve refuses a policy file whose directory is group or world writable", a
   fs.mkdirSync(dir);
   const policy = writePolicy(path.join(dir, "policy.json"));
   fs.chmodSync(dir, 0o775);
-  await assert.rejects(startBroker(inProcessOptions(f, { policy })), /directory .* group or world writable/);
+  await assert.rejects(runningBroker(inProcessOptions(f, { policy })), /directory .* group or world writable/);
 });

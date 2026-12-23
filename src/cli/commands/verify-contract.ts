@@ -1,15 +1,17 @@
+import { Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
-import fs from "node:fs";
 import path from "node:path";
-import type { Command } from "commander";
 import { setExitCode } from "../output/cli-io.js";
-import { emitCliJson, runUserCommandAsync } from "../output/command-boundary.js";
+import { type CommandEffect, emitCliJson, runCommandEffect } from "../output/command-boundary.js";
 import { currentReporter } from "../output/reporter.js";
 import { CLI_VERSION } from "../version.gen.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
 import { outputTail, type CheckRun, type VerifyMode } from "#verify/checks.js";
 import { verifyResultJUnit, verifyResultSarif } from "#verify/export.js";
-import { checkKeylessSignature, GITHUB_ACTIONS_ISSUER, keylessLogIndex, signVerifyResultKeyless } from "#verify/keyless.js";
+import { checkKeylessSignature, GITHUB_ACTIONS_ISSUER, keylessLogIndex, SigstoreLive, signVerifyResultKeyless } from "#verify/keyless.js";
+import { type FsError, FsService } from "#git/services.js";
+import { writeTextInPlace } from "../output/files.js";
 import {
   checkVerifyResult,
   runVerifyContract,
@@ -40,50 +42,29 @@ export interface VerifyContractCliOptions {
   mission?: string;
 }
 
-/**
- * The `--contract` family of `gantry verify` (ADR-0051), registered in one place. `standalone` is the `gantry-verify`
- * bin, where the contract is the positional argument and every option is about it.
- */
-export function registerVerifyContractOptions(cmd: Command, { standalone = false } = {}): Command {
-  const w = (text: string): string => (standalone ? text : `With --contract: ${text}`);
-  if (!standalone) cmd.option("--contract [file]", "Standalone verify contract instead of a mission: verify.yaml (default) or a JSON gate contract (gate.json)");
-  return cmd
-    .option("--base <ref>", w("base commit (required for a committed contract)"))
-    .option("--worktree", w("include uncommitted and untracked work (check before committing)"))
-    .option("--quick", w("skip heavy checks"))
-    .option("--baseline", w("at the base, record which checks already fail"))
-    .option("--baseline-file <file>", w("baseline file (default verify-baseline.json beside the contract)"))
-    .option("--check-result <file>", w("pass only if that result passed in a full run for this HEAD, base and contract"))
-    .option("--out <file>", w("write the result to <file>: opengantry.verify-result.v2 when the contract has a dependencies policy, else opengantry.verify-result.v1"))
-    .option("--criticality-record <dir>", w("write the criticality classifier's input (it holds the diff) and verdict to <dir>"))
-    .option("--sign [method]", `${standalone ? "With --out" : "With --contract and --out, or with --export"}: sign the result with the git signing key, or \`keyless\` with Sigstore through the CI's OIDC identity (network)`)
-    .option("--allowed-signers <file>", "With --check-result: also require a good signature by a key in this ssh-keygen allowed-signers file")
-    .option("--certificate-identity <regexp>", "With --check-result: also require a keyless signature whose certificate identity (workflow URI or email) matches")
-    .option("--certificate-oidc-issuer <url>", `With --certificate-identity: the identity's OIDC issuer (default ${GITHUB_ACTIONS_ISSUER})`);
+function usage(message: string): Refusal {
+  return refusal(GXT_ERROR.INVALID_ARGUMENT, `gantry verify --contract: ${message}`, { exitCode: 2 });
 }
 
-function usage(message: string): GantryUserError {
-  return new GantryUserError("INVALID_ARGUMENT", `gantry verify --contract: ${message}`, undefined, 2);
-}
-
-function assertCompatible(o: VerifyContractCliOptions): void {
-  if (o.mission) throw usage("--contract and --mission are separate modes; use one");
-  if (o.format && !["text", "json", "sarif", "junit"].includes(o.format)) throw usage(`--format must be text, json, sarif or junit (got ${o.format})`);
-  if (exportFormat(o) && (o.baseline || o.checkResult)) throw usage(`--format ${String(o.format)} projects a run's result; --baseline and --check-result report as text or json`);
+function incompatible(o: VerifyContractCliOptions): Refusal | null {
+  if (o.mission) return usage("--contract and --mission are separate modes; use one");
+  if (o.format && !["text", "json", "sarif", "junit"].includes(o.format)) return usage(`--format must be text, json, sarif or junit (got ${o.format})`);
+  if (exportFormat(o) && (o.baseline || o.checkResult)) return usage(`--format ${String(o.format)} projects a run's result; --baseline and --check-result report as text or json`);
   const modes = [o.worktree && "--worktree", o.quick && "--quick", o.baseline && "--baseline", o.checkResult && "--check-result"].filter(Boolean);
-  if (modes.length > 1) throw usage(`choose one of ${modes.join(", ")}`);
-  if (o.criticalityRecord && (o.baseline || o.checkResult)) throw usage("--criticality-record goes with a run, not --baseline or --check-result");
-  assertSigning(o);
+  if (modes.length > 1) return usage(`choose one of ${modes.join(", ")}`);
+  if (o.criticalityRecord && (o.baseline || o.checkResult)) return usage("--criticality-record goes with a run, not --baseline or --check-result");
+  return signingProblem(o);
 }
 
 /** `--sign` and the signature checks of `--check-result` (ADR-0051 decision 12, ADR-0055). */
-function assertSigning(o: VerifyContractCliOptions): void {
-  if (o.sign !== undefined && o.sign !== true && o.sign !== "keyless") throw usage(`--sign takes no value or keyless (got ${String(o.sign)})`);
-  if (o.sign && (!o.out || o.baseline || o.checkResult)) throw usage("--sign signs the result written by --out");
-  if (o.allowedSigners && !o.checkResult) throw usage("--allowed-signers is for --check-result");
-  if (o.certificateIdentity && !o.checkResult) throw usage("--certificate-identity is for --check-result");
-  if (o.certificateOidcIssuer && !o.certificateIdentity) throw usage("--certificate-oidc-issuer goes with --certificate-identity");
-  if (o.allowedSigners && o.certificateIdentity) throw usage("a result carries one signature: use --allowed-signers or --certificate-identity");
+function signingProblem(o: VerifyContractCliOptions): Refusal | null {
+  if (o.sign !== undefined && o.sign !== true && o.sign !== "keyless") return usage(`--sign takes no value or keyless (got ${String(o.sign)})`);
+  if (o.sign && (!o.out || o.baseline || o.checkResult)) return usage("--sign signs the result written by --out");
+  if (o.allowedSigners && !o.checkResult) return usage("--allowed-signers is for --check-result");
+  if (o.certificateIdentity && !o.checkResult) return usage("--certificate-identity is for --check-result");
+  if (o.certificateOidcIssuer && !o.certificateIdentity) return usage("--certificate-oidc-issuer goes with --certificate-identity");
+  if (o.allowedSigners && o.certificateIdentity) return usage("a result carries one signature: use --allowed-signers or --certificate-identity");
+  return null;
 }
 
 /** sarif or junit: the run's result projected onto stdout; the progress and summary stay on stderr. */
@@ -134,51 +115,48 @@ function summary(result: VerifyContractResult): string[] {
   return lines;
 }
 
-function writeResult(file: string, result: VerifyContractResult): void {
+const writeResult = (file: string, result: VerifyContractResult): Effect.Effect<void, FsError, FsService> => {
   const abs = path.resolve(file);
-  fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, `${JSON.stringify(result, null, 2)}\n`);
-}
+  return Effect.flatMap(Effect.service(FsService), (fs) => Effect.andThen(fs.makeDirectory(path.dirname(abs)), writeTextInPlace(abs, `${JSON.stringify(result, null, 2)}\n`)));
+};
 
 /** `--check-result`: the stored result against HEAD, the base and the contract, and its signature when asked. */
-async function runCheckResult(o: VerifyContractCliOptions, file: string, base: { contract?: string; base?: string; baselineFile?: string }, json: boolean): Promise<void> {
-  const checked = checkVerifyResult(file, { ...base, allowedSigners: o.allowedSigners });
-  const { problems } = checked;
-  let { signer } = checked;
-  if (o.certificateIdentity) {
-    const keyless = await checkKeylessSignature(checked.result, { identity: o.certificateIdentity, issuer: o.certificateOidcIssuer ?? GITHUB_ACTIONS_ISSUER });
-    if (keyless.problem) problems.push(keyless.problem);
-    signer = keyless.signer;
-  }
-  const ok = problems.length === 0;
-  if (json) emitCliJson({ status: ok ? "verified" : "fail", signer, problems });
-  else {
-    const verified = signer ? `verify: VERIFIED, signed by ${signer}` : "verify: VERIFIED";
-    console.error([...problems.map((p) => `verify: PROBLEM ${p}`), ok ? verified : `verify: FAIL, ${String(problems.length)} problem(s)`].join("\n"));
-  }
-  if (!ok) setExitCode(EXIT_CODE.FAILURE);
-}
+const runCheckResult = (o: VerifyContractCliOptions, file: string, base: { contract?: string; base?: string; baselineFile?: string }, json: boolean) =>
+  Effect.gen(function* () {
+    const checked = yield* checkVerifyResult(file, { ...base, allowedSigners: o.allowedSigners });
+    const { problems } = checked;
+    let { signer } = checked;
+    if (o.certificateIdentity) {
+      const keyless = yield* checkKeylessSignature(checked.result, { identity: o.certificateIdentity, issuer: o.certificateOidcIssuer ?? GITHUB_ACTIONS_ISSUER });
+      if (keyless.problem) problems.push(keyless.problem);
+      signer = keyless.signer;
+    }
+    const ok = problems.length === 0;
+    if (json) emitCliJson({ status: ok ? "verified" : "fail", signer, problems });
+    else {
+      const verified = signer ? `verify: VERIFIED, signed by ${signer}` : "verify: VERIFIED";
+      console.error([...problems.map((p) => `verify: PROBLEM ${p}`), ok ? verified : `verify: FAIL, ${String(problems.length)} problem(s)`].join("\n"));
+    }
+    if (!ok) setExitCode(EXIT_CODE.FAILURE);
+  });
 
 /** `gantry verify --contract`: exit 0 pass, 1 fail, 2 when it cannot run. */
-export async function runVerifyContractCommand(o: VerifyContractCliOptions): Promise<void> {
+export function runVerifyContractCommand(o: VerifyContractCliOptions): CommandEffect {
   const json = o.json === true || o.format === "json";
-  await runUserCommandAsync({ json }, async () => {
-    assertCompatible(o);
+  const body = Effect.gen(function* () {
+    const problem = incompatible(o);
+    if (problem) return yield* problem;
     const base = { contract: o.contract === true ? undefined : o.contract, base: o.base, baselineFile: o.baselineFile };
-    const onCheck = json ? undefined : printCheck;
     if (o.baseline) {
-      const report = writeVerifyBaseline({ ...base, onCheck: json ? undefined : printBaselineCheck });
+      const report = yield* writeVerifyBaseline({ ...base, onCheck: json ? undefined : printBaselineCheck });
       if (json) emitCliJson(report);
       else console.error(`verify: baseline of ${String(Object.keys(report.checks).length)} check(s) written to ${report.file}`);
       return;
     }
-    if (o.checkResult) {
-      await runCheckResult(o, o.checkResult, base, json);
-      return;
-    }
-    const run = runVerifyContract({ ...base, mode: modeOf(o), onCheck, sign: o.sign === true, recordDir: o.criticalityRecord });
-    const result = o.sign === "keyless" ? await signVerifyResultKeyless(run) : run;
-    if (o.out) writeResult(o.out, result);
+    if (o.checkResult) return yield* runCheckResult(o, o.checkResult, base, json);
+    const run = yield* runVerifyContract({ ...base, mode: modeOf(o), onCheck: json ? undefined : printCheck, sign: o.sign === true, recordDir: o.criticalityRecord });
+    const result = o.sign === "keyless" ? yield* signVerifyResultKeyless(run) : run;
+    if (o.out) yield* writeResult(o.out, result);
     if (json) emitCliJson(result);
     else for (const line of summary(result)) console.error(line);
     const format = exportFormat(o);
@@ -186,4 +164,5 @@ export async function runVerifyContractCommand(o: VerifyContractCliOptions): Pro
     if (format === "junit") currentReporter().document(verifyResultJUnit(result));
     if (result.status !== "pass") setExitCode(EXIT_CODE.FAILURE);
   });
+  return runCommandEffect({ json }, Effect.provide(body, SigstoreLive));
 }

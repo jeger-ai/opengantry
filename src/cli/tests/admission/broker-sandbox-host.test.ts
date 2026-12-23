@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 /**
  * MSN-0394 (#356): host canaries for how the sandboxed agent may reach the admission broker.
  *
@@ -27,12 +29,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync, type StdioOptions } from "node:child_process";
-import { gitChildEnv } from "#git/git.js";
-import { APPARMOR_HINT, sandboxPrerequisite } from "#cage/sandbox-probe/host.js";
+import { gitChildEnv } from "#git/git-env.js";
+import { APPARMOR_HINT, collectHostFactsEffect, sandboxPrerequisite } from "#cage/sandbox-probe/host.js";
 import { resolveSandboxRuntime } from "#cage/sandbox-probe/runtime.js";
 import { relayAdmissionMessage } from "#missions/admission/relay.js";
-import { startBroker } from "#missions/admission/serve.js";
-import { CONTRACT_DIGEST, brokerRepo, writePolicy } from "./fixtures.js";
+import { CONTRACT_DIGEST, brokerRepo, writePolicy, runningBroker } from "./fixtures.js";
 import { unixSocketSeccompFilter } from "./seccomp-unix-filter.js";
 
 const onPath = (cmd: string): boolean => (process.env.PATH ?? "").split(path.delimiter).some((d) => d !== "" && fs.existsSync(path.join(d, cmd)));
@@ -55,7 +56,7 @@ function srtCli(): { cli: string } | { skip: string } {
 }
 
 const BWRAP = bwrapSkip();
-const PREREQ = LINUX ? null : sandboxPrerequisite();
+const PREREQ = LINUX ? null : sandboxPrerequisite(await runTest(collectHostFactsEffect(), PlatformLive));
 const SRT_CLI = LINUX ? { skip: LINUX } : srtCli();
 const SRT_BIN = "cli" in SRT_CLI ? SRT_CLI.cli : "srt";
 const SRT = LINUX ?? ("skip" in SRT_CLI ? SRT_CLI.skip : null) ?? (onPath("socat") ? null : "skipped: socat is not on PATH (srt needs it)") ?? BWRAP;
@@ -121,7 +122,7 @@ async function withBroker<T>(fn: (socket: string, relay: { root: string; env: No
   const policy = writePolicy(path.join(outside, "policy.json"));
   const socket = path.join(shortDir("og-sbx-"), "b.sock");
   const stateDir = path.join(outside, "state");
-  const running = await startBroker({ root, harness: "claude-code", contractDigest: CONTRACT_DIGEST, policy, socket, assumePlatform: "ubuntu-26.04-x64", env: gitChildEnv({ GANTRY_STATE_DIR: stateDir }) });
+  const running = await runningBroker({ root, harness: "claude-code", contractDigest: CONTRACT_DIGEST, policy, socket, assumePlatform: "ubuntu-26.04-x64", env: gitChildEnv({ GANTRY_STATE_DIR: stateDir }) });
   try {
     return await fn(socket, { root, env: { GANTRY_BROKER_SOCKET: socket, GANTRY_STATE_DIR: stateDir } });
   } finally {
@@ -177,7 +178,7 @@ test("canary: under srt's Unix-socket seccomp rules (bwrap --seccomp) the broker
       fs.closeSync(fd);
     }
 
-    const relayed = await relayAdmissionMessage({ type: "capabilities" }, relay);
+    const relayed = await runTest(relayAdmissionMessage({ type: "capabilities" }, relay), PlatformLive);
     assert.equal(relayed.status, "answered", JSON.stringify(relayed));
   });
 });

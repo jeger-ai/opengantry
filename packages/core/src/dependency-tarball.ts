@@ -1,3 +1,4 @@
+import { Data } from "effect";
 import { gunzipSync } from "node:zlib";
 
 /**
@@ -80,7 +81,10 @@ export interface TarballContents {
 
 export type TarballInspection = { ok: true; contents: TarballContents } | { ok: false; detail: string };
 
-class Malformed extends Error {}
+/** A malformed archive, thrown inside this module and returned as its detail (MSN-0465: a tagged error, not an Error subclass). */
+class Malformed extends Data.TaggedError("TarballMalformed")<{ readonly message: string }> {}
+
+const malformed = (message: string): Malformed => new Malformed({ message });
 
 const BLOCK = 512;
 /** node-tar ignores a meta entry above 1 MiB (and then does not apply it). */
@@ -94,17 +98,17 @@ const DIRECTORY = "5";
 function str(h: Buffer, at: number, len: number, what: string): string {
   const field = h.subarray(at, at + len);
   const nul = field.indexOf(0);
-  if (nul >= 0 && field.subarray(nul).some((b) => b !== 0)) throw new Malformed(`${what}: bytes after the terminating NUL`);
+  if (nul >= 0 && field.subarray(nul).some((b) => b !== 0)) throw malformed(`${what}: bytes after the terminating NUL`);
   return field.toString("utf8", 0, nul < 0 ? len : nul);
 }
 
 /** An octal number field: optional leading spaces, octal digits, then only NUL or space to the end of the field. */
 function octal(h: Buffer, at: number, len: number, what: string, needTerminator = false): number {
-  if ((h[at]! & 0x80) !== 0) throw new Malformed(`${what}: base-256 numbers are not accepted`);
+  if ((h[at]! & 0x80) !== 0) throw malformed(`${what}: base-256 numbers are not accepted`);
   const m = /^ *([0-7]+)([\0 ]*)$/.exec(h.toString("latin1", at, at + len));
-  if (!m || (needTerminator && m[2] === "")) throw new Malformed(`${what}: not an octal number`);
+  if (!m || (needTerminator && m[2] === "")) throw malformed(`${what}: not an octal number`);
   const n = parseInt(m[1]!, 8);
-  if (!Number.isSafeInteger(n)) throw new Malformed(`${what}: out of range`);
+  if (!Number.isSafeInteger(n)) throw malformed(`${what}: out of range`);
   return n;
 }
 
@@ -119,9 +123,9 @@ function headerKind(h: Buffer): "end" | "header" {
   }
   if (outside === 0) {
     if (h.subarray(148, 156).every((b) => b === 0)) return "end";
-    throw new Malformed("a block that is empty but for its checksum");
+    throw malformed("a block that is empty but for its checksum");
   }
-  if (sum !== octal(h, 148, 8, "header checksum", true)) throw new Malformed("header checksum mismatch");
+  if (sum !== octal(h, 148, 8, "header checksum", true)) throw malformed("header checksum mismatch");
   return "header";
 }
 
@@ -138,31 +142,31 @@ function parsePax(body: Buffer): Pax {
   const out: Pax = { pathNonAscii: false };
   const seen = new Set<string>();
   let at = 0;
-  if (body.length === 0) throw new Malformed("pax header: empty");
+  if (body.length === 0) throw malformed("pax header: empty");
   while (at < body.length) {
     const m = /^([1-9][0-9]{0,6}) /.exec(body.toString("latin1", at, Math.min(body.length, at + 9)));
-    if (!m) throw new Malformed("pax header: record without a length");
+    if (!m) throw malformed("pax header: record without a length");
     const len = Number(m[1]);
     const end = at + len;
-    if (end > body.length || body[end - 1] !== 0x0a) throw new Malformed("pax header: bad record length");
+    if (end > body.length || body[end - 1] !== 0x0a) throw malformed("pax header: bad record length");
     const raw = body.subarray(at + m[0].length, end - 1);
-    if (raw.includes(0x0a) || raw.includes(0)) throw new Malformed("pax header: a record holds a newline or NUL");
+    if (raw.includes(0x0a) || raw.includes(0)) throw malformed("pax header: a record holds a newline or NUL");
     const record = raw.toString("utf8");
     const eq = record.indexOf("=");
     const key = eq > 0 ? record.slice(0, eq) : "";
-    if (!PAX_KEYS.has(key)) throw new Malformed(`pax header: keyword ${JSON.stringify(key)} is not accepted`);
-    if (seen.has(key)) throw new Malformed(`pax header: keyword ${key} repeats`);
+    if (!PAX_KEYS.has(key)) throw malformed(`pax header: keyword ${JSON.stringify(key)} is not accepted`);
+    if (seen.has(key)) throw malformed(`pax header: keyword ${key} repeats`);
     seen.add(key);
     const value = record.slice(eq + 1);
     if (key === "path" || key === "linkpath") {
-      if (value === "") throw new Malformed(`pax header: empty ${key}`);
+      if (value === "") throw malformed(`pax header: empty ${key}`);
       if (key === "linkpath") out.linkpath = value;
       else {
         out.path = value;
         out.pathNonAscii = raw.some((b) => b >= 0x80);
       }
     } else if (key === "size") {
-      if (!/^[0-9]{1,15}$/.test(value)) throw new Malformed("pax header: size is not a decimal number");
+      if (!/^[0-9]{1,15}$/.test(value)) throw malformed("pax header: size is not a decimal number");
       out.size = Number(value);
     }
     at = end;
@@ -187,13 +191,13 @@ const fold = (rel: string) => rel.normalize("NFKC").toUpperCase().toLowerCase();
 
 /** Split and check a path; returns the components after the first one. */
 function components(full: string, directory: boolean): { top: string; rel: string[] } {
-  if (full.startsWith("/") || full.split(/[/\\]/).includes("..")) throw new Malformed(`entry ${JSON.stringify(full)} leaves the package folder`);
-  if (full.includes("\\")) throw new Malformed(`entry ${JSON.stringify(full)} holds a backslash`);
-  if (full.includes("�")) throw new Malformed(`entry ${JSON.stringify(full)} is not valid UTF-8`);
+  if (full.startsWith("/") || full.split(/[/\\]/).includes("..")) throw malformed(`entry ${JSON.stringify(full)} leaves the package folder`);
+  if (full.includes("\\")) throw malformed(`entry ${JSON.stringify(full)} holds a backslash`);
+  if (full.includes("�")) throw malformed(`entry ${JSON.stringify(full)} is not valid UTF-8`);
   const parts = (directory && full.endsWith("/") ? full.slice(0, -1) : full).split("/");
   for (const p of parts) {
-    if (p === "" || p === ".") throw new Malformed(`entry ${JSON.stringify(full)} has an empty or "." path component`);
-    if (/^[A-Za-z]:/.test(p)) throw new Malformed(`entry ${JSON.stringify(full)} has a drive-like path component`);
+    if (p === "" || p === ".") throw malformed(`entry ${JSON.stringify(full)} has an empty or "." path component`);
+    if (/^[A-Za-z]:/.test(p)) throw malformed(`entry ${JSON.stringify(full)} has a drive-like path component`);
   }
   return { top: parts[0]!, rel: parts.slice(1) };
 }
@@ -209,14 +213,14 @@ function claim(w: Walk, rel: string[], directory: boolean, full: string): string
   const key = fold(rel.join("/"));
   for (let i = 1; i < rel.length; i++) {
     const parent = fold(rel.slice(0, i).join("/"));
-    if (w.leaves.has(parent)) throw new Malformed(`${JSON.stringify(full)} is inside a file`);
+    if (w.leaves.has(parent)) throw malformed(`${JSON.stringify(full)} is inside a file`);
     w.folders.add(parent);
   }
   if (directory) {
-    if (w.leaves.has(key)) throw new Malformed(`${JSON.stringify(full)} is both a file and a folder`);
+    if (w.leaves.has(key)) throw malformed(`${JSON.stringify(full)} is both a file and a folder`);
     w.folders.add(key);
   } else {
-    if (w.leaves.has(key) || w.folders.has(key)) throw new Malformed(`${JSON.stringify(full)} appears twice (paths are compared without case)`);
+    if (w.leaves.has(key) || w.folders.has(key)) throw malformed(`${JSON.stringify(full)} appears twice (paths are compared without case)`);
     w.leaves.add(key);
   }
   return key;
@@ -224,12 +228,12 @@ function claim(w: Walk, rel: string[], directory: boolean, full: string): string
 
 function visit(w: Walk, full: string, type: string, body: Buffer, limits: TarballLimits): void {
   const directory = type === DIRECTORY;
-  if (!directory && full.endsWith("/")) throw new Malformed(`entry ${JSON.stringify(full)} names a folder but is not one`);
+  if (!directory && full.endsWith("/")) throw malformed(`entry ${JSON.stringify(full)} names a folder but is not one`);
   const { top, rel } = components(full, directory);
   if (w.top === null) w.top = top;
-  else if (w.top !== top) throw new Malformed(`entries have more than one top folder (${w.top}, ${top})`);
+  else if (w.top !== top) throw malformed(`entries have more than one top folder (${w.top}, ${top})`);
   if (rel.length === 0) {
-    if (!directory) throw new Malformed(`a file ${JSON.stringify(full)} at the top level`);
+    if (!directory) throw malformed(`a file ${JSON.stringify(full)} at the top level`);
     return;
   }
   w.contents.entries++;
@@ -239,8 +243,8 @@ function visit(w: Walk, full: string, type: string, body: Buffer, limits: Tarbal
   w.contents.files++;
   if (rel.length !== 1) return;
   if (key === "package.json") {
-    if (rel[0] !== "package.json") throw new Malformed(`${JSON.stringify(full)} differs from package.json only in case`);
-    if (body.length > limits.maxManifestBytes) throw new Malformed("package.json is too large");
+    if (rel[0] !== "package.json") throw malformed(`${JSON.stringify(full)} differs from package.json only in case`);
+    if (body.length > limits.maxManifestBytes) throw malformed("package.json is too large");
     w.manifest = body;
   } else if (key === "binding.gyp") w.contents.bindingGyp = true;
   else if (key === "npm-shrinkwrap.json") w.contents.shrinkwrap = true;
@@ -259,25 +263,25 @@ function ustarPath(h: Buffer): string {
 /** The end marker: a second zero block, and only zero bytes after it. */
 function checkEnd(tar: Buffer, at: number, pax: Pax | null): void {
   const next = tar.subarray(at + BLOCK, at + 2 * BLOCK);
-  if (next.length < BLOCK || next.some((b) => b !== 0)) throw new Malformed(`a single zero block at byte ${String(at)} is not the end of the archive`);
-  if (pax !== null) throw new Malformed("a pax header is not followed by an entry");
-  if (tar.subarray(at + 2 * BLOCK).some((b) => b !== 0)) throw new Malformed("data after the end-of-archive marker");
+  if (next.length < BLOCK || next.some((b) => b !== 0)) throw malformed(`a single zero block at byte ${String(at)} is not the end of the archive`);
+  if (pax !== null) throw malformed("a pax header is not followed by an entry");
+  if (tar.subarray(at + 2 * BLOCK).some((b) => b !== 0)) throw malformed("data after the end-of-archive marker");
 }
 
 /** The effective path of a file, folder or link header under an optional pax header, refusing what node-tar skips. */
 function entryPath(h: Buffer, type: string, name: string, size: number, pax: Pax | null): string {
   const regular = REGULAR.has(type);
   const link = LINKS.has(type);
-  if (!regular && !link && type !== DIRECTORY) throw new Malformed(`entry ${JSON.stringify(name)} has unsupported type ${JSON.stringify(type)}`);
+  if (!regular && !link && type !== DIRECTORY) throw malformed(`entry ${JSON.stringify(name)} has unsupported type ${JSON.stringify(type)}`);
   const linkField = str(h, 157, 100, "link target");
-  if (link ? linkField === "" : linkField !== "") throw new Malformed(`entry ${JSON.stringify(name)}: a link target on a non-link, or a link without one`);
-  if (pax?.size !== undefined && pax.size !== size) throw new Malformed(`entry ${JSON.stringify(name)}: pax size ${String(pax.size)} disagrees with the header size ${String(size)}`);
-  if (!regular && size !== 0) throw new Malformed(`entry ${JSON.stringify(name)}: a folder or link with a size`);
+  if (link ? linkField === "" : linkField !== "") throw malformed(`entry ${JSON.stringify(name)}: a link target on a non-link, or a link without one`);
+  if (pax?.size !== undefined && pax.size !== size) throw malformed(`entry ${JSON.stringify(name)}: pax size ${String(pax.size)} disagrees with the header size ${String(size)}`);
+  if (!regular && size !== 0) throw malformed(`entry ${JSON.stringify(name)}: a folder or link with a size`);
   const full = pax?.path ?? name;
   if (pax?.pathNonAscii) {
     // node-tar may drop a pax path it decodes across a chunk boundary and use the ustar name instead.
     const fallback = components(name, type === DIRECTORY);
-    if (fallback.top !== components(full, type === DIRECTORY).top || readByNpm(fallback.rel)) throw new Malformed(`entry ${JSON.stringify(full)}: the ustar name ${JSON.stringify(name)} under a non-ASCII pax path is not harmless`);
+    if (fallback.top !== components(full, type === DIRECTORY).top || readByNpm(fallback.rel)) throw malformed(`entry ${JSON.stringify(full)}: the ustar name ${JSON.stringify(name)} under a non-ASCII pax path is not harmless`);
   }
   return full;
 }
@@ -306,7 +310,7 @@ function checkNumericFields(h: Buffer): void {
   for (const f of NUMERIC_FIELDS) {
     if (f.when !== "always" && !ustar) continue;
     if (f.when === "ustar-short-prefix" && h[475] !== 0) continue;
-    if ((h[f.at]! & 0x80) !== 0) throw new Malformed(`header ${f.name}: base-256 numbers are not accepted`);
+    if ((h[f.at]! & 0x80) !== 0) throw malformed(`header ${f.name}: base-256 numbers are not accepted`);
   }
 }
 
@@ -331,19 +335,19 @@ function walk(tar: Buffer, limits: TarballLimits, expected?: Expected[]): Walk {
       checkEnd(tar, at, pax);
       return w;
     }
-    if (++headers > limits.maxEntries) throw new Malformed(`more than ${String(limits.maxEntries)} entries`);
+    if (++headers > limits.maxEntries) throw malformed(`more than ${String(limits.maxEntries)} entries`);
     checkNumericFields(h);
     const type = str(h, 156, 1, "entry type");
     const name = ustarPath(h);
-    if (name === "") throw new Malformed(`a header without a path at byte ${String(at)}`);
+    if (name === "") throw malformed(`a header without a path at byte ${String(at)}`);
     const size = octal(h, 124, 12, "entry size");
     const bodyAt = at + BLOCK;
-    if (type === "x" && size > MAX_META_BYTES) throw new Malformed("a pax header above 1 MiB");
-    if (bodyAt + size > tar.length) throw new Malformed("an entry runs past the end of the archive");
+    if (type === "x" && size > MAX_META_BYTES) throw malformed("a pax header above 1 MiB");
+    if (bodyAt + size > tar.length) throw malformed("an entry runs past the end of the archive");
     const body = tar.subarray(bodyAt, bodyAt + size);
     at = bodyAt + Math.ceil(size / BLOCK) * BLOCK;
     if (type === "x") {
-      if (pax !== null) throw new Malformed("two pax headers before one entry");
+      if (pax !== null) throw malformed("two pax headers before one entry");
       pax = parsePax(body);
       continue;
     }
@@ -352,7 +356,7 @@ function walk(tar: Buffer, limits: TarballLimits, expected?: Expected[]): Walk {
     visit(w, full, type, body, limits);
     expected?.push({ path: full, type: tarTypes[type]!, size });
   }
-  throw new Malformed("the archive has no end-of-archive marker");
+  throw malformed("the archive has no end-of-archive marker");
 }
 
 /** Describe a gzipped npm package tarball, or say why it cannot be read. */
@@ -376,11 +380,11 @@ export function inspectNpmTarball(tgz: Uint8Array, limits: TarballLimits = TARBA
       const chunks: Buffer[] = [];
       list({ strict: true, ondone() { complete = true; }, onReadEntry(entry) {
         const e = expected[index++];
-        if (!e || e.path !== entry.path || e.type !== entry.type || e.size !== entry.size) throw new Malformed("npm tar list disagrees with prefilter");
+        if (!e || e.path !== entry.path || e.type !== entry.type || e.size !== entry.size) throw malformed("npm tar list disagrees with prefilter");
         if (entry.path === w.top + "/package.json") entry.on("data", (chunk) => chunks.push(chunk));
       } }).end(tar);
       const manifest = Buffer.concat(chunks);
-      if (!complete || index !== expected.length || !manifest.equals(w.manifest)) throw new Malformed("npm tar list incomplete or manifest differs");
+      if (!complete || index !== expected.length || !manifest.equals(w.manifest)) throw malformed("npm tar list incomplete or manifest differs");
       return { ok: true, contents: { manifest: manifest.toString("utf8"), ...w.contents } };
     }
     return { ok: true, contents: { manifest: w.manifest.toString("utf8"), ...w.contents } };

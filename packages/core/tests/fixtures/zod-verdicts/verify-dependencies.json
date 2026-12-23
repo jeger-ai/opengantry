@@ -1,0 +1,427 @@
+{
+ "bases": {
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json": "cf5089f239b7c61a78553ca7d363e5296fd7154a66661f9a4b2b81f8b5c9b830"
+ },
+ "verdicts": {
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/outcome": {
+   "ok": false,
+   "paths": [
+    "/outcome"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/outcome": {
+   "ok": false,
+   "paths": [
+    "/outcome"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/mode": {
+   "ok": false,
+   "paths": [
+    "/mode"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/mode": {
+   "ok": false,
+   "paths": [
+    "/mode"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/enforcement": {
+   "ok": false,
+   "paths": [
+    "/enforcement"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/enforcement": {
+   "ok": false,
+   "paths": [
+    "/enforcement"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/base": {
+   "ok": false,
+   "paths": [
+    "/base"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/base": {
+   "ok": false,
+   "paths": [
+    "/base"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/head": {
+   "ok": false,
+   "paths": [
+    "/head"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/head": {
+   "ok": false,
+   "paths": [
+    "/head"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/policy_revision": {
+   "ok": false,
+   "paths": [
+    "/policy_revision"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/policy_revision": {
+   "ok": false,
+   "paths": [
+    "/policy_revision"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/ecosystems": {
+   "ok": false,
+   "paths": [
+    "/ecosystems"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/ecosystems": {
+   "ok": false,
+   "paths": [
+    "/ecosystems"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/ecosystems/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/ecosystems/0": {
+   "ok": false,
+   "paths": [
+    "/ecosystems/0"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/files": {
+   "ok": false,
+   "paths": [
+    "/files"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/files": {
+   "ok": false,
+   "paths": [
+    "/files"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/files/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/files/0": {
+   "ok": false,
+   "paths": [
+    "/files/0"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/lockfiles": {
+   "ok": false,
+   "paths": [
+    "/lockfiles"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/lockfiles": {
+   "ok": false,
+   "paths": [
+    "/lockfiles"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/lockfiles/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/lockfiles/0": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/lockfiles/0/path": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/path"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/lockfiles/0/path": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/path"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/lockfiles/0/outcome": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/outcome"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/lockfiles/0/outcome": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/outcome"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/lockfiles/0/base_graph": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/base_graph"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/lockfiles/0/base_graph": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/base_graph"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/lockfiles/0/head_graph": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/head_graph"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/lockfiles/0/head_graph": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/head_graph"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/lockfiles/0/graph_diff": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/graph_diff"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/lockfiles/0/graph_diff": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/graph_diff"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/lockfiles/0/approvals_used": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/approvals_used"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/lockfiles/0/approvals_used": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/approvals_used"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/lockfiles/0/approvals_used/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/lockfiles/0/approvals_used/0": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0/approvals_used/0"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/approvals_used": {
+   "ok": false,
+   "paths": [
+    "/approvals_used"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/approvals_used": {
+   "ok": false,
+   "paths": [
+    "/approvals_used"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/approvals_used/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/approvals_used/0": {
+   "ok": false,
+   "paths": [
+    "/approvals_used/0"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/reasons": {
+   "ok": false,
+   "paths": [
+    "/reasons"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/reasons": {
+   "ok": false,
+   "paths": [
+    "/reasons"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/reasons/0": {
+   "ok": true,
+   "paths": [],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/reasons/0": {
+   "ok": false,
+   "paths": [
+    "/reasons/0"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/reasons/0/code": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/code"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/reasons/0/code": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/code"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/reasons/0/severity": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/severity"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/reasons/0/severity": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/severity"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/reasons/0/file": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/file"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/reasons/0/file": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/file"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/reasons/0/location": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/location"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/reasons/0/location": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/location"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#drop:/reasons/0/detail": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/detail"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#retype:/reasons/0/detail": {
+   "ok": false,
+   "paths": [
+    "/reasons/0/detail"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#unknown:/lockfiles/0": {
+   "ok": false,
+   "paths": [
+    "/lockfiles/0"
+   ],
+   "json": null
+  },
+  "verify-dependencies:packages/core/tests/fixtures/schema-seeds/verify-dependencies.json#unknown:/reasons/0": {
+   "ok": false,
+   "paths": [
+    "/reasons/0"
+   ],
+   "json": null
+  }
+ }
+}

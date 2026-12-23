@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0418",
+  "mission_path": ".gitagent/missions/MSN-0418.git-service.yaml",
+  "head": "bdd1b7408cebd8580339cae371d8382f90d65be7",
+  "tree": "58e4dd8195f28d19979293adba6673210989d8b1",
+  "law_sha256": "b682d2204538fba13daa86b3da5e9093c7b4f0c24c0a71a0959b47f0458ffbd6",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "npm run lint && npm run build && node --test dist/packages/git/tests/git.test.js dist/packages/git/tests/git-service.test.js dist/packages/git/tests/platform-contract.test.js dist/packages/git/tests/platform.test.js && node --import ./dist/cli/tests/test-tmpdir-setup.js --test dist/cli/tests/git-output-fail-closed.test.js dist/cli/tests/fail-closed-follow-ups.test.js dist/cli/tests/init.test.js && npm run test:conformance && node scripts/conformance-ledger-check.mjs origin/release/5.0 && PACK_CHECK_SKIP_BUILD=1 ./scripts/npm-pack-check.sh && node dist/cli/index.js arch check",
+      "exit": 0,
+      "duration_ms": 54354,
+      "output_sha256": "e89c1d786f9907089b2ccbefd881194abd3d6e85722e260acfa1b5e736c8da0b"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-11-29T16:34:15.920Z"
+}

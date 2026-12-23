@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-arch.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "arch",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Architecture pointer and secure local credentials\n\nUSAGE\n  gantry arch <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  pointer    Print architecture pointer summary for agents\n  fetch      Fetch kind=external architecture docs (convenience; doctor stays offline)\n  check      Evaluate TARGET_ARCHITECTURE.yaml import/layer rules for TypeScript paths\n  cred       Git-ignored credential slots for authenticated architecture sources\n",
+  "stderr_codes": []
+}

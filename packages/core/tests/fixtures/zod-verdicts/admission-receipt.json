@@ -1,0 +1,257 @@
+{
+ "bases": {
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json": "d6508597e6980eb060ed77c6801053c343718c5e7873e6aef547887646cf2030"
+ },
+ "verdicts": {
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json": {
+   "ok": true,
+   "paths": [],
+   "json": true
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/schema": {
+   "ok": false,
+   "paths": [
+    "/schema"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/receiptKind": {
+   "ok": false,
+   "paths": [
+    "/receiptKind"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/receiptKind": {
+   "ok": false,
+   "paths": [
+    "/receiptKind"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/operationId": {
+   "ok": false,
+   "paths": [
+    "/operationId"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/operationId": {
+   "ok": false,
+   "paths": [
+    "/operationId"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/attemptId": {
+   "ok": false,
+   "paths": [
+    "/attemptId"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/attemptId": {
+   "ok": false,
+   "paths": [
+    "/attemptId"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/requestDigest": {
+   "ok": false,
+   "paths": [
+    "/requestDigest"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/requestDigest": {
+   "ok": false,
+   "paths": [
+    "/requestDigest"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/actorIdentity": {
+   "ok": false,
+   "paths": [
+    "/actorIdentity"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/actorIdentity": {
+   "ok": false,
+   "paths": [
+    "/actorIdentity"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/actorIdentity/harness": {
+   "ok": false,
+   "paths": [
+    "/actorIdentity/harness"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/actorIdentity/harness": {
+   "ok": false,
+   "paths": [
+    "/actorIdentity/harness"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/actorIdentity/sessionId": {
+   "ok": false,
+   "paths": [
+    "/actorIdentity/sessionId"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/actorIdentity/sessionId": {
+   "ok": false,
+   "paths": [
+    "/actorIdentity/sessionId"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/actorIdentity/taskId": {
+   "ok": false,
+   "paths": [
+    "/actorIdentity/taskId"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/actorIdentity/taskId": {
+   "ok": false,
+   "paths": [
+    "/actorIdentity/taskId"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/capabilityId": {
+   "ok": false,
+   "paths": [
+    "/capabilityId"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/capabilityId": {
+   "ok": false,
+   "paths": [
+    "/capabilityId"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/observedLevel": {
+   "ok": false,
+   "paths": [
+    "/observedLevel"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/observedLevel": {
+   "ok": false,
+   "paths": [
+    "/observedLevel"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/state": {
+   "ok": false,
+   "paths": [
+    "/state"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/state": {
+   "ok": false,
+   "paths": [
+    "/state"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/ambiguity": {
+   "ok": false,
+   "paths": [
+    "/ambiguity"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/ambiguity": {
+   "ok": false,
+   "paths": [
+    "/ambiguity"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/provenance": {
+   "ok": false,
+   "paths": [
+    "/provenance"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/provenance": {
+   "ok": false,
+   "paths": [
+    "/provenance"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/provenance/observer": {
+   "ok": false,
+   "paths": [
+    "/provenance/observer"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/provenance/observer": {
+   "ok": false,
+   "paths": [
+    "/provenance/observer"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#drop:/provenance/evidenceDigest": {
+   "ok": false,
+   "paths": [
+    "/provenance/evidenceDigest"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#retype:/provenance/evidenceDigest": {
+   "ok": false,
+   "paths": [
+    "/provenance/evidenceDigest"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#unknown:": {
+   "ok": false,
+   "paths": [
+    ""
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#unknown:/actorIdentity": {
+   "ok": false,
+   "paths": [
+    "/actorIdentity"
+   ],
+   "json": false
+  },
+  "admission-receipt:packages/core/tests/fixtures/schema-seeds/admission-receipt.json#unknown:/provenance": {
+   "ok": false,
+   "paths": [
+    "/provenance"
+   ],
+   "json": false
+  }
+ }
+}

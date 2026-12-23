@@ -1,14 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://opengantry.local/schemas/opengantry.admission-request.v1.json",
-  "$comment": "Generated from packages/core/src/schemas/admission-schema.ts (ADR-0063, owner decision Q9). Do not edit. Cross-field rules this JSON Schema cannot express: the canonical JSON of the request is at most 65536 bytes (parseAdmissionRequest). Validate with the zod schema or the reference validator in packages/core/src/admission*.ts as well; JSON Schema alone accepts records that break these rules.",
-  "oneOf": [
+  "$comment": "Generated from packages/core/src/schemas/admission-schema.ts (ADR-0063, owner decision Q9). Do not edit. Cross-field rules this JSON Schema cannot express: the canonical JSON of the request is at most 65536 bytes (parseAdmissionRequest). Validate with the Effect Schema decoder or the reference validator in packages/core/src/admission*.ts as well; JSON Schema alone accepts records that break these rules.",
+  "anyOf": [
     {
       "type": "object",
       "properties": {
         "schema": {
           "type": "string",
-          "const": "opengantry.admission-request.v1"
+          "enum": [
+            "opengantry.admission-request.v1"
+          ]
         },
         "operationId": {
           "type": "string",
@@ -101,16 +103,20 @@
         },
         "kind": {
           "type": "string",
-          "const": "artifact.read"
+          "enum": [
+            "artifact.read"
+          ]
         },
         "resourceIdentity": {
-          "oneOf": [
+          "anyOf": [
             {
               "type": "object",
               "properties": {
                 "target": {
                   "type": "string",
-                  "const": "file"
+                  "enum": [
+                    "file"
+                  ]
                 },
                 "path": {
                   "type": "string",
@@ -120,54 +126,54 @@
                 "identity": {
                   "anyOf": [
                     {
-                      "oneOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "scheme": {
-                              "type": "string",
-                              "const": "posix"
-                            },
-                            "device": {
-                              "type": "string",
-                              "pattern": "^\\d{1,20}$"
-                            },
-                            "inode": {
-                              "type": "string",
-                              "pattern": "^\\d{1,20}$"
-                            }
-                          },
-                          "required": [
-                            "scheme",
-                            "device",
-                            "inode"
-                          ],
-                          "additionalProperties": false
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string",
+                          "enum": [
+                            "posix"
+                          ]
                         },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "scheme": {
-                              "type": "string",
-                              "const": "windows"
-                            },
-                            "volumeSerial": {
-                              "type": "string",
-                              "pattern": "^[0-9a-f]{8,16}$"
-                            },
-                            "fileId": {
-                              "type": "string",
-                              "pattern": "^[0-9a-f]{16,32}$"
-                            }
-                          },
-                          "required": [
-                            "scheme",
-                            "volumeSerial",
-                            "fileId"
-                          ],
-                          "additionalProperties": false
+                        "device": {
+                          "type": "string",
+                          "pattern": "^\\d{1,20}$"
+                        },
+                        "inode": {
+                          "type": "string",
+                          "pattern": "^\\d{1,20}$"
                         }
-                      ]
+                      },
+                      "required": [
+                        "scheme",
+                        "device",
+                        "inode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string",
+                          "enum": [
+                            "windows"
+                          ]
+                        },
+                        "volumeSerial": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8,16}$"
+                        },
+                        "fileId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{16,32}$"
+                        }
+                      },
+                      "required": [
+                        "scheme",
+                        "volumeSerial",
+                        "fileId"
+                      ],
+                      "additionalProperties": false
                     },
                     {
                       "type": "null"
@@ -187,7 +193,9 @@
               "properties": {
                 "target": {
                   "type": "string",
-                  "const": "secret"
+                  "enum": [
+                    "secret"
+                  ]
                 },
                 "secretRef": {
                   "type": "string",
@@ -223,7 +231,9 @@
       "properties": {
         "schema": {
           "type": "string",
-          "const": "opengantry.admission-request.v1"
+          "enum": [
+            "opengantry.admission-request.v1"
+          ]
         },
         "operationId": {
           "type": "string",
@@ -316,7 +326,9 @@
         },
         "kind": {
           "type": "string",
-          "const": "workspace.write"
+          "enum": [
+            "workspace.write"
+          ]
         },
         "resourceIdentity": {
           "type": "object",
@@ -337,54 +349,54 @@
                 "identity": {
                   "anyOf": [
                     {
-                      "oneOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "scheme": {
-                              "type": "string",
-                              "const": "posix"
-                            },
-                            "device": {
-                              "type": "string",
-                              "pattern": "^\\d{1,20}$"
-                            },
-                            "inode": {
-                              "type": "string",
-                              "pattern": "^\\d{1,20}$"
-                            }
-                          },
-                          "required": [
-                            "scheme",
-                            "device",
-                            "inode"
-                          ],
-                          "additionalProperties": false
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string",
+                          "enum": [
+                            "posix"
+                          ]
                         },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "scheme": {
-                              "type": "string",
-                              "const": "windows"
-                            },
-                            "volumeSerial": {
-                              "type": "string",
-                              "pattern": "^[0-9a-f]{8,16}$"
-                            },
-                            "fileId": {
-                              "type": "string",
-                              "pattern": "^[0-9a-f]{16,32}$"
-                            }
-                          },
-                          "required": [
-                            "scheme",
-                            "volumeSerial",
-                            "fileId"
-                          ],
-                          "additionalProperties": false
+                        "device": {
+                          "type": "string",
+                          "pattern": "^\\d{1,20}$"
+                        },
+                        "inode": {
+                          "type": "string",
+                          "pattern": "^\\d{1,20}$"
                         }
-                      ]
+                      },
+                      "required": [
+                        "scheme",
+                        "device",
+                        "inode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string",
+                          "enum": [
+                            "windows"
+                          ]
+                        },
+                        "volumeSerial": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8,16}$"
+                        },
+                        "fileId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{16,32}$"
+                        }
+                      },
+                      "required": [
+                        "scheme",
+                        "volumeSerial",
+                        "fileId"
+                      ],
+                      "additionalProperties": false
                     },
                     {
                       "type": "null"
@@ -406,7 +418,9 @@
                 },
                 {
                   "type": "string",
-                  "const": "absent"
+                  "enum": [
+                    "absent"
+                  ]
                 }
               ]
             }
@@ -439,7 +453,9 @@
       "properties": {
         "schema": {
           "type": "string",
-          "const": "opengantry.admission-request.v1"
+          "enum": [
+            "opengantry.admission-request.v1"
+          ]
         },
         "operationId": {
           "type": "string",
@@ -532,7 +548,9 @@
         },
         "kind": {
           "type": "string",
-          "const": "process.spawn"
+          "enum": [
+            "process.spawn"
+          ]
         },
         "resourceIdentity": {
           "type": "object",
@@ -548,54 +566,54 @@
                 "identity": {
                   "anyOf": [
                     {
-                      "oneOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "scheme": {
-                              "type": "string",
-                              "const": "posix"
-                            },
-                            "device": {
-                              "type": "string",
-                              "pattern": "^\\d{1,20}$"
-                            },
-                            "inode": {
-                              "type": "string",
-                              "pattern": "^\\d{1,20}$"
-                            }
-                          },
-                          "required": [
-                            "scheme",
-                            "device",
-                            "inode"
-                          ],
-                          "additionalProperties": false
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string",
+                          "enum": [
+                            "posix"
+                          ]
                         },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "scheme": {
-                              "type": "string",
-                              "const": "windows"
-                            },
-                            "volumeSerial": {
-                              "type": "string",
-                              "pattern": "^[0-9a-f]{8,16}$"
-                            },
-                            "fileId": {
-                              "type": "string",
-                              "pattern": "^[0-9a-f]{16,32}$"
-                            }
-                          },
-                          "required": [
-                            "scheme",
-                            "volumeSerial",
-                            "fileId"
-                          ],
-                          "additionalProperties": false
+                        "device": {
+                          "type": "string",
+                          "pattern": "^\\d{1,20}$"
+                        },
+                        "inode": {
+                          "type": "string",
+                          "pattern": "^\\d{1,20}$"
                         }
-                      ]
+                      },
+                      "required": [
+                        "scheme",
+                        "device",
+                        "inode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string",
+                          "enum": [
+                            "windows"
+                          ]
+                        },
+                        "volumeSerial": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8,16}$"
+                        },
+                        "fileId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{16,32}$"
+                        }
+                      },
+                      "required": [
+                        "scheme",
+                        "volumeSerial",
+                        "fileId"
+                      ],
+                      "additionalProperties": false
                     },
                     {
                       "type": "null"
@@ -624,54 +642,54 @@
                 "identity": {
                   "anyOf": [
                     {
-                      "oneOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "scheme": {
-                              "type": "string",
-                              "const": "posix"
-                            },
-                            "device": {
-                              "type": "string",
-                              "pattern": "^\\d{1,20}$"
-                            },
-                            "inode": {
-                              "type": "string",
-                              "pattern": "^\\d{1,20}$"
-                            }
-                          },
-                          "required": [
-                            "scheme",
-                            "device",
-                            "inode"
-                          ],
-                          "additionalProperties": false
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string",
+                          "enum": [
+                            "posix"
+                          ]
                         },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "scheme": {
-                              "type": "string",
-                              "const": "windows"
-                            },
-                            "volumeSerial": {
-                              "type": "string",
-                              "pattern": "^[0-9a-f]{8,16}$"
-                            },
-                            "fileId": {
-                              "type": "string",
-                              "pattern": "^[0-9a-f]{16,32}$"
-                            }
-                          },
-                          "required": [
-                            "scheme",
-                            "volumeSerial",
-                            "fileId"
-                          ],
-                          "additionalProperties": false
+                        "device": {
+                          "type": "string",
+                          "pattern": "^\\d{1,20}$"
+                        },
+                        "inode": {
+                          "type": "string",
+                          "pattern": "^\\d{1,20}$"
                         }
-                      ]
+                      },
+                      "required": [
+                        "scheme",
+                        "device",
+                        "inode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "scheme": {
+                          "type": "string",
+                          "enum": [
+                            "windows"
+                          ]
+                        },
+                        "volumeSerial": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8,16}$"
+                        },
+                        "fileId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{16,32}$"
+                        }
+                      },
+                      "required": [
+                        "scheme",
+                        "volumeSerial",
+                        "fileId"
+                      ],
+                      "additionalProperties": false
                     },
                     {
                       "type": "null"
@@ -719,7 +737,9 @@
       "properties": {
         "schema": {
           "type": "string",
-          "const": "opengantry.admission-request.v1"
+          "enum": [
+            "opengantry.admission-request.v1"
+          ]
         },
         "operationId": {
           "type": "string",
@@ -812,14 +832,18 @@
         },
         "kind": {
           "type": "string",
-          "const": "dependency.materialize"
+          "enum": [
+            "dependency.materialize"
+          ]
         },
         "resourceIdentity": {
           "type": "object",
           "properties": {
             "ecosystem": {
               "type": "string",
-              "const": "npm"
+              "enum": [
+                "npm"
+              ]
             },
             "graphDigest": {
               "type": "string",
@@ -863,7 +887,9 @@
       "properties": {
         "schema": {
           "type": "string",
-          "const": "opengantry.admission-request.v1"
+          "enum": [
+            "opengantry.admission-request.v1"
+          ]
         },
         "operationId": {
           "type": "string",
@@ -956,7 +982,9 @@
         },
         "kind": {
           "type": "string",
-          "const": "network.connect"
+          "enum": [
+            "network.connect"
+          ]
         },
         "resourceIdentity": {
           "type": "object",
@@ -1009,7 +1037,9 @@
       "properties": {
         "schema": {
           "type": "string",
-          "const": "opengantry.admission-request.v1"
+          "enum": [
+            "opengantry.admission-request.v1"
+          ]
         },
         "operationId": {
           "type": "string",
@@ -1102,7 +1132,9 @@
         },
         "kind": {
           "type": "string",
-          "const": "git.publish"
+          "enum": [
+            "git.publish"
+          ]
         },
         "resourceIdentity": {
           "type": "object",
@@ -1161,7 +1193,9 @@
       "properties": {
         "schema": {
           "type": "string",
-          "const": "opengantry.admission-request.v1"
+          "enum": [
+            "opengantry.admission-request.v1"
+          ]
         },
         "operationId": {
           "type": "string",
@@ -1254,7 +1288,9 @@
         },
         "kind": {
           "type": "string",
-          "const": "delivery.mutate"
+          "enum": [
+            "delivery.mutate"
+          ]
         },
         "resourceIdentity": {
           "type": "object",
@@ -1280,13 +1316,15 @@
               "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
             },
             "precondition": {
-              "oneOf": [
+              "anyOf": [
                 {
                   "type": "object",
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "const": "head-sha"
+                      "enum": [
+                        "head-sha"
+                      ]
                     },
                     "value": {
                       "type": "string",
@@ -1304,7 +1342,9 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "const": "etag"
+                      "enum": [
+                        "etag"
+                      ]
                     },
                     "value": {
                       "type": "string",
@@ -1322,7 +1362,9 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "const": "absent"
+                      "enum": [
+                        "absent"
+                      ]
                     }
                   },
                   "required": [

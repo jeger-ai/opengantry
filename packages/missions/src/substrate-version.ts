@@ -1,5 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
+import { Clock, Effect } from "effect";
+import type { Refusal } from "#core/refusal.js";
+import { type FsError, FsService } from "#git/services.js";
+import { exists, textIfPresent } from "./git-io.js";
 import { fromPosix } from "#core/posix-path.js";
 import { loadIntegrationCompat } from "./integration-compat.js";
 
@@ -29,7 +32,18 @@ function parseSemverParts(version: string): [number, number, number] {
   ];
 }
 
-/** Compare semver core (major.minor.patch). Returns negative if a < b, 0 if equal, positive if a > b. */
+/** The prerelease identifiers after the first `-` (build metadata after `+` dropped); empty for a release. */
+function prereleaseOf(version: string): string[] {
+  const rest = version.trim().split("+")[0]!;
+  const dash = rest.indexOf("-");
+  return dash < 0 ? [] : rest.slice(dash + 1).split(".");
+}
+
+/**
+ * Compare by semver precedence. Returns negative if a < b, 0 if equal, positive if a > b. A prerelease is below its
+ * release (5.0.0-next.1 < 5.0.0); prerelease identifiers compare numerically when both are numbers, else lexically,
+ * a number below a word, and a shorter list below a longer one it starts (MSN-0444: next.1 < next.2 < 5.0.0).
+ */
 export function compareSemver(a: string, b: string): number {
   const pa = parseSemverParts(a);
   const pb = parseSemverParts(b);
@@ -37,51 +51,52 @@ export function compareSemver(a: string, b: string): number {
     if (pa[i]! < pb[i]!) return -1;
     if (pa[i]! > pb[i]!) return 1;
   }
-  return 0;
-}
-
-function readRepoCompatVersion(repoRoot: string): string | null {
-  const compatPath = path.join(repoRoot, "integrations/compatibility.json");
-  if (!fs.existsSync(compatPath)) return null;
-  try {
-    const raw = JSON.parse(fs.readFileSync(compatPath, "utf8")) as { opengantry_version?: string };
-    return typeof raw.opengantry_version === "string" && raw.opengantry_version.length > 0
-      ? raw.opengantry_version
-      : null;
-  } catch {
-    return null;
+  const ra = prereleaseOf(a);
+  const rb = prereleaseOf(b);
+  if (ra.length === 0 || rb.length === 0) return rb.length - ra.length;
+  for (let i = 0; i < Math.min(ra.length, rb.length); i++) {
+    const [x, y] = [ra[i]!, rb[i]!];
+    const [nx, ny] = [/^\d+$/.test(x), /^\d+$/.test(y)];
+    if (nx && ny && Number(x) !== Number(y)) return Number(x) < Number(y) ? -1 : 1;
+    if (nx !== ny) return nx ? -1 : 1;
+    if (!nx && x !== y) return x < y ? -1 : 1;
   }
+  return Math.sign(ra.length - rb.length);
 }
 
-export function readInstalledSubstrateVersion(repoRoot: string): InstalledSubstrateVersion {
-  const substratePath = path.join(repoRoot, fromPosix(REL_SUBSTRATE_VERSION));
-  if (fs.existsSync(substratePath)) {
+/** `opengantry_version` of a JSON file, or null when it is absent, unreadable, not JSON or has none. */
+function versionIn(abs: string): Effect.Effect<string | null, never, FsService> {
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable version file reads as no version, as the catch did
+  return Effect.map(Effect.orElseSucceed(textIfPresent(abs), () => null), (text) => {
+    if (text === null) return null;
     try {
-      const raw = JSON.parse(fs.readFileSync(substratePath, "utf8")) as SubstrateVersionFile;
-      if (typeof raw.opengantry_version === "string" && raw.opengantry_version.length > 0) {
-        return { version: raw.opengantry_version, source: "substrate_file" };
-      }
+      const v = (JSON.parse(text) as { opengantry_version?: unknown } | null)?.opengantry_version;
+      return typeof v === "string" && v.length > 0 ? v : null;
     } catch {
-      // fall through to legacy
+      return null;
     }
-  }
+  });
+}
 
-  const compatVersion = readRepoCompatVersion(repoRoot);
+export function readInstalledSubstrateVersion(repoRoot: string): Effect.Effect<InstalledSubstrateVersion, never, FsService> {
+  return Effect.gen(function* () {
+  const fromFile = yield* versionIn(path.join(repoRoot, fromPosix(REL_SUBSTRATE_VERSION)));
+  if (fromFile) return { version: fromFile, source: "substrate_file" } satisfies InstalledSubstrateVersion;
+
+  const compatVersion = yield* versionIn(path.join(repoRoot, "integrations/compatibility.json"));
   if (compatVersion) {
     return { version: compatVersion, source: "legacy_compat" };
   }
 
-  return { version: "0.0.0", source: "legacy_default" };
+  return { version: "0.0.0", source: "legacy_default" } satisfies InstalledSubstrateVersion;
+  });
 }
 
-function serializeSubstrateVersionFile(
-  version: string,
-  installedBy: string,
-): string {
+function serializeSubstrateVersionFile(version: string, installedBy: string, installedAt: string): string {
   const doc: SubstrateVersionFile = {
     schema_version: "0.1.0",
     opengantry_version: version,
-    installed_at: new Date().toISOString(),
+    installed_at: installedAt,
     installed_by: installedBy,
   };
   return `${JSON.stringify(doc, null, 2)}\n`;
@@ -91,11 +106,25 @@ export function writeSubstrateVersionFile(
   repoRoot: string,
   version: string,
   installedBy: string,
-): void {
-  const abs = path.join(repoRoot, fromPosix(REL_SUBSTRATE_VERSION));
-  fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, serializeSubstrateVersionFile(version, installedBy), "utf8");
+): Effect.Effect<void, FsError, FsService> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const abs = path.join(repoRoot, fromPosix(REL_SUBSTRATE_VERSION));
+    yield* fsys.makeDirectory(path.dirname(abs));
+    yield* fsys.writeAtomic(abs, serializeSubstrateVersionFile(version, installedBy, new Date(yield* Clock.currentTimeMillis).toISOString()));
+  });
 }
+
+const majorOf = (version: string): number => Number(version.split(".")[0]);
+
+/** What npm installs for a version: its major, or the exact version of a prerelease, which no range matches (MSN-0491). */
+export const npmSpec = (version: string): string => `@jeger-ai/opengantry@${version.includes("-") ? version : version.split(".")[0]!}`;
+
+/** Whether an upgrade crosses to a new major of a pinned repository: the hooks then need the old one until the pin moves. */
+export const crossesMajor = (from: string, to: string): boolean => majorOf(from) > 0 && majorOf(to) > majorOf(from);
+
+/** How to run the upgrade commands of `to` in a repository still on `from`. */
+export const upgradeCommand = (from: string, to: string): string => (crossesMajor(from, to) ? `npx -y ${npmSpec(to)} upgrade` : "gantry upgrade");
 
 export function alreadyCurrentMessage(installed: string, bundled: string, packageName: string): string {
   return [
@@ -105,11 +134,12 @@ export function alreadyCurrentMessage(installed: string, bundled: string, packag
   ].join("\n");
 }
 
-export function ensureSubstrateVersionOnInit(repoRoot: string, templatesRoot: string): void {
-  const substrateAbs = path.join(repoRoot, fromPosix(REL_SUBSTRATE_VERSION));
-  if (fs.existsSync(substrateAbs)) return;
-  const version = loadIntegrationCompat(templatesRoot).opengantry_version;
-  writeSubstrateVersionFile(repoRoot, version, "gantry init");
+export function ensureSubstrateVersionOnInit(repoRoot: string, templatesRoot: string): Effect.Effect<void, FsError | Refusal, FsService> {
+  return Effect.gen(function* () {
+    if (yield* exists(path.join(repoRoot, fromPosix(REL_SUBSTRATE_VERSION)))) return;
+    const version = (yield* loadIntegrationCompat(templatesRoot)).opengantry_version;
+    yield* writeSubstrateVersionFile(repoRoot, version, "gantry init");
+  });
 }
 
 export function legacyVersionWarning(source: SubstrateVersionSource): string | null {
@@ -145,15 +175,19 @@ function satisfiesPin(installed: string, pin: string): boolean {
  * The tracked hooks run an installed gantry, never the working tree's `dist/` (MSN-0381); this pins which one: the
  * repository's SUBSTRATE.version.json under {@link satisfiesPin}. A missing or unreadable pin refuses.
  */
-export function hookPinVerdict(repoRoot: string, cliVersion: string): HookPinVerdict {
-  const pinned = readInstalledSubstrateVersion(repoRoot);
+export function hookPinVerdict(repoRoot: string, cliVersion: string): Effect.Effect<HookPinVerdict, never, FsService> {
+  return Effect.map(readInstalledSubstrateVersion(repoRoot), (pinned) => pinVerdictOf(pinned, cliVersion));
+}
+
+function pinVerdictOf(pinned: InstalledSubstrateVersion, cliVersion: string): HookPinVerdict {
   if (pinned.source !== "substrate_file") {
     return { ok: false, message: `${REL_SUBSTRATE_VERSION} is missing or unreadable, so no gantry version is pinned for the hooks` };
   }
   if (!satisfiesPin(cliVersion, pinned.version)) {
+    const upgrade = compareSemver(cliVersion, pinned.version) > 0 ? `; or upgrade this repository to it: npx -y ${npmSpec(cliVersion)} upgrade plan --stage` : "";
     return {
       ok: false,
-      message: `installed gantry ${cliVersion} does not satisfy the version ${pinned.version} pinned in ${REL_SUBSTRATE_VERSION} (same major, at least the pin); install @jeger-ai/opengantry@${pinned.version}, or run gantry upgrade`,
+      message: `installed gantry ${cliVersion} does not satisfy the version ${pinned.version} pinned in ${REL_SUBSTRATE_VERSION} (same major, at least the pin); install: npm install -g ${npmSpec(pinned.version)}${upgrade}`,
     };
   }
   return { ok: true };

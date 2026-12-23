@@ -1,0 +1,268 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0466]. Executor must not run until the [MSN-0466] legislation commit + pin.
+#
+# Legislated intent: S3.8b of issue 400 (spec v5.3 phase 3): GantryUserError as an internal alias over Refusal, the
+# remaining codes in existing families, the 52 constructor sites kept (owner decisions). S3.8 is complete.
+#
+# Owner request (2026-12-20). No trace rows: the evidence is .gitagent/runs/MSN-0466.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0466
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 09266262993a
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: delete. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0466.s3-8b-gantry-user-error-alias.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0466.json, packages/cage/src/cage-check.ts,
+      packages/core/src/error-codes.ts, packages/core/src/refusal.ts,
+      packages/core/src/user-error.ts, packages/core/tests/refusal.test.ts,
+      packages/git/src/repo-text.ts, packages/git/tests/git-service.test.ts,
+      packages/missions/src/error-payloads.ts,
+      packages/missions/src/ledger/ledger-append.ts,
+      packages/missions/src/mission-verify/payload.ts,
+      src/cli/flows/verify-presenters.ts, src/cli/mcp/mcp-check-signature.ts,
+      src/cli/output/command-boundary.ts, src/cli/output/errors.ts,
+      src/cli/program-workflow.ts, src/cli/tests/admission-canary.test.ts,
+      src/cli/tests/api-surface.test.ts, src/cli/tests/cage-policy.test.ts,
+      src/cli/tests/cage-scope.test.ts, src/cli/tests/cage-suggest.test.ts,
+      src/cli/tests/cage.test.ts, src/cli/tests/cage-watch-decisions.test.ts,
+      src/cli/tests/dx-mission-pin.test.ts. Changed: packages/core/src
+      user-error.ts (GantryUserError the type Refusal and a constructor function
+      building the refusal of its code; instanceof and isGantryUserError are
+      isRefusal), refusal.ts (asGantryUserError and fromGantryUserError deleted;
+      the 22 new codes' families), error-codes.ts (22 cage and admission-probe
+      codes); the boundaries in packages/missions (error payloads, ledger
+      append, verify payload), packages/git repo-text.ts and the CLI (errors,
+      command boundary, verify presenters, check-signature, program workflow)
+      read refusals directly; cage-check.ts reads gxtCode; the refusal,
+      api-surface, git-service, cage, admission-canary and mission-pin tests
+      assert gxtCode with their inputs and expected codes; ADR-0064 gains the
+      codes in its families table, the resolved boundary note and the S3.8b
+      bullet; ARCH_BASELINE.json lowered or raised as the ratchet records. Not
+      changed: the 52 new GantryUserError sites, messages, hints, exit codes,
+      conformance goldens. Owner decisions (2026-12-20, approved in chat): (1)
+      the codes thrown without a refusal family join the existing families
+      (InputRefusal, LawRefusal, ScopeRefusal, TraceRefusal, GateRefusal as
+      drafted), no new family; (2) the 52 new GantryUserError sites stay,
+      through the alias constructor, until S4/S5 port their files and S6.1
+      deletes it; (3) the draft as shown, one slice. Implementation finding:
+      there are 22 such codes (20 GXT_CAGE_* and 2 GXT_ADMISSION_PROBE_*), the
+      22 the approved family list named; the draft's count of 21 was wrong. The
+      verify library's 4.x GantryUserError export becomes the constructor and
+      type (api-surface.4x distance 54 to 57) until S6.1. No trace rows: the
+      evidence is .gitagent/runs/MSN-0466.json written by gantry verify --record
+      (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 6485458114b3
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0466.s3-8b-gantry-user-error-alias.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0466.json, packages/cage/src/cage-check.ts,
+      packages/core/src/error-codes.ts, packages/core/src/refusal.ts,
+      packages/core/src/user-error.ts, packages/core/tests/refusal.test.ts,
+      packages/git/src/repo-text.ts, packages/git/tests/git-service.test.ts,
+      packages/missions/src/error-payloads.ts,
+      packages/missions/src/ledger/ledger-append.ts,
+      packages/missions/src/mission-verify/payload.ts,
+      src/cli/flows/verify-presenters.ts, src/cli/mcp/mcp-check-signature.ts,
+      src/cli/output/command-boundary.ts, src/cli/output/errors.ts,
+      src/cli/program-workflow.ts, src/cli/tests/admission-canary.test.ts,
+      src/cli/tests/api-surface.test.ts, src/cli/tests/cage-policy.test.ts,
+      src/cli/tests/cage-scope.test.ts, src/cli/tests/cage-suggest.test.ts,
+      src/cli/tests/cage.test.ts, src/cli/tests/cage-watch-decisions.test.ts,
+      src/cli/tests/dx-mission-pin.test.ts. Changed: packages/core/src
+      user-error.ts (GantryUserError the type Refusal and a constructor function
+      building the refusal of its code; instanceof and isGantryUserError are
+      isRefusal), refusal.ts (asGantryUserError and fromGantryUserError deleted;
+      the 22 new codes' families), error-codes.ts (22 cage and admission-probe
+      codes); the boundaries in packages/missions (error payloads, ledger
+      append, verify payload), packages/git repo-text.ts and the CLI (errors,
+      command boundary, verify presenters, check-signature, program workflow)
+      read refusals directly; cage-check.ts reads gxtCode; the refusal,
+      api-surface, git-service, cage, admission-canary and mission-pin tests
+      assert gxtCode with their inputs and expected codes; ADR-0064 gains the
+      codes in its families table, the resolved boundary note and the S3.8b
+      bullet; ARCH_BASELINE.json lowered or raised as the ratchet records. Not
+      changed: the 52 new GantryUserError sites, messages, hints, exit codes,
+      conformance goldens."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: a7bb97b7d55a
+    kind: adr_conflict
+    question: Intent may relate to ADR-0022. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0022 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Containment stays at the gxt_* tool
+      boundaries; gxt_check_signature and the MCP error payloads read refusals
+      directly instead of through asGantryUserError. Codes, messages and
+      payloads are unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0022
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept. No new command, flag, config key or record; the slice
+      removes two conversion helpers and leaves one error model (Refusal) in
+      place of two, as ADR-0061 asks.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: e91b3518f0ab
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0466.s3-8b-gantry-user-error-alias.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0466.json, packages/cage/src/cage-check.ts,
+      packages/core/src/error-codes.ts, packages/core/src/refusal.ts,
+      packages/core/src/user-error.ts, packages/core/tests/refusal.test.ts,
+      packages/git/src/repo-text.ts, packages/git/tests/git-service.test.ts,
+      packages/missions/src/error-payloads.ts,
+      packages/missions/src/ledger/ledger-append.ts,
+      packages/missions/src/mission-verify/payload.ts,
+      src/cli/flows/verify-presenters.ts, src/cli/mcp/mcp-check-signature.ts,
+      src/cli/output/command-boundary.ts, src/cli/output/errors.ts,
+      src/cli/program-workflow.ts, src/cli/tests/admission-canary.test.ts,
+      src/cli/tests/api-surface.test.ts, src/cli/tests/cage-policy.test.ts,
+      src/cli/tests/cage-scope.test.ts, src/cli/tests/cage-suggest.test.ts,
+      src/cli/tests/cage.test.ts, src/cli/tests/cage-watch-decisions.test.ts,
+      src/cli/tests/dx-mission-pin.test.ts. Changed: packages/core/src
+      user-error.ts (GantryUserError the type Refusal and a constructor function
+      building the refusal of its code; instanceof and isGantryUserError are
+      isRefusal), refusal.ts (asGantryUserError and fromGantryUserError deleted;
+      the 22 new codes' families), error-codes.ts (22 cage and admission-probe
+      codes); the boundaries in packages/missions (error payloads, ledger
+      append, verify payload), packages/git repo-text.ts and the CLI (errors,
+      command boundary, verify presenters, check-signature, program workflow)
+      read refusals directly; cage-check.ts reads gxtCode; the refusal,
+      api-surface, git-service, cage, admission-canary and mission-pin tests
+      assert gxtCode with their inputs and expected codes; ADR-0064 gains the
+      codes in its families table, the resolved boundary note and the S3.8b
+      bullet; ARCH_BASELINE.json lowered or raised as the ratchet records. Not
+      changed: the 52 new GantryUserError sites, messages, hints, exit codes,
+      conformance goldens."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+interrogation_sha256: 805125d41e89e4d1f482c8e2a82fb91e919ff2916783928cdd6177bafbed2e8e
+declared_paths:
+  - .gitagent/missions/MSN-0466.s3-8b-gantry-user-error-alias.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0466.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - packages/cage/src/cage-check.ts
+  - packages/core/src/error-codes.ts
+  - packages/core/src/refusal.ts
+  - packages/core/src/user-error.ts
+  - packages/core/tests/refusal.test.ts
+  - packages/git/src/repo-text.ts
+  - packages/git/tests/git-service.test.ts
+  - packages/missions/src/error-payloads.ts
+  - packages/missions/src/ledger/ledger-append.ts
+  - packages/missions/src/mission-verify/payload.ts
+  - src/cli/flows/verify-presenters.ts
+  - src/cli/mcp/mcp-check-signature.ts
+  - src/cli/output/command-boundary.ts
+  - src/cli/output/errors.ts
+  - src/cli/program-workflow.ts
+  - src/cli/tests/admission-canary.test.ts
+  - src/cli/tests/api-surface.test.ts
+  - src/cli/tests/cage-policy.test.ts
+  - src/cli/tests/cage-scope.test.ts
+  - src/cli/tests/cage-suggest.test.ts
+  - src/cli/tests/cage-watch-decisions.test.ts
+  - src/cli/tests/cage.test.ts
+  - src/cli/tests/dx-mission-pin.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0466.s3-8b-gantry-user-error-alias.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0466.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - packages/cage/src/cage-check.ts
+    - packages/core/src/error-codes.ts
+    - packages/core/src/refusal.ts
+    - packages/core/src/user-error.ts
+    - packages/core/tests/refusal.test.ts
+    - packages/git/src/repo-text.ts
+    - packages/git/tests/git-service.test.ts
+    - packages/missions/src/error-payloads.ts
+    - packages/missions/src/ledger/ledger-append.ts
+    - packages/missions/src/mission-verify/payload.ts
+    - src/cli/flows/verify-presenters.ts
+    - src/cli/mcp/mcp-check-signature.ts
+    - src/cli/output/command-boundary.ts
+    - src/cli/output/errors.ts
+    - src/cli/program-workflow.ts
+    - src/cli/tests/admission-canary.test.ts
+    - src/cli/tests/api-surface.test.ts
+    - src/cli/tests/cage-policy.test.ts
+    - src/cli/tests/cage-scope.test.ts
+    - src/cli/tests/cage-suggest.test.ts
+    - src/cli/tests/cage-watch-decisions.test.ts
+    - src/cli/tests/cage.test.ts
+    - src/cli/tests/dx-mission-pin.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: a42fec9c23b183a8cca4e81c704620db0c65f3fceaaf9c64ebe34608864485f2

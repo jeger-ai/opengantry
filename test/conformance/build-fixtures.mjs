@@ -4,6 +4,7 @@
 // (dist/cli/index.js) only where the fixture is "what gantry init leaves behind".
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 export const PLANNER_EMAIL = "planner@fixture.test";
@@ -23,6 +24,7 @@ export const FIXTURE_NAMES = [
   "cage-config",
   "contract-standalone",
   "contract-dependencies",
+  "adopter-4.1.0",
 ];
 
 const FIXED_DATE = "2026-01-01T00:00:00Z";
@@ -98,6 +100,16 @@ export function buildFreshInit(root, cli) {
   buildBareGit(root);
   runCli(cli, root, ["init", "--yes", "--no-hooks", "--no-ci", "--skills", "minimal", "--ides", "cursor"]);
   commitAll(root, "[MSN-0001] gantry init --yes");
+}
+
+/** The repository `gantry init --yes` of the published 4.1.0 left (test/fixtures/README.md), committed: where an upgrade to 5 starts. */
+export function buildAdopter41(root) {
+  gitInit(root);
+  fs.cpSync(fileURLToPath(new URL("../fixtures/adopter-4.1.0", import.meta.url)), root, { recursive: true });
+  // Its hooks are 4.1.0's and refuse the gantry on PATH, so they are switched on after the fixture's own commit.
+  git(root, ["config", "core.hooksPath", ".git/hooks"]);
+  commitAll(root, "adopt 4.1.0");
+  git(root, ["config", "core.hooksPath", ".githooks"]);
 }
 
 const MINI_MANIFEST = {
@@ -381,6 +393,8 @@ export function buildFixture(name, root, cli) {
       return buildContractStandalone(root);
     case "contract-dependencies":
       return buildContractDependencies(root);
+    case "adopter-4.1.0":
+      return buildAdopter41(root);
     default:
       throw new Error(`unknown fixture ${name}`);
   }

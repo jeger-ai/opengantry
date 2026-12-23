@@ -47,12 +47,13 @@ With a policy, the result is `opengantry.verify-result.v2`: the fields of `openg
 A tool that gates on the verdict (a merge bot, a deploy step) should check the signature, then the section, and refuse what it does not know:
 
 ```js
-import { checkVerifyResult, verifyDependenciesProblem, VERIFY_RESULT_SCHEMA_V2 } from "@jeger-ai/opengantry-verify";
+import { checkVerifyResult, Effect, verifyDependenciesProblem, VerifyLive, VERIFY_RESULT_SCHEMA_V2 } from "@jeger-ai/opengantry-verify";
 
-const { ok, problems, result } = checkVerifyResult("verify.json", { base, allowedSigners: ".github/allowed_signers" });
+const check = checkVerifyResult("verify.json", { base, allowedSigners: ".github/allowed_signers" });
+const { ok, problems, result } = await Effect.runPromise(check.pipe(Effect.provide(VerifyLive)));
 if (!ok) throw new Error(problems.join("; "));               // also refuses a v1 result for a contract with a policy
 if (result.schema !== VERIFY_RESULT_SCHEMA_V2) throw new Error("no dependency verdict");
-const problem = verifyDependenciesProblem(result.dependencies);   // the strict zod schema
+const problem = verifyDependenciesProblem(result.dependencies);   // the strict schema
 if (problem) throw new Error(problem);
 const d = result.dependencies;
 if (d.outcome !== "pass") throw new Error(`dependencies ${d.outcome}: ${d.reasons.map((r) => r.code).join(", ")}`);

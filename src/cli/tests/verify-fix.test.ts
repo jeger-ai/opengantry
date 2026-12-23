@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { LEGISLATE_TRACE_PLACEHOLDER } from "#core/constants.js";
 import { runVerify } from "../commands/verify.js";
 import {
@@ -11,7 +11,7 @@ import {
   writeMiniGantryMission,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 
 test("runVerify: --fix --non-interactive emits GXT error code on gate failure", async () => {
   const ogRoot = getRepoRoot();
@@ -20,17 +20,17 @@ test("runVerify: --fix --non-interactive emits GXT error code on gate failure", 
   writeMiniGantryMission(dest, "MSN-0999", "evidence A", `bash -lc "exit 1"`, "DONE", "m.yaml");
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/m.yaml",
           executorLog: "EXECUTOR_LOG.md",
           fix: true,
           fixNonInteractive: true,
-        });
+        }));
       });
       const combined = output.stdout + output.stderr;
       assert.equal(process.exitCode, 1);
@@ -64,16 +64,16 @@ trace_rows:
   );
   gitInitCommit(dest, "[MSN-0014] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/pending.yaml",
           fix: true,
           fixNonInteractive: true,
-        });
+        }));
       });
       const combined = output.stdout + output.stderr;
       assert.equal(process.exitCode, 1);
@@ -110,16 +110,16 @@ trace_rows:
   fs.writeFileSync(path.join(dest, "EXECUTOR_LOG.md"), "OK\n", "utf8");
   gitInitCommit(dest, "[MSN-0014] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/pass-placeholder.yaml",
           fix: true,
           fixNonInteractive: true,
-        });
+        }));
       });
       const combined = output.stdout + output.stderr;
       assert.equal(process.exitCode, 1);
@@ -140,16 +140,16 @@ test("runVerify: --fix --non-interactive git-proof hint uses mission MSN", async
   writeMiniGantryMission(dest, "MSN-0014", "evidence A", "echo OK", "OK", "m.yaml");
   gitInitCommit(dest, "chore: init repo", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/m.yaml",
           fix: true,
           fixNonInteractive: true,
-        });
+        }));
       });
       const combined = output.stdout + output.stderr;
       assert.equal(process.exitCode, 1);
@@ -184,17 +184,17 @@ trace_rows:
   );
   gitInitCommit(dest, "[MSN-0014] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/pending.yaml",
           fix: true,
           fixNonInteractive: true,
           audience: "executor",
-        });
+        }));
       });
       const combined = output.stdout + output.stderr;
       assert.equal(process.exitCode, 1);

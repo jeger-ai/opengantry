@@ -59,20 +59,35 @@ test("the distance is the symmetric difference, and --expect fails above 0", () 
   assert.match(bad.stderr, /- @jeger-ai\/opengantry\/kernel c /);
 });
 
-test("A1.11: api-surface.4x.txt is today's surface (until the first slice that changes the public API)", () => {
+test("A1.11, A2.13: today's surface is api-surface.4x.txt but for verifyInput (an Effect Schema since S2.8), VerifyInput (test evidence since S2.8c) and the verify engine on Effect (S3.2a), as api-surface.5.0.txt lists them, contentDigestAt on Effect (S3.2b), the contract, keyless, adapt and factory functions on Effect (S3.2c), the kernel's buildVerifyResultPayload on Effect (S3.3a), and the kernel's gate adapter on Effect (S3.3b), without GantryUserError (S6.1), and the kernel on Effect (S6.2); it is api-surface.5.0.txt exactly (A6.1, A6.3)", () => {
   const r = run("--expect", "api-surface.4x.txt");
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 0 /);
-  assert.match(r.stdout, /distance to api-surface\.5\.0\.txt: [1-9]\d* /);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 65 \(48 only now, 17 only in the file\)/);
+  assert.match(r.stderr, /- @jeger-ai\/opengantry-verify GantryUserError class typeof GantryUserError/);
+  assert.doesNotMatch(r.stderr, /\+ @jeger-ai\/opengantry-verify GantryUserError/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry\/kernel GateExecAdapter type \(command: string, ctx: GateExecContext\) => Effect\.Effect<GateExecutionResult, GateExecError, ProcService \| FsService>/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry\/kernel buildVerifyResultPayload function \([^\n]*\) => Effect\.Effect<VerifyResultPayload, never, MissionVerifyEnv>/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry\/kernel KernelLive const Layer\.Layer<MissionVerifyEnv, never, never>/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify signVerifyResultKeyless function \(result: VerifyContractResult, env\?: NodeJS\.ProcessEnv\) => Effect\.Effect<VerifyContractResult, KeylessRefusal, SigstoreApi>/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify SigstoreLive const Layer\.Layer<SigstoreApi, never, never>/);
+  // A failed read stays "no digest" (MSN-0393), so the error channel is never; the 5.0 file follows it (S6.1).
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify contentDigestAt function \(root: string, rev: string, rel: string\) => Effect\.Effect<string \| null, never, GitService>/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify VerifyInput type \{[^\n]*testGates\?: string\[\]/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify verifyInput const Schema\.Struct</);
+  assert.match(r.stderr, /- @jeger-ai\/opengantry-verify verifyInput const z\.ZodObject</);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify runVerifyContract function \(opts\?: VerifyContractOptions\) => Effect\.Effect<VerifyContractResult, VerifyRefusal, VerifyEnv>/);
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry\/kernel verifyMission function \(input: VerifyMissionInput\) => Effect\.Effect<VerifyResultPayload, Refusal \| FsError, KernelEnv>/);
+  const target = run("--expect", "api-surface.5.0.txt");
+  assert.equal(target.status, 0, target.stderr);
 });
 
-test("api-surface.5.0.txt follows §5: the S1.3 refusal families, isRefusal, the service tags and one runtime line; no GantryUserError", () => {
+test("api-surface.5.0.txt follows §5: the S1.3 refusal families, isRefusal, the service tags and one runtime line per library; no GantryUserError", () => {
   const target = surfaceFile("api-surface.5.0.txt");
   assert.deepEqual(target, [...new Set(target)].sort());
   const verify = (rest: string) => target.some((l) => l.startsWith(`@jeger-ai/opengantry-verify ${rest}`));
   for (const family of new Set(Object.values(REFUSAL_FAMILY))) assert.ok(verify(`${family} class `), family);
   for (const name of ["isRefusal function", "Refusal type", "VerifyLive const", "VerifyEnv type", "GitService class", "FsService class", "ProcService class", "SigstoreApi class", "SigstoreLive const"]) assert.ok(verify(name), name);
-  assert.equal(target.filter((l) => / reexport effect@/.test(l)).length, 1);
+  assert.equal(target.filter((l) => / reexport effect@/.test(l)).length, 2);
   assert.equal(verify("GantryUserError "), false);
   assert.ok(target.every((l) => !/Promise</.test(l)), "no public export returns a Promise in 5.0");
   assert.ok(target.some((l) => l.startsWith("@jeger-ai/opengantry/kernel KernelLive const")));

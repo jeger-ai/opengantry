@@ -1,4 +1,7 @@
-import { GantryUserError } from "#core/user-error.js";
+import { Effect } from "effect";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { refusal, type RefusalOf } from "#core/refusal.js";
+import type { FsService } from "#git/services.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import type { OrgPolicyBundle } from "#plane/policy-types.js";
 import { resolveOrgPolicy } from "#plane/policy-resolve.js";
@@ -19,29 +22,27 @@ interface ResolveEffectiveScopeInput {
 }
 
 /** Best-effort offline policy bundle; verify's policy phase owns failure reporting. */
-export function loadPolicyBundleQuiet(root: string): OrgPolicyBundle | null {
-  const resolved = resolveOrgPolicy(root);
-  if (!resolved.ok || !resolved.present) return null;
-  return resolved.bundle;
+export function loadPolicyBundleQuiet(root: string): Effect.Effect<OrgPolicyBundle | null, never, FsService> {
+  return Effect.map(resolveOrgPolicy(root), (resolved) => (!resolved.ok || !resolved.present ? null : resolved.bundle));
 }
 
-function assertSubsetOfSkillRoots(escaped: readonly string[], skillRoots: readonly string[], skillKey: string): void {
-  if (escaped.length === 0) return;
-  throw new GantryUserError(
-    GXT_ERROR.CONTRACT_SCOPE_ESCAPE,
-    `${GXT_ERROR.CONTRACT_SCOPE_ESCAPE}: contract.tmvc_roots must stay inside skill ${skillKey} roots (${skillRoots.join(", ")}); escaped: ${escaped.join(", ")}`,
+type ScopeEscape = RefusalOf<typeof GXT_ERROR.CONTRACT_SCOPE_ESCAPE>;
+const scopeEscape = (message: string, hint: string): Effect.Effect<never, ScopeEscape> =>
+  Effect.fail(refusal(GXT_ERROR.CONTRACT_SCOPE_ESCAPE, `${GXT_ERROR.CONTRACT_SCOPE_ESCAPE}: ${message}`, { hint, exitCode: EXIT_CODE.USAGE }));
+
+function assertSubsetOfSkillRoots(escaped: readonly string[], skillRoots: readonly string[], skillKey: string): Effect.Effect<void, ScopeEscape> {
+  if (escaped.length === 0) return Effect.void;
+  return scopeEscape(
+    `contract.tmvc_roots must stay inside skill ${skillKey} roots (${skillRoots.join(", ")}); escaped: ${escaped.join(", ")}`,
     "Narrow contract.tmvc_roots to a subset of the manifest skill tmvc_roots, or legislate under a skill that owns those roots.",
-    2,
   );
 }
 
-function assertRootsOutsideForbidden(hits: readonly string[]): void {
-  if (hits.length === 0) return;
-  throw new GantryUserError(
-    GXT_ERROR.CONTRACT_SCOPE_ESCAPE,
-    `${GXT_ERROR.CONTRACT_SCOPE_ESCAPE}: contract.tmvc_roots overlap forbidden zones: ${hits.join(", ")}`,
+function assertRootsOutsideForbidden(hits: readonly string[]): Effect.Effect<void, ScopeEscape> {
+  if (hits.length === 0) return Effect.void;
+  return scopeEscape(
+    `contract.tmvc_roots overlap forbidden zones: ${hits.join(", ")}`,
     "Remove the forbidden path from contract.tmvc_roots; forbidden zones are tighten-only and cannot be re-opened by a mission.",
-    2,
   );
 }
 
@@ -50,7 +51,8 @@ function assertRootsOutsideForbidden(hits: readonly string[]): void {
  * banned imports are unions of skill, contract, and policy. Throws GXT_CONTRACT_SCOPE_ESCAPE when the
  * contract tries to widen scope.
  */
-export function resolveEffectiveScope(input: ResolveEffectiveScopeInput): EffectiveScope {
+export function resolveEffectiveScope(input: ResolveEffectiveScopeInput): Effect.Effect<EffectiveScope, ScopeEscape> {
+  return Effect.gen(function* () {
   const skillKey = input.skillKey;
   const skill = input.manifest.skills[skillKey];
   const skillRoots = (skill?.tmvc_roots ?? []).map(normalizeContractPath);
@@ -68,8 +70,8 @@ export function resolveEffectiveScope(input: ResolveEffectiveScopeInput): Effect
   const contractRoots = (contract.tmvc_roots ?? []).map(normalizeRepoRelativePath);
   const forbiddenZones = unionSorted(skillForbidden, policyForbidden, contract.forbidden_zones ?? []);
   const escaped = skillRootsNorm.length > 0 ? contractRoots.filter((r) => !skillRootsNorm.some((u) => isPathUnderRoot(r, u))) : [];
-  assertSubsetOfSkillRoots(escaped, skillRoots, skillKey);
-  assertRootsOutsideForbidden(contractRoots.filter((r) => forbiddenZones.some((fz) => isPathUnderRoot(r, fz))));
+  yield* assertSubsetOfSkillRoots(escaped, skillRoots, skillKey);
+  yield* assertRootsOutsideForbidden(contractRoots.filter((r) => forbiddenZones.some((fz) => isPathUnderRoot(r, fz))));
 
   return {
     law: missionScopeLaw(input.manifest, skillKey, policy, contract),
@@ -81,18 +83,20 @@ export function resolveEffectiveScope(input: ResolveEffectiveScopeInput): Effect
     strictRelativeImports: contract.strict_relative_imports === true,
     hasContract: input.contract !== null,
   };
+  });
 }
 
 /** Convenience for callers holding a parsed mission and repo root (loads policy quietly). */
-export function resolveEffectiveScopeForMission(root: string, manifest: Manifest, mission: ParsedMission): EffectiveScope {
-  const skillKey = mission.skillKey?.trim();
-  if (!skillKey) {
-    throw new GantryUserError("MISSION_SCHEMA_INVALID", `mission missing skill_key (${mission.rawPath})`, undefined, 2);
-  }
-  return resolveEffectiveScope({
-    manifest,
-    skillKey,
-    contract: mission.contract,
-    policy: loadPolicyBundleQuiet(root),
+export function resolveEffectiveScopeForMission(
+  root: string,
+  manifest: Manifest,
+  mission: ParsedMission,
+): Effect.Effect<EffectiveScope, ScopeEscape | RefusalOf<typeof GXT_ERROR.MISSION_SCHEMA_INVALID>, FsService> {
+  return Effect.gen(function* () {
+    const skillKey = mission.skillKey?.trim();
+    if (!skillKey) {
+      return yield* Effect.fail(refusal(GXT_ERROR.MISSION_SCHEMA_INVALID, `mission missing skill_key (${mission.rawPath})`, { exitCode: EXIT_CODE.USAGE }));
+    }
+    return yield* resolveEffectiveScope({ manifest, skillKey, contract: mission.contract, policy: yield* loadPolicyBundleQuiet(root) });
   });
 }

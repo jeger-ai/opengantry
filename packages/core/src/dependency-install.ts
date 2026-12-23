@@ -3,6 +3,7 @@ import { admissionCapabilityReport } from "./admission-capabilities.js";
 import { INSTALL_SCRIPTS } from "./dependency-approval.js";
 import type { NpmGraph, NpmGraphNode } from "./dependency-graph.js";
 import type { TarballContents } from "./dependency-tarball.js";
+import type { Types } from "effect";
 import type { DependencyInstallReceiptSchema } from "./schemas/dependency-install-schema.js";
 import type { VerifyDependencies } from "./schemas/verify-dependencies-schema.js";
 
@@ -339,8 +340,8 @@ export interface DependencyInstallReceipt {
   reasons: InstallReason[];
 }
 
-/** The TypeScript receipt and the zod schema, held equal at compile time. */
-const sameShape: [(x: DependencyInstallReceiptSchema) => DependencyInstallReceipt, (x: DependencyInstallReceipt) => DependencyInstallReceiptSchema] = [
+/** The TypeScript receipt and the schema, held equal at compile time (the schema's type is readonly). */
+const sameShape: [(x: Types.DeepMutable<DependencyInstallReceiptSchema>) => DependencyInstallReceipt, (x: DependencyInstallReceipt) => DependencyInstallReceiptSchema] = [
   (x) => x,
   (x) => x,
 ];

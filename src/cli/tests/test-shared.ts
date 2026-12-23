@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { PlatformLive } from "#git/platform.js";
+import type { CommandEffect } from "../output/command-boundary.js";
 import { resetReporter, setReporter, type Reporter } from "../output/reporter.js";
 import { ENV_PLANNER_EMAILS } from "#missions/config-namespace.js";
 
@@ -69,19 +72,8 @@ export async function captureConsoleAsync<T>(
   }
 }
 
-export function withPlannerEnv<T>(fn: () => T): T {
-  const prev = process.env[ENV_PLANNER_EMAILS];
-  process.env[ENV_PLANNER_EMAILS] = PLANNER_EMAIL;
-  try {
-    return fn();
-  } finally {
-    if (prev === undefined) delete process.env[ENV_PLANNER_EMAILS];
-    else process.env[ENV_PLANNER_EMAILS] = prev;
-  }
-}
-
-/** Async-safe variant — restores env only after the callback promise settles. */
-export async function withPlannerEnvAsync<T>(fn: () => T | Promise<T>): Promise<T> {
+/** Run fn with the fixture planner on the allowlist; the environment is restored once fn has settled. */
+export async function withPlannerEnv<T>(fn: () => T | Promise<T>): Promise<T> {
   const prev = process.env[ENV_PLANNER_EMAILS];
   process.env[ENV_PLANNER_EMAILS] = PLANNER_EMAIL;
   try {
@@ -92,7 +84,7 @@ export async function withPlannerEnvAsync<T>(fn: () => T | Promise<T>): Promise<
   }
 }
 
-/** Run fn as the Commander hook runs an action: with reporter current, and the plain human reporter back after. */
+/** Run fn as withCommandReporter runs a command: with reporter current, and the plain human reporter back after. */
 export async function asCommand<T>(reporter: Reporter, fn: () => T | Promise<T>): Promise<T> {
   setReporter(reporter);
   try {
@@ -101,3 +93,11 @@ export async function asCommand<T>(reporter: Reporter, fn: () => T | Promise<T>)
     resetReporter();
   }
 }
+
+/** Run a command (an Effect after its boundary) as the bins do, over PlatformLive. */
+const built = (rel: string): string => JSON.stringify(new URL(`../../packages/${rel}`, import.meta.url).href);
+/** For a child script that runs an Effect: `runTest` and the platform layers. */
+export const EFFECT_IMPORTS = `import { runTest } from ${built("core/src/testing/run-test.js")};
+import { CagePlatformLive, PlatformLive } from ${built("git/src/platform.js")};`;
+
+export const runCommand = (command: CommandEffect): Promise<void> => Effect.runPromise(Effect.provide(command, PlatformLive));

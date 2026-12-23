@@ -6,8 +6,9 @@ name: npm publish
 # release can be finished without failing on the package that already went out (MSN-0257).
 #
 # A re-run of a tag run uses the workflow file at the tagged commit. To finish a partial release with
-# the current workflow, start a manual run from main with the release tag; the guard below refuses
-# unless everything that gets published on main is identical to that tag.
+# the current workflow, start a manual run with the release tag from the branch that carries it (main, or
+# release/* for a prerelease); the guard below refuses unless everything that gets published on that
+# branch is identical to that tag.
 #
 # Authentication is npm trusted publishing (MSN-0259): npm exchanges this job's GitHub OIDC token for a
 # short-lived publish token and adds provenance. No npm token or secret is used. Each package needs a
@@ -20,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to finish, e.g. v3.8.2. Main's published inputs must be identical to it."
+        description: "Release tag to finish, e.g. v3.8.2. The run's branch must publish inputs identical to it."
         required: true
         type: string
 
@@ -82,8 +83,28 @@ jobs:
       - name: Install ripgrep
         run: sudo apt-get update && sudo apt-get install -y ripgrep
 
+      # npm run validate checks the missions between its base and HEAD. A tag on main has nothing after
+      # origin/main; a prerelease tag on release/* would carry every mission of that branch against
+      # origin/main, so the base is the remote branch that contains the commit (MSN-0445).
+      - name: Choose the validate base (the branch that carries this commit)
+        id: base
+        run: |
+          set -euo pipefail
+          base=""
+          for ref in origin/main $(git for-each-ref --format='%(refname:short)' 'refs/remotes/origin/release/*'); do
+            if git merge-base --is-ancestor HEAD "$ref"; then base="$ref"; break; fi
+          done
+          if [[ -z "$base" ]]; then
+            echo "::error::${GITHUB_SHA} is on neither origin/main nor an origin/release/* branch; refusing to publish"
+            exit 1
+          fi
+          echo "validate base: $base"
+          echo "ref=$base" >> "$GITHUB_OUTPUT"
+
       - name: Validate stack
-        run: npm run validate
+        env:
+          BASE: ${{ steps.base.outputs.ref }}
+        run: npm run validate -- "$BASE"
 
       - name: Publish @jeger-ai/opengantry to npm (skipped if this version is already published)
         run: ./scripts/npm-publish-if-new.sh

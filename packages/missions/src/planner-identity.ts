@@ -1,5 +1,6 @@
-import fs from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
+import { type FsError, FsService, type GitService } from "#git/services.js";
 import { fromPosix } from "#core/posix-path.js";
 import { CLI_NAME } from "#core/constants.js";
 import {
@@ -8,7 +9,10 @@ import {
   readGantryEnv,
   readGantryGitConfig,
 } from "./config-namespace.js";
-import { gitRunOk } from "#git/git.js";
+import { exists, gitRunOk, textIfPresent, trimmedOrNull } from "./git-io.js";
+
+/** Planner identity reads (MSN-0461). */
+type Identity<A> = Effect.Effect<A, FsError, FsService | GitService>;
 
 export const REL_PLANNER_ALLOWLIST = ".gitagent/foreman/PLANNER.allowlist" as const;
 export const REL_PLANNER_ALLOWLIST_LOCAL = ".gitagent/foreman/PLANNER.allowlist.local" as const;
@@ -36,24 +40,16 @@ function normalizeEmailList(raw: string): string[] {
   return [...new Set(parts)];
 }
 
-function readAllowlistFile(repoRoot: string, relPath: string): string[] {
-  const abs = path.join(repoRoot, fromPosix(relPath));
-  if (!fs.existsSync(abs)) return [];
-  return normalizeEmailList(fs.readFileSync(abs, "utf8"));
+function readAllowlistFile(repoRoot: string, relPath: string): Effect.Effect<string[], FsError, FsService> {
+  return Effect.map(textIfPresent(path.join(repoRoot, fromPosix(relPath))), (text) => (text === null ? [] : normalizeEmailList(text)));
 }
 
-function readGitConfigPlannerEmails(repoRoot: string): string[] {
-  const raw = readGantryGitConfig(repoRoot, "plannerEmails");
-  if (!raw) return [];
-  return normalizeEmailList(raw);
+function readGitConfigPlannerEmails(repoRoot: string): Effect.Effect<string[], never, GitService> {
+  return Effect.map(readGantryGitConfig(repoRoot, "plannerEmails"), (raw) => (raw ? normalizeEmailList(raw) : []));
 }
 
-function readGitUserEmail(repoRoot: string): string | null {
-  const local = gitRunOk(repoRoot, ["config", "--local", "--get", "user.email"]);
-  if (local.ok && local.stdout.trim()) {
-    return local.stdout.trim().toLowerCase();
-  }
-  return null;
+function readGitUserEmail(repoRoot: string): Effect.Effect<string | null, never, GitService> {
+  return Effect.map(gitRunOk(repoRoot, ["config", "--local", "--get", "user.email"]), (r) => trimmedOrNull(r)?.toLowerCase() ?? null);
 }
 
 /** Legacy env-only parser (tests / explicit CI override). */
@@ -67,9 +63,10 @@ export function parsePlannerEmailsFromEnv(): string[] {
  * Resolve Planner legislation allowlist for a repository.
  * Repo-local sources win over shell env so multi-project developers are not cross-contaminated.
  */
-export function resolvePlannerEmails(repoRoot: string): ResolvedPlannerIdentity {
-  const team = readAllowlistFile(repoRoot, REL_PLANNER_ALLOWLIST);
-  const local = readAllowlistFile(repoRoot, REL_PLANNER_ALLOWLIST_LOCAL);
+export function resolvePlannerEmails(repoRoot: string): Identity<ResolvedPlannerIdentity> {
+  return Effect.gen(function* () {
+  const team = yield* readAllowlistFile(repoRoot, REL_PLANNER_ALLOWLIST);
+  const local = yield* readAllowlistFile(repoRoot, REL_PLANNER_ALLOWLIST_LOCAL);
   const mergedFile = [...new Set([...team, ...local])];
   if (mergedFile.length > 0) {
     const sources: string[] = [];
@@ -82,7 +79,7 @@ export function resolvePlannerEmails(repoRoot: string): ResolvedPlannerIdentity 
     };
   }
 
-  const fromGitConfig = readGitConfigPlannerEmails(repoRoot);
+  const fromGitConfig = yield* readGitConfigPlannerEmails(repoRoot);
   if (fromGitConfig.length > 0) {
     return {
       emails: fromGitConfig,
@@ -100,7 +97,7 @@ export function resolvePlannerEmails(repoRoot: string): ResolvedPlannerIdentity 
     };
   }
 
-  const gitEmail = readGitUserEmail(repoRoot);
+  const gitEmail = yield* readGitUserEmail(repoRoot);
   if (gitEmail) {
     return {
       emails: [gitEmail],
@@ -109,7 +106,8 @@ export function resolvePlannerEmails(repoRoot: string): ResolvedPlannerIdentity 
     };
   }
 
-  return { emails: [], source: "unset", detail: "no Planner identity configured" };
+  return { emails: [], source: "unset", detail: "no Planner identity configured" } satisfies ResolvedPlannerIdentity;
+  });
 }
 
 function serializePlannerAllowlist(emails: string[]): string {
@@ -117,22 +115,25 @@ function serializePlannerAllowlist(emails: string[]): string {
   return `${unique.join("\n")}\n`;
 }
 
-export function writePlannerAllowlistLocal(repoRoot: string, emails: string[]): void {
-  const abs = path.join(repoRoot, fromPosix(REL_PLANNER_ALLOWLIST_LOCAL));
-  fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, serializePlannerAllowlist(emails), "utf8");
+export function writePlannerAllowlistLocal(repoRoot: string, emails: string[]): Effect.Effect<void, FsError, FsService> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const abs = path.join(repoRoot, fromPosix(REL_PLANNER_ALLOWLIST_LOCAL));
+    yield* fsys.makeDirectory(path.dirname(abs));
+    yield* fsys.writeAtomic(abs, serializePlannerAllowlist(emails));
+  });
 }
 
 /** Create gitignored local allowlist from repo git user.email when missing. */
-export function ensurePlannerAllowlistOnInit(repoRoot: string): boolean {
-  const abs = path.join(repoRoot, fromPosix(REL_PLANNER_ALLOWLIST_LOCAL));
-  if (fs.existsSync(abs)) return false;
-  const team = readAllowlistFile(repoRoot, REL_PLANNER_ALLOWLIST);
-  if (team.length > 0) return false;
-  const gitEmail = readGitUserEmail(repoRoot);
-  if (!gitEmail) return false;
-  writePlannerAllowlistLocal(repoRoot, [gitEmail]);
-  return true;
+export function ensurePlannerAllowlistOnInit(repoRoot: string): Identity<boolean> {
+  return Effect.gen(function* () {
+    if (yield* exists(path.join(repoRoot, fromPosix(REL_PLANNER_ALLOWLIST_LOCAL)))) return false;
+    if ((yield* readAllowlistFile(repoRoot, REL_PLANNER_ALLOWLIST)).length > 0) return false;
+    const gitEmail = yield* readGitUserEmail(repoRoot);
+    if (!gitEmail) return false;
+    yield* writePlannerAllowlistLocal(repoRoot, [gitEmail]);
+    return true;
+  });
 }
 
 export function plannerIdentitySetupHint(_repoRoot: string): string {

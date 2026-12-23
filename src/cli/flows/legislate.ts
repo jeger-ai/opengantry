@@ -1,4 +1,5 @@
-import fs from "node:fs";
+import { Effect } from "effect";
+import { type FsError, FsService, type GitService } from "#git/services.js";
 import path from "node:path";
 import { CLI_NAME } from "#core/constants.js";
 import { buildLegislativeTraceRows, buildMissionYamlScaffold, extractMsnIdFromMissionPath, isValidMsnId } from "#missions/mission/parser.js";
@@ -13,8 +14,13 @@ import { type MissionContract } from "#core/contract-types.js";
 import { type TriageResult } from "#core/mission-types.js";
 import { contractSha256, normalizeContract } from "#missions/contract/contract-hash.js";
 import { loadPolicyBundleQuiet, resolveEffectiveScope } from "#missions/contract/effective-scope.js";
-import { errorMessage, isGantryUserError } from "#core/user-error.js";
-import { loadWorkspace } from "#missions/workspace.js";
+import { isRefusal, type Refusal } from "#core/refusal.js";
+import { errorMessage } from "#core/user-error.js";
+import { loadWorkspaceEffect } from "#missions/workspace.js";
+import { exists } from "#missions/git-io.js";
+import type { NotARepository } from "#git/services.js";
+import { reportedBy } from "../output/command-boundary.js";
+import { writeTextInPlace } from "../output/files.js";
 import { findForbiddenZoneHits } from "#missions/legislate/legislate-forbidden-zone.js";
 import { warnLegislatePolicyFloor } from "./legislate-policy-warn.js";
 import { typedAdapterCommandError } from "#missions/mission/adapter-command-guard.js";
@@ -53,36 +59,18 @@ export function resolveSkillKeyForLegislation(opts: {
   manifest: Manifest;
   intent: string;
   skillKey?: string;
-}): ResolveSkillKeyResult {
+}): Effect.Effect<ResolveSkillKeyResult, Effect.Error<ReturnType<typeof triageIntent>>, Effect.Services<ReturnType<typeof triageIntent>>> {
   const explicit = opts.skillKey?.trim();
-  if (explicit) {
-    if (!manifestHasSkill(opts.manifest, explicit)) {
-      return {
-        ok: false,
-        triage: triageIntent(opts.root, opts.intent, opts.manifest),
-        reason: `unknown skill_key "${explicit}" (manifest skills: ${Object.keys(opts.manifest.skills).join(", ")})`,
-        kind: "unknown_skill",
-      };
+  return Effect.map(triageIntent(opts.root, opts.intent, opts.manifest), (triage): ResolveSkillKeyResult => {
+    if (explicit && !manifestHasSkill(opts.manifest, explicit)) {
+      return { ok: false, triage, reason: `unknown skill_key "${explicit}" (manifest skills: ${Object.keys(opts.manifest.skills).join(", ")})`, kind: "unknown_skill" };
     }
-    const triage = triageIntent(opts.root, opts.intent, opts.manifest);
-    const canonical = explicit;
-    return { ok: true, skillKey: canonical, triage };
-  }
-
-  const triage = triageIntent(opts.root, opts.intent, opts.manifest);
-  if (isTriageEscalated(triage)) {
-    return {
-      ok: false,
-      triage,
-      reason: `triage escalation — ${triage.reason}. Pass --skill-key <manifest skill> after Planner assigns scope.`,
-      kind: "escalated",
-    };
-  }
-  return {
-    ok: true,
-    skillKey: triage.skill_key,
-    triage,
-  };
+    if (explicit) return { ok: true, skillKey: explicit, triage };
+    if (isTriageEscalated(triage)) {
+      return { ok: false, triage, reason: `triage escalation — ${triage.reason}. Pass --skill-key <manifest skill> after Planner assigns scope.`, kind: "escalated" };
+    }
+    return { ok: true, skillKey: triage.skill_key, triage };
+  });
 }
 
 export type LegislateResult =
@@ -145,6 +133,8 @@ function buildYamlMissionBody(opts: {
   });
 }
 
+type InterrogationForLegislate = { ok: true; rows: InterrogationRow[]; declaredPaths: string[]; interrogationSha256?: string } | { ok: false };
+
 function resolveInterrogationForLegislate(
   root: string,
   manifest: Manifest,
@@ -152,117 +142,66 @@ function resolveInterrogationForLegislate(
   skillKey: string,
   gateCommand: string,
   gateSuccessSubstring: string | null,
-): { ok: true; rows: InterrogationRow[]; declaredPaths: string[]; interrogationSha256?: string } | { ok: false } {
-  const paths = options.paths ?? [];
-  let tmvcRoots: string[];
-  try {
-    tmvcRoots = resolveEffectiveScope({
-      manifest,
-      skillKey,
-      contract: options.contract ?? null,
-      policy: loadPolicyBundleQuiet(root),
-    }).tmvcRoots;
-  } catch (e) {
-    logError(isGantryUserError(e) ? e.message : errorMessage(e));
-    return { ok: false };
-  }
-  const interrogation = runInterrogate({
-    root,
-    manifest,
-    intent: options.intent,
-    skillKey,
-    gateCommand,
-    gateSuccessSubstring,
-    paths,
-    interrogation: options.interrogation?.rows ?? [],
-    tmvcRoots,
-  });
-
-  if (interrogation.status === "halt") {
-    logError(
-      `legislate: interrogation required — run gantry interrogate and pass --interrogation-file (finding ${interrogation.next_question.finding_id})`,
+): Effect.Effect<InterrogationForLegislate, FsError | Refusal, FsService> {
+  return Effect.gen(function* () {
+    const scope = yield* reportedBy(
+      Effect.flatMap(loadPolicyBundleQuiet(root), (policy) => resolveEffectiveScope({ manifest, skillKey, contract: options.contract ?? null, policy })),
+      (e) => logError(isRefusal(e) ? e.message : errorMessage(e)),
     );
-    return { ok: false };
-  }
+    if (scope === null) return { ok: false };
+    const interrogation = yield* runInterrogate({
+      root,
+      manifest,
+      intent: options.intent,
+      skillKey,
+      gateCommand,
+      gateSuccessSubstring,
+      paths: options.paths ?? [],
+      interrogation: options.interrogation?.rows ?? [],
+      tmvcRoots: scope.tmvcRoots,
+    });
 
-  if (
-    options.interrogation?.source === "draft_token" &&
-    options.interrogation.sha256 !== interrogation.interrogation_sha256
-  ) {
-    logError("legislate: interrogation_sha256 mismatch vs draft token payload");
-    return { ok: false };
-  }
-
-  return {
-    ok: true,
-    rows: interrogation.interrogation,
-    declaredPaths: interrogation.declared_paths,
-    ...(interrogation.interrogation.length > 0
-      ? { interrogationSha256: interrogation.interrogation_sha256 }
-      : {}),
-  };
-}
-
-function resolveLegislateSkillKey(
-  options: LegislateOptions,
-  root: string,
-  manifest: ReturnType<typeof loadWorkspace>["manifest"],
-): string | null {
-  const resolved = resolveSkillKeyForLegislation({
-    root,
-    manifest,
-    intent: options.intent,
-    skillKey: options.skillKey,
+    if (interrogation.status === "halt") {
+      logError(
+        `legislate: interrogation required — run gantry interrogate and pass --interrogation-file (finding ${interrogation.next_question.finding_id})`,
+      );
+      return { ok: false };
+    }
+    if (options.interrogation?.source === "draft_token" && options.interrogation.sha256 !== interrogation.interrogation_sha256) {
+      logError("legislate: interrogation_sha256 mismatch vs draft token payload");
+      return { ok: false };
+    }
+    return {
+      ok: true,
+      rows: interrogation.interrogation,
+      declaredPaths: interrogation.declared_paths,
+      ...(interrogation.interrogation.length > 0 ? { interrogationSha256: interrogation.interrogation_sha256 } : {}),
+    };
   });
-  if (!resolved.ok) {
-    logError(`legislate: ${resolved.reason}`);
-    return null;
-  }
-  return resolved.skillKey;
 }
 
-function resolveLegislateOutputPath(
-  root: string,
-  options: LegislateOptions,
-  msnId: string,
-): string | null {
+function resolveLegislateOutputPath(root: string, options: LegislateOptions, msnId: string): Effect.Effect<string | null, FsError, FsService> {
   const slug = intentSlug(options.intent, 48);
-  const defaultFilename = `.gitagent/missions/${msnId}.${slug}.yaml`;
-  const outRel = options.out?.trim() || defaultFilename;
-  const absolute = path.isAbsolute(outRel)
-    ? path.resolve(outRel)
-    : path.join(root, outRel.replace(/\\/g, path.sep));
+  const outRel = options.out?.trim() || `.gitagent/missions/${msnId}.${slug}.yaml`;
+  const absolute = path.isAbsolute(outRel) ? path.resolve(outRel) : path.join(root, outRel.replace(/\\/g, path.sep));
+  const refused = (message: string) => Effect.sync(() => (logError(message), null));
 
   const normRel = toPosixRel(root, path.resolve(absolute));
-  if (!normRel || normRel.startsWith("..")) {
-    logError(`legislate: output path outside repository (${absolute})`);
-    return null;
-  }
+  if (!normRel || normRel.startsWith("..")) return refused(`legislate: output path outside repository (${absolute})`);
   if (!normRel.startsWith(".gitagent/missions/")) {
-    logError(
-      `legislate: mission path must stay under .gitagent/missions/ for gantry verify (got ${normRel})`,
-    );
-    return null;
+    return refused(`legislate: mission path must stay under .gitagent/missions/ for gantry verify (got ${normRel})`);
   }
-  if (fs.existsSync(absolute)) {
-    logError(`legislate: output already exists ${absolute}`);
-    return null;
-  }
-  return absolute;
+  return Effect.flatMap(exists(absolute), (there) => (there ? refused(`legislate: output already exists ${absolute}`) : Effect.succeed(absolute)));
 }
 
-function findDuplicateMsnMissionPaths(root: string, msnId: string): string[] {
-  const dupes: string[] = [];
-  for (const abs of listMissionFiles(root)) {
-    try {
-      if (extractMsnIdFromMissionPath(abs) === msnId) {
-        dupes.push(formatRepoRelative(root, abs));
-      }
-    } catch {
-      // ignore malformed mission files during advisory scan
+function findDuplicateMsnMissionPaths(root: string, msnId: string): Effect.Effect<string[], FsError, FsService> {
+  return Effect.gen(function* () {
+    const dupes: string[] = [];
+    for (const abs of yield* listMissionFiles(root)) {
+      if ((yield* extractMsnIdFromMissionPath(abs)) === msnId) dupes.push(formatRepoRelative(root, abs));
     }
-  }
-  return dupes;
+    return dupes;
+  });
 }
 
 function assertLegislateDuplicatePolicy(
@@ -291,76 +230,61 @@ function resolveLegislateGateOptionsFromLegislate(options: LegislateOptions) {
   });
 }
 
-export function runLegislate(options: LegislateOptions): LegislateResult {
-  const { root, manifest } = loadWorkspace();
-  const msnId = (options.msn ?? "").trim();
-  if (!isValidMsnId(msnId)) {
-    logError('legislate: --msn must match "MSN-0007" exactly');
-    return { ok: false, exitCode: 2 };
-  }
+export type LegislateFailure = NotARepository | FsError | Refusal;
 
-  const skill_key = resolveLegislateSkillKey(options, root, manifest);
-  if (!skill_key) return { ok: false, exitCode: 2 };
+export function runLegislate(options: LegislateOptions): Effect.Effect<LegislateResult, LegislateFailure, GitService | FsService> {
+  const refused = { ok: false, exitCode: 2 } as const;
+  return Effect.gen(function* () {
+    const { root, manifest } = yield* loadWorkspaceEffect();
+    const msnId = (options.msn ?? "").trim();
+    if (!isValidMsnId(msnId)) {
+      logError('legislate: --msn must match "MSN-0007" exactly');
+      return refused;
+    }
 
-  for (const zone of findForbiddenZoneHits(manifest, skill_key, options.intent)) {
-    logWarn(
-      `legislate: intent may touch forbidden zone ${zone} for skill ${skill_key} — narrow TMVC in mission or confirm Planner override`,
-    );
-  }
-  warnLegislatePolicyFloor(root);
+    const resolved = yield* resolveSkillKeyForLegislation({ root, manifest, intent: options.intent, skillKey: options.skillKey });
+    if (!resolved.ok) {
+      logError(`legislate: ${resolved.reason}`);
+      return refused;
+    }
+    const skill_key = resolved.skillKey;
 
-  const absolute = resolveLegislateOutputPath(root, options, msnId);
-  if (!absolute) return { ok: false, exitCode: 2 };
+    for (const zone of findForbiddenZoneHits(manifest, skill_key, options.intent)) {
+      logWarn(`legislate: intent may touch forbidden zone ${zone} for skill ${skill_key} — narrow TMVC in mission or confirm Planner override`);
+    }
+    yield* warnLegislatePolicyFloor(root);
 
-  const existingMissionDupes = findDuplicateMsnMissionPaths(root, msnId);
-  if (!assertLegislateDuplicatePolicy(options, msnId, existingMissionDupes)) {
-    return { ok: false, exitCode: 2 };
-  }
+    const absolute = yield* resolveLegislateOutputPath(root, options, msnId);
+    if (!absolute) return refused;
+    if (!assertLegislateDuplicatePolicy(options, msnId, yield* findDuplicateMsnMissionPaths(root, msnId))) return refused;
 
-  const gate = resolveLegislateGateOptionsFromLegislate(options);
-  const compound = typedAdapterCommandError(gate.adapter, gate.command);
-  if (compound) {
-    logError(compound);
-    return { ok: false, exitCode: 2 };
-  }
-  const interrogationResolved = resolveInterrogationForLegislate(
-    root,
-    manifest,
-    options,
-    skill_key,
-    gate.command,
-    gate.successSubstring,
-  );
-  if (!interrogationResolved.ok) return { ok: false, exitCode: 2 };
+    const gate = resolveLegislateGateOptionsFromLegislate(options);
+    const compound = typedAdapterCommandError(gate.adapter, gate.command);
+    if (compound) {
+      logError(compound);
+      return refused;
+    }
+    const src = yield* resolveInterrogationForLegislate(root, manifest, options, skill_key, gate.command, gate.successSubstring);
+    if (!src.ok) return refused;
 
-  const src = interrogationResolved;
-  const interrogationSha = src.interrogationSha256;
+    const body = buildYamlMissionBody({
+      msn_id: msnId,
+      skill_key,
+      intent: options.intent,
+      gate_command: gate.command,
+      gate_success_substring: gate.successSubstring,
+      gate_adapter: gate.adapter,
+      contract: options.contract ?? null,
+      ...(src.rows.length > 0 ? { interrogation: src.rows, interrogation_sha256: src.interrogationSha256, declared_paths: src.declaredPaths } : {}),
+    });
 
-  const body = buildYamlMissionBody({
-    msn_id: msnId,
-    skill_key,
-    intent: options.intent,
-    gate_command: gate.command,
-    gate_success_substring: gate.successSubstring,
-    gate_adapter: gate.adapter,
-    contract: options.contract ?? null,
-    ...(src.rows.length > 0
-      ? {
-          interrogation: src.rows,
-          interrogation_sha256: interrogationSha,
-          declared_paths: src.declaredPaths,
-        }
-      : {}),
+    yield* (yield* FsService).makeDirectory(path.dirname(absolute));
+    yield* writeTextInPlace(absolute, body);
+    const missionRel = formatRepoRelative(root, absolute);
+    if (!options.silent) {
+      logInfo(`${CLI_NAME} legislate: wrote ${missionRel}`);
+      logInfo(`Planner: git commit modifying this mission with subject starting [${msnId}] from an allowlisted Planner email (gantry planner show).`);
+    }
+    return { ok: true, missionAbs: absolute, missionRel };
   });
-
-  fs.mkdirSync(path.dirname(absolute), { recursive: true });
-  fs.writeFileSync(absolute, body, "utf8");
-  const missionRel = formatRepoRelative(root, absolute);
-  if (!options.silent) {
-    logInfo(`${CLI_NAME} legislate: wrote ${missionRel}`);
-    logInfo(
-      `Planner: git commit modifying this mission with subject starting [${msnId}] from an allowlisted Planner email (gantry planner show).`,
-    );
-  }
-  return { ok: true, missionAbs: absolute, missionRel };
 }

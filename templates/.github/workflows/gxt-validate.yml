@@ -50,7 +50,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install gantry
-        run: npm install -g @jeger-ai/opengantry@^4
+        run: npm install -g @jeger-ai/opengantry@^5
 
       - name: gantry doctor (readiness)
         run: gantry doctor
@@ -81,7 +81,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install gantry
-        run: npm install -g @jeger-ai/opengantry@^4
+        run: npm install -g @jeger-ai/opengantry@^5
 
       - name: Path-scoped MSN commit subjects
         env:
@@ -106,7 +106,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install gantry
-        run: npm install -g @jeger-ai/opengantry@^4
+        run: npm install -g @jeger-ai/opengantry@^5
 
       - name: Fetch cross-repo mission dependencies
         env:

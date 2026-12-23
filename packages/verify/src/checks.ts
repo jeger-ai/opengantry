@@ -1,6 +1,11 @@
-import { spawnSync } from "node:child_process";
-import { GantryUserError } from "#core/user-error.js";
-import { withoutGitRepoEnv } from "#git/git.js";
+// MSN-0448 (#400 S3.2a): a contract check runs `sh -c` through ProcService and its seconds come from Clock. A run that
+// broke (a signal, an overflow) is never judged (MSN-0389); a bad baseline refuses with its GXT_VERIFY_* code, exit 2.
+import { Clock, Effect } from "effect";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { type RefusalOf, refusal } from "#core/refusal.js";
+import { withoutGitRepoEnv } from "#git/git-env.js";
+import { ProcService } from "#git/services.js";
 import type { VerifyCheck } from "./contract.js";
 
 export type VerifyMode = "full" | "worktree" | "quick";
@@ -60,44 +65,57 @@ function judge(check: VerifyCheck, exit: number, stdout: string, output: string,
 }
 
 /** Run one check with `sh -c` at the repository root and judge it. */
-export function runVerifyCheck(root: string, check: VerifyCheck, mode: VerifyMode, baseline: VerifyBaselineFailures | null): CheckRun {
+export function runVerifyCheck(root: string, check: VerifyCheck, mode: VerifyMode, baseline: VerifyBaselineFailures | null): Effect.Effect<CheckRun, never, ProcService> {
   const picked = commandFor(check, mode);
   if ("skipped" in picked) {
-    return { result: { name: check.name, expect: check.expect, exit: null, seconds: null, ok: true, reason: "skipped", skipped: picked.skipped }, output: "" };
+    return Effect.succeed({ result: { name: check.name, expect: check.expect, exit: null, seconds: null, ok: true, reason: "skipped", skipped: picked.skipped }, output: "" });
   }
-  const started = Date.now();
-  const r = spawnSync("sh", ["-c", picked.command], { cwd: root, encoding: "utf8", maxBuffer: MAX_BUFFER, env: withoutGitRepoEnv() });
-  const stdout = r.stdout ?? "";
-  const output = `${stdout}${r.stderr ?? ""}${r.error ? `\n${r.error.message}` : ""}`;
-  const exit = r.status ?? -1;
-  const seconds = Math.round((Date.now() - started) / 1000);
-  const verdict = r.error || r.signal ? { ok: false, reason: r.error ? `output not read: ${r.error.message}` : `killed by ${String(r.signal)}; output not complete` } : judge(check, exit, stdout, output, baseline?.[check.name]); // never judge cut output (MSN-0389)
-  return { result: { name: check.name, expect: check.expect, exit, seconds, ...verdict }, output };
+  return Effect.gen(function* () {
+    const started = yield* Clock.currentTimeMillis;
+    const proc = yield* ProcService;
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: ProcBroken is a service failure, not a refusal; a broken run is the unjudged failing verdict, as in 4.x
+    const run = yield* Effect.result(proc.run("sh", ["-c", picked.command], { cwd: root, env: withoutGitRepoEnv(), maxBuffer: MAX_BUFFER, group: "on-interrupt" }));
+    const seconds = Math.round(((yield* Clock.currentTimeMillis) - started) / 1000);
+    if (run._tag === "Failure") {
+      // Never judge cut output (MSN-0389): a signal or an unread stream is a failure whatever the check expects.
+      const broken = run.failure;
+      const reason = broken.signal ? `killed by ${broken.signal}; output not complete` : `output not read: ${broken.message}`;
+      return { result: { name: check.name, expect: check.expect, exit: -1, seconds, ok: false, reason }, output: `${broken.stderr}\n${broken.message}` };
+    }
+    const decode = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString("utf8");
+    const stdout = decode(run.success.stdout);
+    const output = `${stdout}${decode(run.success.stderr)}`;
+    const exit = run.success.status;
+    return { result: { name: check.name, expect: check.expect, exit, seconds, ...judge(check, exit, stdout, output, baseline?.[check.name]) }, output };
+  });
 }
 
-function baselineError(code: string, message: string): GantryUserError {
-  return new GantryUserError(code, `verify: baseline ${message}`, "Run --baseline again at the base for this contract.", 2);
-}
+type BaselineRefusal = RefusalOf<typeof GXT_ERROR.VERIFY_BASELINE_INVALID> | RefusalOf<typeof GXT_ERROR.VERIFY_BASELINE_STALE>;
+
+const baselineError = (code: typeof GXT_ERROR.VERIFY_BASELINE_INVALID | typeof GXT_ERROR.VERIFY_BASELINE_STALE, message: string): BaselineRefusal =>
+  refusal(code, `verify: baseline ${message}`, { hint: "Run --baseline again at the base for this contract.", exitCode: EXIT_CODE.USAGE });
 
 /**
  * A baseline (`opengantry.verify-baseline.v1` with `contract_sha256`, or `gate_sha256` for a JSON gate contract) must
  * name the sha256 of the contract in force; a baseline for another contract is refused. */
-export function parseVerifyBaseline(text: string, file: string, contractSha256: string): VerifyBaselineFailures {
-  let raw: { checks?: Record<string, { failures?: unknown }>; contract_sha256?: unknown; gate_sha256?: unknown };
-  try {
-    raw = JSON.parse(text) as typeof raw;
-  } catch (err) {
-    throw baselineError("GXT_VERIFY_BASELINE_INVALID", `${file} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`);
-  }
-  const forSha = raw.contract_sha256 ?? raw.gate_sha256;
-  if (forSha !== contractSha256) {
-    throw baselineError("GXT_VERIFY_BASELINE_STALE", `${file} was written for another version of the contract (sha256 ${String(forSha).slice(0, 12)})`);
-  }
-  const out: VerifyBaselineFailures = {};
-  for (const [name, entry] of Object.entries(raw.checks ?? {})) {
-    out[name] = Array.isArray(entry.failures) ? entry.failures.filter((f): f is string => typeof f === "string") : [];
-  }
-  return out;
+export function parseVerifyBaseline(text: string, file: string, contractSha256: string): Effect.Effect<VerifyBaselineFailures, BaselineRefusal> {
+  type Raw = { checks?: Record<string, { failures?: unknown }>; contract_sha256?: unknown; gate_sha256?: unknown };
+  return Effect.try({
+    try: () => JSON.parse(text) as Raw,
+    catch: (err) => baselineError(GXT_ERROR.VERIFY_BASELINE_INVALID, `${file} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`),
+  }).pipe(
+    Effect.flatMap((raw) => {
+      const forSha = raw.contract_sha256 ?? raw.gate_sha256;
+      if (forSha !== contractSha256) {
+        return Effect.fail(baselineError(GXT_ERROR.VERIFY_BASELINE_STALE, `${file} was written for another version of the contract (sha256 ${String(forSha).slice(0, 12)})`));
+      }
+      const out: VerifyBaselineFailures = {};
+      for (const [name, entry] of Object.entries(raw.checks ?? {})) {
+        out[name] = Array.isArray(entry.failures) ? entry.failures.filter((f): f is string => typeof f === "string") : [];
+      }
+      return Effect.succeed(out);
+    }),
+  );
 }
 
 export function outputTail(output: string, count = 30): string {

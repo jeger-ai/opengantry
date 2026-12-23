@@ -1,0 +1,374 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0493]. Executor must not run until the [MSN-0493] legislation commit + pin.
+#
+# Legislated intent: S6.6 of issue 400 (spec v5.3 G13): scripts/cli-callers-check.mjs, docs/guides/upgrade-5.md, texts
+# that named commands or libraries that are gone, and the parked examples deleted (owner decision).
+#
+# Owner request (2026-12-22). No trace rows: the evidence is .gitagent/runs/MSN-0493.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0493
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 09266262993a
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: delete. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/ADR-EPHEMERAL-VIRTUALIZATION.md, docs/ARCHITECTURE.md,
+      docs/CHANGELOG.md, docs/concepts/missions.md, docs/concepts/perimeters.md,
+      docs/DEVELOPMENT.md, docs/guides/upgrade-5.md,
+      docs/guides/verify-dependencies.md, docs/index.md,
+      docs/reference/experimental.md, docs/start/install.md,
+      examples/benchmark-agent/README.md,
+      examples/benchmark-agent/run-benchmark.mjs,
+      examples/contract-drift-index/package.json,
+      examples/contract-drift-index/README.md,
+      examples/contract-drift-index/src/contract-drift.ts,
+      examples/contract-drift-index/src/embedding-provider.ts,
+      examples/contract-drift-index/src/errors.ts,
+      examples/contract-drift-index/src/vector-store.ts,
+      examples/contract-drift-index/tests/embedding-provider.test.ts,
+      examples/contract-drift-index/tests/sqlite-vector.test.ts,
+      examples/contract-drift-index/tsconfig.json,
+      examples/defensive-profiles/README.md,
+      examples/defensive-profiles/src/defensive-guard.ts,
+      examples/defensive-profiles/src/defensive-profile-presets.ts,
+      examples/defensive-profiles/src/defensive-profile.ts,
+      examples/defensive-profiles/src/init-defensive-profile.ts,
+      examples/defensive-profiles/src/verify-defensive-phase.ts,
+      examples/defensive-profiles/tests/defensive-guard.test.ts,
+      examples/defensive-profiles/tests/defensive-profile.test.ts,
+      examples/defensive-profiles/tsconfig.json,
+      examples/jev-preflight/fixtures/gantry-success.json,
+      examples/jev-preflight/README.md,
+      examples/jev-preflight/src/mcp-preflight-contract.ts,
+      examples/jev-preflight/src/preflight-heuristic.ts,
+      examples/jev-preflight/src/preflight-jev.ts,
+      examples/jev-preflight/src/preflight.ts,
+      examples/jev-preflight/src/preflight-types.ts,
+      examples/jev-preflight/tests/contract-preflight.test.ts,
+      examples/jev-preflight/tsconfig.json, examples/virtual-scratch/README.md,
+      examples/virtual-scratch/src/virtual-scratch-store.ts,
+      examples/virtual-scratch/tests/virtual-scratch.test.ts,
+      examples/virtual-scratch/tsconfig.json, EXECUTOR_LOG.md,
+      .gitagent/foreman/SOUL.md,
+      .gitagent/missions/MSN-0493.docs-and-callers.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/planner/MISSION.schema.yaml, .gitagent/README.md,
+      .gitagent/runs/MSN-0493.json, packages/core/src/schemas/mission-schema.ts,
+      scripts/cli-callers.allow, scripts/cli-callers-check.mjs,
+      scripts/dev-validate-core.sh, src/cli/tests/benchmark-example.test.ts,
+      src/cli/tests/cli-callers-check.test.ts,
+      templates/.gitagent/planner/AGENT-SETUP.md,
+      templates/.gitagent/planner/MISSION.schema.yaml,
+      test/conformance/CHANGES-5.0.md, test/conformance/spawning-tests.yaml.
+      New: scripts/cli-callers-check.mjs and scripts/cli-callers.allow, run by
+      scripts/dev-validate-core.sh; docs/guides/upgrade-5.md; src/cli/tests/
+      cli-callers-check.test.ts and benchmark-example.test.ts. Changed:
+      .gitagent/README.md, .gitagent/foreman/SOUL.md (one sentence, the only
+      file under foreman), templates/.gitagent/planner/AGENT-SETUP.md, docs
+      (ARCHITECTURE, DEVELOPMENT, index, start/install, concepts/missions,
+      concepts/perimeters, guides/verify-dependencies, reference/experimental,
+      ADR-EPHEMERAL-VIRTUALIZATION, CHANGELOG); the virtual_capture description
+      in packages/core/src/schemas/mission-schema.ts and the two generated
+      mission schemas, with a ledger row; examples/benchmark-agent (runs again);
+      test/conformance/spawning-tests.yaml; ADR-0064 gains the S6.6 bullet;
+      ARCH_BASELINE.json. Deleted: examples/jev-preflight,
+      examples/contract-drift-index, examples/virtual-scratch,
+      examples/defensive-profiles. Not changed: any command, output, code, exit
+      code, golden, verdict or the public library API. Owner decisions
+      (2026-12-22, approved in chat): (1) the parked examples jev-preflight,
+      contract-drift-index, virtual-scratch and defensive-profiles are deleted
+      and the docs link to them at v4.1.1; (2) the S6.6 draft: the callers check
+      in dev-validate, the upgrade guide, the outdated texts,
+      .gitagent/foreman/SOUL.md among them; (3) examples/benchmark-agent is
+      repaired and tested. ADR stamp (2026-12-22, approved in chat): ADR-0001
+      and 0037 not applicable, ADR-0061 accept unchanged, ADR-0064 accept and
+      amend, one ledger row for the generated mission schema, no baseline raise.
+      No trace rows: the evidence is .gitagent/runs/MSN-0493.json written by
+      gantry verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 1a4b88b71538
+    kind: adr_conflict
+    question: Intent may relate to ADR-0001. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0001 before
+      legislation proceeds.
+    operator_answer: Reject applicability. It is the example ADR and decides nothing.
+    adr_refs:
+      - ADR-0052
+      - ADR-0001
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No ingestion, envelope or CI contract change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Conventions gains the S6.6 bullet.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 43a819ef154c
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/ADR-EPHEMERAL-VIRTUALIZATION.md, docs/ARCHITECTURE.md,
+      docs/CHANGELOG.md, docs/concepts/missions.md, docs/concepts/perimeters.md,
+      docs/DEVELOPMENT.md, docs/guides/upgrade-5.md,
+      docs/guides/verify-dependencies.md, docs/index.md,
+      docs/reference/experimental.md, docs/start/install.md,
+      examples/benchmark-agent/README.md,
+      examples/benchmark-agent/run-benchmark.mjs,
+      examples/contract-drift-index/package.json,
+      examples/contract-drift-index/README.md,
+      examples/contract-drift-index/src/contract-drift.ts,
+      examples/contract-drift-index/src/embedding-provider.ts,
+      examples/contract-drift-index/src/errors.ts,
+      examples/contract-drift-index/src/vector-store.ts,
+      examples/contract-drift-index/tests/embedding-provider.test.ts,
+      examples/contract-drift-index/tests/sqlite-vector.test.ts,
+      examples/contract-drift-index/tsconfig.json,
+      examples/defensive-profiles/README.md,
+      examples/defensive-profiles/src/defensive-guard.ts,
+      examples/defensive-profiles/src/defensive-profile-presets.ts,
+      examples/defensive-profiles/src/defensive-profile.ts,
+      examples/defensive-profiles/src/init-defensive-profile.ts,
+      examples/defensive-profiles/src/verify-defensive-phase.ts,
+      examples/defensive-profiles/tests/defensive-guard.test.ts,
+      examples/defensive-profiles/tests/defensive-profile.test.ts,
+      examples/defensive-profiles/tsconfig.json,
+      examples/jev-preflight/fixtures/gantry-success.json,
+      examples/jev-preflight/README.md,
+      examples/jev-preflight/src/mcp-preflight-contract.ts,
+      examples/jev-preflight/src/preflight-heuristic.ts,
+      examples/jev-preflight/src/preflight-jev.ts,
+      examples/jev-preflight/src/preflight.ts,
+      examples/jev-preflight/src/preflight-types.ts,
+      examples/jev-preflight/tests/contract-preflight.test.ts,
+      examples/jev-preflight/tsconfig.json, examples/virtual-scratch/README.md,
+      examples/virtual-scratch/src/virtual-scratch-store.ts,
+      examples/virtual-scratch/tests/virtual-scratch.test.ts,
+      examples/virtual-scratch/tsconfig.json, EXECUTOR_LOG.md,
+      .gitagent/foreman/SOUL.md,
+      .gitagent/missions/MSN-0493.docs-and-callers.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/planner/MISSION.schema.yaml, .gitagent/README.md,
+      .gitagent/runs/MSN-0493.json, packages/core/src/schemas/mission-schema.ts,
+      scripts/cli-callers.allow, scripts/cli-callers-check.mjs,
+      scripts/dev-validate-core.sh, src/cli/tests/benchmark-example.test.ts,
+      src/cli/tests/cli-callers-check.test.ts,
+      templates/.gitagent/planner/AGENT-SETUP.md,
+      templates/.gitagent/planner/MISSION.schema.yaml,
+      test/conformance/CHANGES-5.0.md, test/conformance/spawning-tests.yaml.
+      New: scripts/cli-callers-check.mjs and scripts/cli-callers.allow, run by
+      scripts/dev-validate-core.sh; docs/guides/upgrade-5.md; src/cli/tests/
+      cli-callers-check.test.ts and benchmark-example.test.ts. Changed:
+      .gitagent/README.md, .gitagent/foreman/SOUL.md (one sentence, the only
+      file under foreman), templates/.gitagent/planner/AGENT-SETUP.md, docs
+      (ARCHITECTURE, DEVELOPMENT, index, start/install, concepts/missions,
+      concepts/perimeters, guides/verify-dependencies, reference/experimental,
+      ADR-EPHEMERAL-VIRTUALIZATION, CHANGELOG); the virtual_capture description
+      in packages/core/src/schemas/mission-schema.ts and the two generated
+      mission schemas, with a ledger row; examples/benchmark-agent (runs again);
+      test/conformance/spawning-tests.yaml; ADR-0064 gains the S6.6 bullet;
+      ARCH_BASELINE.json. Deleted: examples/jev-preflight,
+      examples/contract-drift-index, examples/virtual-scratch,
+      examples/defensive-profiles. Not changed: any command, output, code, exit
+      code, golden, verdict or the public library API."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No command or flag is added; four examples
+      that no longer work go.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: b1326ac3b256aca0df3e72ab755e83d368b84c9b5395da80734e844e1eb58ce1
+declared_paths:
+  - .gitagent/README.md
+  - .gitagent/foreman/SOUL.md
+  - .gitagent/missions/MSN-0493.docs-and-callers.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/planner/MISSION.schema.yaml
+  - .gitagent/runs/MSN-0493.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/ADR-EPHEMERAL-VIRTUALIZATION.md
+  - docs/ARCHITECTURE.md
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - docs/concepts/missions.md
+  - docs/concepts/perimeters.md
+  - docs/guides/upgrade-5.md
+  - docs/guides/verify-dependencies.md
+  - docs/index.md
+  - docs/reference/experimental.md
+  - docs/start/install.md
+  - examples/benchmark-agent/README.md
+  - examples/benchmark-agent/run-benchmark.mjs
+  - examples/contract-drift-index/README.md
+  - examples/contract-drift-index/package.json
+  - examples/contract-drift-index/src/contract-drift.ts
+  - examples/contract-drift-index/src/embedding-provider.ts
+  - examples/contract-drift-index/src/errors.ts
+  - examples/contract-drift-index/src/vector-store.ts
+  - examples/contract-drift-index/tests/embedding-provider.test.ts
+  - examples/contract-drift-index/tests/sqlite-vector.test.ts
+  - examples/contract-drift-index/tsconfig.json
+  - examples/defensive-profiles/README.md
+  - examples/defensive-profiles/src/defensive-guard.ts
+  - examples/defensive-profiles/src/defensive-profile-presets.ts
+  - examples/defensive-profiles/src/defensive-profile.ts
+  - examples/defensive-profiles/src/init-defensive-profile.ts
+  - examples/defensive-profiles/src/verify-defensive-phase.ts
+  - examples/defensive-profiles/tests/defensive-guard.test.ts
+  - examples/defensive-profiles/tests/defensive-profile.test.ts
+  - examples/defensive-profiles/tsconfig.json
+  - examples/jev-preflight/README.md
+  - examples/jev-preflight/fixtures/gantry-success.json
+  - examples/jev-preflight/src/mcp-preflight-contract.ts
+  - examples/jev-preflight/src/preflight-heuristic.ts
+  - examples/jev-preflight/src/preflight-jev.ts
+  - examples/jev-preflight/src/preflight-types.ts
+  - examples/jev-preflight/src/preflight.ts
+  - examples/jev-preflight/tests/contract-preflight.test.ts
+  - examples/jev-preflight/tsconfig.json
+  - examples/virtual-scratch/README.md
+  - examples/virtual-scratch/src/virtual-scratch-store.ts
+  - examples/virtual-scratch/tests/virtual-scratch.test.ts
+  - examples/virtual-scratch/tsconfig.json
+  - packages/core/src/schemas/mission-schema.ts
+  - scripts/cli-callers-check.mjs
+  - scripts/cli-callers.allow
+  - scripts/dev-validate-core.sh
+  - src/cli/tests/benchmark-example.test.ts
+  - src/cli/tests/cli-callers-check.test.ts
+  - templates/.gitagent/planner/AGENT-SETUP.md
+  - templates/.gitagent/planner/MISSION.schema.yaml
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/spawning-tests.yaml
+contract:
+  tmvc_roots:
+    - .gitagent/README.md
+    - .gitagent/foreman/SOUL.md
+    - .gitagent/missions/MSN-0493.docs-and-callers.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/planner/MISSION.schema.yaml
+    - .gitagent/runs/MSN-0493.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/ADR-EPHEMERAL-VIRTUALIZATION.md
+    - docs/ARCHITECTURE.md
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - docs/concepts/missions.md
+    - docs/concepts/perimeters.md
+    - docs/guides/upgrade-5.md
+    - docs/guides/verify-dependencies.md
+    - docs/index.md
+    - docs/reference/experimental.md
+    - docs/start/install.md
+    - examples/benchmark-agent/README.md
+    - examples/benchmark-agent/run-benchmark.mjs
+    - examples/contract-drift-index/README.md
+    - examples/contract-drift-index/package.json
+    - examples/contract-drift-index/src/contract-drift.ts
+    - examples/contract-drift-index/src/embedding-provider.ts
+    - examples/contract-drift-index/src/errors.ts
+    - examples/contract-drift-index/src/vector-store.ts
+    - examples/contract-drift-index/tests/embedding-provider.test.ts
+    - examples/contract-drift-index/tests/sqlite-vector.test.ts
+    - examples/contract-drift-index/tsconfig.json
+    - examples/defensive-profiles/README.md
+    - examples/defensive-profiles/src/defensive-guard.ts
+    - examples/defensive-profiles/src/defensive-profile-presets.ts
+    - examples/defensive-profiles/src/defensive-profile.ts
+    - examples/defensive-profiles/src/init-defensive-profile.ts
+    - examples/defensive-profiles/src/verify-defensive-phase.ts
+    - examples/defensive-profiles/tests/defensive-guard.test.ts
+    - examples/defensive-profiles/tests/defensive-profile.test.ts
+    - examples/defensive-profiles/tsconfig.json
+    - examples/jev-preflight/README.md
+    - examples/jev-preflight/fixtures/gantry-success.json
+    - examples/jev-preflight/src/mcp-preflight-contract.ts
+    - examples/jev-preflight/src/preflight-heuristic.ts
+    - examples/jev-preflight/src/preflight-jev.ts
+    - examples/jev-preflight/src/preflight-types.ts
+    - examples/jev-preflight/src/preflight.ts
+    - examples/jev-preflight/tests/contract-preflight.test.ts
+    - examples/jev-preflight/tsconfig.json
+    - examples/virtual-scratch/README.md
+    - examples/virtual-scratch/src/virtual-scratch-store.ts
+    - examples/virtual-scratch/tests/virtual-scratch.test.ts
+    - examples/virtual-scratch/tsconfig.json
+    - packages/core/src/schemas/mission-schema.ts
+    - scripts/cli-callers-check.mjs
+    - scripts/cli-callers.allow
+    - scripts/dev-validate-core.sh
+    - src/cli/tests/benchmark-example.test.ts
+    - src/cli/tests/cli-callers-check.test.ts
+    - templates/.gitagent/planner/AGENT-SETUP.md
+    - templates/.gitagent/planner/MISSION.schema.yaml
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/spawning-tests.yaml
+  forbidden_zones:
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 2205c725e5afb40fe099c49c677cce000c3f557534b52377f85a5bd84d5a1f63

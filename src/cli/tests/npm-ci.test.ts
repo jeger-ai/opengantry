@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import { createInterface } from "node:readline";
 import { buildAdmissionRequest, sendBrokerMessage } from "#missions/admission/client.js";
 import { CONTRACT_DIGEST, digestOf, template, writePolicy } from "./admission/fixtures.js";
@@ -12,12 +14,12 @@ import { spawn, spawnSync } from "node:child_process";
 import type { DependencyInstallReceipt } from "#core/dependency-install.js";
 import { dependencyInstallProblem } from "#core/schemas/dependency-install-schema.js";
 import { nodeTarProblem } from "#core/dependency-tarball.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { executeNpmCi } from "#missions/npm-ci/execute.js";
 import { fetchTarball } from "#missions/npm-ci/fetch.js";
 import { isolatedNpm, resolveNpm } from "#missions/npm-ci/npm.js";
 import { planNpmCi } from "#missions/npm-ci/plan.js";
-import { findNamed, git, lockfile, makeCert, makeRepo, manifest, npmTarball, npmTarHold, npmVersion, otherNpmVersion, sri, startRegistry, tarballPath, write, type Cert, type Pkg, type Registry } from "./npm-ci-fixtures.js";
+import { findNamed, git, lockfile, makeCert, makeRepo, manifest, npmTarball, npmTarHold, npmVersion, otherNpmVersion, sri, sync, live, startRegistry, tarballPath, write, type Cert, type Pkg, type Registry } from "./npm-ci-fixtures.js";
 
 /**
  * Issue #355 slice 4 (MSN-0387): `gantry npm ci`, end to end against a local https registry that records every
@@ -97,12 +99,12 @@ const codes = (r: DependencyInstallReceipt) => r.reasons.map((x) => x.code);
  * run that reaches the npm check holds there with `npm_tar_unverified`: nothing is fetched and nothing is placed.
  * Asserts exactly that and returns true; returns false on a checked node-tar, where the test goes on as written.
  */
-function heldForTar(receipt: DependencyInstallReceipt, dir: string): boolean {
-  const hold = npmTarHold();
+async function heldForTar(receipt: DependencyInstallReceipt, dir: string): Promise<boolean> {
+  const hold = await npmTarHold();
   if (hold === null) return false;
   assert.equal(receipt.outcome, "refused");
   assert.deepEqual(receipt.reasons.map((x) => [x.code, x.severity, x.detail]), [["npm_tar_unverified", "hold", hold]]);
-  assert.deepEqual(receipt.npm, { pinned: npmVersion(), found: npmVersion() });
+  assert.deepEqual(receipt.npm, { pinned: await npmVersion(), found: await npmVersion() });
   assert.deepEqual(receipt.packages, []);
   assert.deepEqual([...reg.requests, ...evil.requests], []);
   assert.equal(fs.existsSync(path.join(dir, "node_modules", ".package-lock.json")), false);
@@ -125,14 +127,14 @@ test("an admitted graph without scripts installs from verified tarballs, and nod
   reset();
   const pkgs = [A(), T1(), T2()];
   serve(...pkgs);
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0", t: "2.0.0" }, pkgs });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0", t: "2.0.0" }, pkgs });
   const r = await cli(dir, ["--base", base]);
-  if (heldForTar(r.receipt, dir)) return;
+  if (await heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 0, JSON.stringify(r.receipt.reasons));
   assert.equal(r.receipt.outcome, "installed");
   assert.equal(r.receipt.enforcement, "enforce");
   assert.deepEqual([r.receipt.prevention, r.receipt.preventive_capability, r.receipt.direct_installers_blocked], [false, null, false]);
-  assert.deepEqual(r.receipt.npm, { pinned: npmVersion(), found: npmVersion() });
+  assert.deepEqual(r.receipt.npm, { pinned: await npmVersion(), found: await npmVersion() });
   assert.equal(r.receipt.admission?.outcome, "pass");
   assert.deepEqual(r.receipt.packages.map((p) => [p.location, p.outcome]), [["node_modules/a", "materialized"], ["node_modules/a/node_modules/t", "materialized"], ["node_modules/t", "materialized"]]);
   assert.deepEqual(r.receipt.scripts, []);
@@ -152,9 +154,9 @@ test("an installed tree that differs from the admitted graph is refused and neve
   // No edge from a to the nested t: npm prunes it as extraneous, so the tree npm writes lacks an admitted package.
   const a: Pkg = { ...A(), extra: {} };
   serve(a, T1());
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
   const r = await cli(dir, ["--base", base]);
-  if (heldForTar(r.receipt, dir)) return;
+  if (await heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["layout_missing"]);
   assert.equal(r.receipt.reasons[0]?.location, "node_modules/a/node_modules/t");
@@ -166,7 +168,7 @@ test("an unapproved addition is refused before any network access", T, async () 
   const a = A();
   const b: Pkg = { location: "node_modules/b", name: "b", version: "1.0.0", tarball: npmTarball({ name: "b", version: "1.0.0" }) };
   serve(a, T1(), b);
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
   write(dir, "package.json", manifest({ a: "1.0.0", b: "1.0.0" }));
   write(dir, "package-lock.json", lockfile(reg.url, { a: "1.0.0", b: "1.0.0" }, [a, T1(), b]));
   const r = await cli(dir, ["--base", base]);
@@ -184,9 +186,9 @@ test("a tarball whose bytes do not match the lockfile integrity is refused befor
   reset();
   const a: Pkg = { ...A(), integrity: sri(Buffer.from("something else")) };
   serve(a, T1());
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
   const r = await cli(dir, ["--base", base]);
-  if (heldForTar(r.receipt, dir)) return;
+  if (await heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["integrity_mismatch"]);
   assert.equal(r.receipt.packages.find((p) => p.location === "node_modules/a")?.outcome, "refused");
@@ -199,9 +201,9 @@ test("a redirect to an origin outside the policy registries is refused and never
   serve(T1());
   evil.serve(tarballPath(a), a.tarball);
   reg.redirect(tarballPath(a), `${evil.url}${tarballPath(a).slice(1)}`);
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
   const r = await cli(dir, ["--base", base]);
-  if (heldForTar(r.receipt, dir)) return;
+  if (await heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["redirect_refused"]);
   assert.deepEqual(evil.requests, []);
@@ -213,9 +215,9 @@ test("a redirect whose path says \"credentials\" is redirect_refused, not url_cr
   const a = A();
   serve(T1());
   reg.redirect(tarballPath(a), `${evil.url}credentials/a.tgz`);
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs: [a, T1()] });
   const r = await cli(dir, ["--base", base]);
-  if (heldForTar(r.receipt, dir)) return;
+  if (await heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["redirect_refused"]);
   assert.deepEqual(evil.requests, []);
@@ -226,9 +228,9 @@ test("a tarball that adds an install script the lockfile did not declare is refu
   const marker = path.join(tmp, "marker-undeclared");
   const c = canary(marker, false);
   serve(c);
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { canary: "1.0.0" }, pkgs: [c] });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { canary: "1.0.0" }, pkgs: [c] });
   const r = await cli(dir, ["--base", base]);
-  if (heldForTar(r.receipt, dir)) return;
+  if (await heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["install_script_mismatch"]);
   assert.equal(fs.existsSync(marker), false);
@@ -242,10 +244,10 @@ test("an approved install script refuses capability_unproven under enforce, what
   const c = canary(marker, true);
   serve(c);
   const hostile = `ignore-scripts=false\nregistry=${evil.url}\n`;
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { canary: "1.0.0" }, pkgs: [c], lifecycle: "allow-approved", files: { ".npmrc": hostile } });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { canary: "1.0.0" }, pkgs: [c], lifecycle: "allow-approved", files: { ".npmrc": hostile } });
   const env = { npm_config_ignore_scripts: "false", npm_config_registry: evil.url, NPM_CONFIG_USERCONFIG: path.join(dir, ".npmrc") };
   const r = await cli(dir, ["--base", base], env);
-  if (heldForTar(r.receipt, dir)) return;
+  if (await heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["capability_unproven"]);
   assert.deepEqual(r.receipt.scripts, [{ location: "node_modules/canary", scripts: ["postinstall"], status: "refused" }]);
@@ -284,9 +286,9 @@ test("an optional platform package npm leaves out is skipped, and its install sc
     extra: { optional: true, os: ["aix"] },
   };
   serve(c, opt);
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { canary: "1.0.0" }, optional: { opt: "1.0.0" }, pkgs: [c, opt], lifecycle: "allow-approved" });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { canary: "1.0.0" }, optional: { opt: "1.0.0" }, pkgs: [c, opt], lifecycle: "allow-approved" });
   const r = await cli(dir, ["--base", base, "--audit-unconfined-scripts"]);
-  if (heldForTar(r.receipt, dir)) return;
+  if (await heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 0, JSON.stringify(r.receipt.reasons));
   assert.equal(r.receipt.packages.find((p) => p.location === "node_modules/opt")?.outcome, "skipped");
   assert.deepEqual(r.receipt.scripts, [{ location: "node_modules/canary", scripts: ["postinstall"], status: "ran" }]);
@@ -309,10 +311,10 @@ test("the isolated npm configuration ignores a hostile project .npmrc and npm_co
   process.env.npm_config_ignore_scripts = "false";
   process.env.NODE_OPTIONS = `--require ${path.join(work, "nope.js")}`;
   try {
-    const npm = isolatedNpm(fs.mkdtempSync(path.join(tmp, "npmwork-")));
-    assert.equal(npm.version(), npmVersion());
-    assert.equal(npm.cacheAdd([path.join(work, "canary.tgz")]).status, 0);
-    const r = npm.ciOffline(project);
+    const npm = await sync(isolatedNpm(fs.mkdtempSync(path.join(tmp, "npmwork-"))));
+    assert.equal(await sync(npm.version()), await npmVersion());
+    assert.equal((await sync(npm.cacheAdd([path.join(work, "canary.tgz")]))).status, 0);
+    const r = await sync(npm.ciOffline(project));
     assert.equal(r.status, 0, r.stderr);
   } finally {
     process.env = saved;
@@ -326,11 +328,11 @@ test("a wrong npm version is refused before any network access", T, async () => 
   reset();
   const pkgs = [A(), T1()];
   serve(...pkgs);
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs, npmVersion: otherNpmVersion() });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs, npmVersion: await otherNpmVersion() });
   const r = await cli(dir, ["--base", base]);
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["npm_version_mismatch"]);
-  assert.deepEqual(r.receipt.npm, { pinned: otherNpmVersion(), found: npmVersion() });
+  assert.deepEqual(r.receipt.npm, { pinned: await otherNpmVersion(), found: await npmVersion() });
   assert.deepEqual(reg.requests, []);
 });
 
@@ -339,14 +341,14 @@ test("inputs changed between check and use are refused before materialization", 
     reset();
     const pkgs = [A(), T1()];
     serve(...pkgs);
-    const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs });
-    const planned = planNpmCi({ root: dir, dir: ".", base, auditUnconfinedScripts: false });
+    const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs });
+    const planned = await sync(planNpmCi({ root: dir, dir: ".", base, auditUnconfinedScripts: false }));
     assert.ok(planned.plan, JSON.stringify(planned.receipt?.reasons));
     if (mutate === "npm-shrinkwrap.json") fs.copyFileSync(path.join(dir, "package-lock.json"), path.join(dir, mutate));
     else fs.appendFileSync(path.join(dir, mutate), "\n");
-    const receipt = await executeNpmCi(planned.plan, { ca: cert.cert, limits: SHORT_LIMITS });
+    const receipt = await live(executeNpmCi(planned.plan, { ca: cert.cert, limits: SHORT_LIMITS }));
     assert.equal(dependencyInstallProblem(receipt), null);
-    if (heldForTar(receipt, dir)) continue;
+    if (await heldForTar(receipt, dir)) continue;
     assert.equal(receipt.outcome, "refused");
     assert.deepEqual(codes(receipt), ["inputs_changed"], mutate);
     assert.equal(fs.existsSync(path.join(dir, "node_modules")), false);
@@ -368,43 +370,43 @@ test("a repository without a dependencies policy at the base commit is refused",
 // --- review round (PR #371) ------------------------------------------------------------------------------------
 
 /** An executable `npm` that leaves `marker` and claims the pinned version, as a planted bin would. */
-function plantNpm(dir: string, marker: string): void {
+async function plantNpm(dir: string, marker: string): Promise<void> {
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "npm"), `#!/bin/sh\necho ran > ${JSON.stringify(marker)}\necho ${npmVersion()}\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, "npm"), `#!/bin/sh\necho ran > ${JSON.stringify(marker)}\necho ${await npmVersion()}\n`, { mode: 0o755 });
 }
 
 test("an npm planted in node_modules/.bin or the repository, first on PATH, never runs", T, async () => {
   reset();
   const pkgs = [A(), T1()];
   serve(...pkgs);
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs, files: { ".gitignore": "node_modules/\ntools/\n" } });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs, files: { ".gitignore": "node_modules/\ntools/\n" } });
   const marker = path.join(tmp, "marker-planted-npm");
-  plantNpm(path.join(dir, "node_modules", ".bin"), marker);
-  plantNpm(path.join(dir, "tools"), marker);
+  await plantNpm(path.join(dir, "node_modules", ".bin"), marker);
+  await plantNpm(path.join(dir, "tools"), marker);
   const PATH = [path.join(dir, "node_modules", ".bin"), path.join(dir, "tools"), process.env.PATH ?? ""].join(path.delimiter);
   const r = await cli(dir, ["--base", base], { PATH });
   assert.equal(fs.existsSync(marker), false);
-  if (heldForTar(r.receipt, dir)) return;
+  if (await heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 0, JSON.stringify(r.receipt.reasons));
-  assert.equal(r.receipt.npm?.found, npmVersion());
+  assert.equal(r.receipt.npm?.found, await npmVersion());
 });
 
-test("npm resolves beside node first; the PATH fallback skips node_modules/.bin and anything in the repository", T, () => {
+test("npm resolves beside node first; the PATH fallback skips node_modules/.bin and anything in the repository", T, async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "resolve-")));
   const repo = path.join(root, "repo");
   const marker = path.join(root, "never");
-  plantNpm(path.join(repo, "node_modules", ".bin"), marker);
-  plantNpm(path.join(repo, "tools"), marker);
-  plantNpm(path.join(root, "elsewhere", "node_modules", ".bin"), marker);
+  await plantNpm(path.join(repo, "node_modules", ".bin"), marker);
+  await plantNpm(path.join(repo, "tools"), marker);
+  await plantNpm(path.join(root, "elsewhere", "node_modules", ".bin"), marker);
   fs.mkdirSync(path.join(root, "linked"));
   fs.symlinkSync(path.join(repo, "tools", "npm"), path.join(root, "linked", "npm"));
-  plantNpm(path.join(root, "trusted"), marker);
+  await plantNpm(path.join(root, "trusted"), marker);
   const noNpmBesideNode = path.join(root, "node-without-npm", "bin", "node");
   const bad = [path.join(repo, "node_modules", ".bin"), path.join(repo, "tools"), path.join(root, "elsewhere", "node_modules", ".bin"), path.join(root, "linked"), "relative/bin"];
   assert.equal(resolveNpm({ execPath: noNpmBesideNode, pathEnv: [...bad, path.join(root, "trusted")].join(path.delimiter), repo }), path.join(root, "trusted", "npm"));
   assert.equal(resolveNpm({ execPath: noNpmBesideNode, pathEnv: bad.join(path.delimiter), repo }), null);
   // A repository folder whose name starts with ".." is still inside the repository (CodeRabbit, PR #371).
-  plantNpm(path.join(repo, "..tools"), marker);
+  await plantNpm(path.join(repo, "..tools"), marker);
   assert.equal(resolveNpm({ execPath: noNpmBesideNode, pathEnv: [path.join(repo, "..tools"), path.join(root, "trusted")].join(path.delimiter), repo }), path.join(root, "trusted", "npm"));
   assert.equal(resolveNpm({ execPath: noNpmBesideNode, pathEnv: path.join(repo, "..tools"), repo }), null);
   // The running node's own npm wins over anything on PATH.
@@ -423,36 +425,36 @@ function fakeNodePrefix(prefix: string, tarVersion: string): string {
   return path.join(prefix, "bin", "node");
 }
 
-test("an npm run that outlives its time limit is killed and says so, so a stalled npm never holds a run for ten minutes (MSN-0393)", T, () => {
+test("an npm run that outlives its time limit is killed and says so, so a stalled npm never holds a run for ten minutes (MSN-0393)", T, async () => {
   const work = fs.mkdtempSync(path.join(tmp, "npm-limit-"));
-  const r = isolatedNpm(work, undefined, undefined, process.execPath, 1).cacheAdd([path.join(work, "absent.tgz")]);
+  const r = await sync((await sync(isolatedNpm(work, undefined, undefined, process.execPath, 1))).cacheAdd([path.join(work, "absent.tgz")]));
   assert.equal(r.status, null);
   assert.match(r.stderr, /^npm cache did not exit within 1 ms and was killed$/);
 });
 
-test("npm beside node runs with V8 single-threaded, which avoids its stall in teardown after it has finished (MSN-0393)", T, () => {
+test("npm beside node runs with V8 single-threaded, which avoids its stall in teardown after it has finished (MSN-0393)", T, async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "npm-flags-")));
   fs.mkdirSync(path.join(root, "bin"));
   fs.symlinkSync(process.execPath, path.join(root, "bin", "node"));
   write(root, "lib/node_modules/npm/bin/npm-cli.js", "process.stdout.write(JSON.stringify(process.execArgv));\n");
-  const npm = isolatedNpm(path.join(root, "work"), undefined, undefined, path.join(root, "bin", "node"));
+  const npm = await sync(isolatedNpm(path.join(root, "work"), undefined, undefined, path.join(root, "bin", "node")));
   assert.equal(npm.path, path.join(root, "lib/node_modules/npm/bin/npm-cli.js"));
-  assert.deepEqual(JSON.parse(npm.version() ?? "null"), ["--single-threaded"]);
+  assert.deepEqual(JSON.parse(await sync(npm.version()) ?? "null"), ["--single-threaded"]);
 });
 
-test("npm's bundled node-tar must be one the tarball reader was checked against", T, () => {
+test("npm's bundled node-tar must be one the tarball reader was checked against", T, async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "tar-version-")));
-  const real = isolatedNpm(path.join(root, "w0"));
+  const real = await sync(isolatedNpm(path.join(root, "w0")));
   // The runner's own npm may bundle an unchecked node-tar (Node 24.15.0, issue #404); then the executor holds on it.
   assert.notEqual(real.tarVersion(), null, "the npm beside node has a readable bundled node-tar");
-  assert.equal(nodeTarProblem(real.tarVersion()), npmTarHold(), `the npm beside node bundles node-tar ${String(real.tarVersion())}`);
-  const other = isolatedNpm(path.join(root, "w1"), undefined, undefined, fakeNodePrefix(path.join(root, "prefix"), "7.5.21"));
+  assert.equal(nodeTarProblem(real.tarVersion()), await npmTarHold(), `the npm beside node bundles node-tar ${String(real.tarVersion())}`);
+  const other = await sync(isolatedNpm(path.join(root, "w1"), undefined, undefined, fakeNodePrefix(path.join(root, "prefix"), "7.5.21")));
   assert.equal(other.path, path.join(root, "prefix", "lib", "node_modules", "npm", "bin", "npm-cli.js"));
   assert.equal(other.tarVersion(), "7.5.21");
   assert.match(nodeTarProblem(other.tarVersion())!, /node-tar 7\.5\.21; .*checked against node-tar 7\.5\.22 only/);
 });
 
-test("a node inside the repository runs no npm, even through a symlink from outside", T, () => {
+test("a node inside the repository runs no npm, even through a symlink from outside", T, async () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "node-in-repo-")));
   const repo = path.join(root, "repo");
   const inRepo = fakeNodePrefix(path.join(repo, "tools", "node"), "7.5.22");
@@ -460,16 +462,16 @@ test("a node inside the repository runs no npm, even through a symlink from outs
   const linked = path.join(root, "outside", "bin", "node");
   fs.symlinkSync(inRepo, linked);
   // An npm on PATH outside the repository is not used either: npm's PATH would start with the repository folder.
-  plantNpm(path.join(root, "trusted"), path.join(root, "never"));
+  await plantNpm(path.join(root, "trusted"), path.join(root, "never"));
   for (const execPath of [inRepo, linked]) {
     assert.equal(resolveNpm({ execPath, pathEnv: path.join(root, "trusted"), repo }), null, execPath);
-    const npm = isolatedNpm(fs.mkdtempSync(path.join(root, "w-")), undefined, repo, execPath);
+    const npm = await sync(isolatedNpm(fs.mkdtempSync(path.join(root, "w-")), undefined, repo, execPath));
     assert.equal(npm.nodeInRepository, true, execPath);
     assert.equal(npm.path, null, execPath);
-    assert.equal(npm.version(), null, execPath);
+    assert.equal(await sync(npm.version()), null, execPath);
   }
   const outsideNode = fakeNodePrefix(path.join(root, "elsewhere"), "7.5.22");
-  assert.equal(isolatedNpm(fs.mkdtempSync(path.join(root, "w-")), undefined, repo, outsideNode).nodeInRepository, false);
+  assert.equal((await sync(isolatedNpm(fs.mkdtempSync(path.join(root, "w-")), undefined, repo, outsideNode))).nodeInRepository, false);
   assert.equal(fs.existsSync(path.join(root, "never")), false);
 });
 
@@ -477,7 +479,7 @@ test("a project without package.json is refused at plan time, before any network
   reset();
   const pkgs = [A(), T1()];
   serve(...pkgs);
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: { a: "1.0.0" }, pkgs });
   // A parent folder's package.json and .npmrc are what npm would otherwise walk up to.
   write(path.dirname(dir), ".npmrc", `registry=${evil.url}\nignore-scripts=false\n`);
   fs.mkdirSync(path.join(dir, "sub"));
@@ -506,14 +508,14 @@ test("a tarball is streamed to disk under a size cap and an overall deadline, an
   const opts = { registries: [base], ca: cert.cert, maxBytes: 1 << 20, timeoutMs: 2_000, deadlineMs: 600, maxRedirects: 0 };
   const work = fs.mkdtempSync(path.join(tmp, "stream-"));
   try {
-    const ok = await fetchTarball(`${base}ok.tgz`, path.join(work, "ok.tgz"), opts);
+    const ok = await live(fetchTarball(`${base}ok.tgz`, path.join(work, "ok.tgz"), opts));
     assert.deepEqual(ok, { ok: true, size: body.length });
     assert.deepEqual(fs.readFileSync(path.join(work, "ok.tgz")), body);
-    const big = await fetchTarball(`${base}ok.tgz`, path.join(work, "big.tgz"), { ...opts, maxBytes: 10 });
+    const big = await live(fetchTarball(`${base}ok.tgz`, path.join(work, "big.tgz"), { ...opts, maxBytes: 10 }));
     assert.equal(big.ok ? "ok" : big.code, "fetch_too_large");
     assert.equal(fs.existsSync(path.join(work, "big.tgz")), false);
     const started = Date.now();
-    const slow = await fetchTarball(`${base}slow.tgz`, path.join(work, "slow.tgz"), opts);
+    const slow = await live(fetchTarball(`${base}slow.tgz`, path.join(work, "slow.tgz"), opts));
     assert.equal(slow.ok, false);
     assert.match(slow.ok ? "" : slow.detail, /deadline/);
     assert.ok(Date.now() - started < 1_900, "the deadline, not the idle timeout, ended the fetch");
@@ -533,9 +535,9 @@ test("a redirect within the registry origin but outside its base path is refused
   reg.serve(`/mirror${tarballPath(t)}`, t.tarball);
   reg.serve("/other-tenant/a.tgz", a.tarball);
   reg.redirect(`/mirror${tarballPath(a)}`, `${reg.url}other-tenant/a.tgz`);
-  const { dir, base } = makeRepo(tmp, { registry: scoped, deps: { a: "1.0.0" }, pkgs: [a, t] });
+  const { dir, base } = await makeRepo(tmp, { registry: scoped, deps: { a: "1.0.0" }, pkgs: [a, t] });
   const r = await cli(dir, ["--base", base]);
-  if (heldForTar(r.receipt, dir)) return;
+  if (await heldForTar(r.receipt, dir)) return;
   assert.equal(r.status, 1);
   assert.deepEqual(codes(r.receipt), ["redirect_refused"]);
   assert.equal(reg.requests.includes("/other-tenant/a.tgz"), false);
@@ -547,7 +549,7 @@ test("dependency-only broker publishes the admitted tree and journals refusals a
   if (probe.status !== 0) return t.skip("bubblewrap user namespaces unavailable for the dependency worker");
   const admin = fs.mkdtempSync(path.join(os.tmpdir(), "og-dep-"));
   t.after(() => fs.rmSync(admin, { recursive: true, force: true }));
-  const { dir, base } = makeRepo(tmp, { registry: reg.url, deps: {}, pkgs: [] });
+  const { dir, base } = await makeRepo(tmp, { registry: reg.url, deps: {}, pkgs: [] });
   const config = path.join(admin, "host.json");
   fs.writeFileSync(config, JSON.stringify({ schema: "opengantry.dependency-host.v1", base }), { mode: 0o600 });
   const bundle = path.join(admin, "dependency.bundle");
@@ -570,12 +572,12 @@ test("dependency-only broker publishes the admitted tree and journals refusals a
   assert.ok(ready.dispatched, JSON.stringify(ready));
   assert.ok(ready.dispatched.includes("dependency.materialize"));
   assert.ok(!ready.dispatched.includes("git.publish"));
-  const plan = planNpmCi({ root: dir, dir: ".", base, auditUnconfinedScripts: false }).plan!;
+  const plan = (await sync(planNpmCi({ root: dir, dir: ".", base, auditUnconfinedScripts: false }))).plan!;
   const resource = { ecosystem: "npm", graphDigest: plan.admission.lockfiles[0]!.head_graph, artifactSetDigest: digestOf(plan.fetches), permittedScriptsDigest: digestOf([]) };
   async function dispatch(identity: typeof resource) {
-    const prepared = await sendBrokerMessage(socket, { type: "prepare", kind: "dependency.materialize" }) as Parameters<typeof template>[0];
+    const prepared = await runTest(sendBrokerMessage(socket, { type: "prepare", kind: "dependency.materialize" }), PlatformLive) as Parameters<typeof template>[0];
     const request = buildAdmissionRequest(template(prepared), identity, null);
-    const reply = await sendBrokerMessage(socket, { type: "dispatch", request, args: null }, 30_000) as typeof prepared;
+    const reply = await runTest(sendBrokerMessage(socket, { type: "dispatch", request, args: null }, 30_000), PlatformLive) as typeof prepared;
     const record = JSON.parse(fs.readFileSync(ready.journal, "utf8").trimEnd().split("\n").at(-1)!);
     assert.equal(record.receipt.provenance.evidenceDigest, digestOf(reply.result), JSON.stringify(reply));
     return reply;
@@ -587,7 +589,7 @@ test("dependency-only broker publishes the admitted tree and journals refusals a
   fs.writeFileSync(path.join(dir, "verify.yaml"), "fixture: changed locally\n");
   const accepted = await dispatch(resource);
   // An npm bundling an unchecked node-tar (Node 24.15.0, issue #404) holds the install, and the dispatch fails.
-  const tarHold = npmTarHold() !== null;
+  const tarHold = await npmTarHold() !== null;
   assert.equal(accepted.state, tarHold ? "failed" : "confirmed", JSON.stringify(accepted));
   assert.deepEqual([accepted.result?.verdict, accepted.result?.reason], tarHold ? ["refused", "npm_tar_unverified"] : ["installed", "installed"]);
   assert.equal(fs.existsSync(path.join(dir, "node_modules")), !tarHold);

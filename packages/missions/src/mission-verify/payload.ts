@@ -1,9 +1,13 @@
+// MSN-0451 (#400 S3.3a): buildVerifyResultPayload runs the Effect engine; the builders stay pure.
+import { Cause, Effect, Exit } from "effect";
+import type { FsService, GitService, ProcService } from "#git/services.js";
 import { runBreakGlassAuditFlow } from "../break-glass.js";
 import { toPosixRel } from "#core/posix-path.js";
 import type { Manifest } from "#core/manifest.js";
 import type { ParsedMission } from "#core/mission-types.js";
-import { GXT_ERROR, gxtCodeFromGantryUserError, type GxtErrorCode } from "#core/error-codes.js";
-import { errorMessage, isGantryUserError } from "#core/user-error.js";
+import { GXT_ERROR, type GxtErrorCode } from "#core/error-codes.js";
+import { isRefusal } from "#core/refusal.js";
+import { errorMessage } from "#core/user-error.js";
 import { extractImportLayerGateReport } from "../repair.js";
 import type { ExportFinding, JUnitCase } from "#verify/export.js";
 import {
@@ -15,6 +19,7 @@ import {
 import type { VerifyEvaluation } from "./options.js";
 import type { VerifyPhaseFailure, GateFailure } from "./failure.js";
 import { hintsForVerifyPhase, type AudienceTaggedStep } from "./hints.js";
+import type { MissionVerifyEnv } from "./io.js";
 import {
   VERIFY_ENVELOPE_SCHEMA_VERSION,
   verifyFinding,
@@ -138,15 +143,16 @@ export function verifyFailure(root: string, mission: ParsedMission, failure: Ver
 }
 
 /** Init/pre-phase errors (mission load, envelope export) as a failed payload. */
-export function initFailurePayload(e: unknown): VerifyFailedPayload {
-  const userError = isGantryUserError(e) ? e : null;
+export function initFailurePayload(thrown: unknown): VerifyFailedPayload {
+  const e = thrown;
+  const userError = isRefusal(e) ? e : null;
   const message = userError ? userError.message : errorMessage(e);
   const fixHints = userError?.hint ? [userError.hint] : [];
   return {
     status: "failed",
     phase: "init",
     message,
-    error_code: userError ? gxtCodeFromGantryUserError(userError.code) : GXT_ERROR.PARSE_ERROR,
+    error_code: userError ? userError.gxtCode : GXT_ERROR.PARSE_ERROR,
     fix_hints: fixHints,
     next_actions: [],
     exit_code: userError ? userError.exitCode : 1,
@@ -204,20 +210,20 @@ export function buildBreakGlassPayload(
   root: string,
   mission: ParsedMission,
   options: VerifyEvaluation,
-): VerifyResultPayload {
-  const outcome = runBreakGlassAuditFlow(root, mission, options);
-  if (outcome.kind === "fail") {
-    return initFailurePayload(outcome.error);
-  }
-  return {
-    status: "passed",
-    phase: "break_glass",
-    exit_code: 0,
-    msn_id: outcome.msnId,
-    mission_file_path: outcome.missionRel,
-    message: outcome.reason,
-    audit_commit: outcome.commitSha,
-  };
+): Effect.Effect<VerifyResultPayload, never, GitService | FsService | ProcService> {
+  return Effect.map(runBreakGlassAuditFlow(root, mission, options), (outcome) =>
+    outcome.kind === "fail"
+      ? initFailurePayload(outcome.error)
+      : {
+          status: "passed",
+          phase: "break_glass",
+          exit_code: 0,
+          msn_id: outcome.msnId,
+          mission_file_path: outcome.missionRel,
+          message: outcome.reason,
+          audit_commit: outcome.commitSha,
+        },
+  );
 }
 
 export function buildVerifyResultPayloadFromPhaseResult(
@@ -228,18 +234,17 @@ export function buildVerifyResultPayloadFromPhaseResult(
   return result.ok ? successPayload(root, mission, result) : verifyFailure(root, mission, result).payload;
 }
 
-export async function buildVerifyResultPayload(
+/** The engine's result as a payload; whatever it fails or dies with is the failed init payload, as the catch was in 4.x. */
+export function buildVerifyResultPayload(
   root: string,
   manifest: Manifest,
   mission: ParsedMission,
   options: VerifyEvaluation,
-): Promise<VerifyResultPayload> {
-  try {
-    const result = await evaluateVerifyPhases(root, mission, options, manifest);
-    return buildVerifyResultPayloadFromPhaseResult(root, mission, result);
-  } catch (e) {
-    return initFailurePayload(e);
-  }
+): Effect.Effect<VerifyResultPayload, never, MissionVerifyEnv> {
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: every failure and defect becomes the failed payload, as the catch-all did in 4.x
+  return Effect.map(Effect.exit(evaluateVerifyPhases(root, mission, options, manifest)), (exit) =>
+    Exit.isSuccess(exit) ? buildVerifyResultPayloadFromPhaseResult(root, mission, exit.value) : initFailurePayload(Cause.squash(exit.cause)),
+  );
 }
 
 /** Concrete file for repository-wide results. Directories cannot carry a SARIF region. */

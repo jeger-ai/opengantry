@@ -1,0 +1,66 @@
+{
+ "schema": "opengantry.factory.verify.v1",
+ "job": {
+  "repository": "acme/app",
+  "workItem": "WI-1",
+  "attempt": "1",
+  "record": "rec-1",
+  "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+ },
+ "authorization": {
+  "repository": "acme/app",
+  "workItem": "WI-1",
+  "attempt": "1",
+  "record": "rec-1",
+  "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "allowed": [
+   "src/a.ts",
+   "docs/b.md"
+  ],
+  "gates": [
+   "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  ]
+ },
+ "candidate": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+ "policy": {
+  "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "forbidden": [
+   "secrets/x"
+  ],
+  "tier2": [
+   "src/core/y"
+  ],
+  "tier3": [
+   "infra/z"
+  ],
+  "protectedChecks": [
+   ".github/workflows/ci.yml"
+  ],
+  "executableChanges": [
+   "bin/run"
+  ]
+ },
+ "inventory": {
+  "candidate": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "dirty": []
+ },
+ "evidence": [
+  {
+   "gate": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+   "candidate": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "record": "rec-1",
+   "passed": true
+  }
+ ],
+ "amendments": [
+  {
+   "record": "rec-1",
+   "approver": "owner",
+   "path": "src/a.ts",
+   "baseBlob": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "offset": 3,
+   "oldLiteral": "1",
+   "newLiteral": "2"
+  }
+ ]
+}

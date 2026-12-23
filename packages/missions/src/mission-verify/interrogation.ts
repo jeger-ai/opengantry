@@ -2,9 +2,10 @@ import { normalizeRepoRelativePath } from "#core/posix-path.js";
 import YAML from "yaml";
 import { GXT_ERROR } from "#core/error-codes.js";
 import type { GxtErrorCode } from "#core/error-codes.js";
-import { gitRunOk, gitRevParse } from "#git/git.js";
+import { Effect } from "effect";
+import type { FsService, GitService } from "#git/services.js";
 import { listCommitChangedPaths, findPlannerStamp } from "../git/git-proof.js";
-import { listMsnSubjectCommits, resolveMsnScanDepth } from "#git/msn-commits.js";
+import { listMsnSubjectCommitsEffect, resolveMsnScanDepth } from "#git/msn-commits.js";
 import { resolvePlannerEmails } from "../planner-identity.js";
 import { isStubOperatorAnswer } from "../interrogate/answers.js";
 import { interrogationSha256 } from "#core/interrogation.js";
@@ -16,6 +17,7 @@ import { pathRiskTier } from "../tmvc-path.js";
 import type { VerifyEvaluation } from "./options.js";
 import { SHALLOW_HISTORY_HINT } from "../perimeter.js";
 import type { CodedFailure } from "./failure.js";
+import { gitOk, type MissionVerifyRefusal, revParse } from "./io.js";
 
 type InterrogationFailure = CodedFailure<"interrogation">;
 
@@ -41,11 +43,12 @@ function interrogationFailure(
   };
 }
 
-export function readMissionAtCommit(root: string, commit: string, missionRel: string): string | null {
-  if (!gitRevParse(root, commit)) return null;
-  const r = gitRunOk(root, ["show", `${commit}:${missionRel}`]);
-  if (!r.ok) return null;
-  return r.stdout;
+export function readMissionAtCommit(root: string, commit: string, missionRel: string): Effect.Effect<string | null, never, GitService> {
+  return Effect.gen(function* () {
+    if (!(yield* revParse(root, commit))) return null;
+    const r = yield* gitOk(root, ["show", `${commit}:${missionRel}`]);
+    return r.ok ? r.stdout : null;
+  });
 }
 
 function stampedInterrogationDigest(body: string): string | null | undefined {
@@ -108,13 +111,15 @@ export function resolvePlannerStampHash(
   proofMsnId: string,
   scanDepth?: number,
   missionRel?: string,
-): string | null {
-  if (missionRel) return findPlannerStamp(root, proofMsnId, missionRel, scanDepth)?.hash ?? null;
-  const plannerEmails = resolvePlannerEmails(root).emails;
-  if (plannerEmails.length === 0) return null;
-  const stampRows = listMsnSubjectCommits(root, proofMsnId, resolveMsnScanDepth(scanDepth));
-  const stamp = stampRows.find((r) => plannerEmails.includes(r.authorEmail.trim().toLowerCase()));
-  return stamp?.hash ?? null;
+): Effect.Effect<string | null, MissionVerifyRefusal, GitService | FsService> {
+  if (missionRel) return Effect.map(findPlannerStamp(root, proofMsnId, missionRel, scanDepth), (stamp) => stamp?.hash ?? null);
+  return Effect.gen(function* () {
+    const plannerEmails = (yield* resolvePlannerEmails(root)).emails;
+    if (plannerEmails.length === 0) return null;
+    const stampRows = yield* listMsnSubjectCommitsEffect(root, proofMsnId, resolveMsnScanDepth(scanDepth));
+    const stamp = stampRows.find((r) => plannerEmails.includes(r.authorEmail.trim().toLowerCase()));
+    return stamp?.hash ?? null;
+  });
 }
 
 interface PathDriftInput {
@@ -126,35 +131,36 @@ interface PathDriftInput {
   scanDepth?: number;
 }
 
-function evaluatePathDrift(input: PathDriftInput): { failures: string[]; warnings: string[] } {
+function evaluatePathDrift(input: PathDriftInput): Effect.Effect<{ failures: string[]; warnings: string[] }, MissionVerifyRefusal, GitService | FsService> {
   const { root, manifest, mission, missionRel, msnId, scanDepth } = input;
+  return Effect.gen(function* () {
+    const stampHash = yield* resolvePlannerStampHash(root, msnId, scanDepth, missionRel);
+    // Shallow clones may yield no MSN commits; drift passes vacuously (GXT_PERIMETER_SHALLOW_HISTORY posture).
+    const changed = yield* changedByMsnCommits(root, msnId, normalizeRepoRelativePath(missionRel), stampHash, scanDepth);
+    return driftOf(manifest, mission, changed);
+  });
+}
+
+/** Paths the mission's [MSN] commits changed, without the stamp's own edit of the mission file. */
+function changedByMsnCommits(root: string, msnId: string, normMissionRel: string, stampHash: string | null, scanDepth?: number): Effect.Effect<Set<string>, MissionVerifyRefusal, GitService> {
+  return Effect.gen(function* () {
+    const changed = new Set<string>();
+    for (const row of yield* listMsnSubjectCommitsEffect(root, msnId, resolveMsnScanDepth(scanDepth))) {
+      for (const p of yield* listCommitChangedPaths(root, row.hash)) {
+        const norm = normalizeRepoRelativePath(p);
+        // With a stamp, only its own edit of the mission file is skipped; without one, every edit of it is.
+        if (norm === normMissionRel && (!stampHash || row.hash === stampHash)) continue;
+        changed.add(norm);
+      }
+    }
+    return changed;
+  });
+}
+
+function driftOf(manifest: Manifest, mission: ParsedMission, changed: Set<string>): { failures: string[]; warnings: string[] } {
   const failures: string[] = [];
   const warnings: string[] = [];
   const declared = new Set(mission.declaredPaths.map((p) => normalizeRepoRelativePath(p)));
-  const normMissionRel = normalizeRepoRelativePath(missionRel);
-  const stampHash = resolvePlannerStampHash(root, msnId, scanDepth, missionRel);
-
-  // Shallow clones may yield no MSN commits; drift passes vacuously (GXT_PERIMETER_SHALLOW_HISTORY posture).
-  const rows = listMsnSubjectCommits(root, msnId, resolveMsnScanDepth(scanDepth));
-  const changed = new Set<string>();
-
-  if (stampHash) {
-    for (const row of rows) {
-      for (const p of listCommitChangedPaths(root, row.hash)) {
-        const norm = normalizeRepoRelativePath(p);
-        if (row.hash === stampHash && norm === normMissionRel) continue;
-        changed.add(norm);
-      }
-    }
-  } else {
-    for (const row of rows) {
-      for (const p of listCommitChangedPaths(root, row.hash)) {
-        const norm = normalizeRepoRelativePath(p);
-        if (norm === normMissionRel) continue;
-        changed.add(norm);
-      }
-    }
-  }
 
   for (const p of changed) {
     if (declared.has(p)) continue;
@@ -180,31 +186,33 @@ interface StampDigestInput {
 
 function validateStampedInterrogationDigest(
   input: StampDigestInput,
-): InterrogationPhaseOutcome | null {
-  const { root, proofMsnId, missionRel, mission, options, executorLogPath, warnings } = input;
-  if (isLegislativeStub(mission) && !missionRunRecord(root, proofMsnId)) return null;
-  const stampHash = resolvePlannerStampHash(root, proofMsnId, options.scanDepth, missionRel);
-  if (!stampHash) return null;
-  const body = readMissionAtCommit(root, stampHash, missionRel);
-  if (body === null) {
-    return {
-      failure: interrogationFailure(
-        executorLogPath,
-        GXT_ERROR.INTERROGATION_SHALLOW_HISTORY,
-        `${GXT_ERROR.INTERROGATION_SHALLOW_HISTORY}: cannot read mission at Planner stamp ${stampHash} — ${SHALLOW_HISTORY_HINT}`,
-      ),
-      warnings,
-    };
-  }
-  const stampedDigest = stampedInterrogationDigest(body);
-  const digestFailure = compareStampedDigest(stampedDigest, mission.interrogationSha256);
-  if (digestFailure) {
-    return {
-      failure: { ...digestFailure, executorLogPath },
-      warnings,
-    };
-  }
-  return null;
+): Effect.Effect<InterrogationPhaseOutcome | null, MissionVerifyRefusal, GitService | FsService> {
+  return Effect.gen(function* () {
+    const { root, proofMsnId, missionRel, mission, options, executorLogPath, warnings } = input;
+    if (isLegislativeStub(mission) && !(yield* missionRunRecord(root, proofMsnId))) return null;
+    const stampHash = yield* resolvePlannerStampHash(root, proofMsnId, options.scanDepth, missionRel);
+    if (!stampHash) return null;
+    const body = yield* readMissionAtCommit(root, stampHash, missionRel);
+    if (body === null) {
+      return {
+        failure: interrogationFailure(
+          executorLogPath,
+          GXT_ERROR.INTERROGATION_SHALLOW_HISTORY,
+          `${GXT_ERROR.INTERROGATION_SHALLOW_HISTORY}: cannot read mission at Planner stamp ${stampHash} — ${SHALLOW_HISTORY_HINT}`,
+        ),
+        warnings,
+      };
+    }
+    const stampedDigest = stampedInterrogationDigest(body);
+    const digestFailure = compareStampedDigest(stampedDigest, mission.interrogationSha256);
+    if (digestFailure) {
+      return {
+        failure: { ...digestFailure, executorLogPath },
+        warnings,
+      };
+    }
+    return null;
+  });
 }
 
 function validateInterrogationRows(
@@ -262,41 +270,42 @@ interface InterrogationPhaseInput {
   executorLogPath: string;
 }
 
-export function evaluateInterrogationPhase(input: InterrogationPhaseInput): InterrogationPhaseOutcome {
-  const { root, manifest, mission, missionRel, options, proofMsnId, executorLogPath } = input;
-  const warnings: string[] = [];
-  const rows = mission.interrogation;
+export function evaluateInterrogationPhase(input: InterrogationPhaseInput): Effect.Effect<InterrogationPhaseOutcome, MissionVerifyRefusal, GitService | FsService> {
+  return Effect.gen(function* () {
+    const { root, manifest, mission, missionRel, options, proofMsnId, executorLogPath } = input;
+    const warnings: string[] = [];
+    const rows = mission.interrogation;
 
-  if (options.requireInterrogation === true && rows.length === 0) {
-    return {
-      failure: interrogationFailure(
-        executorLogPath,
-        GXT_ERROR.INTERROGATION_REQUIRED,
-        "mission missing required interrogation block",
-      ),
+    if (options.requireInterrogation === true && rows.length === 0) {
+      return {
+        failure: interrogationFailure(
+          executorLogPath,
+          GXT_ERROR.INTERROGATION_REQUIRED,
+          "mission missing required interrogation block",
+        ),
+        warnings,
+      };
+    }
+
+    if (rows.length === 0) {
+      return { failure: null, warnings };
+    }
+
+    const rowFailure = validateInterrogationRows(rows, mission, executorLogPath, warnings);
+    if (rowFailure) return rowFailure;
+
+    const stampOutcome = yield* validateStampedInterrogationDigest({
+      root,
+      proofMsnId,
+      missionRel,
+      mission,
+      options,
+      executorLogPath,
       warnings,
-    };
-  }
-
-  if (rows.length === 0) {
-    return { failure: null, warnings };
-  }
-
-  const rowFailure = validateInterrogationRows(rows, mission, executorLogPath, warnings);
-  if (rowFailure) return rowFailure;
-
-  const stampOutcome = validateStampedInterrogationDigest({
-    root,
-    proofMsnId,
-    missionRel,
-    mission,
-    options,
-    executorLogPath,
-    warnings,
   });
   if (stampOutcome) return stampOutcome;
 
-  const drift = evaluatePathDrift({
+  const drift = yield* evaluatePathDrift({
     root,
     manifest,
     mission,
@@ -318,4 +327,5 @@ export function evaluateInterrogationPhase(input: InterrogationPhaseInput): Inte
   }
 
   return { failure: null, warnings };
+  });
 }

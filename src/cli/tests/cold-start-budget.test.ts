@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 
 /**
  * MSN-0413 (#400 S1.2b, A1.5): the owner-signed budgets of ADR-0064 are enforced. scripts/size-budget-check.mjs runs in
@@ -96,6 +96,8 @@ test("an unsigned block, a missing row or a duplicated row refuses instead of pa
       ["no block", (s) => s.replace("<!-- budgets:signed:begin -->", ""), /has no <!-- budgets:signed:begin -->/],
       ["size row as a ratio", (s) => s.replace("| 1,348,724 bytes |", "| 1,348,724 × |"), /signed budget size\.cage\.raw must be written in bytes, not ×/],
       ["cold row in bytes", (s) => s.replace("| 2.31 × |", "| 369 bytes |"), /signed budget cold\.version must be written in × \(a ratio\), not bytes/],
+      ["net row in bytes", (s) => s.replace("| 4,433 lines |", "| 4,433 bytes |"), /signed budget net\.lines must be written in lines, not bytes/],
+      ["malformed net row", (s) => s.replace("| 4,433 lines |", "| about 4,433 lines |"), /signed budget row net\.lines .* is malformed/],
       ["malformed duplicate", (s) => s.replace(/^(\| `size\.cage\.raw` .*\n)/m, "$1| `size.cage.raw` | cage bundle, raw | 2,000 KiB | `pack:check` |\n"), /signed budget row size\.cage\.raw .* is malformed/],
     ];
     for (const [name, edit, expected] of cases) {

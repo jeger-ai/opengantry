@@ -70,12 +70,12 @@ The hooks run the `gantry` installed on your `PATH` outside the repository, neve
 
 ## Upgrade the substrate
 
-Upgrades use only the installed package; nothing is fetched. Within a major version (here 4), update the global install first. A newer version of the same major satisfies the hooks' pin, so the commit in step 3 passes them:
+Upgrades use only the installed package; nothing is fetched. Within a major version (here 5), update the global install first. A newer version of the same major satisfies the hooks' pin, so the commit in step 3 passes them:
 
 1. Preview the file changes. This writes nothing:
 
    ```bash
-   npm install -g @jeger-ai/opengantry@4
+   npm install -g @jeger-ai/opengantry@5
    gantry upgrade plan --json
    ```
 
@@ -99,21 +99,22 @@ Upgrades use only the installed package; nothing is fetched. Within a major vers
    gantry doctor
    ```
 
-**To a new major version,** keep the global install on the pinned major until the pin moves: the hooks refuse another major, and they run on the commit in step 3. Install the new major outside the repository and run the upgrade with it, then switch the global install:
+**To a new major version,** keep the global install on the pinned major until the pin moves: the hooks refuse another major, and they run on the commit in step 3. Run the upgrade itself with the new major through `npx`, then switch the global install:
 
 ```bash
-npm install --prefix "$HOME/.opengantry-next" @jeger-ai/opengantry@5
-next="$HOME/.opengantry-next/node_modules/.bin/gantry"
-"$next" upgrade plan --stage                       # step 2, with the new version
+npx -y @jeger-ai/opengantry@5 upgrade plan --stage     # step 2, with the new version
 git add .gitagent/missions/MSN-9001.upgrade-v5.0.0.yaml
 git commit -m "[MSN-9001] approve substrate upgrade to v5.0.0"   # hooks run the global 4.x, which the pin still names
-"$next" upgrade apply --mission .gitagent/missions/MSN-9001.upgrade-v5.0.0.yaml   # moves the pin to 5.0.0
-npm install -g @jeger-ai/opengantry@5             # before the next commit: the hooks now need 5.x
+npx -y @jeger-ai/opengantry@5 upgrade apply --mission .gitagent/missions/MSN-9001.upgrade-v5.0.0.yaml   # moves the pin to 5.0.0
+npm install -g @jeger-ai/opengantry@5                  # before the next commit: the hooks now need 5.x
+git add -A && git commit -m "[MSN-9001] apply substrate upgrade to v5.0.0"
 gantry doctor
 ```
 
+What changes for your scripts, CI and library code: [Upgrade from 4.x to 5](../guides/upgrade-5.md). If `apply` is interrupted, or fails before it has written the pin, run the same command again. It writes the pin last and keeps the staged files until then.
+
 The global install serves every repository on your machine. Once it is 5.x, the hooks of any other repository still pinned to 4.x refuse (another major) until that repository is upgraded too. Upgrade those repositories in the same sitting, or give the ones you cannot upgrade yet their own install that comes first on `PATH` in that repository (for example a per-repository directory added by direnv), outside the checkout so the hooks accept it.
 
-`gantry doctor` compares `.gitagent/foreman/SUBSTRATE.version.json` with the version bundled in your installed CLI and warns (exit 0) when the substrate is behind. Security fixes ship only for the latest 3.x release ([Security policy](../SECURITY.md)).
+`gantry doctor` compares `.gitagent/foreman/SUBSTRATE.version.json` with the version bundled in your installed CLI and warns (exit 0) when the substrate is behind. Security fixes ship only for the latest 5.x release ([Security policy](../SECURITY.md)).
 
 Next: [Your first mission](first-mission.md).

@@ -2,25 +2,24 @@ import { normalizeRepoRelativePath } from "#core/posix-path.js";
 import { judgePath, pathLaw } from "#core/path-law.js";
 import { REL_MISSIONS_PREFIX } from "./git/git-proof.js";
 import { forbiddenZoneRules } from "./scope-law.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import type { Manifest } from "#core/manifest.js";
 
-export const MCP_WRITE_DENIED = "MCP_WRITE_DENIED" as const;
+/** An MCP write outside what the tool may write (MSN-0465: a `GXT_MCP_WRITE_DENIED` refusal, no longer an Error subclass). */
+function mcpWriteDenied(repoRelPath: string, reason: string): Refusal {
+  return refusal(GXT_ERROR.MCP_WRITE_DENIED, `MCP write denied: ${reason} (${normalizeRepoRelativePath(repoRelPath)})`);
+}
 
-export class McpWriteDeniedError extends GantryUserError {
-  readonly repoRelPath: string;
-
-  constructor(repoRelPath: string, reason: string) {
-    const norm = normalizeRepoRelativePath(repoRelPath);
-    super(MCP_WRITE_DENIED, `MCP write denied: ${reason} (${norm})`);
-    this.repoRelPath = norm;
-  }
+/** True for the refusal the write guards throw. */
+export function isMcpWriteDenied(e: unknown): e is Refusal {
+  return isRefusal(e) && e.gxtCode === GXT_ERROR.MCP_WRITE_DENIED;
 }
 
 function assertNoPathTraversal(repoRel: string): void {
   const norm = normalizeRepoRelativePath(repoRel);
   if (norm.includes("..") || norm.startsWith("/")) {
-    throw new McpWriteDeniedError(norm, "path must be repo-relative without traversal");
+    throw mcpWriteDenied(norm, "path must be repo-relative without traversal");
   }
 }
 
@@ -29,7 +28,7 @@ export function assertMcpMissionWritePath(repoRelPath: string): void {
   assertNoPathTraversal(repoRelPath);
   const norm = normalizeRepoRelativePath(repoRelPath);
   if (!norm.startsWith(REL_MISSIONS_PREFIX)) {
-    throw new McpWriteDeniedError(
+    throw mcpWriteDenied(
       norm,
       `mission writes must stay under ${REL_MISSIONS_PREFIX}`,
     );
@@ -62,7 +61,7 @@ export function assertMcpSubstrateUpgradeWritePaths(
     const norm = normalizeRepoRelativePath(relPath);
     const hit = judgePath(zones, norm)?.pattern ?? null;
     if (hit && !authorized.has(norm)) {
-      throw new McpWriteDeniedError(norm, `forbidden zone ${hit} not authorized by upgrade mission`);
+      throw mcpWriteDenied(norm, `forbidden zone ${hit} not authorized by upgrade mission`);
     }
   }
 }

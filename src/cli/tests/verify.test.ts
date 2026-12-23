@@ -4,14 +4,14 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { execSync } from "node:child_process";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { runVerify } from "../commands/verify.js";
 import {
   writeMiniGantryRepo,
   writeMiniGantryMission,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 
 test("runVerify: passes with Planner git-proof in mini repo", async () => {
   const ogRoot = getRepoRoot();
@@ -19,11 +19,11 @@ test("runVerify: passes with Planner git-proof in mini repo", async () => {
   writeMiniGantryRepo(dest, ogRoot);
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
-      await runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" });
+      await runCommand(runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" }));
       assert.equal(process.exitCode, undefined, "exitCode should not be set on success");
     } finally {
       process.chdir(prevCwd);
@@ -40,11 +40,11 @@ test("runVerify: gate failure sets exit code 1", async () => {
   writeMiniGantryMission(dest, "MSN-0999", "evidence A", `bash -lc "exit 1"`, "DONE", "m.yaml");
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
-      await runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" });
+      await runCommand(runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" }));
       assert.equal(process.exitCode, 1);
     } finally {
       process.chdir(prevCwd);
@@ -61,11 +61,11 @@ test("runVerify: trace mapping failure sets exit code 1", async () => {
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   fs.writeFileSync(path.join(dest, "EXECUTOR_LOG.md"), "wrong evidence\n", "utf8");
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
-      await runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" });
+      await runCommand(runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" }));
       assert.equal(process.exitCode, 1);
     } finally {
       process.chdir(prevCwd);
@@ -95,7 +95,7 @@ test("runVerify: git-proof uses Planner commit author from history, not CI runne
     process.env.GIT_AUTHOR_EMAIL = "github-actions[bot]@users.noreply.github.com";
     process.chdir(dest);
     process.exitCode = undefined;
-    await runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" });
+    await runCommand(runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md" }));
     assert.equal(process.exitCode, undefined, "verify must pass when Planner stamp is in history");
   } finally {
     process.chdir(prevCwd);

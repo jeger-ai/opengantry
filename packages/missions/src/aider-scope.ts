@@ -1,5 +1,7 @@
-import fs from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
+import { type FsError, FsService } from "#git/services.js";
+import { textIfPresent } from "./git-io.js";
 import YAML from "yaml";
 
 /** Gitignored note listing the active mission's repo-relative TMVC roots for Aider. */
@@ -34,16 +36,17 @@ interface AiderScopeWriteResult {
   confPatched: boolean;
 }
 
-export function writeAiderTmvcScope(repoRoot: string, roots: readonly string[]): AiderScopeWriteResult {
-  const scopeAbs = path.join(repoRoot, ...AIDER_TMVC_SCOPE_REL.split("/"));
-  fs.mkdirSync(path.dirname(scopeAbs), { recursive: true });
-  fs.writeFileSync(scopeAbs, formatAiderTmvcScope(roots), "utf8");
-
-  const confAbs = path.join(repoRoot, AIDER_CONF_REL);
-  if (!fs.existsSync(confAbs)) return { scopeFile: AIDER_TMVC_SCOPE_REL, confPatched: false };
-
-  const current = fs.readFileSync(confAbs, "utf8");
-  const next = ensureAiderConfRead(current, AIDER_TMVC_SCOPE_REL);
-  if (next.changed) fs.writeFileSync(confAbs, next.body, "utf8");
-  return { scopeFile: AIDER_TMVC_SCOPE_REL, confPatched: next.changed };
+export function writeAiderTmvcScope(repoRoot: string, roots: readonly string[]): Effect.Effect<AiderScopeWriteResult, FsError, FsService> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const scopeAbs = path.join(repoRoot, ...AIDER_TMVC_SCOPE_REL.split("/"));
+    yield* fsys.makeDirectory(path.dirname(scopeAbs));
+    yield* fsys.writeAtomic(scopeAbs, formatAiderTmvcScope(roots));
+    const confAbs = path.join(repoRoot, AIDER_CONF_REL);
+    const current = yield* textIfPresent(confAbs);
+    if (current === null) return { scopeFile: AIDER_TMVC_SCOPE_REL, confPatched: false };
+    const next = ensureAiderConfRead(current, AIDER_TMVC_SCOPE_REL);
+    if (next.changed) yield* fsys.writeAtomic(confAbs, next.body);
+    return { scopeFile: AIDER_TMVC_SCOPE_REL, confPatched: next.changed };
+  });
 }

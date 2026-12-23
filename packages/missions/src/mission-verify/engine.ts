@@ -2,10 +2,14 @@
  * Verify pipeline order: engine (this module, evaluates phases — no logging or exit codes) → payload (each phase
  * failure becomes its final shape once, via hints) → the CLI's verify-run (orchestration) and verify-presenters
  * (sinks) in src/cli/flows.
+ * MSN-0451 (#400 S3.3a): the engine is an Effect over GitService, FsService and ProcService; the gate's time comes from
+ * Clock.
  */
+import { Clock, Effect } from "effect";
 import path from "node:path";
 import { formatRepoRelative, toPosixRel } from "#core/posix-path.js";
-import { gitOutput } from "#git/git.js";
+import { CLI_NAME } from "#core/constants.js";
+import { type FsService, GitService } from "#git/services.js";
 import { REL_MISSIONS_PREFIX } from "../git/git-proof.js";
 import { isLegislativeStub } from "../mission/formatter.js";
 import { defaultExecutorLogPath } from "../trace-quote.js";
@@ -25,6 +29,7 @@ import {
 } from "./phase-steps.js";
 import { evaluateDependenciesPhase, evaluatePolicyPhase } from "./org-phases.js";
 import { assertCleanTreeForRecord, evaluateRunRecordPhase, missionRunRecord, runRecordRelPath, writeRunRecord } from "./run-record.js";
+import { type MissionVerifyEnv, type MissionVerifyRefusal } from "./io.js";
 
 const MISSION_EXTENSIONS = new Set([".yaml", ".yml", ".md"]);
 
@@ -36,13 +41,24 @@ function isMissionFile(repoRel: string): boolean {
 }
 
 /** Discover mission files changed between baseRef and HEAD (inclusive triple-dot). */
-export function discoverChangedMissionFiles(repoRoot: string, baseRef: string): string[] {
-  // A failed or cut-short diff throws: "no missions changed" would skip their verification (MSN-0389).
-  return gitOutput(repoRoot, ["diff", "--name-only", `${baseRef}...HEAD`, "--", REL_MISSIONS_PREFIX])
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && isMissionFile(line))
-    .map((rel) => toPosixRel(repoRoot, path.join(repoRoot, rel)));
+export function discoverChangedMissionFiles(repoRoot: string, baseRef: string): Effect.Effect<string[], never, GitService> {
+  const args = ["diff", "--name-only", `${baseRef}...HEAD`, "--", REL_MISSIONS_PREFIX];
+  // A failed or cut-short diff throws: "no missions changed" would skip their verification (MSN-0389). As gitOutput
+  // without a code did in 4.x, it is a plain Error with git's message, not a refusal.
+  return Effect.flatMap(Effect.service(GitService), (g) => g.output(repoRoot, args)).pipe(
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: 4.x threw a plain Error here (gitOutput without a code); it stays one
+    Effect.catchTags({
+      GitFailed: (e) => Effect.die(new Error(e.message)),
+      GitBroken: (e) => Effect.die(new Error(`${CLI_NAME}: git ${args.join(" ")} failed: ${e.message.trim().split("\n")[0] || "exit null"}`)),
+    }),
+    Effect.map((out) =>
+      out
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0 && isMissionFile(line))
+        .map((rel) => toPosixRel(repoRoot, path.join(repoRoot, rel))),
+    ),
+  );
 }
 
 export interface VerifyPhaseSuccess {
@@ -99,23 +115,27 @@ function buildFullVerifySuccess(input: {
   };
 }
 
-function evaluateOrgControlPhases(ctx: PhaseContext): VerifyPhaseFailure | null {
-  const policy = evaluatePolicyPhase(ctx);
-  if (policy.kind === "fail") return policy.failure;
-  const deps = evaluateDependenciesPhase(ctx);
-  return deps.kind === "fail" ? deps.failure : null;
+function evaluateOrgControlPhases(ctx: PhaseContext): Effect.Effect<VerifyPhaseFailure | null, MissionVerifyRefusal, GitService | FsService> {
+  return Effect.gen(function* () {
+    const policy = yield* evaluatePolicyPhase(ctx);
+    if (policy.kind === "fail") return policy.failure;
+    const deps = yield* evaluateDependenciesPhase(ctx);
+    return deps.kind === "fail" ? deps.failure : null;
+  });
 }
 
 /**
  * Evidence (RULES §3): a mission with trace rows is judged by them (legacy mode); one without rows binds its PASS to
  * the committed run record, unless this run is the one producing it (--record).
  */
-function evaluateEvidencePhase(ctx: PhaseContext, proofMsnId: string): { outcome: TracePhaseOutcome; notes: string[] } {
-  const useRunRecord = ctx.mission.traceRows.length === 0 && ctx.options.record !== true;
-  if (!useRunRecord) return { outcome: evaluateTracePhase(ctx), notes: [] };
-  const record = evaluateRunRecordPhase(ctx, proofMsnId);
-  // A run record's notes (an admission journal anchor not verified here) are shown with the passing result.
-  return record.kind === "ok" ? { outcome: { kind: "ok", warnings: [], skippedUncommitted: 0 }, notes: record.notes } : { outcome: record, notes: [] };
+function evaluateEvidencePhase(ctx: PhaseContext, proofMsnId: string): Effect.Effect<{ outcome: TracePhaseOutcome; notes: string[] }, MissionVerifyRefusal, GitService | FsService> {
+  return Effect.gen(function* () {
+    const useRunRecord = ctx.mission.traceRows.length === 0 && ctx.options.record !== true;
+    if (!useRunRecord) return { outcome: yield* evaluateTracePhase(ctx), notes: [] };
+    const record = yield* evaluateRunRecordPhase(ctx, proofMsnId);
+    // A run record's notes (an admission journal anchor not verified here) are shown with the passing result.
+    return record.kind === "ok" ? { outcome: { kind: "ok", warnings: [], skippedUncommitted: 0 } as const, notes: record.notes } : { outcome: record, notes: [] };
+  });
 }
 
 function missingGateFailure(executorLogPath: string): VerifyPhaseFailure {
@@ -123,71 +143,65 @@ function missingGateFailure(executorLogPath: string): VerifyPhaseFailure {
 }
 
 /** Single source of truth for verify phase evaluation (no logging or exit codes). */
-export async function evaluateVerifyPhases(
+export function evaluateVerifyPhases(
   root: string,
   mission: ParsedMission,
   options: VerifyEvaluation,
   manifest: Manifest,
-): Promise<VerifyPhaseResult> {
-  const executorLogPath = resolveExecutorLogPath(root, options);
-  const phaseCtx: PhaseContext = { root, manifest, mission, options, executorLogPath };
+): Effect.Effect<VerifyPhaseResult, MissionVerifyRefusal, MissionVerifyEnv> {
+  return Effect.gen(function* () {
+    const executorLogPath = resolveExecutorLogPath(root, options);
+    const phaseCtx: PhaseContext = { root, manifest, mission, options, executorLogPath };
 
-  const proof = await evaluateGitProof(root, mission, options, executorLogPath);
-  if (proof.kind === "fail") return proof.failure;
-  const { proofMsnId, warnings: proofWarnings } = proof;
-  if (options.record === true) assertCleanTreeForRecord(root);
+    const proof = yield* evaluateGitProof(root, mission, options, executorLogPath);
+    if (proof.kind === "fail") return proof.failure;
+    const { proofMsnId, warnings: proofWarnings } = proof;
+    if (options.record === true) yield* assertCleanTreeForRecord(root);
 
-  const missionRel = formatRepoRelative(root, mission.rawPath);
-  const contract = evaluateContractPhase({ ...phaseCtx, proofMsnId, missionRel });
-  if (contract.kind === "fail") return contract.failure;
+    const missionRel = formatRepoRelative(root, mission.rawPath);
+    const contract = yield* evaluateContractPhase({ ...phaseCtx, proofMsnId, missionRel });
+    if (contract.kind === "fail") return contract.failure;
 
-  const interrogation = await evaluateInterrogationPhase({
-      root,
-      manifest,
-      mission,
-      missionRel,
-      options,
+    const interrogation = yield* evaluateInterrogationPhase({ root, manifest, mission, missionRel, options, proofMsnId, executorLogPath });
+    if (interrogation.failure) return interrogation.failure;
+    const orgFailure = yield* evaluateOrgControlPhases(phaseCtx);
+    if (orgFailure) return orgFailure;
+    const gitProofWarnings = [...proofWarnings, ...(contract.warnings ?? []), ...interrogation.warnings];
+
+    // A mission without trace rows is a legislative stub only until its run record exists (RULES §3).
+    if (options.prePush === true && isLegislativeStub(mission) && !(yield* missionRunRecord(root, proofMsnId))) {
+      return {
+        ok: true,
+        outcome: "pre_push_stub",
+        proofMsnId,
+        executorLogPath,
+        traceWarnings: [],
+        ...(gitProofWarnings.length > 0 ? { gitProofWarnings } : {}),
+      } satisfies VerifyPhaseSuccess;
+    }
+
+    if (!mission.gate) return missingGateFailure(executorLogPath);
+
+    const gate = mission.gate;
+
+    const gateStart = yield* Clock.currentTimeMillis;
+    const gateOutcome = yield* evaluateGatePhase(phaseCtx, gate);
+    const gateMs = (yield* Clock.currentTimeMillis) - gateStart;
+    if (gateOutcome.kind === "fail") return gateOutcome.failure;
+
+    const { outcome: trace, notes: evidenceNotes } = yield* evaluateEvidencePhase(phaseCtx, proofMsnId);
+    if (trace.kind === "fail") return trace.failure;
+    const runRecordPath = mission.traceRows.length === 0 ? runRecordRelPath(proofMsnId) : undefined;
+    if (options.record === true) {
+      yield* writeRunRecord(phaseCtx, proofMsnId, { command: gate.command, exit: gateOutcome.exitCode, durationMs: gateMs, logText: gateOutcome.logText });
+    }
+
+    return buildFullVerifySuccess({
       proofMsnId,
       executorLogPath,
-  });
-  if (interrogation.failure) return interrogation.failure;
-  const orgFailure = evaluateOrgControlPhases(phaseCtx);
-  if (orgFailure) return orgFailure;
-  const gitProofWarnings = [...proofWarnings, ...(contract.warnings ?? []), ...interrogation.warnings];
-
-  // A mission without trace rows is a legislative stub only until its run record exists (RULES §3).
-  if (options.prePush === true && isLegislativeStub(mission) && !missionRunRecord(root, proofMsnId)) {
-    return {
-      ok: true,
-      outcome: "pre_push_stub",
-      proofMsnId,
-      executorLogPath,
-      traceWarnings: [],
-      ...(gitProofWarnings.length > 0 ? { gitProofWarnings } : {}),
-    };
-  }
-
-  if (!mission.gate) return missingGateFailure(executorLogPath);
-
-  const gate = mission.gate;
-
-  const gateStart = Date.now();
-  const gateOutcome = await evaluateGatePhase(phaseCtx, gate);
-  const gateMs = Date.now() - gateStart;
-  if (gateOutcome.kind === "fail") return gateOutcome.failure;
-
-  const { outcome: trace, notes: evidenceNotes } = evaluateEvidencePhase(phaseCtx, proofMsnId);
-  if (trace.kind === "fail") return trace.failure;
-  const runRecordPath = mission.traceRows.length === 0 ? runRecordRelPath(proofMsnId) : undefined;
-  if (options.record === true) {
-    writeRunRecord(phaseCtx, proofMsnId, { command: gate.command, exit: gateOutcome.exitCode, durationMs: gateMs, logText: gateOutcome.logText });
-  }
-
-  return buildFullVerifySuccess({
-    proofMsnId,
-    executorLogPath,
-    trace,
-    gitProofWarnings: [...gitProofWarnings, ...evidenceNotes],
-    ...(runRecordPath ? { runRecordPath } : {}),
+      trace,
+      gitProofWarnings: [...gitProofWarnings, ...evidenceNotes],
+      ...(runRecordPath ? { runRecordPath } : {}),
+    });
   });
 }

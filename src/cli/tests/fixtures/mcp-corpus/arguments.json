@@ -1,0 +1,107 @@
+{
+ "gxt_interrogate": {
+  "intent": "Add a thing",
+  "msn_id": "MSN-0001",
+  "skill_key": "gantry",
+  "gate_command": "npm test",
+  "gate_success_substring": "ok",
+  "paths": [
+   "src/a.ts"
+  ],
+  "interrogation": [
+   {
+    "finding_id": "abc123",
+    "kind": "adr_conflict",
+    "question": "Accept?",
+    "hypothesis": "h",
+    "operator_answer": "Accept.",
+    "adr_refs": [
+     "ADR-0064"
+    ]
+   }
+  ]
+ },
+ "gxt_propose_contract": {
+  "intent": "Add a thing",
+  "skill_key": "gantry",
+  "paths": [
+   "src/a.ts"
+  ]
+ },
+ "gxt_draft_legislation": {
+  "title": "Add a thing",
+  "msn_id": "MSN-0001",
+  "skill_key": "gantry",
+  "gate_command": "npm test",
+  "gate_success_substring": "ok",
+  "gate_adapter": "eslint",
+  "paths": [
+   "src/a.ts"
+  ],
+  "interrogation": [
+   {
+    "finding_id": "abc123",
+    "kind": "adr_conflict",
+    "question": "Accept?",
+    "hypothesis": "h",
+    "operator_answer": "Accept.",
+    "adr_refs": [
+     "ADR-0064"
+    ]
+   }
+  ],
+  "contract": {
+   "tmvc_roots": [
+    "src/"
+   ],
+   "forbidden_zones": [
+    ".github/"
+   ],
+   "allowed_imports": [
+    "#core/"
+   ],
+   "banned_imports": [
+    "zod"
+   ],
+   "allow_dynamic_specifiers": true,
+   "strict_relative_imports": false
+  }
+ },
+ "gxt_execute_legislation": {
+  "draft_token": "tok"
+ },
+ "gxt_check_signature": {
+  "mission_file_path": ".gitagent/missions/MSN-0001.x.yaml"
+ },
+ "gxt_pin_mission": {
+  "mission_file_path": ".gitagent/missions/MSN-0001.x.yaml"
+ },
+ "gxt_runtime_env": {
+  "mission_file_path": ".gitagent/missions/MSN-0001.x.yaml"
+ },
+ "gxt_verify": {
+  "mission_file_path": ".gitagent/missions/MSN-0001.x.yaml",
+  "pre_push": true,
+  "skip_stale_evidence": false,
+  "ci": true
+ },
+ "gxt_runtime_exec": {
+  "mission_file_path": ".gitagent/missions/MSN-0001.x.yaml",
+  "command": [
+   "npm",
+   "test"
+  ],
+  "cwd": ".",
+  "timeout_ms": 1000
+ },
+ "gxt_resolve_mission": {
+  "mission_file_path": ".gitagent/missions/MSN-0001.x.yaml"
+ },
+ "gxt_doctor": {},
+ "gxt_admission_request": {
+  "message": {
+   "type": "capabilities"
+  }
+ },
+ "gxt_last_error": {}
+}

@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-cage-guard.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "cage-guard",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Internal: checks run by the cage session git hooks\n\nUSAGE\n  gantry cage-guard <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  pre-push    Refuse a push whose outgoing commits change protected paths\n",
+  "stderr_codes": []
+}

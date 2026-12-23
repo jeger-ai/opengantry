@@ -1,67 +1,44 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Command } from "commander";
+import { Effect } from "effect";
 import { logInfo } from "../output/cli-io.js";
-import { currentReporter, resetReporter } from "../output/reporter.js";
-import { registerReporterHook } from "../program-reporter-hook.js";
+import { runCommandEffect, withCommandReporter } from "../output/command-boundary.js";
+import { currentReporter, resetReporter, type ReporterArgv } from "../output/reporter.js";
 import { captureConsoleAsync } from "./test-shared.js";
 
-function programWithSpeak(): Command {
-  const program = new Command();
-  program.exitOverride((err) => {
-    throw err;
-  });
-  registerReporterHook(program);
-  program
-    .command("speak")
-    .option("--json")
-    .option("--format <fmt>")
-    .action(() => {
-      logInfo("hello");
-    });
-  program.command("boom").option("--json").action(() => {
-    throw new Error("boom");
-  });
-  return program;
-}
+/** A command body in the run's reporter and the command boundary, as effect-cli/command.ts `handle` runs it. */
+const run = (argv: ReporterArgv, body: () => void) =>
+  captureConsoleAsync(() => Effect.runPromise(withCommandReporter(argv, runCommandEffect({ json: argv.json }, Effect.sync(body)))));
+const speak = (): void => logInfo("hello");
 
 test("document stdout hook: sequential --json then human does not leak", async () => {
   resetReporter();
-  const first = await captureConsoleAsync(async () => {
-    await programWithSpeak().parseAsync(["speak", "--json"], { from: "user" });
-  });
+  const first = await run({ json: true }, speak);
   assert.match(first.output.stderr, /hello/);
   assert.equal(first.output.stdout.trim(), "");
   assert.equal(currentReporter().structured, false);
 
-  const second = await captureConsoleAsync(async () => {
-    await programWithSpeak().parseAsync(["speak"], { from: "user" });
-  });
+  const second = await run({}, speak);
   assert.match(second.output.stdout, /hello/);
   assert.doesNotMatch(second.output.stderr, /hello/);
   assert.equal(currentReporter().structured, false);
 });
 
-test("document stdout hook: thrown --json action still decrements", async () => {
+test("document stdout hook: a --json command that throws reports the envelope and leaves the human reporter", async () => {
   resetReporter();
-  await assert.rejects(
-    () => programWithSpeak().parseAsync(["boom", "--json"], { from: "user" }),
-    /boom/,
-  );
-  assert.equal(currentReporter().structured, false);
-
-  const after = await captureConsoleAsync(async () => {
-    await programWithSpeak().parseAsync(["speak"], { from: "user" });
+  const exitCode = process.exitCode;
+  const failed = await run({ json: true }, () => {
+    throw new Error("boom");
   });
-  assert.match(after.output.stdout, /hello/);
+  process.exitCode = exitCode;
+  assert.equal((JSON.parse(failed.output.stdout) as { message: string }).message, "boom");
   assert.equal(currentReporter().structured, false);
+  assert.match((await run({}, speak)).output.stdout, /hello/);
 });
 
-test("document stdout hook: --format sarif diverts logInfo and postAction clears it", async () => {
+test("document stdout hook: --format sarif diverts logInfo and the human reporter is back afterwards", async () => {
   resetReporter();
-  const captured = await captureConsoleAsync(async () => {
-    await programWithSpeak().parseAsync(["speak", "--format", "sarif"], { from: "user" });
-  });
+  const captured = await run({ format: "sarif" }, speak);
   assert.match(captured.output.stderr, /hello/);
   assert.equal(currentReporter().structured, false);
 });

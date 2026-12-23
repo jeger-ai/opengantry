@@ -10,7 +10,7 @@
 //   --root <dir> reads the entries and surface files below <dir> instead of this checkout (tests).
 //
 // api-surface.4x.txt is the 4.x surface (frozen by MSN-0415); api-surface.5.0.txt is the §5 target, at distance 0 at the
-// release. The Effect runtime re-exported by verify (`Effect`, `Exit`, `Layer`, `Cause`) counts as the single line
+// release. The Effect runtime re-exported by verify and the kernel (`Effect`, `Exit`, `Layer`, `Cause`) counts as the single line
 // `reexport effect@<version>`. Run after npm run build.
 import console from "node:console";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -75,7 +75,7 @@ export function currentSurface(root = repoRoot) {
     if (!moduleSym) return;
     const exports = checker.getExportsOfModule(moduleSym);
     // The runtime collapses to one line only when all four are re-exported; a partial set is listed by name.
-    const runtime = e.entry.endsWith("-verify") ? exports.filter((x) => RUNTIME_REEXPORTS.has(x.name)).map((x) => x.name) : [];
+    const runtime = /(-verify|\/kernel)$/.test(e.entry) ? exports.filter((x) => RUNTIME_REEXPORTS.has(x.name)).map((x) => x.name) : [];
     if (runtime.length === RUNTIME_REEXPORTS.size) lines.add(`${e.entry} reexport effect@${effectVersion}`);
     else for (const name of runtime) lines.add(`${e.entry} reexport-partial effect@${effectVersion} ${name}`);
     for (const exported of exports) {

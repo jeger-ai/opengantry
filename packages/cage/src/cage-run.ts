@@ -1,24 +1,26 @@
-import { trustedCageGit, withHostCageLock } from "./cage-host-git.js";
+import { Effect, type Scope } from "effect";
+import type { Refusal } from "#core/refusal.js";
+import { type FsError, type FsService, GitService, type ProcService } from "#git/services.js";
+import { hostCageLock, trustedCageGit } from "./cage-host-git.js";
 import fs from "node:fs";
 import path from "node:path";
-import { getRepoRoot } from "#git/git.js";
 import {
   CAGE_JOURNAL_PID_REFRESH_MIN_MS,
-  recoverCageJournal,
-  resolveCageJournalDir,
-  writeCageJournal,
-  type CageJournalHandle,
+  recoverCageJournalEffect,
+  resolveCageJournalDirEffect,
+  writeCageJournalEffect,
+  type CageJournal,
   type CageRecovery,
 } from "./cage-journal.js";
 import { buildCageReport, type CageReport } from "./cage-report.js";
-import { resolveCageChanges, restoredGitignore, type CageResolvedChange } from "./cage-revert.js";
-import { buildCagePlan, canonicalCageRoot, type CagePlan, type CageScope } from "./cage-rules.js";
-import { assertCageScopeGitRoot, createCageScopeIndex, disposeCageScopeIndex } from "./cage-scope.js";
+import { resolveCageChangesEffect, restoredGitignore, type CageResolvedChange } from "./cage-revert.js";
+import { buildCagePlanEffect, cageSyncStep, canonicalCageRoot, type CagePlan, type CageScope } from "./cage-rules.js";
+import { assertCageScopeGitRoot, cageScopeIndex, type CageScopeIo } from "./cage-scope.js";
 import {
   CAGE_MAX_SCAN_BYTES,
   CAGE_MAX_TARGETS,
-  diffCageSnapshots,
-  takeCageSnapshot,
+  diffCageSnapshotsEffect,
+  takeCageSnapshotEffect,
   type CageSnapshot,
   type CageSnapshotOptions,
 } from "./cage-snapshot.js";
@@ -28,7 +30,7 @@ import { CAGE_SESSION_ENV } from "./cage-suggest.js";
 import {
   CAGE_CONTEST_LIMIT,
   CAGE_DEFAULT_WATCH_INTERVAL_MS,
-  openCageSessionLog,
+  openCageSessionLogEffect,
   startCageWatch,
   type CageSessionLog,
   type CageWatchSummary,
@@ -87,14 +89,13 @@ export interface CageRunOptions {
 }
 
 /** Zero-config root: the enclosing git work tree when there is one, otherwise the directory itself. */
-export function resolveCageRoot(cwd: string): string {
-  const host = trustedCageGit(cwd);
-  if (host) return host.root;
-  try {
-    return canonicalCageRoot(getRepoRoot(cwd));
-  } catch {
-    return canonicalCageRoot(cwd);
-  }
+export function resolveCageRoot(cwd: string): Effect.Effect<string, Refusal, GitService> {
+  return Effect.gen(function* () {
+    const host = yield* cageSyncStep(() => trustedCageGit(cwd));
+    if (host) return host.root;
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a directory outside a repository is its own root
+    return canonicalCageRoot(yield* Effect.orElseSucceed((yield* GitService).repoRoot(cwd), () => cwd));
+  });
 }
 
 function countRefusedPushes(log: CageSessionLog | null): number {
@@ -122,12 +123,12 @@ interface CageSettings {
   snap: CageSnapshotOptions;
 }
 
-function resolveSettings(opts: CageRunOptions): CageSettings {
+function resolveSettings(opts: CageRunOptions, root: string): CageSettings {
   const cwd = path.resolve(opts.cwd ?? process.cwd());
   const reportOnly = opts.reportOnly === true;
   return {
     cwd,
-    root: resolveCageRoot(cwd),
+    root,
     reportOnly,
     watch: opts.watch !== false && !reportOnly,
     intervalMs: opts.watchIntervalMs ?? CAGE_DEFAULT_WATCH_INTERVAL_MS,
@@ -153,17 +154,20 @@ interface CageSessionResult {
  * The exit diff, restored. A restored `.gitignore` can un-hide files the scope never saw, so with a scope that pass
  * is followed by one more.
  */
-function finalChanges(plan: CagePlan, before: CageSnapshot, snap: CageSnapshotOptions, reportOnly: boolean): CageResolvedChange[] {
-  const pass = (): CageResolvedChange[] =>
-    resolveCageChanges(diffCageSnapshots(before, takeCageSnapshot(plan, { ...snap, keepBytes: false })), { reportOnly });
-  const first = pass();
-  if (!plan.scope || reportOnly || !first.some((c) => restoredGitignore(c))) return first;
-  const seen = new Set(first.map((c) => c.abs));
-  return [...first, ...pass().filter((c) => !seen.has(c.abs))];
+function finalChanges(plan: CagePlan, before: CageSnapshot, snap: CageSnapshotOptions, reportOnly: boolean): Effect.Effect<CageResolvedChange[], Refusal | FsError, CageScopeIo> {
+  const pass = Effect.flatMap(takeCageSnapshotEffect(plan, { ...snap, keepBytes: false }), (now) =>
+    Effect.flatMap(diffCageSnapshotsEffect(before, now), (changes) => resolveCageChangesEffect(changes, { reportOnly })),
+  );
+  return Effect.gen(function* () {
+    const first = yield* pass;
+    if (!plan.scope || reportOnly || !first.some((c) => restoredGitignore(c))) return first;
+    const seen = new Set(first.map((c) => c.abs));
+    return [...first, ...(yield* pass).filter((c) => !seen.has(c.abs))];
+  });
 }
 
 /** CLI flag, then `.cage.yaml`, then the built-in default. */
-function resolveContestLimit(opts: CageRunOptions, plan: ReturnType<typeof buildCagePlan>): number {
+function resolveContestLimit(opts: CageRunOptions, plan: CagePlan): number {
   return opts.contestLimit ?? plan.contestLimit ?? CAGE_CONTEST_LIMIT;
 }
 
@@ -173,129 +177,137 @@ function defaultRecoveryNotice(r: CageRecovery): void {
   );
 }
 
-/** Run the command with the session log, live watcher, push guard and pid journal; always tear them down. */
-async function runSession(
+/**
+ * Run the command with the session log, live watcher, push guard and pid journal, all in this scope: the push guard's
+ * hooks dir, the watcher, the pid refresh and the command's process tree are released on success, failure and
+ * interrupt (MSN-0468, A4.2). The session log is kept: the report names it.
+ */
+function runSession(
   opts: CageRunOptions,
   s: CageSettings,
-  plan: ReturnType<typeof buildCagePlan>,
+  plan: CagePlan,
   before: CageSnapshot,
-  journal: CageJournalHandle,
-): Promise<CageSessionResult> {
-  const log = s.watch || s.pushGuard ? openCageSessionLog() : null;
-  const guard = s.pushGuard ? createCagePushGuard(plan, log?.path ?? null) : null;
-  opts.onStart?.({
-    sessionLog: log?.path ?? null,
-    protectedFiles: before.entries.size,
-    watch: s.watch,
-    overrides: plan.overrides,
-    configCommitted: plan.config.committed,
-    dependencies: plan.dependencies,
-    scope: plan.scope,
-  });
-  // The session marker lets setup-only commands (cage suggest) refuse to run inside the cage.
-  const graceMs = opts.haltGraceMs ?? CAGE_DEFAULT_HALT_GRACE_MS;
-  const child = startCaged(opts.command, s.cwd, { ...guard?.env, [CAGE_SESSION_ENV]: "1" }, { graceMs, interactive: opts.interactive });
-  // Journal the command and its descendants so a kill -9 on the wrapper can be cleaned up next time.
-  journal.refreshPids(child.pid);
-  const pidTimer = setInterval(() => journal.refreshPids(child.pid), Math.max(s.intervalMs, CAGE_JOURNAL_PID_REFRESH_MIN_MS));
-  pidTimer.unref();
-  const contestLimit = resolveContestLimit(opts, plan);
-  const watcher =
-    s.watch && log
-      ? startCageWatch({
-          plan,
-          baseline: before,
-          snapshotOptions: s.snap,
-          intervalMs: s.intervalMs,
-          log,
-          bell: opts.bell,
-          contestLimit: contestLimit > 0 ? contestLimit : CAGE_CONTEST_LIMIT,
-          onHalt: contestLimit > 0 ? () => void child.terminate(graceMs) : undefined,
-        })
+  journal: CageJournal,
+): Effect.Effect<CageSessionResult, FsError, CageScopeIo | Scope.Scope> {
+  return Effect.gen(function* () {
+    const log = s.watch || s.pushGuard ? yield* openCageSessionLogEffect() : null;
+    const guard = s.pushGuard
+      ? yield* createCagePushGuard(plan, log?.path ?? null)
       : null;
-  try {
-    const proc = await child.done;
+    opts.onStart?.({
+      sessionLog: log?.path ?? null,
+      protectedFiles: before.entries.size,
+      watch: s.watch,
+      overrides: plan.overrides,
+      configCommitted: plan.config.committed,
+      dependencies: plan.dependencies,
+      scope: plan.scope,
+    });
+    // The session marker lets setup-only commands (cage suggest) refuse to run inside the cage.
+    const graceMs = opts.haltGraceMs ?? CAGE_DEFAULT_HALT_GRACE_MS;
+    const child = yield* startCaged(opts.command, s.cwd, { ...guard?.env, [CAGE_SESSION_ENV]: "1" }, { graceMs, interactive: opts.interactive });
+    // Journal the command and its descendants so a kill -9 on the wrapper can be cleaned up next time.
+    yield* journal.refreshPids(child.pid);
+    const every = Math.max(s.intervalMs, CAGE_JOURNAL_PID_REFRESH_MIN_MS);
+    yield* Effect.forkScoped(Effect.forever(Effect.andThen(Effect.sleep(every), journal.refreshPids(child.pid))));
+    const contestLimit = resolveContestLimit(opts, plan);
+    const watcher =
+      s.watch && log
+        ? yield* startCageWatch({
+            plan,
+            baseline: before,
+            snapshotOptions: s.snap,
+            intervalMs: s.intervalMs,
+            log,
+            bell: opts.bell,
+            contestLimit: contestLimit > 0 ? contestLimit : CAGE_CONTEST_LIMIT,
+            onHalt: contestLimit > 0 ? () => void Effect.runFork(child.terminate(graceMs)) : undefined,
+          })
+        : null;
+    const proc = yield* child.done;
     // After a halt or a trapped signal, wait for the whole tree to be gone before the exit diff.
-    await child.settled();
-    return { proc, trappedSignal: child.trappedSignal, live: watcher?.stop() ?? null, log, guarded: guard !== null, contestLimit };
-  } finally {
-    clearInterval(pidTimer);
-    watcher?.stop();
-    guard?.dispose();
-  }
+    yield* child.settled;
+    const live = watcher ? yield* watcher.stop : null;
+    return { proc, trappedSignal: child.trappedSignal, live, log, guarded: guard !== null, contestLimit };
+  });
 }
 
 /**
  * Snapshot the protected set, run the command (restoring protected changes live unless `watch: false`),
  * diff once more at exit, and restore what is left. Bytes stay in memory and, for the kill -9 case, in a
  * hash-verified journal under the git dir (or the OS temp dir) that a clean shutdown removes; the session
- * log and the temporary hooks dir live in the OS temp dir, never in the repository.
+ * log and the temporary hooks dir live in the OS temp dir, never in the repository. An interrupt ends the
+ * command's tree and restores as a trapped SIGTERM does (owner decision, MSN-0468), without a report.
  */
-export async function runCage(opts: CageRunOptions): Promise<CageReport> {
-  return withHostCageLock(opts.cwd ?? process.cwd(), () => runCageSession(opts));
+export function runCageEffect(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | FsError, ProcService | FsService | GitService> {
+  return Effect.scoped(Effect.andThen(hostCageLock(opts.cwd ?? process.cwd()), cageSession(opts)));
 }
 
-async function runCageSession(opts: CageRunOptions): Promise<CageReport> {
-  const s = resolveSettings(opts);
-  // A journal left by an interrupted session is recovered first: orphans killed, baseline restored,
-  // journal cleared. A corrupt journal or a still-running session fails closed before anything spawns.
-  const journalDir = resolveCageJournalDir(s.root);
-  const recovery = recoverCageJournal(s.root, journalDir, s.snap);
-  if (recovery) (opts.onRecovery ?? defaultRecoveryNotice)(recovery);
-  // Plan and baseline before spawning: an invalid manifest, .cage.yaml or override, a protected set over
-  // the scan caps, or a revert-rule file over the per-file cap or the total budget, fails closed (exit 2)
-  // and the command never runs; nothing is ever left detect-only.
-  const plan = buildCagePlan(s.root, { overrides: opts.allowOverride, lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
-  const limits = { maxTargets: opts.maxTargets ?? CAGE_MAX_TARGETS, maxScanBytes: opts.maxScanBytes ?? CAGE_MAX_SCAN_BYTES };
-  // A scope keeps one temporary index for the session, so each check only hashes what changed.
-  if (plan.scope) assertCageScopeGitRoot(s.root);
-  const scopeIndex = plan.scope ? createCageScopeIndex(s.root) : undefined;
-  const snap = { ...s.snap, scopeIndex };
-  let changes: CageResolvedChange[];
-  let session: CageSessionResult;
-  let before: CageSnapshot;
-  try {
-    before = takeCageSnapshot(plan, { ...snap, limits });
-    const journal = writeCageJournal(journalDir, s.root, before, plan.overrides, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
-    session = await runSession(opts, { ...s, snap }, plan, before, journal);
-    changes = mergeChanges(session.live, finalChanges(plan, before, snap, s.reportOnly));
-    // Everything the session had to restore is restored: the journal has served its purpose.
-    if (trustedCageGit(s.root) && changes.some(c => c.outcome === "revert_failed" || c.outcome === "detect_only")) {
-      throw new Error("cage: required restore failed; host journal retained for recovery");
-    }
-    journal.dispose();
-  } finally {
-    if (scopeIndex) disposeCageScopeIndex(scopeIndex);
-  }
-  const { proc, trappedSignal, live, log, guarded, contestLimit } = session;
+function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | FsError, ProcService | FsService | GitService | Scope.Scope> {
+  return Effect.gen(function* () {
+    const s = resolveSettings(opts, yield* resolveCageRoot(path.resolve(opts.cwd ?? process.cwd())));
+    // A journal left by an interrupted session is recovered first: orphans killed, baseline restored,
+    // journal cleared. A corrupt journal or a still-running session fails closed before anything spawns.
+    const journalDir = yield* resolveCageJournalDirEffect(s.root);
+    const recovery = yield* recoverCageJournalEffect(s.root, journalDir, s.snap);
+    if (recovery) (opts.onRecovery ?? defaultRecoveryNotice)(recovery);
+    // Plan and baseline before spawning: an invalid manifest, .cage.yaml or override, a protected set over
+    // the scan caps, or a revert-rule file over the per-file cap or the total budget, fails closed (exit 2)
+    // and the command never runs; nothing is ever left detect-only.
+    const plan = yield* buildCagePlanEffect(s.root, { overrides: opts.allowOverride, lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+    const limits = { maxTargets: opts.maxTargets ?? CAGE_MAX_TARGETS, maxScanBytes: opts.maxScanBytes ?? CAGE_MAX_SCAN_BYTES };
+    // A scope keeps one temporary index for the session, so each check only hashes what changed.
+    if (plan.scope) yield* assertCageScopeGitRoot(s.root);
+    const scopeIndex = plan.scope ? yield* cageScopeIndex(s.root) : undefined;
+    const snap = { ...s.snap, scopeIndex };
+    const before = yield* takeCageSnapshotEffect(plan, { ...snap, limits });
+    const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan.overrides, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+    // Everything the session had to restore is restored: the journal has served its purpose. A trusted host keeps it
+    // when a required restore failed, for recovery.
+    const settle = (live: CageWatchSummary | null) =>
+      Effect.gen(function* () {
+        const changes = mergeChanges(live, yield* finalChanges(plan, before, snap, s.reportOnly));
+        if (trustedCageGit(s.root) && changes.some((c) => c.outcome === "revert_failed" || c.outcome === "detect_only")) {
+          return yield* Effect.die(new Error("cage: required restore failed; host journal retained for recovery"));
+        }
+        yield* journal.dispose;
+        return changes;
+      });
+    const session = yield* Effect.scoped(runSession(opts, { ...s, snap }, plan, before, journal)).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an interrupted session restores as a trapped signal does; a failed restore keeps the journal for recovery
+      Effect.onInterrupt(() => Effect.ignore(settle(null))),
+    );
+    const changes = yield* settle(session.live);
+    const { proc, trappedSignal, live, log, guarded, contestLimit } = session;
 
-  return buildCageReport({
-    command: opts.command[0] ?? "",
-    commandExitCode: proc.code,
-    commandSignal: proc.signal,
-    trappedSignal,
-    runtimeError: proc.spawnError,
-    recovery,
-    root: s.root,
-    reportOnly: s.reportOnly,
-    maxFileBytes: s.snap.maxFileBytes,
-    protectedFiles: before.entries.size,
-    manifestZones: plan.manifestZoneCount,
-    cageConfig: plan.config,
-    dependencies: plan.dependencies,
-    scope: plan.scope,
-    overrides: plan.overrides,
-    changes,
-    watch: {
-      enabled: s.watch,
-      interval_ms: s.watch ? s.intervalMs : null,
-      live_restores: live?.liveRestores ?? 0,
-      contested: live?.contested ?? [],
-      contest_limit: contestLimit,
-      halt: live?.halt ? { path: live.halt.path, rule: live.halt.rule, live_restores: live.halt.liveRestores } : null,
-      session_log: log?.path ?? null,
-    },
-    pushGuard: { enabled: guarded, refused_pushes: countRefusedPushes(log) },
-    signalExitCode,
+    return buildCageReport({
+      command: opts.command[0] ?? "",
+      commandExitCode: proc.code,
+      commandSignal: proc.signal,
+      trappedSignal,
+      runtimeError: proc.spawnError,
+      recovery,
+      root: s.root,
+      reportOnly: s.reportOnly,
+      maxFileBytes: s.snap.maxFileBytes,
+      protectedFiles: before.entries.size,
+      manifestZones: plan.manifestZoneCount,
+      cageConfig: plan.config,
+      dependencies: plan.dependencies,
+      scope: plan.scope,
+      overrides: plan.overrides,
+      changes,
+      watch: {
+        enabled: s.watch,
+        interval_ms: s.watch ? s.intervalMs : null,
+        live_restores: live?.liveRestores ?? 0,
+        contested: live?.contested ?? [],
+        contest_limit: contestLimit,
+        halt: live?.halt ? { path: live.halt.path, rule: live.halt.rule, live_restores: live.halt.liveRestores } : null,
+        session_log: log?.path ?? null,
+      },
+      pushGuard: { enabled: guarded, refused_pushes: countRefusedPushes(log) },
+      signalExitCode,
+    });
   });
 }

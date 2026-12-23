@@ -1,8 +1,11 @@
 import { normalizeRepoRelativePath } from "#core/posix-path.js";
-import { layerForFile, loadTargetArchitecture, resolveArchScanRoots, fileMatchesScanRoots } from "../arch/target-architecture.js";
+import { Effect } from "effect";
+import type { FsService } from "#git/services.js";
+import { layerForFile, loadTargetArchitecture, resolveArchScanRoots, fileMatchesScanRoots, type TargetArchitectureSpec } from "../arch/target-architecture.js";
 import { findForbiddenZoneHits } from "../legislate/legislate-forbidden-zone.js";
 import { triageIntent, isTriageEscalated } from "../triage-logic.js";
 import type { Manifest } from "#core/manifest.js";
+import type { TriageResult } from "#core/mission-types.js";
 import { pathRiskTier } from "../tmvc-path.js";
 import {
   compareFindingSeverity,
@@ -43,7 +46,7 @@ function makeFinding(
   };
 }
 
-function collectRiskEscalationFinding(triage: ReturnType<typeof triageIntent>): InterrogationFinding | null {
+function collectRiskEscalationFinding(triage: TriageResult): InterrogationFinding | null {
   if (!isTriageEscalated(triage)) return null;
   const subject = `triage:${triage.reason}`;
   return makeFinding(
@@ -77,7 +80,7 @@ function collectForbiddenZoneFindings(
 function bucketPathByTier(
   tierBuckets: Map<string, string[]>,
   manifest: Manifest,
-  archSpec: ReturnType<typeof loadTargetArchitecture> | null,
+  archSpec: TargetArchitectureSpec | null,
   scanRoots: string[],
   raw: string,
 ): void {
@@ -104,6 +107,7 @@ function collectUndefinedBoundaryFindings(
   skillKey: string,
   paths: string[],
   tmvcRoots: string[],
+  archSpec: TargetArchitectureSpec | null,
 ): InterrogationFinding[] {
   const findings: InterrogationFinding[] = [];
   const skill = manifest.skills[skillKey];
@@ -118,13 +122,6 @@ function collectUndefinedBoundaryFindings(
         String(skill.trust_threshold),
       ),
     );
-  }
-
-  let archSpec: ReturnType<typeof loadTargetArchitecture> | null;
-  try {
-    archSpec = loadTargetArchitecture(root);
-  } catch {
-    archSpec = null;
   }
 
   const tierBuckets = new Map<string, string[]>();
@@ -180,7 +177,7 @@ function collectMissingTestCriteriaFinding(
   );
 }
 
-function collectAdrConflictFindings(triage: ReturnType<typeof triageIntent>): InterrogationFinding[] {
+function collectAdrConflictFindings(triage: TriageResult): InterrogationFinding[] {
   const hints = triage.adr_hints ?? [];
   return hints.map((h) =>
     makeFinding(
@@ -194,9 +191,28 @@ function collectAdrConflictFindings(triage: ReturnType<typeof triageIntent>): In
   );
 }
 
-export function computeGaps(input: ComputeGapsInput): InterrogationFinding[] {
+/** The repository's architecture spec, or null on any failure to load it (as the catch-all was). */
+function archSpecOrNull(root: string): Effect.Effect<TargetArchitectureSpec | null, never, FsService> {
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: no or an unreadable TARGET_ARCHITECTURE.yaml maps no layer, as before
+  return Effect.catchCause(loadTargetArchitecture(root), () => Effect.succeed(null));
+}
+
+/** The interrogation findings for an intent (MSN-0460: an Effect; the architecture spec is read through FsService). */
+export function computeGaps(input: ComputeGapsInput): Effect.Effect<InterrogationFinding[], never, FsService> {
+  return Effect.gen(function* () {
+    const archSpec = yield* archSpecOrNull(input.root);
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable out-of-scope directory stays a defect, as under the bridge
+    const triage = yield* Effect.orDie(triageIntent(input.root, input.intent, input.manifest));
+    return gapsWith(input, archSpec, triage);
+  });
+}
+
+function gapsWith(
+  input: ComputeGapsInput,
+  archSpec: TargetArchitectureSpec | null,
+  triage: TriageResult,
+): InterrogationFinding[] {
   const findings: InterrogationFinding[] = [];
-  const triage = triageIntent(input.root, input.intent, input.manifest);
   const risk = collectRiskEscalationFinding(triage);
   if (risk) findings.push(risk);
   findings.push(...collectForbiddenZoneFindings(input.manifest, input.skillKey, input.intent));
@@ -207,6 +223,7 @@ export function computeGaps(input: ComputeGapsInput): InterrogationFinding[] {
       input.skillKey,
       input.paths,
       input.tmvcRoots ?? input.manifest.skills[input.skillKey]?.tmvc_roots ?? [],
+      archSpec,
     ),
   );
   const gateFinding = collectMissingTestCriteriaFinding(

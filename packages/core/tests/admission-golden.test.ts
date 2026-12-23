@@ -19,6 +19,7 @@ import {
   type AdmissionJournalRecord,
   type AdmissionPermit,
 } from "../src/schemas/admission-schema.js";
+import { schemaProblems } from "../src/schemas/issues.js";
 import { CTX, policy, receipts, request } from "./admission-fixtures.js";
 
 const DIR = path.join(fileURLToPath(new URL("../../../../", import.meta.url)), "test", "conformance", "admission");
@@ -26,7 +27,7 @@ const RECORD = process.env.CONFORMANCE_RECORD === "1";
 
 /**
  * Negative examples: each is valid JSON Schema structure (every field present and of the right type) but breaks a
- * cross-field rule that JSON Schema cannot express, so only the zod schema (or the reference validator) rejects it.
+ * cross-field rule that JSON Schema cannot express, so only the decoder (or the reference validator) rejects it.
  */
 function invalidExamples(permit: AdmissionPermit): Record<string, { schema: "permit" | "capability-row"; rule: RegExp; value: unknown }> {
   const row = admissionCapabilityReport().rows.find((r) => r.capabilityId === "ubuntu-26.04-x64/claude-code/workspace.write");
@@ -98,7 +99,7 @@ test("admission goldens: every committed request parses and hashes to its record
   assert.equal(journal.headDigest, digests["journal.jsonl"]);
 });
 
-test("admission goldens: every invalid.* example is rejected by zod for its cross-field rule, which the JSON Schema names but cannot express", () => {
+test("admission goldens: every invalid.* example is rejected by the decoder for its cross-field rule, which the JSON Schema names but cannot express", () => {
   const permit = JSON.parse(fs.readFileSync(path.join(DIR, "permit.workspace.write.json"), "utf8")) as AdmissionPermit;
   const examples = invalidExamples(permit);
   const committed = fs.readdirSync(DIR).filter((f) => f.startsWith("invalid."));
@@ -106,14 +107,14 @@ test("admission goldens: every invalid.* example is rejected by zod for its cros
   const schemas = admissionJsonSchemas() as Record<string, { $comment: string }>;
   for (const [file, ex] of Object.entries(examples)) {
     const value: unknown = JSON.parse(fs.readFileSync(path.join(DIR, file), "utf8"));
-    const result = (ex.schema === "permit" ? admissionPermitSchema : admissionCapabilityRowSchema).safeParse(value);
-    assert.equal(result.success, false, `${file} was accepted`);
-    if (!result.success) assert.match(result.error.issues.map((i) => i.message).join("; "), ex.rule, file);
+    const messages = schemaProblems(ex.schema === "permit" ? admissionPermitSchema : admissionCapabilityRowSchema, value)?.map((p) => p.message);
+    assert.notEqual(messages, undefined, `${file} was accepted`);
+    if (messages !== undefined) assert.match(messages.join("; "), ex.rule, file);
   }
   assert.match(schemas["admission-permit.v1.schema.json"].$comment, /lifetime/);
   assert.match(schemas["admission-capabilities.v1.schema.json"].$comment, /platform\/harness\/family/);
   assert.match(schemas["admission-capabilities.v1.schema.json"].$comment, /canary/);
   assert.match(schemas["admission-decision.v1.schema.json"].$comment, /decisionDigest/);
   assert.match(schemas["admission-journal-record.v1.schema.json"].$comment, /prevDigest/);
-  for (const [file, schema] of Object.entries(schemas)) assert.match(schema.$comment, /zod schema or the reference validator/, file);
+  for (const [file, schema] of Object.entries(schemas)) assert.match(schema.$comment, /Effect Schema decoder or the reference validator/, file);
 });

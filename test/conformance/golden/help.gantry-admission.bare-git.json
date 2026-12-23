@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-admission.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "admission",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Operation admission (ADR-0063): the capability matrix, the sandbox probe and the local broker\n\nUSAGE\n  gantry admission <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  capabilities    Print the capability matrix: every platform x harness x family cell and its level\n  probe           Run the sandbox canaries on this host with the generated Claude Code policy and print the cells they prove\n  serve           Run the admission broker on a Unix domain socket (Linux; no confinement, no prevention claim)\n  launch          Run a harness with a broker for its session: GANTRY_BROKER_SOCKET for its MCP server; the broker stops when it exits\n  stop            Send SIGTERM to the admission broker recorded for this repository\n  reconcile       Operator only, with no broker running: assert that an unknown host attempt failed (journaled as an assertion, not evidence)\n",
+  "stderr_codes": []
+}

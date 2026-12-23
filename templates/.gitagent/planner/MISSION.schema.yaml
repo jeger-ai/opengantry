@@ -1,5 +1,5 @@
 # MISSION.schema — JSON Schema for structured missions
-# Generated from packages/core/src/schemas by scripts/gen-schemas.mjs (ADR-0052 A6). Do not edit; the CLI validates with zod.
+# Generated from packages/core/src/schemas by scripts/gen-schemas.mjs (ADR-0052 A6). Do not edit; the CLI validates with Effect Schema.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://opengantry.local/schemas/mission.v1_1.json
 type: object
@@ -28,19 +28,19 @@ properties:
           type: string
           minLength: 1
       allow_dynamic_specifiers:
-        default: false
+        type: boolean
         description: When false, import(expr) / require(expr) with a non-literal argument under effective TMVC roots fails GXT_CONTRACT_IMPORT_DYNAMIC.
-        type: boolean
-      strict_relative_imports:
         default: false
-        description: When true, relative or alias imports resolving outside effective TMVC roots fail GXT_CONTRACT_SCOPE_ESCAPE (forbidden zones always fail).
+      strict_relative_imports:
         type: boolean
+        description: When true, relative or alias imports resolving outside effective TMVC roots fail GXT_CONTRACT_SCOPE_ESCAPE (forbidden zones always fail).
+        default: false
     additionalProperties: false
     description: "Planner-sealed mission cage (ADR-0045). Tighten-only: tmvc_roots must be a subset of the skill's manifest roots; forbidden_zones and banned_imports are unioned with skill and org-policy sets. gantry verify re-reads this block from the Planner stamp commit and fails GXT_CONTRACT_TAMPERED on drift."
   contract_sha256:
-    description: SHA-256 of the canonical (normalized, sorted) contract block.
     type: string
     pattern: ^[0-9a-f]{64}$
+    description: SHA-256 of the canonical (normalized, sorted) contract block.
   msn_id:
     type: string
     pattern: ^MSN-[0-9]{4}$
@@ -54,21 +54,21 @@ properties:
     type: string
     minLength: 1
   gate_success_substring:
-    type:
-      - string
-      - "null"
+    anyOf:
+      - type: string
+      - type: "null"
   gate_adapter:
-    default: generic
-    description: "Explicit gate output parser (ADR-0041). generic: exit code + optional success substring only. eslint: gate_command must emit `eslint --format json`; tsc: gate_command must emit plain tsc diagnostics. Routing is never inferred from gate_command text."
     type: string
     enum:
       - generic
       - eslint
       - tsc
+    description: "Explicit gate output parser (ADR-0041). generic: exit code + optional success substring only. eslint: gate_command must emit `eslint --format json`; tsc: gate_command must emit plain tsc diagnostics. Routing is never inferred from gate_command text."
+    default: generic
   virtual_capture:
-    default: false
-    description: Ignored since 4.0 (ADR-0052 A10 parked the virtual scratch store; see examples/virtual-scratch/). Still accepted, so v3 missions keep validating.
     type: boolean
+    description: Ignored since 4.0 (ADR-0052 A10 parked the virtual scratch store; see examples/virtual-scratch/ at the tag v4.1.1). Still accepted, so v3 missions keep validating.
+    default: false
   upgrade_payload:
     type: object
     properties:
@@ -78,7 +78,8 @@ properties:
         type: string
       staged_root:
         type: string
-        const: .gitagent/.upgrade-tmp
+        enum:
+          - .gitagent/.upgrade-tmp
       planned_writes:
         type: array
         items:
@@ -89,8 +90,6 @@ properties:
           type: string
       staged_hashes:
         type: object
-        propertyNames:
-          type: string
         additionalProperties:
           type: string
       created_at:
@@ -102,7 +101,6 @@ properties:
       - staged_hashes
     additionalProperties: false
   trace_rows:
-    default: []
     type: array
     items:
       type: object
@@ -122,8 +120,8 @@ properties:
         - anchor
         - status
       additionalProperties: false
-  interrogation:
     default: []
+  interrogation:
     type: array
     items:
       type: object
@@ -160,6 +158,7 @@ properties:
         - hypothesis
         - operator_answer
       additionalProperties: false
+    default: []
   interrogation_sha256:
     type: string
     pattern: ^[0-9a-f]{64}$
@@ -169,8 +168,6 @@ properties:
       type: string
       minLength: 1
   depends_on:
-    default: []
-    description: Cross-repo mission dependencies (ADR-0044). Resolved offline from fetched refs/gxt/deps/<slug> ledger chains. gantry deps fetch is the only network path; verify/doctor/check read local refs only.
     type: array
     items:
       type: object
@@ -180,8 +177,8 @@ properties:
           minLength: 1
           description: Canonical host/owner/repo or git URL.
         ref:
-          default: refs/gxt/ledger
           type: string
+          default: refs/gxt/ledger
         msn_id:
           type: string
           pattern: ^MSN-[0-9]{4}$
@@ -189,23 +186,30 @@ properties:
           type: object
           properties:
             verify_status:
+              anyOf:
+                - type: string
+                  enum:
+                    - passed
               default: passed
-              type: string
-              enum:
-                - passed
             signed:
-              default: false
               type: boolean
+              default: false
             max_age_days:
-              type: number
-              exclusiveMinimum: 0
+              anyOf:
+                - type: number
+                - type: string
+                  enum:
+                    - Infinity
+                    - -Infinity
+                    - NaN
           additionalProperties: false
       required:
         - repo
         - msn_id
       additionalProperties: false
+    description: Cross-repo mission dependencies (ADR-0044). Resolved offline from fetched refs/gxt/deps/<slug> ledger chains. gantry deps fetch is the only network path; verify/doctor/check read local refs only.
+    default: []
 required:
   - skill_key
   - gate_command
 additionalProperties: false
-description: OpenGantryMission

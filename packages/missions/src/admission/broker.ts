@@ -20,12 +20,14 @@
  * Nothing here confines the candidate: every cell keeps the level the capability report gives it (no `prevention`).
  */
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
+import { Deferred, Effect, Schema, Semaphore } from "effect";
+import type { FsService, ProcService } from "#git/services.js";
 import {
   admissionDigest,
   consumePermit,
   decide,
+  builtDecision,
   decisionDigest,
   emptyPermitLedger,
   issuePermit,
@@ -40,7 +42,6 @@ import {
   ADMISSION_FAMILIES,
   ADMISSION_PERMIT_MAX_LIFETIME_MS,
   ADMISSION_SCHEMA_IDS,
-  admissionDecisionSchema,
   admissionPolicySchema,
   type AdmissionCapabilityReport,
   type AdmissionCapabilityRow,
@@ -56,11 +57,13 @@ import {
   type AdmissionRequest,
   type AdmissionState,
 } from "#core/schemas/admission-schema.js";
-import { AdmissionJournalFile, AdmissionJournalFileError } from "./journal-file.js";
+import { decodeStrict } from "#core/schemas/issues.js";
+import { type BrokerResponse, denialBudgetResponse, journalErrorCode, journalRefusal, malformed, readPolicyFile, reply, type RequestTemplate, stateOfDecision } from "./broker-state.js";
+export { type BrokerResponse, denialBudgetResponse, malformed, policyFileProblem, type RequestTemplate, tooManyConnectionsResponse } from "./broker-state.js";
+import { type AdmissionJournalFile, type AdmissionJournalRefusal } from "./journal-file.js";
 import { BROKER_SPAWN_ENV_ALLOWLIST, brokerArgsSchemas, checkProcessSpawn, checkWorkspaceWrite, environmentNamesDigest, type DispatchCheck, type DispatchOutcome } from "./dispatch.js";
 import { HOST_FAMILIES, dependencyDispatch, bindHostArgs, isHostRequest, preflightHost, reconcileHost, type HostBrokerContext } from "./host-dispatch.js";
 
-const BROKER_RESPONSE_SCHEMA = "opengantry.admission-broker-response.v1";
 /** The families this broker dispatches without a host configuration; every other family is `unsupported`. */
 const BROKER_DISPATCHED_FAMILIES: readonly AdmissionFamily[] = ["workspace.write", "process.spawn"];
 const MAX_PREPARED = 256;
@@ -111,35 +114,6 @@ export interface BrokerConfig {
   dependency?: { base: string; bundle: string };
 }
 
-/** What `prepare` hands a client: the broker-assigned fields of one request. */
-export interface RequestTemplate {
-  schema: typeof ADMISSION_SCHEMA_IDS.request;
-  kind: AdmissionFamily;
-  operationId: string;
-  attemptId: string;
-  nonce: string;
-  acceptedContractDigest: string;
-  resolvedPolicyDigest: string;
-  actorIdentity: AdmissionRequest["actorIdentity"];
-  capabilityEvidence: AdmissionRequest["capabilityEvidence"];
-}
-
-export interface BrokerResponse {
-  schema: typeof BROKER_RESPONSE_SCHEMA;
-  type: "prepare" | "dispatch" | "reconcile" | "capabilities" | "error";
-  ok: boolean;
-  template?: RequestTemplate;
-  decision?: AdmissionDecision | null;
-  state?: AdmissionState | "not-dispatched";
-  /** Why an attempt was refused or not dispatched: a reason code, or a journal condition. */
-  refusal?: string | null;
-  /** Record digests of the receipts journaled for this message, in order. */
-  receipts?: string[];
-  result?: Record<string, string | number | null> | null;
-  detail?: string;
-  capabilities?: { host: BrokerConfig["host"]; dispatched: readonly AdmissionFamily[]; rows: AdmissionCapabilityRow[] };
-}
-
 interface Prepared {
   operationId: string;
   attemptId: string;
@@ -166,10 +140,6 @@ const randomHex = (bytes: number): string => crypto.randomBytes(bytes).toString(
 const attemptKey = (operationId: string, attemptId: string): string => `${operationId}/${attemptId}`;
 const isUnder = (child: string, parent: string): boolean => child === parent || child.startsWith(parent.endsWith("/") ? parent : `${parent}/`);
 
-function reply(type: BrokerResponse["type"], fields: Omit<BrokerResponse, "schema" | "type">): BrokerResponse {
-  return { schema: BROKER_RESPONSE_SCHEMA, type, ...fields };
-}
-
 export class AdmissionBroker {
   readonly brokerId = `broker-${randomHex(8)}`;
   private epochValue = 0;
@@ -190,17 +160,30 @@ export class AdmissionBroker {
   private readonly intentEvidence = new Map<string, string | null>();
   private readonly reconciling = new Set<string>();
   /** Messages being handled, a dispatch's effect included: `drain` waits for them before the instance lock is released. */
-  private readonly inflight = new Set<Promise<BrokerResponse>>();
+  /** One handling message per entry, completed when its message is handled (`drain` waits for them). */
+  private readonly inflight = new Set<Deferred.Deferred<void>>();
+  /**
+   * The broker's critical sections (MSN-0455): deciding and journaling, consuming a permit and journaling its intent,
+   * journaling an outcome. They were synchronous, so no two messages interleaved inside them; on Effect a journal write
+   * may yield, so this one permit keeps them exclusive.
+   */
+  private readonly lock = Semaphore.makeUnsafe(1);
   private readonly capabilities: AdmissionCapabilityReport;
   private readonly clock: () => BrokerClock;
   private readonly journal: AdmissionJournalFile;
 
-  constructor(private readonly cfg: BrokerConfig) {
+  private constructor(private readonly cfg: BrokerConfig) {
     this.capabilities = cfg.capabilities ?? admissionCapabilityReport();
     this.clock = cfg.clock ?? systemClock;
     this.journal = cfg.journal;
-    this.recover(cfg.journalRecords);
-    this.reloadPolicy();
+  }
+
+  /** The broker over its journal: crash recovery (which journals what it closes), then the policy. */
+  static make(cfg: BrokerConfig): Effect.Effect<AdmissionBroker, AdmissionJournalRefusal, FsService> {
+    return Effect.suspend(() => {
+      const broker = new AdmissionBroker(cfg);
+      return Effect.as(Effect.tap(broker.recover(cfg.journalRecords), () => Effect.sync(() => broker.reloadPolicy())), broker);
+    });
   }
 
   get epoch(): number {
@@ -244,7 +227,8 @@ export class AdmissionBroker {
    * broker left open. An open intent becomes `unknown` (ambiguity `crash`); an authorization never dispatched lapses
    * to `expired`. Nothing is re-dispatched.
    */
-  private recover(records: readonly AdmissionJournalRecord[]): void {
+  private recover(records: readonly AdmissionJournalRecord[]): Effect.Effect<void, AdmissionJournalRefusal, FsService> {
+    return Effect.gen({ self: this }, function* () {
     const last = new Map<string, AdmissionReceipt>();
     const intents = new Map<string, string | null>();
     for (const rec of records) {
@@ -263,7 +247,7 @@ export class AdmissionBroker {
       const recovered = recoverAdmissionState(state);
       if (recovered === state || (recovered !== "unknown" && recovered !== "expired")) continue;
       const ambiguity = recovered === "unknown" ? "crash" : null;
-      this.journal.append(this.effectReceipt(receipt, recovered, ambiguity, null), { reserve: true });
+      yield* this.journal.append(this.effectReceipt(receipt, recovered, ambiguity, null), { reserve: true });
       this.attempts.set(key, recovered);
     }
     for (const [key, receipt] of last) {
@@ -271,6 +255,7 @@ export class AdmissionBroker {
       this.unknowns.set(key, receipt);
       this.intentEvidence.set(key, intents.get(key) ?? null);
     }
+    });
   }
 
   private noteAttempt(operationId: string, attemptId: string, state: AdmissionState): void {
@@ -330,8 +315,8 @@ export class AdmissionBroker {
       this.setPolicy(null, null, read.key);
       return;
     }
-    const parsed = admissionPolicySchema.safeParse(value);
-    this.setPolicy(parsed.success ? parsed.data : null, parsed.success ? admissionDigest(parsed.data) : null, read.key);
+    const parsed = decodeStrict(admissionPolicySchema, value);
+    this.setPolicy(parsed, parsed === null ? null : admissionDigest(parsed), read.key);
   }
 
   private setPolicy(policy: AdmissionPolicy | null, digest: string | null, key: string | null): void {
@@ -415,7 +400,7 @@ export class AdmissionBroker {
       advisoryDigest: null,
       decidedAt: this.clock().wall,
     };
-    return admissionDecisionSchema.parse({ ...body, decisionDigest: decisionDigest(body) });
+    return builtDecision({ ...body, decisionDigest: decisionDigest(body) });
   }
 
   /**
@@ -445,9 +430,9 @@ export class AdmissionBroker {
     }
     if (isHostRequest(r)) return this.cfg.hostBrokers === undefined ? null : bindHostArgs(r, args, this.cfg.hostBrokers);
     if (r.kind !== "workspace.write" && r.kind !== "process.spawn") return null;
-    const parsed = brokerArgsSchemas[r.kind].safeParse(args);
-    if (!parsed.success) return { reason: "request_malformed", rule: "broker-args-schema" };
-    if (admissionDigest(parsed.data) !== r.argsDigest) return { reason: "request_changed", rule: "broker-args-digest" };
+    const parsed = decodeStrict(brokerArgsSchemas[r.kind], args);
+    if (parsed === null) return { reason: "request_malformed", rule: "broker-args-schema" };
+    if (admissionDigest(parsed) !== r.argsDigest) return { reason: "request_changed", rule: "broker-args-digest" };
     if (r.kind === "workspace.write") {
       const res = r.resourceIdentity;
       if (!isUnder(res.path, this.cfg.root) || res.path === this.cfg.root) return { reason: "policy_denied", rule: "broker-workspace-scope" };
@@ -456,7 +441,7 @@ export class AdmissionBroker {
       return null;
     }
     const res = r.resourceIdentity;
-    const env = (parsed.data as { env: Record<string, string> }).env;
+    const env = (parsed as { env: Record<string, string> }).env;
     if (Object.keys(env).some((n) => !BROKER_SPAWN_ENV_ALLOWLIST.includes(n))) return { reason: "policy_denied", rule: "broker-env-allowlist" };
     if (environmentNamesDigest(env) !== res.environmentAllowlistDigest) return { reason: "request_changed", rule: "broker-env-digest" };
     if (!isUnder(res.cwd.path, this.cfg.root)) return { reason: "policy_denied", rule: "broker-workspace-scope" };
@@ -509,7 +494,12 @@ export class AdmissionBroker {
    * identified by an id that never leaves this process. A request that fails the broker's own bindings is decided by
    * the broker (`permit_unknown`, `permit_reused`, `permit_expired`, `request_changed`, `policy_denied`), never by `decide`.
    */
-  authorize(request: unknown, args: unknown): Authorization {
+  authorize(request: unknown, args: unknown): Effect.Effect<Authorization, never, FsService> {
+    return this.lock.withPermits(1)(this.authorizeLocked(request, args));
+  }
+
+  private authorizeLocked(request: unknown, args: unknown): Effect.Effect<Authorization, never, FsService> {
+    return Effect.gen({ self: this }, function* () {
     const parsed = parseAdmissionRequest(request);
     if (!parsed.ok) {
       // No ids to journal under: the reply carries the deny, the journal nothing.
@@ -526,16 +516,17 @@ export class AdmissionBroker {
     else decision = decide(r, this.policy, this.capabilities, undefined, { decidedAt: this.clock().wall, host: this.cfg.host });
     // A refusal is journaled under the denial budget; only an allow needs room in the dispatch budget.
     if (decision.decision === "allow" && !this.journal.hasRoomForNewDispatch()) {
-      return { kind: "final", response: reply("dispatch", { ok: false, decision, state: "not-dispatched", refusal: "journal_full", receipts: [], result: null, detail: "the admission journal is full or broken; no new dispatch" }) };
+      return { kind: "final", response: reply("dispatch", { ok: false, decision, state: "not-dispatched", refusal: "journal_full", receipts: [], result: null, detail: "the admission journal is full or broken; no new dispatch" }) } as const;
     }
     const state = stateOfDecision(decision.decision);
-    let record: AdmissionJournalRecord;
-    try {
-      record = this.journal.append(this.decisionReceipt(r, decision));
-    } catch (err) {
-      if (err instanceof AdmissionJournalFileError && err.code === "denial_full") return { kind: "final", response: denialBudgetResponse() };
-      return { kind: "final", response: journalRefusal(decision, err) };
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a journal refusal is the broker's answer (denial budget, journal_full, journal_unavailable), as the catch was
+    const appended = yield* Effect.result(this.journal.append(this.decisionReceipt(r, decision)));
+    if (appended._tag === "Failure") {
+      const err = appended.failure;
+      if (err.gxtCode === "GXT_ADMISSION_JOURNAL_DENIAL_FULL") return { kind: "final", response: denialBudgetResponse() } as const;
+      return { kind: "final", response: journalRefusal(decision, err) } as const;
     }
+    const record = appended.success;
     // Only ids the broker issued for this nonce are registered: a forged or replayed request names nothing it tracks,
     // and never changes the state of the attempt it names (an unknown stays unknown).
     const owned = broken === null || !UNOWNED_REFUSAL_RULES.includes(broken.rule);
@@ -545,32 +536,34 @@ export class AdmissionBroker {
     }
     const now = this.clock().monoMs;
     const issued = issuePermit({ request: r, decision, authority: this.authority, clockId: this.brokerId, nowMs: now, ledger: this.ledger });
-    if (!issued.ok) return this.lapse(r, decision, [record.recordDigest], issued.reason);
+    if (!issued.ok) return yield* this.lapse(r, decision, [record.recordDigest], issued.reason);
     this.ledger = issued.ledger;
     const pendingId = randomHex(16);
     this.pending.set(pendingId, { permit: issued.permit, request: r, args, decision, receipts: [record.recordDigest] });
-    return { kind: "pending", pendingId, decision, receipts: [record.recordDigest] };
+    return { kind: "pending", pendingId, decision, receipts: [record.recordDigest] } as const;
+    });
   }
 
   /** An authorized attempt that will not dispatch: journal `expired` (proves nothing about effects; none were started). */
-  private lapse(r: AdmissionRequest, decision: AdmissionDecision, receipts: string[], refusal: string, detail?: string): Authorization & { kind: "final" } {
+  /** Called inside the lock. */
+  private lapse(r: AdmissionRequest, decision: AdmissionDecision, receipts: string[], refusal: string, detail?: string): Effect.Effect<Authorization & { kind: "final" }, never, FsService> {
     const base = this.decisionReceipt(r, decision);
-    try {
-      const rec = this.journal.append(this.effectReceipt(base, "expired", null, null), { reserve: true });
-      receipts.push(rec.recordDigest);
-      this.attempts.set(attemptKey(r.operationId, r.attemptId), "expired");
-    } catch {
-      /* the attempt stays authorized in the journal; recovery lapses it to expired */
-    }
-    return { kind: "final", response: reply("dispatch", { ok: false, decision, state: "expired", refusal, receipts, result: null, ...(detail ? { detail } : {}) }) };
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the attempt stays authorized in the journal; recovery lapses it to expired, as the catch did
+    return Effect.map(Effect.result(this.journal.append(this.effectReceipt(base, "expired", null, null), { reserve: true })), (rec) => {
+      if (rec._tag === "Success") {
+        receipts.push(rec.success.recordDigest);
+        this.attempts.set(attemptKey(r.operationId, r.attemptId), "expired");
+      }
+      return { kind: "final", response: reply("dispatch", { ok: false, decision, state: "expired", refusal, receipts, result: null, ...(detail ? { detail } : {}) }) } as const;
+    });
   }
 
   // --- dispatch --------------------------------------------------------------------------------------------------
 
   private check(r: AdmissionRequest, args: unknown): DispatchCheck {
     if (r.kind === "dependency.materialize" && this.cfg.dependency) return dependencyDispatch(r, this.cfg.root, this.cfg.privateDir, this.cfg.dependency);
-    if (r.kind === "workspace.write") return checkWorkspaceWrite(r, brokerArgsSchemas["workspace.write"].parse(args));
-    if (r.kind === "process.spawn") return checkProcessSpawn(r, brokerArgsSchemas["process.spawn"].parse(args), this.cfg.spawnTimeoutMs ?? DEFAULT_SPAWN_TIMEOUT_MS, this.cfg.privateDir, this.cancellation.signal);
+    if (r.kind === "workspace.write") return checkWorkspaceWrite(r, Schema.decodeUnknownSync(brokerArgsSchemas["workspace.write"])(args, { onExcessProperty: "error" }));
+    if (r.kind === "process.spawn") return checkProcessSpawn(r, Schema.decodeUnknownSync(brokerArgsSchemas["process.spawn"])(args, { onExcessProperty: "error" }), this.cfg.spawnTimeoutMs ?? DEFAULT_SPAWN_TIMEOUT_MS, this.cfg.privateDir, this.cancellation.signal);
     return { ok: false, detail: `${r.kind} has no dispatcher` };
   }
 
@@ -578,70 +571,102 @@ export class AdmissionBroker {
    * Authorized → dispatch-intent → outcome. In one synchronous step: revalidate policy, authority, clock and
    * capability and consume the permit; check and hold the handles; journal the intent with fsync. Only then the effect.
    */
-  async dispatch(pendingId: string): Promise<BrokerResponse> {
-    const p = this.pending.get(pendingId);
-    if (p === undefined) return reply("dispatch", { ok: false, state: "not-dispatched", refusal: "permit_unknown", receipts: [], result: null });
-    this.pending.delete(pendingId);
-    const { request: r, decision, receipts } = p;
-    // A host dispatch reads the token and the remote first, before the permit is consumed: a revocation, a policy change
-    // or an expiry during those reads refuses below, and the reads change nothing.
-    const host = isHostRequest(r) && this.cfg.hostBrokers !== undefined ? await preflightHost(r, p.args, this.cfg.privateDir, this.cfg.hostBrokers) : null;
-    const releaseHost = (): void => {
-      if (host?.ok) host.release();
-    };
-    this.reloadPolicy();
-    const row = this.hostRow(r.kind);
-    const consumed = consumePermit(p.permit, {
-      request: r,
-      authority: this.authority,
-      clockId: this.brokerId,
-      nowMs: this.clock().monoMs,
-      resolvedPolicyDigest: this.policyDigest ?? "",
-      capability: { capabilityId: row?.capabilityId ?? "", level: row?.level ?? "unsupported" },
-      ledger: this.ledger,
+  dispatch(pendingId: string): Effect.Effect<BrokerResponse, never, ProcService | FsService> {
+    return Effect.gen({ self: this }, function* () {
+      const p = this.pending.get(pendingId);
+      if (p === undefined) return reply("dispatch", { ok: false, state: "not-dispatched", refusal: "permit_unknown", receipts: [], result: null });
+      this.pending.delete(pendingId);
+      const { request: r, decision, receipts } = p;
+      // A host dispatch reads the token and the remote first, before the permit is consumed: a revocation, a policy change
+      // or an expiry during those reads refuses below, and the reads change nothing.
+      const host = isHostRequest(r) && this.cfg.hostBrokers !== undefined ? yield* preflightHost(r, p.args, this.cfg.privateDir, this.cfg.hostBrokers) : null;
+      const begun = yield* this.lock.withPermits(1)(this.beginDispatch(r, decision, receipts, host, p));
+      if (begun.kind === "final") return begun.response;
+      const check = begun.check;
+      const base = this.decisionReceipt(r, decision);
+      const outcome = yield* Effect.ensuring(check.run, check.release);
+      return yield* this.lock.withPermits(1)(this.finishDispatch(r, decision, receipts, base, check, outcome));
     });
-    if (!consumed.ok) {
-      releaseHost();
-      return this.lapse(r, decision, receipts, consumed.reason).response;
-    }
-    this.ledger = consumed.ledger;
-    if (!this.journal.hasRoomForNewDispatch()) {
-      releaseHost();
-      return this.lapse(r, decision, receipts, "journal_full", "the admission journal is full or broken; no new dispatch").response;
-    }
-    const check = host ?? this.check(r, p.args);
-    if (!check.ok) return this.lapse(r, decision, receipts, "dispatch_check_failed", check.detail).response;
-    const base = this.decisionReceipt(r, decision);
-    try {
+  }
+
+  /**
+   * In one step under the lock: revalidate policy, authority, clock and capability and consume the permit; check and
+   * hold the handles; journal the intent with fsync. Only then the effect.
+   */
+  private beginDispatch(
+    r: AdmissionRequest,
+    decision: AdmissionDecision,
+    receipts: string[],
+    host: DispatchCheck | null,
+    p: Pending,
+  ): Effect.Effect<{ kind: "final"; response: BrokerResponse } | { kind: "run"; check: Extract<DispatchCheck, { ok: true }> }, never, FsService> {
+    return Effect.gen({ self: this }, function* () {
+      const releaseHost = host?.ok ? host.release : Effect.void;
+      this.reloadPolicy();
+      const row = this.hostRow(r.kind);
+      const consumed = consumePermit(p.permit, {
+        request: r,
+        authority: this.authority,
+        clockId: this.brokerId,
+        nowMs: this.clock().monoMs,
+        resolvedPolicyDigest: this.policyDigest ?? "",
+        capability: { capabilityId: row?.capabilityId ?? "", level: row?.level ?? "unsupported" },
+        ledger: this.ledger,
+      });
+      if (!consumed.ok) {
+        yield* releaseHost;
+        return yield* this.lapse(r, decision, receipts, consumed.reason);
+      }
+      this.ledger = consumed.ledger;
+      if (!this.journal.hasRoomForNewDispatch()) {
+        yield* releaseHost;
+        return yield* this.lapse(r, decision, receipts, "journal_full", "the admission journal is full or broken; no new dispatch");
+      }
+      const check = host ?? this.check(r, p.args);
+      if (!check.ok) return yield* this.lapse(r, decision, receipts, "dispatch_check_failed", check.detail);
+      const base = this.decisionReceipt(r, decision);
       // An authorized dispatch keeps room for its intent and its outcome: both may use the reserve above the cap.
-      receipts.push(this.journal.append(this.effectReceipt(base, "dispatch-intent", null, check.intentEvidence ?? null), { reserve: true }).recordDigest);
-    } catch (err) {
-      check.release();
-      return this.lapse(r, decision, receipts, journalErrorCode(err), "the dispatch intent could not be journaled; nothing was dispatched").response;
-    }
-    this.attempts.set(attemptKey(r.operationId, r.attemptId), "dispatch-intent");
-    let outcome: DispatchOutcome;
-    try {
-      outcome = await check.run();
-    } finally {
-      check.release();
-    }
-    try {
-      receipts.push(this.journal.append(this.effectReceipt(base, outcome.state, outcome.ambiguity, outcome.evidenceDigest), { reserve: true }).recordDigest);
-    } catch {
-      // The effect's outcome is observed but not durable: the journal shows an open intent, which recovery makes unknown.
-      // This process treats it the same way now, so a reconcile can settle it without waiting for a restart.
-      this.attempts.set(attemptKey(r.operationId, r.attemptId), "unknown");
-      this.unknowns.set(attemptKey(r.operationId, r.attemptId), base);
-      this.intentEvidence.set(attemptKey(r.operationId, r.attemptId), check.intentEvidence ?? null);
-      return reply("dispatch", { ok: false, decision, state: "unknown", refusal: "journal_unavailable", receipts, result: outcome.result, detail: `${outcome.detail}; the outcome could not be journaled` });
-    }
-    this.attempts.set(attemptKey(r.operationId, r.attemptId), outcome.state);
-    if (outcome.state === "unknown") {
-      this.unknowns.set(attemptKey(r.operationId, r.attemptId), base);
-      this.intentEvidence.set(attemptKey(r.operationId, r.attemptId), check.intentEvidence ?? null);
-    }
-    return reply("dispatch", { ok: outcome.state === "confirmed", decision, state: outcome.state, refusal: null, receipts, result: outcome.result, detail: outcome.detail });
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an intent that cannot be journaled releases the check and lapses, as the catch did
+      const intent = yield* Effect.result(this.journal.append(this.effectReceipt(base, "dispatch-intent", null, check.intentEvidence ?? null), { reserve: true }));
+      if (intent._tag === "Failure") {
+        yield* check.release;
+        return yield* this.lapse(r, decision, receipts, journalErrorCode(intent.failure), "the dispatch intent could not be journaled; nothing was dispatched");
+      }
+      receipts.push(intent.success.recordDigest);
+      this.attempts.set(attemptKey(r.operationId, r.attemptId), "dispatch-intent");
+      return { kind: "run", check } as const;
+    });
+  }
+
+  /** Journal the outcome under the lock; one that cannot be journaled leaves the attempt unknown, as recovery would. */
+  private finishDispatch(
+    r: AdmissionRequest,
+    decision: AdmissionDecision,
+    receipts: string[],
+    base: ReturnType<AdmissionBroker["decisionReceipt"]>,
+    check: Extract<DispatchCheck, { ok: true }>,
+    outcome: DispatchOutcome,
+  ): Effect.Effect<BrokerResponse, never, FsService> {
+    return Effect.gen({ self: this }, function* () {
+      const key = attemptKey(r.operationId, r.attemptId);
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an outcome that cannot be journaled is the unknown answer, as the catch was
+      const written = yield* Effect.result(this.journal.append(this.effectReceipt(base, outcome.state, outcome.ambiguity, outcome.evidenceDigest), { reserve: true }));
+      if (written._tag === "Failure") {
+        // The effect's outcome is observed but not durable: the journal shows an open intent, which recovery makes unknown.
+        // This process treats it the same way now, so a reconcile can settle it without waiting for a restart.
+        this.attempts.set(key, "unknown");
+        this.unknowns.set(key, base);
+        this.intentEvidence.set(key, check.intentEvidence ?? null);
+        return reply("dispatch", { ok: false, decision, state: "unknown", refusal: "journal_unavailable", receipts, result: outcome.result, detail: `${outcome.detail}; the outcome could not be journaled` });
+      }
+      receipts.push(written.success.recordDigest);
+      this.attempts.set(key, outcome.state);
+      if (outcome.state === "unknown") {
+        this.unknowns.set(key, base);
+        this.intentEvidence.set(key, check.intentEvidence ?? null);
+      }
+      return reply("dispatch", { ok: outcome.state === "confirmed", decision, state: outcome.state, refusal: null, receipts, result: outcome.result, detail: outcome.detail });
+    });
   }
 
   // --- reconcile -------------------------------------------------------------------------------------------------
@@ -652,7 +677,8 @@ export class AdmissionBroker {
    * `reconciled-confirmed` or `reconciled-failed`; an inconclusive read journals nothing and leaves it `unknown`. Nothing
    * is dispatched again, whatever the verdict: a new attempt is the client's to prepare.
    */
-  async reconcile(request: unknown, args: unknown): Promise<BrokerResponse> {
+  reconcile(request: unknown, args: unknown): Effect.Effect<BrokerResponse, never, ProcService | FsService> {
+    return Effect.gen({ self: this }, function* () {
     const parsed = parseAdmissionRequest(request);
     if (!parsed.ok) return reply("reconcile", { ok: false, refusal: "request_malformed", receipts: [], result: null, detail: parsed.detail });
     const r = parsed.request;
@@ -666,22 +692,20 @@ export class AdmissionBroker {
     if (broken !== null) return reply("reconcile", { ok: false, state: "unknown", refusal: broken.reason, receipts: [], result: null, detail: broken.rule });
     if (this.reconciling.has(key)) return reply("reconcile", { ok: false, state: "unknown", refusal: "reconcile_in_progress", receipts: [], result: null });
     this.reconciling.add(key);
-    try {
-      const found = await reconcileHost(r, args, this.cfg.privateDir, ctx, this.intentEvidence.get(key) ?? null);
+    const settled = Effect.gen({ self: this }, function* () {
+      const found = yield* reconcileHost(r, args, this.cfg.privateDir, ctx, this.intentEvidence.get(key) ?? null);
       if (found.state === null) return reply("reconcile", { ok: false, state: "unknown", refusal: "reconcile_inconclusive", receipts: [], result: found.result, detail: found.detail });
-      let digest: string;
-      try {
-        digest = this.journal.append(this.effectReceipt(base, found.state, null, found.evidenceDigest), { reserve: true }).recordDigest;
-      } catch (err) {
-        return reply("reconcile", { ok: false, state: "unknown", refusal: journalErrorCode(err), receipts: [], result: found.result, detail: `${found.detail}; the reconciliation could not be journaled` });
-      }
-      this.attempts.set(key, found.state);
+      const state = found.state;
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a reconciliation that cannot be journaled is the broker's answer, as the catch was
+      const written = yield* Effect.result(this.lock.withPermits(1)(this.journal.append(this.effectReceipt(base, state, null, found.evidenceDigest), { reserve: true })));
+      if (written._tag === "Failure") return reply("reconcile", { ok: false, state: "unknown", refusal: journalErrorCode(written.failure), receipts: [], result: found.result, detail: `${found.detail}; the reconciliation could not be journaled` });
+      this.attempts.set(key, state);
       this.unknowns.delete(key);
       this.intentEvidence.delete(key);
-      return reply("reconcile", { ok: true, state: found.state, refusal: null, receipts: [digest], result: found.result, detail: found.detail });
-    } finally {
-      this.reconciling.delete(key);
-    }
+      return reply("reconcile", { ok: true, state, refusal: null, receipts: [written.success.recordDigest], result: found.result, detail: found.detail });
+    });
+    return yield* Effect.ensuring(settled, Effect.sync(() => this.reconciling.delete(key)));
+    });
   }
 
   // --- messages --------------------------------------------------------------------------------------------------
@@ -693,15 +717,14 @@ export class AdmissionBroker {
   }
 
   /** One untrusted message from the socket. Anything that is not a known, well-formed message is refused. */
-  async handle(message: unknown): Promise<BrokerResponse> {
-    if (this.closing) return reply("error", { ok: false, refusal: "authority_changed", detail: "broker is stopping" });
-    const p = this.handleMessage(message);
-    this.inflight.add(p);
-    try {
-      return await p;
-    } finally {
-      this.inflight.delete(p);
-    }
+  handle(message: unknown): Effect.Effect<BrokerResponse, never, ProcService | FsService> {
+    if (this.closing) return Effect.succeed(reply("error", { ok: false, refusal: "authority_changed", detail: "broker is stopping" }));
+    const done = Deferred.makeUnsafe<void>();
+    this.inflight.add(done);
+    return Effect.ensuring(
+      this.handleMessage(message),
+      Effect.andThen(Deferred.succeed(done, undefined), Effect.sync(() => this.inflight.delete(done))),
+    );
   }
 
   /**
@@ -709,88 +732,22 @@ export class AdmissionBroker {
    * closing the server is not enough: the lock must not pass to a successor while a create or push may still be sent
    * and journaled by this broker. The push and read timeouts bound the wait.
    */
-  async drain(): Promise<void> {
-    while (this.inflight.size > 0) await Promise.allSettled([...this.inflight]);
+  drain(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      while (this.inflight.size > 0) yield* Effect.forEach([...this.inflight], (d) => Deferred.await(d), { discard: true });
+    });
   }
 
-  private async handleMessage(message: unknown): Promise<BrokerResponse> {
+  private handleMessage(message: unknown): Effect.Effect<BrokerResponse, never, ProcService | FsService> {
     const m = message as { type?: unknown; request?: unknown; args?: unknown } | null;
-    if (typeof m !== "object" || m === null || Array.isArray(m)) return malformed("the message is not a JSON object", this.cfg.host, message);
-    if (this.journal.denialBudgetExhausted) return denialBudgetResponse();
-    if (m.type === "prepare") return this.prepare(m as { kind?: unknown; operationId?: unknown });
-    if (m.type === "capabilities") return this.capabilityView();
+    if (typeof m !== "object" || m === null || Array.isArray(m)) return Effect.succeed(malformed("the message is not a JSON object", this.cfg.host, this.clock().wall, message));
+    if (this.journal.denialBudgetExhausted) return Effect.succeed(denialBudgetResponse());
+    if (m.type === "prepare") return Effect.sync(() => this.prepare(m as { kind?: unknown; operationId?: unknown }));
+    if (m.type === "capabilities") return Effect.sync(() => this.capabilityView());
     if (m.type === "reconcile") return this.reconcile(m.request, m.args);
-    if (m.type !== "dispatch") return malformed("unknown message type", this.cfg.host, message);
-    const auth = this.authorize(m.request, m.args);
-    if (auth.kind === "final") return auth.response;
-    return this.dispatch(auth.pendingId);
+    if (m.type !== "dispatch") return Effect.succeed(malformed("unknown message type", this.cfg.host, this.clock().wall, message));
+    return Effect.flatMap(this.authorize(m.request, m.args), (auth) => (auth.kind === "final" ? Effect.succeed(auth.response) : this.dispatch(auth.pendingId)));
   }
 }
 
-function stateOfDecision(d: AdmissionDecision["decision"]): AdmissionState {
-  return d === "allow" ? "authorized" : d === "deny" ? "denied" : d;
-}
 
-function journalErrorCode(err: unknown): string {
-  return err instanceof AdmissionJournalFileError && err.code === "full" ? "journal_full" : "journal_unavailable";
-}
-
-function journalRefusal(decision: AdmissionDecision, err: unknown): BrokerResponse {
-  const detail = `the decision could not be journaled (${err instanceof Error ? err.message : String(err)}); nothing was dispatched`;
-  return reply("dispatch", { ok: false, decision, state: "not-dispatched", refusal: journalErrorCode(err), receipts: [], result: null, detail });
-}
-
-/** The fixed answer once the denial budget is spent: no decision, no receipt, nothing journaled. */
-export function denialBudgetResponse(): BrokerResponse {
-  return reply("error", { ok: false, state: "not-dispatched", refusal: "denial_budget_exhausted", receipts: [], result: null, detail: "denial budget exhausted: the broker accepts no new requests; dispatches already authorized complete" });
-}
-
-/** Over the connection cap: a fixed refusal before anything is read, journaled nowhere (counted in the input summary). */
-export function tooManyConnectionsResponse(): BrokerResponse {
-  return reply("error", { ok: false, state: "not-dispatched", refusal: "too_many_connections", receipts: [], result: null, detail: "too many open connections to the broker; try again" });
-}
-
-const POLICY_FILE_RULE = "must be a regular file (not a symlink) owned by this user and not group or world writable";
-
-/**
- * Why the policy file may not be used, or null. It must be a regular file (never followed through a symlink) owned by
- * this user and not group or world writable, in a directory that is not group or world writable. `serve` checks this
- * at start, and the broker again at every reload.
- */
-export function policyFileProblem(file: string): string | null {
-  const read = readPolicyFile(file, null);
-  return read.kind === "refused" ? read.problem : null;
-}
-
-type PolicyRead = { kind: "unchanged" } | { kind: "refused"; problem: string } | { kind: "read"; key: string; text: string };
-
-/** Check and read the policy file through one held fd; `unchanged` when its identity and times match `previousKey`. */
-function readPolicyFile(file: string, previousKey: string | null): PolicyRead {
-  const dir = path.dirname(file);
-  try {
-    const dst = fs.statSync(dir);
-    if (!dst.isDirectory() || (dst.mode & 0o022) !== 0) return { kind: "refused", problem: `the policy file's directory ${dir} must not be group or world writable` };
-  } catch (err) {
-    return { kind: "refused", problem: `the policy file's directory ${dir}: ${(err as NodeJS.ErrnoException).code ?? String(err)}` };
-  }
-  let fd: number | null = null;
-  try {
-    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-    const st = fs.fstatSync(fd, { bigint: true });
-    if (!st.isFile() || Number(st.uid) !== process.getuid?.() || (Number(st.mode) & 0o022) !== 0) return { kind: "refused", problem: `the policy file ${file} ${POLICY_FILE_RULE}` };
-    const key = `${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`;
-    if (key === previousKey) return { kind: "unchanged" };
-    return { kind: "read", key, text: fs.readFileSync(fd, "utf8") };
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code ?? String(err);
-    return { kind: "refused", problem: code === "ELOOP" ? `the policy file ${file} ${POLICY_FILE_RULE}` : `the policy file ${file}: ${code}` };
-  } finally {
-    if (fd !== null) fs.closeSync(fd);
-  }
-}
-
-/** A malformed message gets a deny decision computed over what arrived (digest of the input), never a crash. */
-export function malformed(detail: string, host: BrokerConfig["host"], input: unknown = null): BrokerResponse {
-  const decision = decide(input, null, null, undefined, { decidedAt: new Date().toISOString(), host });
-  return reply("error", { ok: false, decision, state: "denied", refusal: "request_malformed", receipts: [], result: null, detail });
-}

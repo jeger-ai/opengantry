@@ -1,13 +1,10 @@
+import { Data, Effect } from "effect";
 import { CLI_NAME } from "#core/constants.js";
-import {
-  loadArchitectureCredential,
-  type ArchitectureCredentialRecord,
-} from "./architecture-credential.js";
-import {
-  loadArchitecturePointer,
-  resolveArchitectureDiscoverySkill,
-  type ArchitecturePointer,
-} from "./architecture-pointer.js";
+import type { FsError, FsService } from "#git/services.js";
+import type { GXT_ERROR } from "#core/error-codes.js";
+import type { RefusalOf } from "#core/refusal.js";
+import { loadArchitectureCredential, type ArchitectureCredentialRecord } from "./architecture-credential.js";
+import { loadArchitecturePointer, resolveArchitectureDiscoverySkill, type ArchitecturePointer } from "./architecture-pointer.js";
 
 type ArchFetchStatus = "fetched" | "fallback";
 
@@ -21,26 +18,27 @@ interface ArchFetchResult {
   discovery_skill: string;
 }
 
-export type HttpFetcher = (
-  url: string,
-  init?: RequestInit,
-) => Promise<{ status: number; body: string; contentType: string | null }>;
+/** A fetch that did not answer (network error, oversized body); the result is the fallback with its message. */
+export class ArchFetchFailed extends Data.TaggedError("ArchFetchFailed")<{ readonly message: string }> {}
+
+export type HttpFetcher = (url: string, init?: RequestInit) => Effect.Effect<{ status: number; body: string; contentType: string | null }, ArchFetchFailed>;
 
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
 
-const defaultHttpFetcher: HttpFetcher = async (url, init) => {
-  const response = await fetch(url, init);
-  const buf = await response.arrayBuffer();
-  if (buf.byteLength > DEFAULT_MAX_BYTES) {
-    throw new Error(`response exceeds ${String(DEFAULT_MAX_BYTES)} byte limit`);
-  }
-  const contentType = response.headers.get("content-type");
-  return {
-    status: response.status,
-    body: new TextDecoder("utf-8", { fatal: false }).decode(buf),
-    contentType,
-  };
-};
+const defaultHttpFetcher: HttpFetcher = (url, init) =>
+  Effect.tryPromise({
+    try: async () => {
+      const response = await fetch(url, init);
+      return { status: response.status, buf: await response.arrayBuffer(), contentType: response.headers.get("content-type") };
+    },
+    catch: (e) => new ArchFetchFailed({ message: e instanceof Error ? e.message : String(e) }),
+  }).pipe(
+    Effect.flatMap(({ status, buf, contentType }) =>
+      buf.byteLength > DEFAULT_MAX_BYTES
+        ? Effect.fail(new ArchFetchFailed({ message: `response exceeds ${String(DEFAULT_MAX_BYTES)} byte limit` }))
+        : Effect.succeed({ status, body: new TextDecoder("utf-8", { fatal: false }).decode(buf), contentType }),
+    ),
+  );
 
 function isHttpUrl(location: string): boolean {
   return /^https?:\/\//i.test(location.trim());
@@ -82,63 +80,44 @@ interface FetchExternalArchitectureOptions {
   fetcher?: HttpFetcher;
 }
 
-export async function fetchExternalArchitecture(
+/** Fetch the external architecture document the pointer names; every miss is the fallback result (MSN-0457: an Effect). */
+export function fetchExternalArchitecture(
   options: FetchExternalArchitectureOptions,
-): Promise<ArchFetchResult> {
-  const pointer = loadArchitecturePointer(options.repoRoot);
-  const fetcher = options.fetcher ?? defaultHttpFetcher;
+): Effect.Effect<ArchFetchResult, RefusalOf<typeof GXT_ERROR.ARCH_POINTER_INVALID | typeof GXT_ERROR.ARCH_CREDENTIAL_INVALID | typeof GXT_ERROR.LAW_FILE_AMBIGUOUS> | FsError, FsService> {
+  return Effect.gen(function* () {
+    const pointer = yield* loadArchitecturePointer(options.repoRoot);
+    const fetcher = options.fetcher ?? defaultHttpFetcher;
 
-  if (pointer.kind !== "external") {
-    return fallbackResult(
-      pointer,
-      `${CLI_NAME} arch fetch: pointer kind is ${pointer.kind}, not external.`,
-    );
-  }
-
-  if (!isHttpUrl(pointer.location)) {
-    return fallbackResult(
-      pointer,
-      `${CLI_NAME} arch fetch: external location is not an http(s) URL (${pointer.location}).`,
-    );
-  }
-
-  const headers: Record<string, string> = { Accept: "text/plain, text/html, application/json" };
-  const slot = pointer.access?.credential_slot;
-  if (slot) {
-    const cred = loadArchitectureCredential(options.repoRoot, slot);
-    if (!cred) {
-      return fallbackResult(
-        pointer,
-        `${CLI_NAME} arch fetch: credential slot ${slot} not configured — run gantry arch cred set.`,
-      );
+    if (pointer.kind !== "external") {
+      return fallbackResult(pointer, `${CLI_NAME} arch fetch: pointer kind is ${pointer.kind}, not external.`);
     }
-    Object.assign(headers, buildAuthHeaders(cred));
-  } else if (pointer.access?.required) {
-    return fallbackResult(
-      pointer,
-      `${CLI_NAME} arch fetch: access.required but no credential_slot on pointer.`,
-    );
-  }
-
-  try {
-    const response = await fetcher(pointer.location, { headers, method: "GET" });
-    if (response.status < 200 || response.status >= 300) {
-      return fallbackResult(
-        pointer,
-        `${CLI_NAME} arch fetch: HTTP ${String(response.status)} from ${pointer.location}.`,
-      );
+    if (!isHttpUrl(pointer.location)) {
+      return fallbackResult(pointer, `${CLI_NAME} arch fetch: external location is not an http(s) URL (${pointer.location}).`);
     }
+
+    const headers: Record<string, string> = { Accept: "text/plain, text/html, application/json" };
+    const slot = pointer.access?.credential_slot;
+    if (slot) {
+      const cred = yield* loadArchitectureCredential(options.repoRoot, slot);
+      if (!cred) return fallbackResult(pointer, `${CLI_NAME} arch fetch: credential slot ${slot} not configured — run gantry arch cred set.`);
+      Object.assign(headers, buildAuthHeaders(cred));
+    } else if (pointer.access?.required) {
+      return fallbackResult(pointer, `${CLI_NAME} arch fetch: access.required but no credential_slot on pointer.`);
+    }
+
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed fetch is the fallback result
+    const response = yield* Effect.result(fetcher(pointer.location, { headers, method: "GET" }));
+    if (response._tag === "Failure") return fallbackResult(pointer, `${CLI_NAME} arch fetch failed: ${response.failure.message}.`);
+    const { status, body, contentType } = response.success;
+    if (status < 200 || status >= 300) return fallbackResult(pointer, `${CLI_NAME} arch fetch: HTTP ${String(status)} from ${pointer.location}.`);
     return {
       status: "fetched",
       url: pointer.location,
-      body: response.body,
-      content_type: response.contentType ?? undefined,
-      status_code: response.status,
+      body,
+      content_type: contentType ?? undefined,
+      status_code: status,
       message: `Fetched ${pointer.location}`,
       discovery_skill: resolveArchitectureDiscoverySkill(pointer),
-    };
-  } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e);
-    return fallbackResult(pointer, `${CLI_NAME} arch fetch failed: ${detail}.`);
-  }
+    } satisfies ArchFetchResult;
+  });
 }

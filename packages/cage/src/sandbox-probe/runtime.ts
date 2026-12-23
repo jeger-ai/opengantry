@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
 
 /**
  * The sandbox runtime the canaries run (MSN-0391): `@anthropic-ai/sandbox-runtime`, the open-source runtime Claude
@@ -22,7 +23,7 @@ export interface SandboxRuntime {
   seccompHelper: string | null;
 }
 
-const refuse = (message: string, hint: string): GantryUserError => new GantryUserError("GXT_ADMISSION_PROBE_RUNTIME", `admission probe: ${message}`, hint, 2);
+const refuse = (message: string, hint: string): Refusal => refusal(GXT_ERROR.ADMISSION_PROBE_RUNTIME, `admission probe: ${message}`, { hint, exitCode: 2 });
 const HINT = `Install ${SANDBOX_RUNTIME_PACKAGE} (it provides srt) and pass --runtime <path to srt>, or put srt on PATH. See docs/guides/admission-probe.md.`;
 
 function onPath(cmd: string, envPath: string): string | null {

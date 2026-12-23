@@ -1,8 +1,10 @@
-import fs from "node:fs";
+import { Clock, Effect } from "effect";
+import { type FsError, FsService } from "#git/services.js";
 import path from "node:path";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { REL_AGENT_ERROR_FILE } from "#core/constants.js";
-import { errorMessage, isGantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
+import { errorMessage } from "#core/user-error.js";
 import type { ContractImportViolation } from "#core/contract-types.js";
 import type { ForbiddenViolation } from "./forbidden-scan.js";
 import type { RuntimeExecResult } from "./runtime-exec.js";
@@ -16,8 +18,9 @@ interface UserFacingErrorJson {
   exit_code: number;
 }
 
-export function userFacingErrorToJson(e: unknown): UserFacingErrorJson {
-  if (isGantryUserError(e)) {
+export function userFacingErrorToJson(thrown: unknown): UserFacingErrorJson {
+  const e = thrown;
+  if (isRefusal(e)) {
     return {
       error_code: e.gxtCode,
       message: e.message,
@@ -48,17 +51,15 @@ export interface AgentErrorPayload {
 function writeAgentErrorFile(
   repoRoot: string,
   fields: Omit<AgentErrorPayload, "v" | "ts" | "error_file">,
-): AgentErrorPayload {
-  const errorFile = agentErrorAbsolutePath(repoRoot);
-  fs.mkdirSync(path.dirname(errorFile), { recursive: true });
-  const payload: AgentErrorPayload = {
-    v: 1,
-    ts: new Date().toISOString(),
-    error_file: errorFile,
-    ...fields,
-  };
-  fs.writeFileSync(errorFile, JSON.stringify(payload, null, 2), "utf8");
-  return payload;
+): Effect.Effect<AgentErrorPayload, FsError, FsService> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const errorFile = agentErrorAbsolutePath(repoRoot);
+    yield* fsys.makeDirectory(path.dirname(errorFile));
+    const payload: AgentErrorPayload = { v: 1, ts: new Date(yield* Clock.currentTimeMillis).toISOString(), error_file: errorFile, ...fields };
+    yield* fsys.writeAtomic(errorFile, JSON.stringify(payload, null, 2));
+    return payload;
+  });
 }
 
 export function agentErrorAbsolutePath(repoRoot: string): string {
@@ -121,7 +122,7 @@ export function writeAgentErrorPayload(
   repoRoot: string,
   resolved: ResolvedRuntimeEnv,
   result: RuntimeExecResult,
-): AgentErrorPayload {
+): Effect.Effect<AgentErrorPayload, FsError, FsService> {
   return writeAgentErrorFile(repoRoot, {
     status: result.status,
     exit_code: result.exitCode,

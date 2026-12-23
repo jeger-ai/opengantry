@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0456",
+  "mission_path": ".gitagent/missions/MSN-0456.s3-5-npm-ci-runtime-exec-effect.yaml",
+  "head": "b1e8616e8a371c76003737c3da24b8ea50bf9588",
+  "tree": "57154e170b0a63f61946e930965bd29e3b67682e",
+  "law_sha256": "ff742d2e326318a81c3b82d9070545cac3421e9d25b52efacf0ac8b4b003a8c3",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "npm run lint && npm run build && node --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import ./dist/cli/tests/test-tmpdir-setup.js --test \"dist/cli/tests/**/*.test.js\" && npm run test:packages && npm run test:cage && npm run test:verify && npm run pack:check && npm run test:conformance && node scripts/conformance-ledger-check.mjs origin/release/5.0 && node dist/cli/index.js arch check",
+      "exit": 0,
+      "duration_ms": 407682,
+      "output_sha256": "e34678dc8811fa31476f2470e6039476f0adf7a7c77fe865c56941b98316ccef"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-12-19T16:36:36.473Z"
+}

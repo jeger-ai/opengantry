@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-contract.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "contract",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Mission contract (Planner-sealed cage) tools\n\nUSAGE\n  gantry contract <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  check      Resolve the effective cage for a mission and scan import sites against it (read-only)\n  propose    Deterministically propose a mission contract from intent + repo (mission YAML is not written)\n  show       Print the sealed contract block for a mission\n",
+  "stderr_codes": []
+}

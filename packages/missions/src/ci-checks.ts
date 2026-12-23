@@ -6,8 +6,11 @@
 import { bypassNoteVerdict, isMsnEnforcedPath, msnEnforcedLaw } from "#core/trusted-automation.js";
 import { REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
 import { GXT_BYPASS_NOTES_REF } from "./break-glass.js";
-import { gitOutput, gitRunOk } from "#git/git.js";
-import { discoverChangedMissions, integrationDefault, ownRange } from "./mission-changed.js";
+import { Effect } from "effect";
+import type { Refusal } from "#core/refusal.js";
+import type { FsError, FsService, GitService } from "#git/services.js";
+import { gitOutput, gitRunOk, trimmedOrNull } from "./git-io.js";
+import { discoverChangedMissions, integrationDefault, ownRange, releaseProblems } from "./mission-changed.js";
 import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange, manifestMsnEnforcedPrefixes } from "./trusted-automation.js";
 import type { Manifest } from "#core/manifest.js";
 
@@ -18,65 +21,69 @@ export interface CiCheckResult {
   failures: string[];
 }
 
-/** A git listing the check relies on; a failed or cut-short read throws, never "no commits" (MSN-0389). */
-function lines(root: string, args: string[]): string[] {
-  return gitOutput(root, args).split("\n").map((l) => l.trim()).filter(Boolean);
+/** The CI checks' reads (MSN-0462): a failed git read refuses GXT_VERIFY_GIT_FAILED at exit 1, as `gantry ci` gave. */
+type Ci<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
+
+/** A git listing the check relies on; a failed or cut-short read refuses, never "no commits" (MSN-0389). */
+function lines(root: string, args: string[]): Ci<string[]> {
+  return Effect.map(gitOutput(root, args), (out) => out.split("\n").map((l) => l.trim()).filter(Boolean));
 }
 
-export function resolveSha(root: string, ref: string): string | null {
-  const r = gitRunOk(root, ["rev-parse", "--verify", `${ref}^{commit}`]);
-  return r.ok && r.stdout.trim() ? r.stdout.trim() : null;
+export function resolveSha(root: string, ref: string): Effect.Effect<string | null, never, GitService> {
+  return Effect.map(gitRunOk(root, ["rev-parse", "--verify", `${ref}^{commit}`]), trimmedOrNull);
 }
 
 /** The commit's gxt-bypass note judged against the base commit's Planner keys (MSN-0385); null when it has none. */
-function bypassNote(root: string, sha: string, allowedSigners: string | null): ReturnType<typeof bypassNoteVerdict> | null {
-  const r = gitRunOk(root, ["notes", `--ref=${GXT_BYPASS_NOTES_REF}`, "show", sha]);
-  return r.ok ? bypassNoteVerdict(r.stdout, sha, allowedSigners) : null;
+function bypassNote(root: string, sha: string, allowedSigners: string | null): Effect.Effect<ReturnType<typeof bypassNoteVerdict> | null, never, GitService> {
+  return Effect.map(gitRunOk(root, ["notes", `--ref=${GXT_BYPASS_NOTES_REF}`, "show", sha]), (r) => (r.ok ? bypassNoteVerdict(r.stdout, sha, allowedSigners) : null));
 }
 
 const MSN_SUBJECT_RE = /^\[MSN-\d{4}\]/;
 
 /** Every non-merge commit in base..head that touches an MSN-enforced path needs an [MSN] subject, a bypass note or a trusted-automation verdict. */
-export function checkMsnRange(root: string, manifest: Manifest, baseSha: string, headSha: string): CiCheckResult {
-  const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
-  const out: string[] = [];
-  // The Planner keys a bypass note must be signed with come from the base, never from the range under check.
-  const signers = gitRunOk(root, ["cat-file", "blob", `${baseSha}:${REL_PLANNER_SIGNING_PUB}`]);
-  for (const commit of lines(root, ["rev-list", "--no-merges", `${baseSha}..${headSha}`])) {
-    const touched = lines(root, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", commit]);
-    if (!touched.some((f) => isMsnEnforcedPath(f, enforced))) continue;
-    const subject = gitRunOk(root, ["log", "-1", "--format=%s", commit]).stdout.trim();
-    if (MSN_SUBJECT_RE.test(subject)) continue;
-    const note = bypassNote(root, commit, signers.ok ? signers.stdout : null);
-    if (note?.ok) continue;
-    const verdict = evaluateTrustedAutomationCommit(root, manifest, commit);
-    if (verdict.eligible) {
-      out.push(verdict.reason);
-      continue;
+export function checkMsnRange(root: string, manifest: Manifest, baseSha: string, headSha: string): Ci<CiCheckResult> {
+  return Effect.gen(function* () {
+    const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
+    const out: string[] = [];
+    // The Planner keys a bypass note must be signed with come from the base, never from the range under check.
+    const signers = yield* gitRunOk(root, ["cat-file", "blob", `${baseSha}:${REL_PLANNER_SIGNING_PUB}`]);
+    for (const commit of yield* lines(root, ["rev-list", "--no-merges", `${baseSha}..${headSha}`])) {
+      const touched = yield* lines(root, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", commit]);
+      if (!touched.some((f) => isMsnEnforcedPath(f, enforced))) continue;
+      const subject = (yield* gitRunOk(root, ["log", "-1", "--format=%s", commit])).stdout.trim();
+      if (MSN_SUBJECT_RE.test(subject)) continue;
+      const note = yield* bypassNote(root, commit, signers.ok ? signers.stdout : null);
+      if (note?.ok) continue;
+      const verdict = yield* evaluateTrustedAutomationCommit(root, manifest, commit);
+      if (verdict.eligible) {
+        out.push(verdict.reason);
+        continue;
+      }
+      const failure = [
+        `MSN check FAILED: commit ${commit} touches MSN-enforced paths but subject does not start with [MSN-NNNN] and has no valid gxt-bypass git note`,
+        `  subject: ${subject}`,
+        ...(note ? [`  gxt-bypass note: ${note.why}`] : []),
+        `  trusted automation: ${verdict.reason}`,
+        `  hint: run gantry verify --break-glass --reason "..." with GANTRY_BYPASS_SECRET and a Planner SSH signing key, push refs/notes/gxt-bypass`,
+        "  touched paths (sample):",
+        ...touched.slice(0, 20).map((p) => `    ${p}`),
+      ].join("\n");
+      return { ok: false, lines: [...out, failure], failures: [failure] };
     }
-    const failure = [
-      `MSN check FAILED: commit ${commit} touches MSN-enforced paths but subject does not start with [MSN-NNNN] and has no valid gxt-bypass git note`,
-      `  subject: ${subject}`,
-      ...(note ? [`  gxt-bypass note: ${note.why}`] : []),
-      `  trusted automation: ${verdict.reason}`,
-      `  hint: run gantry verify --break-glass --reason "..." with GANTRY_BYPASS_SECRET and a Planner SSH signing key, push refs/notes/gxt-bypass`,
-      "  touched paths (sample):",
-      ...touched.slice(0, 20).map((p) => `    ${p}`),
-    ].join("\n");
-    return { ok: false, lines: [...out, failure], failures: [failure] };
-  }
-  out.push("MSN commit subjects OK (path-scoped: substrate + MANIFEST tmvc_roots)");
-  return { ok: true, lines: out, failures: [] };
+    out.push("MSN commit subjects OK (path-scoped: substrate + MANIFEST tmvc_roots)");
+    return { ok: true, lines: out, failures: [] };
+  });
 }
 
 /** `.gitagent/.upgrade-tmp/` is gitignored staging; tracked files there are a mistake. */
-export function checkUpgradeTmp(root: string): CiCheckResult {
-  const tracked = lines(root, ["ls-files", ".gitagent/.upgrade-tmp"]);
-  if (tracked.length > 0) {
-    const failure = `upgrade-tmp check FAILED: tracked files under .gitagent/.upgrade-tmp/ (must be gitignored staging only)\n${tracked.join("\n")}`;
-    return { ok: false, lines: [failure], failures: [failure] };
-  }
-  return { ok: true, lines: ["upgrade-tmp OK (no tracked staging files)"], failures: [] };
+export function checkUpgradeTmp(root: string): Ci<CiCheckResult> {
+  return Effect.map(lines(root, ["ls-files", ".gitagent/.upgrade-tmp"]), (tracked) => {
+    if (tracked.length > 0) {
+      const failure = `upgrade-tmp check FAILED: tracked files under .gitagent/.upgrade-tmp/ (must be gitignored staging only)\n${tracked.join("\n")}`;
+      return { ok: false, lines: [failure], failures: [failure] };
+    }
+    return { ok: true, lines: ["upgrade-tmp OK (no tracked staging files)"], failures: [] };
+  });
 }
 
 /**
@@ -86,35 +93,46 @@ export function checkUpgradeTmp(root: string): CiCheckResult {
  * its own and every merge was compared; one that was not needs a mission. Null when there is no remote-tracking default
  * branch, the base is already on it (a range into main), or no own merge.
  */
-function syncMerges(root: string, baseSha: string, headSha: string): { pure: boolean; report: string[] } | null {
-  const defaultSha = integrationDefault(root, baseSha);
-  if (!defaultSha) return null;
-  const own = ownRange(baseSha, headSha, defaultSha);
-  const merges = lines(root, ["rev-list", "--merges", ...own]);
-  if (merges.length === 0) return null;
-  let compared = true;
-  const report = merges.map((merge) => {
-    const parents = lines(root, ["rev-list", "--parents", "-n", "1", merge])[0]!.split(" ").slice(1);
-    const short = merge.slice(0, 12);
-    const unknown = (why: string) => {
-      compared = false;
-      return `  merge ${short} ${why}; not compared, so the range needs a mission`;
-    };
-    if (parents.length !== 2) return unknown(`has ${parents.length} parents`);
-    const auto = gitRunOk(root, ["merge-tree", "--write-tree", "--no-messages", "--name-only", parents[0]!, parents[1]!]);
-    const [tree = "", ...conflicted] = auto.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
-    if (!/^[0-9a-f]{40,64}$/.test(tree)) return unknown("could not be recomputed by git");
-    const differ = lines(root, ["diff-tree", "-r", "--name-only", "--no-renames", tree, merge]);
-    const conflicts = auto.ok ? "" : `; git's merge conflicted in: ${conflicted.join(", ") || "(paths not listed)"}`;
-    return differ.length === 0
-      ? `  merge ${short} equals git's automatic merge of its parents${conflicts}`
-      : `  merge ${short} differs from git's automatic merge in: ${differ.join(", ")}${conflicts}`;
+function syncMerges(root: string, baseSha: string, headSha: string): Ci<{ pure: boolean; report: string[] } | null> {
+  return Effect.gen(function* () {
+    const defaultSha = yield* integrationDefault(root, baseSha);
+    if (!defaultSha) return null;
+    const own = ownRange(baseSha, headSha, defaultSha);
+    const merges = yield* lines(root, ["rev-list", "--merges", ...own]);
+    if (merges.length === 0) return null;
+    let compared = true;
+    const report: string[] = [];
+    for (const merge of merges) {
+      const parents = (yield* lines(root, ["rev-list", "--parents", "-n", "1", merge]))[0]!.split(" ").slice(1);
+      const short = merge.slice(0, 12);
+      const unknown = (why: string) => {
+        compared = false;
+        return `  merge ${short} ${why}; not compared, so the range needs a mission`;
+      };
+      if (parents.length !== 2) {
+        report.push(unknown(`has ${parents.length} parents`));
+        continue;
+      }
+      const auto = yield* gitRunOk(root, ["merge-tree", "--write-tree", "--no-messages", "--name-only", parents[0]!, parents[1]!]);
+      const [tree = "", ...conflicted] = auto.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (!/^[0-9a-f]{40,64}$/.test(tree)) {
+        report.push(unknown("could not be recomputed by git"));
+        continue;
+      }
+      const differ = yield* lines(root, ["diff-tree", "-r", "--name-only", "--no-renames", tree, merge]);
+      const conflicts = auto.ok ? "" : `; git's merge conflicted in: ${conflicted.join(", ") || "(paths not listed)"}`;
+      report.push(
+        differ.length === 0
+          ? `  merge ${short} equals git's automatic merge of its parents${conflicts}`
+          : `  merge ${short} differs from git's automatic merge in: ${differ.join(", ")}${conflicts}`,
+      );
+    }
+    return { pure: compared && (yield* lines(root, ["rev-list", "--no-merges", ...own])).length === 0, report };
   });
-  return { pure: compared && lines(root, ["rev-list", "--no-merges", ...own]).length === 0, report };
 }
 
 type RangeVerdict =
-  | { kind: "verify"; missions: string[] }
+  | { kind: "verify"; missions: string[]; release?: string }
   | { kind: "none"; message: string }
   | { kind: "trusted"; message: string }
   | { kind: "fail"; message: string };
@@ -122,37 +140,48 @@ type RangeVerdict =
 type MissionRangeOutcome = RangeVerdict & { report?: string[] };
 
 /** Which missions a PR range must verify in full, or why none is needed, or why the range fails. */
-export function missionsForRange(root: string, manifest: Manifest, baseSha: string, headSha: string): MissionRangeOutcome {
-  const sync = syncMerges(root, baseSha, headSha);
-  const verdict = rangeVerdict(root, manifest, baseSha, headSha, sync?.pure === true);
-  return sync ? { ...verdict, report: sync.report } : verdict;
+export function missionsForRange(root: string, manifest: Manifest, baseSha: string, headSha: string): Ci<MissionRangeOutcome> {
+  return Effect.gen(function* () {
+    const sync = yield* syncMerges(root, baseSha, headSha);
+    const verdict = yield* rangeVerdict(root, manifest, baseSha, headSha, sync?.pure === true);
+    return sync ? { ...verdict, report: sync.report } : verdict;
+  });
 }
 
-function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha: string, pureSync: boolean): RangeVerdict {
-  const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
-  const diff = lines(root, ["diff", "--name-only", "--diff-filter=ACMRT", `${baseSha}...${headSha}`]);
-  const needsMission = diff.some((f) => isMsnEnforcedPath(f, enforced));
-  const changed = discoverChangedMissions(root, { baseRef: baseSha, headRef: headSha });
-  if (pureSync && changed.kind === "ok" && changed.missions.length === 0) {
-    return { kind: "none", message: "sync range: every commit not on the default branch is a merge; the commits it brings were verified there (MSN-0432)" };
-  }
-  if (changed.kind === "contamination") {
-    return { kind: "fail", message: `mission contamination: this range carries commits from ${changed.uniqueMsns.map((m) => `[${m}]`).join(", ")}; rebase onto the integration branch` };
-  }
-  if (changed.kind === "purity_mismatch") {
-    return { kind: "fail", message: `changed mission files do not match the range's MSN [${changed.purityMsn}]: ${changed.missions.join(", ")}` };
-  }
-  if (changed.missions.length > 0) return { kind: "verify", missions: changed.missions };
-  if (!needsMission) return { kind: "none", message: `no changed mission files (${baseSha}...${headSha})` };
-  const verdict = evaluateTrustedAutomationRange(root, manifest, baseSha, headSha);
-  if (verdict.eligible) return { kind: "trusted", message: `${verdict.reason}\ntrusted automation policy satisfied — mission file not required` };
-  return {
-    kind: "fail",
-    message: [
-      "diff touches MSN-enforced paths but no mission file under .gitagent/missions/",
-      `  trusted automation: ${verdict.reason}`,
-      '  Fix: gantry legislate "<intent>" --msn MSN-NNNN --skill-key gantry && include mission YAML in this PR',
-      "  Or: declare eligible automation in .gitagent/config.yaml trusted_automation (fail-closed by default)",
-    ].join("\n"),
-  };
+function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha: string, pureSync: boolean): Ci<RangeVerdict> {
+  return Effect.gen(function* () {
+    const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
+    const diff = yield* lines(root, ["diff", "--name-only", "--diff-filter=ACMRT", `${baseSha}...${headSha}`]);
+    const needsMission = diff.some((f) => isMsnEnforcedPath(f, enforced));
+    const changed = yield* discoverChangedMissions(root, { baseRef: baseSha, headRef: headSha });
+    if (pureSync && changed.kind === "ok" && changed.missions.length === 0) {
+      return { kind: "none", message: "sync range: every commit not on the default branch is a merge; the commits it brings were verified there (MSN-0432)" } satisfies RangeVerdict;
+    }
+    if (changed.kind === "contamination") {
+      return { kind: "fail", message: `mission contamination: this range carries commits from ${changed.uniqueMsns.map((m) => `[${m}]`).join(", ")}; rebase onto the integration branch${releaseProblems(changed.release)}` } satisfies RangeVerdict;
+    }
+    if (changed.kind === "purity_mismatch") {
+      return { kind: "fail", message: `changed mission files do not match the range's MSN [${changed.purityMsn}]: ${changed.missions.join(", ")}` } satisfies RangeVerdict;
+    }
+    if (changed.missions.length > 0) {
+      const { release } = changed;
+      return {
+        kind: "verify",
+        missions: changed.missions,
+        ...(release ? { release: `${release.branch}: ${release.merges} merges, each with one stamped mission and its passing run record; the newest is verified in full` } : {}),
+      } satisfies RangeVerdict;
+    }
+    if (!needsMission) return { kind: "none", message: `no changed mission files (${baseSha}...${headSha})` } satisfies RangeVerdict;
+    const verdict = yield* evaluateTrustedAutomationRange(root, manifest, baseSha, headSha);
+    if (verdict.eligible) return { kind: "trusted", message: `${verdict.reason}\ntrusted automation policy satisfied — mission file not required` } satisfies RangeVerdict;
+    return {
+      kind: "fail",
+      message: [
+        "diff touches MSN-enforced paths but no mission file under .gitagent/missions/",
+        `  trusted automation: ${verdict.reason}`,
+        '  Fix: gantry legislate "<intent>" --msn MSN-NNNN --skill-key gantry && include mission YAML in this PR',
+        "  Or: declare eligible automation in .gitagent/config.yaml trusted_automation (fail-closed by default)",
+      ].join("\n"),
+    } satisfies RangeVerdict;
+  });
 }

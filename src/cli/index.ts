@@ -1,14 +1,6 @@
 #!/usr/bin/env node
-import { buildProgram } from "./program.js";
-import { resetReporter } from "./output/reporter.js";
-import { reportUserFacingError } from "./output/errors.js";
+import { normalizeArgv } from "./effect-cli/argv.js";
+import { gantryCommand } from "./effect-cli/root.js";
+import { runBin } from "./effect-cli/run.js";
 
-function handleFatal(error: unknown): void {
-  if (error instanceof Error && error.message.includes("invalid audience")) {
-    return;
-  }
-  reportUserFacingError(error);
-}
-
-resetReporter();
-buildProgram().parseAsync(process.argv).catch(handleFatal);
+runBin(gantryCommand, normalizeArgv);

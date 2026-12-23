@@ -5,7 +5,8 @@
 //
 // Compares the working tree with the merge-base of <base-ref> and HEAD:
 // - a golden the change modifies or deletes needs a row added to test/conformance/CHANGES-5.0.md with its case id, and
-//   a row added without such a change fails (rows count as a multiset: a case may change in two slices);
+//   a row added without such a change fails (rows count as a multiset: a case may change in two slices), unless the
+//   case is new since the base: on a release branch it was added in one slice and changed in a later one;
 // - a case tagged `invariant: true` in test/conformance/cases.yaml, at the base or now, may not change its golden, and a
 //   case invariant at the base keeps its whole entry (no skip, no new normalize, the same args, stdin, env, ...);
 // - a change to the harness (run.test.mjs, build-fixtures.mjs) needs a row whose case is `harness`, since a normalizer
@@ -97,8 +98,9 @@ export function ledgerProblems(root, baseRef) {
   }
   const harnessChanged = git(root, ["diff", "--name-only", base, "--", ...HARNESS]).trim() !== "";
   if (harnessChanged && !added.includes(HARNESS_ROW)) problems.push(`the conformance harness changed (${HARNESS.join(", ")}) without a \`${HARNESS_ROW}\` row in ${LEDGER}`);
+  const isNew = (id) => existsSync(path.join(root, GOLDEN_DIR, `${id}.json`)) && atBase(root, base, `${GOLDEN_DIR}/${id}.json`) === null;
   for (const id of added) {
-    if (id === HARNESS_ROW ? !harnessChanged : !changed.includes(id)) problems.push(`${id}: ${LEDGER} gained a row, but ${id === HARNESS_ROW ? "the harness" : "its golden"} did not change`);
+    if (id === HARNESS_ROW ? !harnessChanged : !changed.includes(id) && !isNew(id)) problems.push(`${id}: ${LEDGER} gained a row, but ${id === HARNESS_ROW ? "the harness" : "its golden"} did not change`);
   }
   return problems;
 }

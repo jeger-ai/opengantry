@@ -1,7 +1,11 @@
-import { GantryUserError } from "#core/user-error.js";
+// MSN-0467 (#400 S4.1, A4.1): the reviewed-config read and the host lock run git and flock through ProcService; the
+// host state itself is still read synchronously by trustedCageGit (owner decision: it ports with its callers).
+import { Effect, type Scope } from "effect";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { ProcService } from "#git/services.js";
 
 /** Set by the launcher only in the host wrapper's environment. */
 export const CAGE_HOST_STATE_ENV = "GANTRY_CAGE_HOST_STATE";
@@ -55,31 +59,42 @@ export function trustedCageGit(cwd: string): HostGitContext | null {
 }
 
 /** Read the reviewed config blob directly, without transforming bytes through worktree attributes. */
-export function hostCageConfigCommitted(host: HostGitContext, filename: string, contents: Buffer): boolean | null {
-  const result = spawnSync("/usr/bin/git", ["--git-dir", host.gitDir, "cat-file", "blob", "HEAD:" + filename], {
-    cwd: host.stateDir,
-    env: { PATH: "/usr/bin:/bin", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_NO_REPLACE_OBJECTS: "1" },
-  });
-  if (result.status !== 0 || result.error) return null;
-  return result.stdout.equals(contents);
+export function hostCageConfigCommitted(host: HostGitContext, filename: string, contents: Buffer): Effect.Effect<boolean | null, never, ProcService> {
+  return Effect.flatMap(Effect.service(ProcService), (proc) =>
+    proc
+      .run("/usr/bin/git", ["--git-dir", host.gitDir, "cat-file", "blob", "HEAD:" + filename], {
+        cwd: host.stateDir,
+        env: { PATH: "/usr/bin:/bin", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_NO_REPLACE_OBJECTS: "1" },
+        // spawnSync's default: a larger blob read as "not on record", as before.
+        maxBuffer: 1024 * 1024,
+      })
+      .pipe(
+        Effect.map((r) => (r.status === 0 ? Buffer.from(r.stdout).equals(contents) : null)),
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a git that cannot run reads as unknown (null), as a spawnSync error did
+        Effect.catch(() => Effect.succeed(null)),
+      ),
+  );
 }
 
-/** Serialize startup, recovery and shutdown. Linux releases the inherited open-file-description lock on process exit. */
-export async function withHostCageLock<T>(cwd: string, run: () => Promise<T>): Promise<T> {
-  const host = trustedCageGit(cwd);
-  if (!host) return run();
-  const fd = fs.openSync(path.join(host.stateDir, "session.lock"),
-    fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW, 0o600);
-  try {
-    const result = spawnSync("/usr/bin/flock", ["--exclusive", "--nonblock", "3"], {
-      stdio: ["ignore", "ignore", "pipe", fd],
-    });
-    if (result.error) throw result.error;
-    if (result.status === 1) throw new GantryUserError("GXT_CAGE_SESSION_ACTIVE",
-      "cage: another session holds the host state lock", "Finish the active cage session before retrying.", 2);
-    if (result.status !== 0) throw new Error("cage: cannot acquire exclusive host state lock");
-    return await run();
-  } finally {
-    fs.closeSync(fd);
-  }
+/**
+ * Serialize startup, recovery and shutdown: the exclusive host-state lock, held for the scope. Linux releases the
+ * inherited open-file-description lock on process exit; the scope closes the fd.
+ */
+export function hostCageLock(cwd: string): Effect.Effect<void, Refusal, ProcService | Scope.Scope> {
+  return Effect.gen(function* () {
+    const host = trustedCageGit(cwd);
+    if (!host) return;
+    const fd = yield* Effect.acquireRelease(
+      Effect.sync(() => fs.openSync(path.join(host.stateDir, "session.lock"), fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_NOFOLLOW, 0o600)),
+      (held) => Effect.sync(() => fs.closeSync(held)),
+    );
+    const proc = yield* Effect.service(ProcService);
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a flock that cannot run is the defect it was (the thrown spawn error)
+    const status = yield* Effect.orDie(
+      Effect.scoped(Effect.flatMap(proc.spawnScoped("/usr/bin/flock", ["--exclusive", "--nonblock", "3"], { stdio: ["ignore", "ignore", "pipe"], fds: [fd], group: false }), (h) => h.exit)),
+    );
+    if (status === 1) return yield* Effect.fail(refusal(GXT_ERROR.CAGE_SESSION_ACTIVE,
+      "cage: another session holds the host state lock", { hint: "Finish the active cage session before retrying.", exitCode: 2 }));
+    if (status !== 0) return yield* Effect.die(new Error("cage: cannot acquire exclusive host state lock"));
+  });
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { LEGISLATE_TRACE_PLACEHOLDER } from "#core/constants.js";
 import { runVerify } from "../commands/verify.js";
 import {
@@ -11,7 +11,7 @@ import {
   writeMiniGantryMission,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 
 test("runVerify: --pre-push passes legislative stub after git-proof", async () => {
   const ogRoot = getRepoRoot();
@@ -20,12 +20,12 @@ test("runVerify: --pre-push passes legislative stub after git-proof", async () =
   writeMiniGantryMission(dest, "MSN-0999", LEGISLATE_TRACE_PLACEHOLDER, "echo OK", "OK", "stub.yaml");
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({ mission: ".gitagent/missions/stub.yaml", prePush: true });
+        await runCommand(runVerify({ mission: ".gitagent/missions/stub.yaml", prePush: true }));
       });
       assert.equal(process.exitCode, undefined);
       assert.match(output.stdout, /legislative stub OK/);
@@ -43,12 +43,12 @@ test("runVerify: --pre-push fails unlegislated stub with NO_MSN_COMMITS", async 
   writeMiniGantryMission(dest, "MSN-0999", LEGISLATE_TRACE_PLACEHOLDER, "echo OK", "OK", "stub.yaml");
   gitInitCommit(dest, "chore: add stub without planner stamp", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
       await captureConsoleAsync(async () => {
-        await runVerify({ mission: ".gitagent/missions/stub.yaml", prePush: true });
+        await runCommand(runVerify({ mission: ".gitagent/missions/stub.yaml", prePush: true }));
       });
       assert.equal(process.exitCode, 1);
     } finally {
@@ -66,11 +66,11 @@ test("runVerify: --pre-push runs full verify when execution claimed", async () =
   fs.writeFileSync(path.join(dest, "EXECUTOR_LOG.md"), "unrelated executor evidence\n");
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
-      await runVerify({ mission: ".gitagent/missions/exec.yaml", prePush: true });
+      await runCommand(runVerify({ mission: ".gitagent/missions/exec.yaml", prePush: true }));
       assert.equal(process.exitCode, 1, "trace mapping should fail");
     } finally {
       process.chdir(prevCwd);
@@ -100,12 +100,12 @@ trace_rows:
   );
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
       await captureConsoleAsync(async () => {
-        await runVerify({ mission: ".gitagent/missions/pending.yaml" });
+        await runCommand(runVerify({ mission: ".gitagent/missions/pending.yaml" }));
       });
       assert.equal(process.exitCode, 1);
     } finally {

@@ -1,7 +1,8 @@
-import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { sandboxPrerequisite, type SandboxPrerequisite } from "#cage/sandbox-probe/host.js";
+import { Effect } from "effect";
+import { FsService, type ProcService } from "#git/services.js";
+import { collectHostFactsEffect, sandboxPrerequisite, type SandboxPrerequisite } from "#cage/sandbox-probe/host.js";
 import type { DoctorLine } from "#missions/doctor/doctor-types.js";
 
 /**
@@ -19,21 +20,28 @@ export const MANAGED_SETTINGS = "/etc/claude-code/managed-settings.json";
  * The first Claude settings file with `sandbox.enabled: true`, or null: managed settings, then the repository's
  * files, then the user's. Named relative to the repository, as `~/…`, or by its absolute path.
  */
-export function sandboxSettingsEnabled(root: string, home: string | null = process.env.HOME ?? os.homedir(), managed = MANAGED_SETTINGS): string | null {
+export function sandboxSettingsEnabled(root: string, home: string | null = process.env.HOME ?? os.homedir(), managed = MANAGED_SETTINGS): Effect.Effect<string | null, never, FsService> {
   const candidates: [string, string][] = [
     [managed, managed],
     ...SETTINGS.map((rel): [string, string] => [path.join(root, rel), rel]),
     ...(home ? [[path.join(home, ".claude", "settings.json"), "~/.claude/settings.json"] as [string, string]] : []),
   ];
-  for (const [file, label] of candidates) {
-    try {
-      const s = JSON.parse(fs.readFileSync(file, "utf8")) as { sandbox?: { enabled?: unknown } };
-      if (s.sandbox?.enabled === true) return label;
-    } catch {
-      /* absent or not JSON: not this file */
+  return Effect.gen(function* () {
+    const fs = yield* FsService;
+    for (const [file, label] of candidates) {
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a settings file that is absent or unreadable does not enable the sandbox
+      if (enablesSandbox(yield* Effect.orElseSucceed(fs.readText(file), () => ""))) return label;
     }
+    return null;
+  });
+}
+
+function enablesSandbox(text: string): boolean {
+  try {
+    return (JSON.parse(text) as { sandbox?: { enabled?: unknown } }).sandbox?.enabled === true;
+  } catch {
+    return false; // not JSON: not this file
   }
-  return null;
 }
 
 export function sandboxDoctorLines(enabledIn: string | null, prereq: SandboxPrerequisite | null, platform: NodeJS.Platform): DoctorLine[] {
@@ -48,8 +56,9 @@ export function sandboxDoctorLines(enabledIn: string | null, prereq: SandboxPrer
   }));
 }
 
-export function runSandboxDoctorCheck(root: string): DoctorLine[] {
-  const enabledIn = sandboxSettingsEnabled(root);
-  if (enabledIn === null || process.platform !== "linux") return [];
-  return sandboxDoctorLines(enabledIn, sandboxPrerequisite(), process.platform);
-}
+export const runSandboxDoctorCheck = (root: string): Effect.Effect<DoctorLine[], never, FsService | ProcService> =>
+  Effect.gen(function* () {
+    const enabledIn = yield* sandboxSettingsEnabled(root);
+    if (enabledIn === null || process.platform !== "linux") return [];
+    return sandboxDoctorLines(enabledIn, sandboxPrerequisite(yield* collectHostFactsEffect()), process.platform);
+  });

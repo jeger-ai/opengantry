@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-mission.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "mission",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Mission validation, pin and change discovery\n\nUSAGE\n  gantry mission <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  validate    Validate mission file (markdown or YAML) + schema\n  pin         Pin the active mission for verify, runtime env and the IDE hooks (no argument = show the pin)\n  unpin       Clear the active mission pin\n  changed     List MSN-purity-filtered mission files changed vs a base ref\n",
+  "stderr_codes": []
+}

@@ -41,20 +41,22 @@ Exit `0` when the change passes, `1` when it does not, `2` when verify cannot ru
 As a library:
 
 ```ts
-import { runVerifyContract, verifyResultSarif } from "@jeger-ai/opengantry-verify";
+import { Effect, VerifyLive, runVerifyContract } from "@jeger-ai/opengantry-verify";
 
-const result = runVerifyContract({ cwd: repo, base: "origin/main" });
+const result = await Effect.runPromise(runVerifyContract({ cwd: repo, base: "origin/main" }).pipe(Effect.provide(VerifyLive)));
 if (result.status === "fail") console.error(result.problems.join("\n"));
 ```
 
-The API: `runVerifyContract`, `checkVerifyResult`, `writeVerifyBaseline`, `parseVerifyContract`, `adaptPlan` (another framework's plan to a `verify.yaml`), `verifyResultSarif`, `verifyResultJUnit`, `signVerifyResultKeyless`, `checkKeylessSignature`, `verifyDependenciesProblem` (checks the dependency section of an `opengantry.verify-result.v2` result against its strict schema), `contentDigestAt` (the content digest a `file:` dependency approval names), the schema constants and the result types. A contract with a `dependencies` section produces `opengantry.verify-result.v2`; a reader that only knows v1 must refuse it. See [the dependency verdict downstream](https://github.com/jeger-ai/opengantry/blob/main/docs/guides/verify-dependencies.md#using-the-verdict-downstream). Errors are `GantryUserError` with a `GXT_VERIFY_*` code.
+Every function that reads, runs or signs returns an Effect (5.0): `runVerifyContract`, `checkVerifyResult`, `writeVerifyBaseline`, `parseVerifyContract`, `adaptPlan`, `signVerifyResultKeyless`, `checkKeylessSignature`, `verifyFactoryCandidate` and `contentDigestAt`. Run them with the `Effect` and `VerifyLive` this package exports, never with another copy of `effect`. Their errors are refusals: `isRefusal(e)` is true, and `e.gxtCode`, `e.message`, `e.hint` and `e.exitCode` say what happened, how to fix it and how a CLI should exit (they replace the `GantryUserError` class of 4.x); a usage problem is an `InputRefusal` with a `GXT_VERIFY_*` code (`GXT_ADAPT_PLAN_INVALID` for `adaptPlan`). Keyless signing needs the `SigstoreApi` service: `VerifyLive` provides `SigstoreLive`, which loads `sigstore` only when a signature is made or checked.
+
+The rest of the API: `parseVerifyContract`, `adaptPlan` (another framework's plan to a `verify.yaml`), `verifyResultSarif`, `verifyResultJUnit` (pure), `signVerifyResultKeyless`, `checkKeylessSignature`, `verifyDependenciesProblem` (pure) (checks the dependency section of an `opengantry.verify-result.v2` result against its strict schema), `contentDigestAt` (an Effect over `GitService`: the content digest a `file:` dependency approval names, or null), the schema constants and the result types. A contract with a `dependencies` section produces `opengantry.verify-result.v2`; a reader that only knows v1 must refuse it. See [the dependency verdict downstream](https://github.com/jeger-ai/opengantry/blob/main/docs/guides/verify-dependencies.md#using-the-verdict-downstream).
 
 Results never hold file contents or command output. The only network use is keyless signing and its check, and only when you ask for it.
 
-Import `verifyFactoryCandidate`, `verifyInput`, and the TypeScript type `VerifyInput` from `@jeger-ai/opengantry-verify` to evaluate factory candidates.
+Import `verifyFactoryCandidate`, `verifyInput`, and the TypeScript type `VerifyInput` from `@jeger-ai/opengantry-verify` to evaluate factory candidates. `verifyInput` is an Effect Schema: decode untrusted input with `Schema.decodeUnknownSync(verifyInput)` (from `effect`), or pass it to `verifyFactoryCandidate`, an Effect that decodes it and fails with `GXT_VERIFY_INPUT_INVALID` on invalid input.
 
-Runtime dependencies: `commander` (the bin), `zod` (the schema), and `sigstore` (loaded only for keyless signatures). No native modules, no install scripts. Node.js `^24.15.0 || >=26`.
+Runtime dependencies: `effect` (for the types) and `sigstore` (loaded only for keyless signatures). No native modules, no install scripts. Node.js `^24.15.0 || >=26`.
 
 Docs: [Verify a change without missions](https://opengantry.ai/docs/guides/verify-contract/) · contract design [ADR-0051](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0051-standalone-verify-contract.md) · keyless signatures [ADR-0055](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0055-keyless-verify-signatures.md).
 
-License: Apache-2.0. The bundle inlines `yaml` (ISC); its license is kept at the end of each bundle file.
+License: Apache-2.0. The bundle inlines `yaml` (ISC); its license is kept at the end of the bundle file that holds it.

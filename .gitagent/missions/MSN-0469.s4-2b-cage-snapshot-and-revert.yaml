@@ -1,0 +1,210 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0469]. Executor must not run until the [MSN-0469] legislation commit + pin.
+#
+# Legislated intent: S4.2b of issue 400 (spec v5.3 phase 4): cage-snapshot and cage-revert on FsService, which grows
+# for them, with scoped pinned paths; the 400-line cap waived up to about 450 (owner decisions). S4.2 is complete.
+#
+# Owner request (2026-12-20). No trace rows: the evidence is .gitagent/runs/MSN-0469.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0469
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S4.2b bullet: FsService
+      grows (info.mode, entry kinds, readLink, makeSymlink, openRegularScoped,
+      writeAtomic exactMode) over node:fs on both layers with contract tests;
+      scoped pinned paths; snapshot, diff and revert as Effects with sync
+      bridges until S4.3; the owner's waiver of the 400-line cap up to about 450
+      (106 git and 91 cage lines added)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: "Accept, amend (implementation only). Snapshots, diffs and
+      restores keep their rules, caps (decision 8), outcomes and messages; a
+      failed restore still reports its errno as revert_failed. The trusted
+      host's pinned no-follow reads and writes are unchanged: pinned paths are
+      held for a scope, and leaf files are read through one fstat-checked
+      descriptor."
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: a02fe079b553
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0469.s4-2b-cage-snapshot-and-revert.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0469.json, packages/cage/src/cage-journal.ts,
+      packages/cage/src/cage-revert.ts, packages/cage/src/cage-run.ts,
+      packages/cage/src/cage-snapshot.ts, packages/cage/src/cage-write-path.ts,
+      packages/git/src/fs-service.ts, packages/git/src/services.ts,
+      packages/git/src/testing/platform-test.ts,
+      packages/git/tests/platform-contract.test.ts. Changed: packages/git/src
+      services.ts (FileInfo.mode, DirectoryEntry, RegularFile;
+      readDirectoryEntries, readLink, makeSymlink, openRegularScoped;
+      writeAtomic exactMode), fs-service.ts (the new operations over node:fs on
+      both layers, shared with the append handle, directory sync and move),
+      testing/platform-test.ts (FsTest's forms); packages/cage/src
+      cage-write-path.ts (pinnedCageDirectory, pinnedCageParent,
+      cageReadsNoFollow), cage-snapshot.ts (takeCageSnapshotEffect,
+      diffCageSnapshotsEffect; sync bridges), cage-revert.ts
+      (resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect; sync
+      bridge), cage-journal.ts and cage-run.ts (yield them);
+      packages/git/tests/platform-contract.test.ts gains the cases; ADR-0064
+      gains the S4.2b bullet; ARCH_BASELINE.json raised. Not changed: cage
+      exits, outcomes, messages, the I3 and I4 cases, conformance goldens,
+      cage-scope, the watcher files."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No path rule or path judgement changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0469.s4-2b-cage-snapshot-and-revert.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0469.json, packages/cage/src/cage-journal.ts,
+      packages/cage/src/cage-revert.ts, packages/cage/src/cage-run.ts,
+      packages/cage/src/cage-snapshot.ts, packages/cage/src/cage-write-path.ts,
+      packages/git/src/fs-service.ts, packages/git/src/services.ts,
+      packages/git/src/testing/platform-test.ts,
+      packages/git/tests/platform-contract.test.ts. Changed: packages/git/src
+      services.ts (FileInfo.mode, DirectoryEntry, RegularFile;
+      readDirectoryEntries, readLink, makeSymlink, openRegularScoped;
+      writeAtomic exactMode), fs-service.ts (the new operations over node:fs on
+      both layers, shared with the append handle, directory sync and move),
+      testing/platform-test.ts (FsTest's forms); packages/cage/src
+      cage-write-path.ts (pinnedCageDirectory, pinnedCageParent,
+      cageReadsNoFollow), cage-snapshot.ts (takeCageSnapshotEffect,
+      diffCageSnapshotsEffect; sync bridges), cage-revert.ts
+      (resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect; sync
+      bridge), cage-journal.ts and cage-run.ts (yield them);
+      packages/git/tests/platform-contract.test.ts gains the cases; ADR-0064
+      gains the S4.2b bullet; ARCH_BASELINE.json raised. Not changed: cage
+      exits, outcomes, messages, the I3 and I4 cases, conformance goldens,
+      cage-scope, the watcher files. Owner decisions (2026-12-20, approved in
+      chat): (1) FsService grows now for the cage snapshot and revert (info
+      mode, directory entry kinds, readLink, makeSymlink, a regular file read
+      through one descriptor with a streamed digest, an exclusive exact-mode
+      atomic write), cage-write-path gains Effect forms of the pinned helpers,
+      and snapshot and revert port with sync bridges, as drafted; (2) the
+      400-line cap is waived up to about 450 lines for this slice; (3) the git
+      and cage arch baseline raises the draft named. Implementation findings:
+      the new operations run over node:fs on both layers (effect's FileSystem
+      cannot open with O_NOFOLLOW, fstat a held descriptor, list kinds or read a
+      link verbatim), shared with the existing node-backed operations; a failed
+      restore's errno is read from the FsError message. No trace rows: the
+      evidence is .gitagent/runs/MSN-0469.json written by gantry verify --record
+      (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No mission contract or seal change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+interrogation_sha256: 1d021fdd57bdf833cc9a4c0b345eac7ed3f5a639ae854c3ea88436123a99629b
+declared_paths:
+  - .gitagent/missions/MSN-0469.s4-2b-cage-snapshot-and-revert.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0469.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - packages/cage/src/cage-journal.ts
+  - packages/cage/src/cage-revert.ts
+  - packages/cage/src/cage-run.ts
+  - packages/cage/src/cage-snapshot.ts
+  - packages/cage/src/cage-write-path.ts
+  - packages/git/src/fs-service.ts
+  - packages/git/src/services.ts
+  - packages/git/src/testing/platform-test.ts
+  - packages/git/tests/platform-contract.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0469.s4-2b-cage-snapshot-and-revert.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0469.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - packages/cage/src/cage-journal.ts
+    - packages/cage/src/cage-revert.ts
+    - packages/cage/src/cage-run.ts
+    - packages/cage/src/cage-snapshot.ts
+    - packages/cage/src/cage-write-path.ts
+    - packages/git/src/fs-service.ts
+    - packages/git/src/services.ts
+    - packages/git/src/testing/platform-test.ts
+    - packages/git/tests/platform-contract.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: d98a4abc9caea030630b2d41562d4b7016157166182a51e4a784cbe2006592da

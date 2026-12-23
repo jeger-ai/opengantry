@@ -1,5 +1,7 @@
-import fs from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
+import { type FsError, FsService } from "#git/services.js";
+import { templatesMissing, type TemplatesMissing } from "./init-asset-catalog.js";
 import type { ArchitecturePointer } from "../arch/external/architecture-pointer.js";
 import { LAW_FILES, lawFileToYaml } from "#core/law-file.js";
 import { REL_ARCHITECTURE_DISCOVERY_SKILL } from "#core/constants.js";
@@ -84,40 +86,41 @@ export function serializeArchitecturePointer(pointer: ArchitecturePointer): stri
   return lawFileToYaml(LAW_FILES["architecture-pointer"], pointer);
 }
 
-function readRecipe(templatesRoot: string, recipeFile: string): string {
-  const p = path.join(templatesRoot, "integrations/recipes", recipeFile);
-  if (!fs.existsSync(p)) throw new Error(`init compose: missing recipe ${recipeFile}`);
-  return fs.readFileSync(p, "utf8").trimEnd();
+type Recipes<A> = Effect.Effect<A, TemplatesMissing | FsError, FsService>;
+const present = (p: string): Effect.Effect<boolean, FsError, FsService> => Effect.flatMap(Effect.service(FsService), (fsys) => Effect.map(fsys.stat(p, { follow: true }), (k) => k !== null));
+
+function readRecipe(templatesRoot: string, recipeFile: string): Recipes<string> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const p = path.join(templatesRoot, "integrations/recipes", recipeFile);
+    if (!(yield* present(p))) return yield* templatesMissing(`init compose: missing recipe ${recipeFile}`);
+    return (yield* fsys.readText(p)).trimEnd();
+  });
 }
 
-export function composeIntegrationsDoc(
-  profile: InitProfile,
-  templatesRoot: string,
-  compat?: IntegrationCompatManifest,
-): string {
-  const manifest = compat ?? loadIntegrationCompat(templatesRoot);
-  const parts: string[] = [];
-  parts.push(readRecipe(templatesRoot, "_preamble.md"));
-
-  for (const key of INTEGRATION_IDE_KEYS) {
-    if (!profile.ides.includes(key)) continue;
-    const entry = manifest.integrations[key];
-    parts.push(readRecipe(templatesRoot, entry.recipe_file));
-  }
-
-  parts.push(readRecipe(templatesRoot, "_footer.md"));
-  return `${parts.join("\n\n")}\n`;
+export function composeIntegrationsDoc(profile: InitProfile, templatesRoot: string, compat?: IntegrationCompatManifest): Recipes<string> {
+  return Effect.gen(function* () {
+    const manifest = compat ?? (yield* loadIntegrationCompat(templatesRoot));
+    const parts: string[] = [];
+    parts.push(yield* readRecipe(templatesRoot, "_preamble.md"));
+    for (const key of INTEGRATION_IDE_KEYS) {
+      if (!profile.ides.includes(key)) continue;
+      parts.push(yield* readRecipe(templatesRoot, manifest.integrations[key].recipe_file));
+    }
+    parts.push(yield* readRecipe(templatesRoot, "_footer.md"));
+    return `${parts.join("\n\n")}\n`;
+  });
 }
 
-export function recipeFilesExist(templatesRoot: string, compat?: IntegrationCompatManifest): void {
-  const manifest = compat ?? loadIntegrationCompat(templatesRoot);
-  for (const key of INTEGRATION_IDE_KEYS) {
-    const recipe = manifest.integrations[key].recipe_file;
-    const p = path.join(templatesRoot, "integrations/recipes", recipe);
-    if (!fs.existsSync(p)) throw new Error(`init compose: missing recipe file for ${key}: ${recipe}`);
-  }
-  for (const fixed of ["_preamble.md", "_footer.md"]) {
-    const p = path.join(templatesRoot, "integrations/recipes", fixed);
-    if (!fs.existsSync(p)) throw new Error(`init compose: missing ${fixed}`);
-  }
+export function recipeFilesExist(templatesRoot: string, compat?: IntegrationCompatManifest): Recipes<void> {
+  return Effect.gen(function* () {
+    const manifest = compat ?? (yield* loadIntegrationCompat(templatesRoot));
+    for (const key of INTEGRATION_IDE_KEYS) {
+      const recipe = manifest.integrations[key].recipe_file;
+      if (!(yield* present(path.join(templatesRoot, "integrations/recipes", recipe)))) return yield* templatesMissing(`init compose: missing recipe file for ${key}: ${recipe}`);
+    }
+    for (const fixed of ["_preamble.md", "_footer.md"]) {
+      if (!(yield* present(path.join(templatesRoot, "integrations/recipes", fixed)))) return yield* templatesMissing(`init compose: missing ${fixed}`);
+    }
+  });
 }

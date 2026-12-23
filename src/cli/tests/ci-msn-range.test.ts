@@ -1,15 +1,17 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { execSync, spawnSync } from "node:child_process";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { writeBypassGitNote } from "#missions/break-glass.js";
 import { canonicalJson } from "#core/canonical-json.js";
 import { gitInitCommit, gitCommit } from "./test-fixtures.js";
 import { PLANNER_EMAIL } from "./test-shared.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { manifestMsnEnforcedPrefixes } from "#missions/trusted-automation.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
@@ -49,7 +51,7 @@ test("ci msn-range: fails on a .gitagent touch without an [MSN] subject, passes 
   assert.match(good.out, /MSN commit subjects OK/);
 });
 
-test("ci msn-range: accepts a Planner-signed gxt-bypass git note without an [MSN] subject; an unsigned v1 note no longer counts (MSN-0385)", { skip: spawnSync("ssh-keygen", ["-?"]).error ? "ssh-keygen not available" : false }, () => {
+test("ci msn-range: accepts a Planner-signed gxt-bypass git note without an [MSN] subject; an unsigned v1 note no longer counts (MSN-0385)", { skip: spawnSync("ssh-keygen", ["-?"]).error ? "ssh-keygen not available" : false }, async () => {
   const dest = repoWithManifest("og-ci-bypass-");
   // MSN-0385: the note is checked against the base commit's Planner keys.
   const key = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "og-ci-bypass-key-")), "planner");
@@ -62,7 +64,7 @@ test("ci msn-range: accepts a Planner-signed gxt-bypass git note without an [MSN
   const badSha = head(dest);
   assert.notEqual(cli(dest, ["ci", "msn-range", "--base", baseSha, "--head", badSha]).status, 0);
   // Before MSN-0385 this note passed: it proves nothing about the secret.
-  writeBypassGitNote(dest, badSha, { v: 1, reason: "emergency hotfix documented in note", ts: new Date().toISOString(), msn_id: "MSN-0999" });
+  await runTest(writeBypassGitNote(dest, badSha, { v: 1, reason: "emergency hotfix documented in note", ts: new Date().toISOString(), msn_id: "MSN-0999" }), PlatformLive);
   const unsigned = cli(dest, ["ci", "msn-range", "--base", baseSha, "--head", badSha]);
   assert.notEqual(unsigned.status, 0, unsigned.out);
   assert.match(unsigned.out, /version 1, unsigned, which no longer counts/);
@@ -70,7 +72,7 @@ test("ci msn-range: accepts a Planner-signed gxt-bypass git note without an [MSN
   const msg = `${key}.msg`;
   fs.writeFileSync(msg, canonicalJson(body));
   assert.equal(spawnSync("ssh-keygen", ["-Y", "sign", "-f", key, "-n", "opengantry-break-glass", msg]).status, 0);
-  writeBypassGitNote(dest, badSha, { ...body, signature: fs.readFileSync(`${msg}.sig`, "utf8") });
+  await runTest(writeBypassGitNote(dest, badSha, { ...body, signature: fs.readFileSync(`${msg}.sig`, "utf8") }), PlatformLive);
   const good = cli(dest, ["ci", "msn-range", "--base", baseSha, "--head", badSha]);
   assert.equal(good.status, 0, good.out);
 });
@@ -108,8 +110,8 @@ test("ci upgrade-tmp: passes on a clean repo", () => {
   assert.match(r.out, /upgrade-tmp OK/);
 });
 
-test("MSN-enforced prefixes: the specimen manifest lists src/cli and the fixed substrate paths", () => {
-  const prefixes = manifestMsnEnforcedPrefixes(loadManifest(getRepoRoot()));
+test("MSN-enforced prefixes: the specimen manifest lists src/cli and the fixed substrate paths", async () => {
+  const prefixes = manifestMsnEnforcedPrefixes(await runTest(loadManifestEffect(getRepoRoot()), PlatformLive));
   assert.ok(prefixes.includes("src/cli/"));
   assert.ok(prefixes.includes(".gitagent/"));
   assert.ok(prefixes.includes("EXECUTOR_LOG.md"));

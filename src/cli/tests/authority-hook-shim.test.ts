@@ -4,13 +4,16 @@
  * unless a human sets GANTRY_HOOK_LOCAL_BUILD=1. The installed gantry, told so by the shim, refuses a version other than
  * the one the repository pins.
  */
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { getRepoRoot, gitChildEnv } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { CLI_VERSION } from "../version.gen.js";
 import { hookPinVerdict } from "#missions/substrate-version.js";
 
@@ -132,7 +135,13 @@ test("hook pin: run by the shim, the installed gantry refuses a version other th
 test("hook pin: the CLI accepts the same major at or below its version, nothing else", () => {
   const pin = { GANTRY_HOOK_REQUIRE_PIN: "1" };
   const [major, minor, patch] = CLI_VERSION.split("-")[0]!.split(".").map(Number) as [number, number, number];
-  assert.equal(hookCli(pinnedRepo(`${String(major)}.0.0`), pin).status, 0, "an older pin of the same major: one install serves both repositories");
+  if (CLI_VERSION.includes("-")) {
+    // A prerelease CLI passes only for exactly its pin (satisfiesPin), so no older pin is accepted (MSN-0444).
+    assert.equal(hookCli(pinnedRepo(`${String(major)}.0.0`), pin).status, 1, "a prerelease CLI for a release pin");
+    assert.equal(hookCli(pinnedRepo(CLI_VERSION.split("-")[0]!), pin).status, 1, "a prerelease CLI for its own release");
+  } else {
+    assert.equal(hookCli(pinnedRepo(`${String(major)}.0.0`), pin).status, 0, "an older pin of the same major: one install serves both repositories");
+  }
   assert.equal(hookCli(pinnedRepo(`${String(major)}.${String(minor)}.${String(patch + 1)}`), pin).status, 1, "a newer pin");
   assert.equal(hookCli(pinnedRepo(`${String(major + 1)}.0.0`), pin).status, 1, "another major");
   assert.equal(hookCli(pinnedRepo("not-a-version"), pin).status, 1, "an unparseable pin");
@@ -163,8 +172,8 @@ const PIN_CASES: [string, string, boolean][] = [
   ["4.3.0", "4.2.0-rc.1", true],
 ];
 
-test("hook pin: the CLI's rule (satisfiesPin), same major and at least the pin", () => {
-  for (const [installed, pin, ok] of PIN_CASES) assert.equal(hookPinVerdict(pinnedRepo(pin), installed).ok, ok, `${installed} for pin ${pin}`);
+test("hook pin: the CLI's rule (satisfiesPin), same major and at least the pin", async () => {
+  for (const [installed, pin, ok] of PIN_CASES) assert.equal((await runTest(hookPinVerdict(pinnedRepo(pin), installed), PlatformLive)).ok, ok, `${installed} for pin ${pin}`);
 });
 
 test("hook shims: the shim checks the found gantry's version against the pin before it runs it (same table)", () => {
@@ -178,6 +187,31 @@ test("hook shims: the shim checks the found gantry's version against the pin bef
     assert.equal(r.status, ok ? 0 : 1, `${installed} for pin ${pin}: ${r.stderr}`);
     assert.equal(fs.existsSync(log), ok, `${installed} for pin ${pin}: the gantry ran only when accepted`);
     if (!ok) assert.match(r.stderr, /pre-commit: refused: .* does not satisfy/);
+  }
+});
+
+/** What a refusal says to run (MSN-0491): a range for a release, the exact version of a prerelease. */
+const ADVICE: [installed: string, pin: string, install: string, upgrade: string | null][] = [
+  ["4.1.0", "5.0.0", "npm install -g @jeger-ai/opengantry@5", null],
+  ["4.1.0", "5.0.0-next.1", "npm install -g @jeger-ai/opengantry@5.0.0-next.1", null],
+  ["5.0.1", "5.2.0", "npm install -g @jeger-ai/opengantry@5", null],
+  ["6.1.0", "5.2.0", "npm install -g @jeger-ai/opengantry@5", "npx -y @jeger-ai/opengantry@6 upgrade plan --stage"],
+  ["10.0.0-rc.1", "9.2.0", "npm install -g @jeger-ai/opengantry@9", "npx -y @jeger-ai/opengantry@10.0.0-rc.1 upgrade plan --stage"],
+];
+
+test("hook pin: a refusal names the install, and for a later major the upgrade; the shim and the CLI say the same", async () => {
+  for (const [installed, pin, install, upgrade] of ADVICE) {
+    const { dest } = repo();
+    writePin(dest, pin);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "og-hook-advice-"));
+    stub(path.join(outside, "bin"), path.join(outside, "calls.log"), installed);
+    const shim = runShim(dest, "pre-commit", `${path.join(outside, "bin")}${path.delimiter}${toolsPath()}`).stderr;
+    const verdict = await runTest(hookPinVerdict(pinnedRepo(pin), installed), PlatformLive);
+    assert.ok(!verdict.ok);
+    for (const text of [shim.trimEnd(), verdict.message]) {
+      const advice = text.slice(text.indexOf("install: "));
+      assert.equal(advice, `install: ${install}${upgrade === null ? "" : `; or upgrade this repository to it: ${upgrade}`}`, `${installed} for pin ${pin}`);
+    }
   }
 });
 

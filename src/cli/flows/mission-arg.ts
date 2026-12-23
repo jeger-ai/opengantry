@@ -1,8 +1,11 @@
-import fs from "node:fs";
+import { Effect } from "effect";
+import type { FsError, FsService } from "#git/services.js";
+import { exists } from "#missions/git-io.js";
 
 import { formatRepoRelative } from "#core/posix-path.js";
 import { currentReporter, type Reporter } from "../output/reporter.js";
-import { GantryUserError } from "#core/user-error.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
 import { resolveMissionFilePath, resolvePinnedMission } from "#missions/mission/resolution.js";
 
 export type MissionSource = "flag" | "pin";
@@ -22,43 +25,20 @@ const MISSION_REQUIRED_HINT =
  * Order: explicit `--mission` flag, then pin/env/legacy active-mission paths.
  * No positional args (verify/scan keep flag→pin only).
  */
-export function resolveMissionArg(repoRoot: string, explicit?: string): ResolvedMissionArg {
-  const trimmed = explicit?.trim();
-  if (trimmed) {
-    const abs = resolveMissionFilePath(repoRoot, trimmed);
-    if (!fs.existsSync(abs)) {
-      throw new GantryUserError(
-        "MISSION_NOT_FOUND",
-        `gantry: mission not found at ${trimmed}`,
-        MISSION_REQUIRED_HINT,
-        2,
-      );
+export function resolveMissionArgEffect(repoRoot: string, explicit?: string): Effect.Effect<ResolvedMissionArg, Refusal | FsError, FsService> {
+  const found = (abs: string, source: MissionSource): ResolvedMissionArg => ({ missionRel: formatRepoRelative(repoRoot, abs), missionAbs: abs, source });
+  return Effect.gen(function* () {
+    const trimmed = explicit?.trim();
+    if (trimmed) {
+      const abs = resolveMissionFilePath(repoRoot, trimmed);
+      if (yield* exists(abs)) return found(abs, "flag");
+      return yield* refusal(GXT_ERROR.PARSE_ERROR, `gantry: mission not found at ${trimmed}`, { hint: MISSION_REQUIRED_HINT, exitCode: 2 });
     }
-    return {
-      missionRel: formatRepoRelative(repoRoot, abs),
-      missionAbs: abs,
-      source: "flag",
-    };
-  }
-
-  const pinRel = resolvePinnedMission(repoRoot, { profile: "full" });
-  if (pinRel) {
-    const abs = resolveMissionFilePath(repoRoot, pinRel);
-    if (fs.existsSync(abs)) {
-      return {
-        missionRel: formatRepoRelative(repoRoot, abs),
-        missionAbs: abs,
-        source: "pin",
-      };
-    }
-  }
-
-  throw new GantryUserError(
-    "MISSION_REQUIRED",
-    "gantry: --mission is required (or pin a mission first)",
-    MISSION_REQUIRED_HINT,
-    2,
-  );
+    const pinRel = yield* resolvePinnedMission(repoRoot, { profile: "full" });
+    const pinAbs = pinRel ? resolveMissionFilePath(repoRoot, pinRel) : null;
+    if (pinAbs !== null && (yield* exists(pinAbs))) return found(pinAbs, "pin");
+    return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry: --mission is required (or pin a mission first)", { hint: MISSION_REQUIRED_HINT, exitCode: 2 });
+  });
 }
 
 /** Human banner when mission came from pin (skipped in JSON / explicit --mission). */

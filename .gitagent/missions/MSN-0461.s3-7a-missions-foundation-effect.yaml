@@ -1,0 +1,281 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0461]. Executor must not run until the [MSN-0461] legislation commit + pin.
+#
+# Legislated intent: S3.7a of issue 400 (spec v5.3 phase 3): the missions top-level foundation on Effect; the loaders
+# keep sync forms beside their Effect forms (owner decision); new GXT_MANIFEST_MISSING and GXT_MSN_BAND_FULL.
+#
+# Owner request (2026-12-20). No trace rows: the evidence is .gitagent/runs/MSN-0461.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0461
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 18377d44c5d2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0055. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0055 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No keyless or Sigstore change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0055
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S3.7a bullet: the S3.7
+      cut into a to d, the loaders' Effect forms beside their sync bridges, the
+      foundation modules on Effect with git-io.ts, promoteFileAtomic on
+      node:fs/promises with its retry, and the error mapping
+      (GXT_TEMPLATES_MISSING and the new GXT_MANIFEST_MISSING and
+      GXT_MSN_BAND_FULL, exit 2); the families table gains the two new codes."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 5582ebe17a6c
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0461.s3-7a-missions-foundation-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/error-codes.yaml, .gitagent/runs/MSN-0461.json,
+      packages/core/src/error-codes.ts, packages/core/src/refusal.ts,
+      packages/missions/src/atomic-fs.ts,
+      packages/missions/src/config-namespace.ts,
+      packages/missions/src/file-merge-gxt.ts,
+      packages/missions/src/git/git-proof.ts, packages/missions/src/git-io.ts,
+      packages/missions/src/gxt-config.ts,
+      packages/missions/src/init/init-asset-catalog.ts,
+      packages/missions/src/init/init-compose.ts,
+      packages/missions/src/integration-compat.ts,
+      packages/missions/src/manifest.ts,
+      packages/missions/src/mission-verify/interrogation.ts,
+      packages/missions/src/msn-allocate.ts, packages/missions/src/perimeter.ts,
+      packages/missions/src/planner-identity.ts,
+      packages/missions/src/planner-signature.ts,
+      packages/missions/src/skill-sync.ts,
+      packages/missions/src/substrate-version.ts,
+      packages/missions/src/upgrade/upgrade-apply.ts,
+      packages/missions/src/upgrade/upgrade-plan-catalog.ts,
+      packages/missions/src/upgrade/upgrade-plan-scaffold.ts,
+      packages/missions/src/upgrade/upgrade-plan.ts,
+      packages/missions/src/workspace.ts, src/cli/commands/hook.ts,
+      src/cli/commands/init.ts, src/cli/commands/perimeter.ts,
+      src/cli/commands/planner.ts, src/cli/doctor/doctor-core.ts,
+      src/cli/doctor/doctor-substrate.ts, src/cli/init/init-interactive.ts,
+      src/cli/tests/atomic-fs.test.ts,
+      src/cli/tests/authority-hook-shim.test.ts,
+      src/cli/tests/config-namespace.test.ts,
+      src/cli/tests/doctor-substrate-drift.test.ts,
+      src/cli/tests/file-merge-gxt.test.ts, src/cli/tests/init-profile.test.ts,
+      src/cli/tests/init.test.ts, src/cli/tests/mission-changed.test.ts,
+      src/cli/tests/msn-allocate.test.ts, src/cli/tests/perimeter.test.ts,
+      src/cli/tests/planner-identity.test.ts,
+      src/cli/tests/substrate-version.test.ts,
+      src/cli/tests/upgrade-plan-payload.test.ts, src/cli/tests/upgrade.test.ts.
+      Changed: packages/missions/src workspace.ts, manifest.ts and gxt-config.ts
+      (loadWorkspaceEffect, loadManifestEffect, manifestExistsEffect,
+      loadGxtConfigEffect over readLawFileAtEffect; the sync names as one-line
+      bridges; a missing manifest refuses GXT_MANIFEST_MISSING),
+      config-namespace.ts, planner-identity.ts, planner-signature.ts,
+      msn-allocate.ts (GXT_MSN_BAND_FULL), skill-sync.ts, integration-compat.ts
+      (GXT_TEMPLATES_MISSING), substrate-version.ts (installed_at from Clock),
+      atomic-fs.ts (promoteFileAtomic an Effect over node:fs/promises with a
+      retry schedule; writeJsonAtomicSync removed) and file-merge-gxt.ts as
+      Effects over GitService, FsService and Clock; new git-io.ts with the
+      shared reads; packages/core error-codes.ts and refusal.ts
+      (GXT_MANIFEST_MISSING LawRefusal, GXT_MSN_BAND_FULL MissionRefusal), the
+      error-code registry and the ADR-0064 families table; the ported modules
+      (git-proof, mission-verify interrogation, init, upgrade) yield them and
+      drop their Effect.sync and Effect.promise wrappers; the unported callers
+      (perimeter.ts, the CLI hook, init, planner, perimeter and doctor commands,
+      init-interactive) bridge them; the tests keep their inputs and expected
+      values, bridged (the atomic-fs test over PlatformLive); ADR-0064
+      Conventions gains the S3.7a bullet; ARCH_BASELINE.json raised. Not
+      changed: messages, conformance goldens."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: Accept, amend (implementation only). checkPlannerStampSignature
+      (%G?) and ensurePlannerAllowedSignersFile are Effects over GitService and
+      FsService; the good-signature rule (G or U), the signature tiers and the
+      allowed-signers config are unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0023
+  - finding_id: a7bb97b7d55a
+    kind: adr_conflict
+    question: Intent may relate to ADR-0022. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0022 before
+      legislation proceeds.
+    operator_answer: Accept. The MCP tools and write containment are unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0022
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plan adapter change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 46900ab78fe9f313d9b70e0095886fa4ac4d505c64ba657196af5dfc6f451ff5
+declared_paths:
+  - .gitagent/missions/MSN-0461.s3-7a-missions-foundation-effect.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/error-codes.yaml
+  - .gitagent/runs/MSN-0461.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - packages/core/src/error-codes.ts
+  - packages/core/src/refusal.ts
+  - packages/missions/src/atomic-fs.ts
+  - packages/missions/src/config-namespace.ts
+  - packages/missions/src/file-merge-gxt.ts
+  - packages/missions/src/git-io.ts
+  - packages/missions/src/git/git-proof.ts
+  - packages/missions/src/gxt-config.ts
+  - packages/missions/src/init/init-asset-catalog.ts
+  - packages/missions/src/init/init-compose.ts
+  - packages/missions/src/integration-compat.ts
+  - packages/missions/src/manifest.ts
+  - packages/missions/src/mission-verify/interrogation.ts
+  - packages/missions/src/msn-allocate.ts
+  - packages/missions/src/perimeter.ts
+  - packages/missions/src/planner-identity.ts
+  - packages/missions/src/planner-signature.ts
+  - packages/missions/src/skill-sync.ts
+  - packages/missions/src/substrate-version.ts
+  - packages/missions/src/upgrade/upgrade-apply.ts
+  - packages/missions/src/upgrade/upgrade-plan-catalog.ts
+  - packages/missions/src/upgrade/upgrade-plan-scaffold.ts
+  - packages/missions/src/upgrade/upgrade-plan.ts
+  - packages/missions/src/workspace.ts
+  - src/cli/commands/hook.ts
+  - src/cli/commands/init.ts
+  - src/cli/commands/perimeter.ts
+  - src/cli/commands/planner.ts
+  - src/cli/doctor/doctor-core.ts
+  - src/cli/doctor/doctor-substrate.ts
+  - src/cli/init/init-interactive.ts
+  - src/cli/tests/atomic-fs.test.ts
+  - src/cli/tests/authority-hook-shim.test.ts
+  - src/cli/tests/config-namespace.test.ts
+  - src/cli/tests/doctor-substrate-drift.test.ts
+  - src/cli/tests/file-merge-gxt.test.ts
+  - src/cli/tests/init-profile.test.ts
+  - src/cli/tests/init.test.ts
+  - src/cli/tests/mission-changed.test.ts
+  - src/cli/tests/msn-allocate.test.ts
+  - src/cli/tests/perimeter.test.ts
+  - src/cli/tests/planner-identity.test.ts
+  - src/cli/tests/substrate-version.test.ts
+  - src/cli/tests/upgrade-plan-payload.test.ts
+  - src/cli/tests/upgrade.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0461.s3-7a-missions-foundation-effect.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/error-codes.yaml
+    - .gitagent/runs/MSN-0461.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - packages/core/src/error-codes.ts
+    - packages/core/src/refusal.ts
+    - packages/missions/src/atomic-fs.ts
+    - packages/missions/src/config-namespace.ts
+    - packages/missions/src/file-merge-gxt.ts
+    - packages/missions/src/git-io.ts
+    - packages/missions/src/git/git-proof.ts
+    - packages/missions/src/gxt-config.ts
+    - packages/missions/src/init/init-asset-catalog.ts
+    - packages/missions/src/init/init-compose.ts
+    - packages/missions/src/integration-compat.ts
+    - packages/missions/src/manifest.ts
+    - packages/missions/src/mission-verify/interrogation.ts
+    - packages/missions/src/msn-allocate.ts
+    - packages/missions/src/perimeter.ts
+    - packages/missions/src/planner-identity.ts
+    - packages/missions/src/planner-signature.ts
+    - packages/missions/src/skill-sync.ts
+    - packages/missions/src/substrate-version.ts
+    - packages/missions/src/upgrade/upgrade-apply.ts
+    - packages/missions/src/upgrade/upgrade-plan-catalog.ts
+    - packages/missions/src/upgrade/upgrade-plan-scaffold.ts
+    - packages/missions/src/upgrade/upgrade-plan.ts
+    - packages/missions/src/workspace.ts
+    - src/cli/commands/hook.ts
+    - src/cli/commands/init.ts
+    - src/cli/commands/perimeter.ts
+    - src/cli/commands/planner.ts
+    - src/cli/doctor/doctor-core.ts
+    - src/cli/doctor/doctor-substrate.ts
+    - src/cli/init/init-interactive.ts
+    - src/cli/tests/atomic-fs.test.ts
+    - src/cli/tests/authority-hook-shim.test.ts
+    - src/cli/tests/config-namespace.test.ts
+    - src/cli/tests/doctor-substrate-drift.test.ts
+    - src/cli/tests/file-merge-gxt.test.ts
+    - src/cli/tests/init-profile.test.ts
+    - src/cli/tests/init.test.ts
+    - src/cli/tests/mission-changed.test.ts
+    - src/cli/tests/msn-allocate.test.ts
+    - src/cli/tests/perimeter.test.ts
+    - src/cli/tests/planner-identity.test.ts
+    - src/cli/tests/substrate-version.test.ts
+    - src/cli/tests/upgrade-plan-payload.test.ts
+    - src/cli/tests/upgrade.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 592088c144ad5a9c7e597ba7a6e8af7e92ab95a95eb2fbc1240b2859e597a8d7

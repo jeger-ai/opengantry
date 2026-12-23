@@ -49,9 +49,11 @@ layers:
   - id: delivery
     globs:
       - src/cli/index.ts
-      - src/cli/program.ts
-      - src/cli/program-*.ts
+      - src/cli/effect-cli/**
+      - src/cli/exit.ts
       - src/cli/cage-bin.ts
+      - src/cli/verify-bin.ts
+      - src/cli/verify-lib.ts
       - src/cli/kernel.ts
 rules:
   - id: RULE-CORE-NO-FS
@@ -154,7 +156,7 @@ rules:
     applies_to:
       - src/cli/commands/pin.ts
       - src/cli/commands/scan.ts
-    forbid_pattern: "setExitCode\\(e instanceof GantryUserError"
+    forbid_pattern: "setExitCode\\(isRefusal\\("
   - id: RULE-COMMAND-NO-JSON-STRINGIFY
     from_layer: command
     applies_to:
@@ -215,10 +217,6 @@ rules:
     kind: budget
     layer: delivery
   # B2 owner: one concept, one home. A rule without applies_to judges every file under the scan roots that exclude keeps.
-  - id: OWNER-USER-ERROR
-    kind: owner
-    pattern: "class GantryUserError\\b"
-    owners: [packages/core/src/user-error.ts]
   - id: OWNER-PATH-UNDER-ROOT
     kind: owner
     pattern: "function isPathUnderRoot\\("
@@ -248,7 +246,8 @@ rules:
   - id: OWNER-EFFECT-PLATFORM
     kind: owner
     pattern: '\b(?:from|import|require)\s*\(?\s*["''`]@effect/platform-node-shared[/"''`]'
-    owners: [packages/git/src/platform.ts]
+    # cli-platform.ts (MSN-0475): the effect/cli environment and runMain, kept out of the cage bundle.
+    owners: [packages/git/src/platform.ts, packages/git/src/cli-platform.ts]
   # ADR-0064 (spec v5.3 G7): Effect's test kit belongs to tests and to the *Test layers in packages/*/src/testing/.
   - id: OWNER-EFFECT-TESTING
     kind: owner
@@ -267,6 +266,31 @@ rules:
     kind: owner
     pattern: '\b(?:globalThis|global|self|window)\s*(?:\?\.|\.)\s*fetch\b|\b(?:globalThis|global|self|window)\s*(?:\?\.)?\s*\[\s*["''`]fetch|(?<![\w$.])fetch\s*(?:\?\.\s*)?\(|\bWebSocket\b'
     owners: [packages/missions/src/admission/github-client.ts, packages/missions/src/arch/external/architecture-fetch.ts]
+  # ADR-0064 (spec v5.3 G7, MSN-0465 S3.8a): Node's network built-ins (http, https, http2, tls, net, dgram, dns and the
+  # _http_*/_tls_* aliases, with or without node:, subpaths included), by import, require or process.getBuiltinModule,
+  # only in the named exception files ADR-0064 lists (scripts/bundle-net-check.mjs checks the bundles the same way).
+  # canaries.ts only writes the TCP canary's script text, which runs inside the sandbox the probe measures.
+  - id: OWNER-NODE-NET
+    kind: owner
+    pattern: '\b(?:from|import|require)\s*\(?\s*["''`](?:node:)?(?:https?|http2|tls|net|dgram|dns|_http_\w+|_tls_\w+)(?:/[^"''`]*)?["''`]|\bgetBuiltinModule\s*\(\s*["''`](?:node:)?(?:https?|http2|tls|net|dgram|dns|_http_\w+|_tls_\w+)\b'
+    owners:
+      - packages/cage/src/sandbox-probe/canaries.ts
+      - packages/cage/src/sandbox-probe/probe.ts
+      - packages/git/src/broker-socket-live.ts
+      - packages/missions/src/npm-ci/fetch.ts
+  # ADR-0064 (spec v5.3 S3.8, MSN-0465 S3.8a): node:child_process belongs to the git platform files. The other owners are
+  # named exceptions until the slice that ports each one removes it (owner decision 2026-12-20): cage (S4.3; S4.1
+  # removed cage-process and cage-host-git, S4.2a cage-journal), admission dispatch and the CLI (S5); the sandbox probe
+  # stays one (it spawns the probe target it measures).
+  - id: OWNER-CHILD-PROCESS
+    kind: owner
+    pattern: '\b(?:from|import|require)\s*\(?\s*["''`](?:node:)?child_process(?:/[^"''`]*)?["''`]|\bgetBuiltinModule\s*\(\s*["''`](?:node:)?child_process\b'
+    owners:
+      - packages/git/src/platform.ts
+      - packages/git/src/proc-service.ts
+      - packages/git/src/git-service.ts
+      - packages/git/src/fs-service.ts
+      - packages/missions/src/admission/dispatch.ts
   # B3 registry: a name the code uses must be registered; adding one is a Planner edit under .gitagent/registry/.
   - id: REGISTRY-ERROR-CODES
     kind: registry
@@ -274,13 +298,14 @@ rules:
     registries: [.gitagent/registry/error-codes.yaml]
   - id: REGISTRY-ENV
     kind: registry
-    patterns: ['"(GANTRY_[A-Z0-9_]*[A-Z0-9])"', 'process\\.env\\.(GANTRY_[A-Z0-9_]+)']
+    patterns: ['"(GANTRY_[A-Z0-9_]*[A-Z0-9])"', 'process\.env\.(GANTRY_[A-Z0-9_]+)']
     registries: [.gitagent/registry/env.yaml]
   - id: REGISTRY-COMMANDS
     kind: registry
-    patterns: ['\\.command\\("([a-z][a-z-]*)"']
+    # MSN-0475 (#400 S5.1): effect/cli commands are Command.make("<name>", ...) under src/cli/effect-cli/.
+    patterns: ['Command\.make\("([a-z][a-z-]*)"']
     registries: [.gitagent/registry/commands.yaml]
-    applies_to: ["src/cli/program*.ts", "src/cli/commands/**", "src/cli/cage-bin.ts"]
+    applies_to: ["src/cli/effect-cli/**"]
   - id: REGISTRY-MCP-TOOLS
     kind: registry
     patterns: ['"(gxt_[a-z_]+)"']

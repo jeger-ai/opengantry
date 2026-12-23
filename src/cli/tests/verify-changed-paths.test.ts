@@ -1,12 +1,14 @@
+import { getRepoRoot, gitOutput } from "./test-git.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { contractSha256 } from "#missions/contract/contract-hash.js";
-import { getRepoRoot, gitRevParse } from "#git/git.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { parseMissionFile } from "#missions/mission/parser.js";
 import { REL_PLANNER_ALLOWLIST } from "#missions/planner-identity.js";
 import type { MissionContract } from "#core/contract-types.js";
@@ -51,27 +53,27 @@ function scaffold(msn: string, skill: string, contract: MissionContract | null):
 function work(dest: string, msn: string, files: Record<string, string>): string {
   write(dest, files);
   gitCommit(dest, `[${msn}] Work`, EXECUTOR);
-  return gitRevParse(dest, "HEAD")!;
+  return gitOutput(dest, ["rev-parse", "HEAD"]).trim();
 }
 
-function runPhase(dest: string, msn: string, options: { record?: boolean } = {}) {
-  return evaluateContractPhase({
+async function runPhase(dest: string, msn: string, options: { record?: boolean } = {}) {
+  return await runTest(evaluateContractPhase({
     root: dest,
-    manifest: loadManifest(dest),
-    mission: parseMissionFile(dest, missionRel(msn)),
+    manifest: await runTest(loadManifestEffect(dest), PlatformLive),
+    mission: await runTest(parseMissionFile(dest, missionRel(msn)), PlatformLive),
     options,
     executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
     proofMsnId: msn,
     missionRel: missionRel(msn),
-  });
+  }), PlatformLive);
 }
 
 const recordJson = (msn: string, head: string): string => `${JSON.stringify({ msn_id: msn, head })}\n`;
 
-test("verify changed paths: a skill forbidden zone touched after the stamp fails GXT_FORBIDDEN_ZONE per path", () => {
+test("verify changed paths: a skill forbidden zone touched after the stamp fails GXT_FORBIDDEN_ZONE per path", async () => {
   const dest = scaffold("MSN-0961", "ui", null);
   work(dest, "MSN-0961", { "src/ui/a.ts": "a\n", "src/db/x.ts": "x\n", "src/db/y.ts": "y\n" });
-  const r = runPhase(dest, "MSN-0961");
+  const r = await runPhase(dest, "MSN-0961");
   assert.equal(r.kind, "fail");
   if (r.kind !== "fail") return;
   assert.equal(r.failure.code, GXT_ERROR.FORBIDDEN_ZONE);
@@ -83,17 +85,17 @@ test("verify changed paths: a skill forbidden zone touched after the stamp fails
   assert.match(r.failure.findings?.[0]?.resolution_hint ?? "", /forbidden zone src\/db\//);
 });
 
-test("verify changed paths: a path outside the roots warns; .gitagent/ and EXECUTOR_LOG.md do not", () => {
+test("verify changed paths: a path outside the roots warns; .gitagent/ and EXECUTOR_LOG.md do not", async () => {
   const dest = scaffold("MSN-0962", "ui", { tmvc_roots: ["src/ui/"] });
   work(dest, "MSN-0962", { "src/ui/a.ts": "a\n", "docs/x.md": "x\n", ".gitagent/notes.md": "n\n", "EXECUTOR_LOG.md": "log\n" });
-  assert.deepEqual(runPhase(dest, "MSN-0962"), {
+  assert.deepEqual(await runPhase(dest, "MSN-0962"), {
     kind: "ok",
     skipped: false,
     warnings: ["path outside the mission's TMVC roots changed since the Planner stamp: docs/x.md"],
   });
 });
 
-test("verify changed paths: a forbidden zone under .gitagent/ fails; the mission file, its run record and the log are exempt", () => {
+test("verify changed paths: a forbidden zone under .gitagent/ fails; the mission file, its run record and the log are exempt", async () => {
   const contract = { tmvc_roots: ["src/ui/"], forbidden_zones: [".gitagent/", "EXECUTOR_LOG.md"] };
   const dest = scaffold("MSN-0963", "ui", contract);
   work(dest, "MSN-0963", {
@@ -101,49 +103,49 @@ test("verify changed paths: a forbidden zone under .gitagent/ fails; the mission
     ".gitagent/runs/MSN-0963.json": "{}\n",
     "EXECUTOR_LOG.md": "log\n",
   });
-  assert.deepEqual(runPhase(dest, "MSN-0963"), { kind: "ok", skipped: false });
+  assert.deepEqual(await runPhase(dest, "MSN-0963"), { kind: "ok", skipped: false });
   work(dest, "MSN-0963", { ".gitagent/foreman/x.yaml": "x\n" });
-  const r = runPhase(dest, "MSN-0963");
+  const r = await runPhase(dest, "MSN-0963");
   assert.equal(r.kind, "fail");
   if (r.kind === "fail") assert.deepEqual(r.failure.findings?.map((f) => f.offending_file), [".gitagent/foreman/x.yaml"]);
 });
 
-test("verify changed paths: a rootless skill does not warn outside roots but keeps its forbidden zones", () => {
+test("verify changed paths: a rootless skill does not warn outside roots but keeps its forbidden zones", async () => {
   const dest = scaffold("MSN-0964", "rootless", null);
   work(dest, "MSN-0964", { "docs/x.md": "x\n" });
-  assert.deepEqual(runPhase(dest, "MSN-0964"), { kind: "ok", skipped: true });
+  assert.deepEqual(await runPhase(dest, "MSN-0964"), { kind: "ok", skipped: true });
   work(dest, "MSN-0964", { "vendor/lib.js": "v\n" });
-  const r = runPhase(dest, "MSN-0964");
+  const r = await runPhase(dest, "MSN-0964");
   assert.equal(r.kind, "fail");
   if (r.kind === "fail") assert.equal(r.failure.code, GXT_ERROR.FORBIDDEN_ZONE);
 });
 
-test("verify changed paths: a run record whose head precedes later commits bounds the window; --record judges HEAD", () => {
+test("verify changed paths: a run record whose head precedes later commits bounds the window; --record judges HEAD", async () => {
   const dest = scaffold("MSN-0965", "ui", null);
   const head = work(dest, "MSN-0965", { "src/ui/a.ts": "a\n" });
   work(dest, "MSN-0965", { ".gitagent/runs/MSN-0965.json": recordJson("MSN-0965", head) });
   work(dest, "later", { "src/db/x.ts": "x\n" });
-  assert.deepEqual(runPhase(dest, "MSN-0965"), { kind: "ok", skipped: true });
-  const r = runPhase(dest, "MSN-0965", { record: true });
+  assert.deepEqual(await runPhase(dest, "MSN-0965"), { kind: "ok", skipped: true });
+  const r = await runPhase(dest, "MSN-0965", { record: true });
   assert.equal(r.kind, "fail");
   if (r.kind === "fail") assert.equal(r.failure.findings?.[0]?.offending_file, "src/db/x.ts");
 });
 
-test("verify changed paths: two missions on one branch; the second's work stays out of the first's judgement", () => {
+test("verify changed paths: two missions on one branch; the second's work stays out of the first's judgement", async () => {
   const dest = scaffold("MSN-0966", "ui", null);
   const head = work(dest, "MSN-0966", { "src/ui/a.ts": "a\n" });
   work(dest, "MSN-0966", { ".gitagent/runs/MSN-0966.json": recordJson("MSN-0966", head) });
   write(dest, { [missionRel("MSN-0967")]: missionYaml("MSN-0967", "db", null) });
   gitCommit(dest, "[MSN-0967] Legislate", PLANNER);
   work(dest, "MSN-0967", { "src/db/schema.ts": "s\n" });
-  assert.deepEqual(runPhase(dest, "MSN-0966"), { kind: "ok", skipped: true });
-  assert.deepEqual(runPhase(dest, "MSN-0967"), { kind: "ok", skipped: true });
+  assert.deepEqual(await runPhase(dest, "MSN-0966"), { kind: "ok", skipped: true });
+  assert.deepEqual(await runPhase(dest, "MSN-0967"), { kind: "ok", skipped: true });
 });
 
-test("verify changed paths: a run record head missing from history fails closed with the shallow-history hint", () => {
+test("verify changed paths: a run record head missing from history fails closed with the shallow-history hint", async () => {
   const dest = scaffold("MSN-0968", "ui", null);
   work(dest, "MSN-0968", { ".gitagent/runs/MSN-0968.json": recordJson("MSN-0968", "0".repeat(40)) });
-  const r = runPhase(dest, "MSN-0968");
+  const r = await runPhase(dest, "MSN-0968");
   assert.equal(r.kind, "fail");
   if (r.kind !== "fail") return;
   assert.equal(r.failure.code, GXT_ERROR.FORBIDDEN_ZONE);

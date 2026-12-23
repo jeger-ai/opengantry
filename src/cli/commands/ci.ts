@@ -1,30 +1,35 @@
 /** `gantry ci <check>`: the checks CI and the dev gate run (ADR-0052 step 5b; scripts/validate-gxt.sh and verify-pr-missions.sh folded in). */
+import { Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { CLI_NAME } from "#core/constants.js";
 import { logError, logInfo, setExitCode } from "../output/cli-io.js";
-import { runUserCommand, runUserCommandAsync } from "../output/command-boundary.js";
-import { GantryUserError } from "#core/user-error.js";
+import { type CommandEffect, runCommandEffect } from "../output/command-boundary.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
 import { checkMsnRange, checkUpgradeTmp, missionsForRange, resolveSha, type CiCheckResult } from "#missions/ci-checks.js";
 import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange } from "#missions/trusted-automation.js";
+import type { GitService } from "#git/services.js";
 import { runVerifyCore } from "../flows/verify-run.js";
-import { loadWorkspace } from "#missions/workspace.js";
+import { loadWorkspaceEffect } from "#missions/workspace.js";
 
 export interface CiRangeOptions {
   base?: string;
   head?: string;
 }
 
-function resolveRange(root: string, options: CiRangeOptions): { baseSha: string; headSha: string } {
-  const baseRef = options.base?.trim() || process.env.BASE_SHA?.trim() || "";
-  const headRef = options.head?.trim() || process.env.HEAD_SHA?.trim() || "HEAD";
-  if (!baseRef) {
-    throw new GantryUserError("INVALID_ARGUMENT", `${CLI_NAME} ci: --base <ref> is required (or BASE_SHA in the environment)`, "gantry ci <check> --base origin/main --head HEAD", 2);
-  }
-  const baseSha = resolveSha(root, baseRef);
-  const headSha = resolveSha(root, headRef);
-  if (!baseSha) throw new GantryUserError("INVALID_ARGUMENT", `${CLI_NAME} ci: invalid base ref: ${baseRef}`, undefined, 2);
-  if (!headSha) throw new GantryUserError("INVALID_ARGUMENT", `${CLI_NAME} ci: invalid head ref: ${headRef}`, undefined, 2);
-  return { baseSha, headSha };
+function resolveRange(root: string, options: CiRangeOptions): Effect.Effect<{ baseSha: string; headSha: string }, Refusal, GitService> {
+  return Effect.gen(function* () {
+    const baseRef = options.base?.trim() || process.env.BASE_SHA?.trim() || "";
+    const headRef = options.head?.trim() || process.env.HEAD_SHA?.trim() || "HEAD";
+    if (!baseRef) {
+      return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} ci: --base <ref> is required (or BASE_SHA in the environment)`, { hint: "gantry ci <check> --base origin/main --head HEAD", exitCode: 2 });
+    }
+    const baseSha = yield* resolveSha(root, baseRef);
+    const headSha = yield* resolveSha(root, headRef);
+    if (!baseSha) return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} ci: invalid base ref: ${baseRef}`, { exitCode: 2 });
+    if (!headSha) return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} ci: invalid head ref: ${headRef}`, { exitCode: 2 });
+    return { baseSha, headSha };
+  });
 }
 
 function present(result: CiCheckResult): void {
@@ -35,77 +40,84 @@ function present(result: CiCheckResult): void {
   if (!result.ok) setExitCode(EXIT_CODE.FAILURE);
 }
 
-export function runCiMsnRange(options: CiRangeOptions): void {
-  runUserCommand({}, () => {
-    const { root, manifest } = loadWorkspace();
-    const { baseSha, headSha } = resolveRange(root, options);
-    present(checkMsnRange(root, manifest, baseSha, headSha));
-  });
-}
+export const runCiMsnRange = (options: CiRangeOptions): CommandEffect =>
+  runCommandEffect(
+    {},
+    Effect.gen(function* () {
+      const { root, manifest } = yield* loadWorkspaceEffect();
+      const { baseSha, headSha } = yield* resolveRange(root, options);
+      present(yield* checkMsnRange(root, manifest, baseSha, headSha));
+    }),
+  );
 
-export function runCiUpgradeTmp(): void {
-  runUserCommand({}, () => {
-    const { root } = loadWorkspace();
-    present(checkUpgradeTmp(root));
-  });
-}
+export const runCiUpgradeTmp = (): CommandEffect =>
+  runCommandEffect(
+    {},
+    Effect.gen(function* () {
+      const { root } = yield* loadWorkspaceEffect();
+      present(yield* checkUpgradeTmp(root));
+    }),
+  );
 
 export interface CiTrustedAutomationOptions extends CiRangeOptions {
   commit?: string;
 }
 
 /** Prints the trusted-automation verdict for one commit or a range; exit 0 when eligible, 1 otherwise. */
-export function runCiTrustedAutomation(options: CiTrustedAutomationOptions): void {
-  runUserCommand({}, () => {
-    const { root, manifest } = loadWorkspace();
-    const verdict = options.commit?.trim()
-      ? evaluateTrustedAutomationCommit(root, manifest, resolveSha(root, options.commit.trim()) ?? options.commit.trim())
-      : (() => {
-          const { baseSha, headSha } = resolveRange(root, options);
-          return evaluateTrustedAutomationRange(root, manifest, baseSha, headSha);
-        })();
-    if (verdict.eligible) {
-      logInfo(verdict.reason);
-      return;
-    }
-    logError(`TRUSTED-AUTOMATION-DENY: ${verdict.reason}`);
-    setExitCode(EXIT_CODE.FAILURE);
-  });
-}
+export const runCiTrustedAutomation = (options: CiTrustedAutomationOptions): CommandEffect =>
+  runCommandEffect(
+    {},
+    Effect.gen(function* () {
+      const { root, manifest } = yield* loadWorkspaceEffect();
+      const commit = options.commit?.trim();
+      const verdict = commit
+        ? yield* evaluateTrustedAutomationCommit(root, manifest, (yield* resolveSha(root, commit)) ?? commit)
+        : yield* Effect.flatMap(resolveRange(root, options), ({ baseSha, headSha }) => evaluateTrustedAutomationRange(root, manifest, baseSha, headSha));
+      if (verdict.eligible) {
+        logInfo(verdict.reason);
+        return;
+      }
+      logError(`TRUSTED-AUTOMATION-DENY: ${verdict.reason}`);
+      setExitCode(EXIT_CODE.FAILURE);
+    }),
+  );
 
 /** Full verify on every mission file the range changed; a range that touches enforced paths needs one unless automation is trusted. */
-export async function runCiVerifyMissions(options: CiRangeOptions): Promise<void> {
-  await runUserCommandAsync({}, async () => {
-    const { root, manifest } = loadWorkspace();
-    const { baseSha, headSha } = resolveRange(root, options);
-    const outcome = missionsForRange(root, manifest, baseSha, headSha);
-    // A range into an integration branch: its own merges are reported whatever the verdict (MSN-0432).
-    if (outcome.report) logInfo([`${CLI_NAME} ci verify-missions: the range's own merges (MSN-0432)`, ...outcome.report].join("\n"));
-    switch (outcome.kind) {
-      case "none":
-      case "trusted":
-        logInfo(`${CLI_NAME} ci verify-missions: ${outcome.message}`);
-        return;
-      case "fail":
-        logError(`${CLI_NAME} ci verify-missions FAILED: ${outcome.message}`);
-        setExitCode(EXIT_CODE.FAILURE);
-        return;
-      case "verify": {
-        for (const mission of outcome.missions) {
-          logInfo(`${CLI_NAME} ci verify-missions: ${CLI_NAME} verify --mission ${mission}`);
-          const result = await runVerifyCore({ mission, audience: "verifier" });
-          if (!result.ok) {
-            setExitCode(result.exitCode || 1);
-            return;
+export const runCiVerifyMissions = (options: CiRangeOptions): CommandEffect =>
+  runCommandEffect(
+    {},
+    Effect.gen(function* () {
+      const { root, manifest } = yield* loadWorkspaceEffect();
+      const { baseSha, headSha } = yield* resolveRange(root, options);
+      const outcome = yield* missionsForRange(root, manifest, baseSha, headSha);
+      // A range into an integration branch: its own merges are reported whatever the verdict (MSN-0432).
+      if (outcome.report) logInfo([`${CLI_NAME} ci verify-missions: the range's own merges (MSN-0432)`, ...outcome.report].join("\n"));
+      switch (outcome.kind) {
+        case "none":
+        case "trusted":
+          logInfo(`${CLI_NAME} ci verify-missions: ${outcome.message}`);
+          return;
+        case "fail":
+          logError(`${CLI_NAME} ci verify-missions FAILED: ${outcome.message}`);
+          setExitCode(EXIT_CODE.FAILURE);
+          return;
+        case "verify": {
+          if (outcome.release) logInfo(`${CLI_NAME} ci verify-missions: ${outcome.release}`);
+          for (const mission of outcome.missions) {
+            logInfo(`${CLI_NAME} ci verify-missions: ${CLI_NAME} verify --mission ${mission}`);
+            const result = yield* runVerifyCore({ mission, audience: "verifier" });
+            if (!result.ok) {
+              setExitCode(result.exitCode || 1);
+              return;
+            }
           }
+          logInfo(`${CLI_NAME} ci verify-missions OK (${String(outcome.missions.length)} mission(s))`);
+          return;
         }
-        logInfo(`${CLI_NAME} ci verify-missions OK (${String(outcome.missions.length)} mission(s))`);
-        return;
+        default: {
+          const _exhaustive: never = outcome;
+          return _exhaustive;
+        }
       }
-      default: {
-        const _exhaustive: never = outcome;
-        return _exhaustive;
-      }
-    }
-  });
-}
+    }),
+  );

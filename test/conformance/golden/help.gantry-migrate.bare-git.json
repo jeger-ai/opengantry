@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-migrate.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "migrate",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Deterministic format migrations of the law files (humans write YAML)\n\nUSAGE\n  gantry migrate <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  manifest            .gitagent/foreman/MANIFEST.json (3.x) becomes MANIFEST.yaml; the JSON form is removed\n  config              .gitagent/config.json (3.x) becomes config.yaml; the JSON form is removed\n  architecture-pointer .gitagent/ARCHITECTURE.pointer.json (3.x) becomes ARCHITECTURE.pointer.yaml; the JSON form is removed\n  policy-pointer      .gitagent/foreman/POLICY.pointer.json (3.x) becomes POLICY.pointer.yaml; the JSON form is removed\n",
+  "stderr_codes": []
+}

@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-npm.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "npm",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  npm installs gated by the base-commit dependency policy (ADR-0062)\n\nUSAGE\n  gantry npm <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  ci    Install the admitted lockfile: base-commit policy, verified tarballs, npm ci --offline --ignore-scripts\n",
+  "stderr_codes": []
+}

@@ -1,12 +1,15 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
+import { GXT_ERROR } from "#core/error-codes.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
-import { resolveMissionArg } from "../flows/mission-arg.js";
+import { resolveMissionArgEffect } from "../flows/mission-arg.js";
 import { pinMissionFile, readActiveMissionPin } from "#missions/mission/resolution.js";
-import { GantryUserError } from "#core/user-error.js";
+import { isRefusal } from "#core/refusal.js";
 
 function setupRepo(): { root: string; missionRel: string } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "og-dx-"));
@@ -20,7 +23,7 @@ function setupRepo(): { root: string; missionRel: string } {
   return { root, missionRel };
 }
 
-test("resolveMissionArg: explicit flag wins over pin", () => {
+test("resolveMissionArg: explicit flag wins over pin", async () => {
   const { root, missionRel } = setupRepo();
   const otherRel = ".gitagent/missions/MSN-0001.other.yaml";
   fs.writeFileSync(
@@ -28,37 +31,37 @@ test("resolveMissionArg: explicit flag wins over pin", () => {
     "msn_id: MSN-0001\nskill_key: ui\ngate_command: echo OK\ntrace_rows: []\n",
     "utf8",
   );
-  pinMissionFile(root, path.join(root, missionRel));
-  const resolved = resolveMissionArg(root, otherRel);
+  await runTest(pinMissionFile(root, path.join(root, missionRel)), PlatformLive);
+  const resolved = await runTest(resolveMissionArgEffect(root, otherRel), PlatformLive);
   assert.equal(resolved.source, "flag");
   assert.equal(resolved.missionRel, otherRel);
 });
 
-test("resolveMissionArg: pin when flag omitted", () => {
+test("resolveMissionArg: pin when flag omitted", async () => {
   const { root, missionRel } = setupRepo();
-  pinMissionFile(root, path.join(root, missionRel));
-  const resolved = resolveMissionArg(root);
+  await runTest(pinMissionFile(root, path.join(root, missionRel)), PlatformLive);
+  const resolved = await runTest(resolveMissionArgEffect(root), PlatformLive);
   assert.equal(resolved.source, "pin");
   assert.equal(resolved.missionRel, missionRel);
 });
 
-test("resolveMissionArg: MISSION_REQUIRED when unset", () => {
+test("resolveMissionArg: MISSION_REQUIRED when unset", async () => {
   const { root } = setupRepo();
-  assert.throws(
-    () => resolveMissionArg(root),
-    (e: unknown) => e instanceof GantryUserError && e.code === "MISSION_REQUIRED",
+  await assert.rejects(
+    runTest(resolveMissionArgEffect(root), PlatformLive),
+    (e: unknown) => isRefusal(e) && e.gxtCode === GXT_ERROR.INVALID_ARGUMENT,
   );
 });
 
-test("pinMissionFile writes repo-relative path", () => {
+test("pinMissionFile writes repo-relative path", async () => {
   const { root, missionRel } = setupRepo();
-  pinMissionFile(root, path.join(root, missionRel));
-  assert.equal(readActiveMissionPin(root), missionRel);
+  await runTest(pinMissionFile(root, path.join(root, missionRel)), PlatformLive);
+  assert.equal(await runTest(readActiveMissionPin(root), PlatformLive), missionRel);
 });
 
-test("emitPinnedMissionBanner only for pin source", () => {
+test("emitPinnedMissionBanner only for pin source", async () => {
   const { root, missionRel } = setupRepo();
-  assert.equal(resolveMissionArg(root, missionRel).source, "flag");
-  pinMissionFile(root, path.join(root, missionRel));
-  assert.equal(resolveMissionArg(root).source, "pin");
+  assert.equal((await runTest(resolveMissionArgEffect(root, missionRel), PlatformLive)).source, "flag");
+  await runTest(pinMissionFile(root, path.join(root, missionRel)), PlatformLive);
+  assert.equal((await runTest(resolveMissionArgEffect(root), PlatformLive)).source, "pin");
 });

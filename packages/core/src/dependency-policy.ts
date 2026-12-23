@@ -1,3 +1,5 @@
+import { GXT_ERROR } from "./error-codes.js";
+import { isRefusal, refusal, type Refusal } from "./refusal.js";
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./canonical-json.js";
 import { NPM_GRAPH_LIMITS, type NpmGraphLimits } from "./dependency-graph.js";
@@ -5,7 +7,7 @@ import { NPM_GRAPH_LIMITS, type NpmGraphLimits } from "./dependency-graph.js";
 /**
  * The closed `dependencies` section of `verify.yaml` (`opengantry.dependency-policy.v1`, issue #355 slice 2,
  * ADR-0062 decision 2). Pure: the verify contract reader hands in the parsed YAML value and turns a
- * {@link DependencyPolicyError} into `GXT_VERIFY_CONTRACT_INVALID`. Every field is closed; a merge only tightens.
+ * {@link isDependencyPolicyRefusal} refusal into its contract refusal. Every field is closed; a merge only tightens.
  */
 
 const DEPENDENCY_POLICY_SCHEMA = "opengantry.dependency-policy.v1";
@@ -36,15 +38,19 @@ export interface DependencyPolicy {
   limits: NpmGraphLimits;
 }
 
-export class DependencyPolicyError extends Error {}
-
 type Obj = Record<string, unknown>;
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const NPM_11 = /^11\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
+/** The policy's own refusal (MSN-0465: `GXT_VERIFY_CONTRACT_INVALID`, the code the verify contract reader reports it as). */
 function fail(message: string): never {
-  throw new DependencyPolicyError(message);
+  throw refusal(GXT_ERROR.VERIFY_CONTRACT_INVALID, message);
+}
+
+/** True for the refusal this module throws (the verify contract reader prefixes it with `dependencies.`). */
+export function isDependencyPolicyRefusal(e: unknown): e is Refusal {
+  return isRefusal(e) && e.gxtCode === GXT_ERROR.VERIFY_CONTRACT_INVALID;
 }
 
 function isObj(v: unknown): v is Obj {

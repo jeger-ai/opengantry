@@ -1,0 +1,209 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0473]. Executor must not run until the [MSN-0473] legislation commit + pin.
+#
+# Legislated intent: S4.5 of issue 400 (spec v5.3 phase 4): cage-check, cage-rules, cage-config, cage-suggest and
+# cage-write-path on Effect; the descriptor walk stays on node:fs (owner decision); cage-report and read-guard are pure.
+#
+# Owner request (2026-12-21). No trace rows: the evidence is .gitagent/runs/MSN-0473.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0473
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0037 is the plane deployment and CI
+      ingestion contract; the overlap is the word CI (cage check runs in CI). No
+      plane, ingestion, pepper or signer change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S4.5 bullet:
+      buildCagePlanEffect, loadCageConfigEffect, cageConfigCommittedEffect,
+      runCageCheckEffect, suggestCageRulesEffect and cageAgentPolicyEffect over
+      GitService (cageGit reads a broken run as failed, as gitRun did), the
+      callers' syncStep copies replaced by one cageSyncStep, sync bridges for
+      the CLI, the unused changedPathsInRange bridge deleted; owner decision:
+      the cage-write-path descriptor walk stays on node:fs; cage baseline +63
+      lines, +6 exports."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The built-in floor, the additive .cage.yaml
+      rules, the downgrade refusal and the run-time relaxations are the same;
+      the plan is assembled by the same code, now yielded as an Effect.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: 4ebd9f67f396
+    kind: adr_conflict
+    question: Intent may relate to ADR-0050. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0050 before
+      legislation proceeds.
+    operator_answer: "Accept, unchanged. cage check reads the rules from the base
+      commit and reports the same paths, report and exit codes: cage check
+      --base gave byte-identical JSON and stderr before and after on OpenHangar
+      and this repository (A4.5)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0050
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: >-
+      substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0473.cage-check-plan-on-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0473.json, packages/cage/src/cage-check.ts,
+      packages/cage/src/cage-config.ts, packages/cage/src/cage-journal.ts,
+      packages/cage/src/cage-push-guard.ts, packages/cage/src/cage-rules.ts,
+      packages/cage/src/cage-run.ts, packages/cage/src/cage-suggest.ts,
+      packages/cage/src/cage-watch-run.ts, packages/cage/src/cage-write-path.ts.
+      Changed: packages/cage/src cage-rules.ts (cageGit over GitService,
+      cageSyncStep, gitControlTargets and assembleCagePlan as Effects,
+      buildCagePlanEffect, CagePlanIo; buildCagePlan the sync bridge),
+      cage-config.ts (loadCageConfigEffect, cageConfigCommittedEffect; sync
+      bridges), cage-check.ts (runCageCheckEffect and buildCagePlanAtCommit over
+      GitService; runCageCheck the sync bridge), cage-suggest.ts
+      (suggestCageRulesEffect, cageAgentPolicyEffect; sync bridges),
+      cage-write-path.ts (the two file-local sync helpers folded into
+      withCageReadFile; the walk stays on node:fs), cage-push-guard.ts (the
+      unused changedPathsInRange bridge deleted), cage-run.ts, cage-watch-run.ts
+      and cage-journal.ts (yield buildCagePlanEffect; their syncStep copies
+      removed); ADR-0064 gains the S4.5 bullet; ARCH_BASELINE.json raised. Not
+      changed: cage-report.ts, read-guard.ts, cage check's report, exit codes,
+      messages and GXT codes, the CLI, the I3 and I4 cases, conformance goldens.
+      Owner decisions (2026-12-21, approved in chat): (1) the cage-write-path
+      descriptor walk (/proc/self/fd, one component at a time) stays on
+      synchronous node:fs, as cage-scope-raw does, since FsService has no
+      descriptor-relative open; the two file-local sync helpers fold into
+      withCageReadFile; (2) A4.5 evidence: cage check --base <ref> --json run
+      with the old and the new CLI against the local OpenHangar checkout
+      (read-only) and compared; (3) the S4.5 draft as shown: Effect forms for
+      the plan, config, check, suggest and policy over GitService, the callers'
+      syncStep copies removed, sync bridges kept for the CLI, the suggest tree
+      walk and setup-file writes kept on node:fs. Implementation findings:
+      assembleCagePlan becomes an Effect (its git control targets come from
+      git), with one shared cageSyncStep for the still synchronous rule code;
+      cage-watch-run keeps that helper for resolveCageRoot; changedPathsInRange
+      had no caller left and is deleted; cage check --base gave byte-identical
+      JSON and stderr on three OpenHangar ranges (one with violations) and on
+      this repository. No trace rows: the evidence is
+      .gitagent/runs/MSN-0473.json written by gantry verify --record (RULES §3).
+       ADR stamp (2026-12-21, approved in chat): the six ADR answers (ADR-0037 and ADR-0059 reject; ADR-0047, ADR-0048, ADR-0050 accept unchanged; ADR-0064 accept and amend with the S4.5 bullet) and the cage arch baseline raise (+63 lines, +6 exports).
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plan adapter change; the scope a plan
+      adapter produces is read as before.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. .cage.yaml stays the human-written YAML it
+      is; its loader, parser and messages are unchanged, only the git calls
+      around it move to GitService.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+interrogation_sha256: 58d7e623fd6dc1e7e3bd1e8183962826857e0b2b8554bc1b37db709f94e68632
+declared_paths:
+  - .gitagent/missions/MSN-0473.cage-check-plan-on-effect.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0473.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - packages/cage/src/cage-check.ts
+  - packages/cage/src/cage-config.ts
+  - packages/cage/src/cage-journal.ts
+  - packages/cage/src/cage-push-guard.ts
+  - packages/cage/src/cage-rules.ts
+  - packages/cage/src/cage-run.ts
+  - packages/cage/src/cage-suggest.ts
+  - packages/cage/src/cage-watch-run.ts
+  - packages/cage/src/cage-write-path.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0473.cage-check-plan-on-effect.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0473.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - packages/cage/src/cage-check.ts
+    - packages/cage/src/cage-config.ts
+    - packages/cage/src/cage-journal.ts
+    - packages/cage/src/cage-push-guard.ts
+    - packages/cage/src/cage-rules.ts
+    - packages/cage/src/cage-run.ts
+    - packages/cage/src/cage-suggest.ts
+    - packages/cage/src/cage-watch-run.ts
+    - packages/cage/src/cage-write-path.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 42fa1237b804fc125c53090049651467b14777db127efa40327dec3b19e5fa56

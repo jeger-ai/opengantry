@@ -1,9 +1,11 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "../test-git.js";
 import { assertMissionGatePresent, parseMissionFile, extractMsnIdFromMissionPath } from "#missions/mission/parser.js";
 import { isMarkdownTableSeparatorRow, parseMarkdownMission } from "#missions/mission/formatter.js";
 
@@ -40,23 +42,23 @@ test("parseMarkdownMission: trace quote may contain --- without dropping row", (
 });
 
 
-test("extractMsnIdFromMissionPath: YAML frontmatter on markdown", () => {
+test("extractMsnIdFromMissionPath: YAML frontmatter on markdown", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-msn-ex-"));
   const p = path.join(dir, "m.md");
   fs.writeFileSync(p, "---\nmsn_id: MSN-0888\n---\n# body\n", "utf8");
-  assert.equal(extractMsnIdFromMissionPath(p), "MSN-0888");
+  assert.equal(await runTest(extractMsnIdFromMissionPath(p), PlatformLive), "MSN-0888");
 });
 
 
-test("extractMsnIdFromMissionPath: line-start bracket id", () => {
+test("extractMsnIdFromMissionPath: line-start bracket id", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-msn-ex-"));
   const p = path.join(dir, "m.md");
   fs.writeFileSync(p, "[MSN-0777] Title line\nrest\n", "utf8");
-  assert.equal(extractMsnIdFromMissionPath(p), "MSN-0777");
+  assert.equal(await runTest(extractMsnIdFromMissionPath(p), PlatformLive), "MSN-0777");
 });
 
 
-test("parseMissionFile: YAML mission with msnId only", () => {
+test("parseMissionFile: YAML mission with msnId only", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-msnid-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -73,7 +75,7 @@ gate_success_substring: "OK"
 trace_rows: []
 `;
   fs.writeFileSync(path.join(dest, ".gitagent", "missions", "id.yaml"), missionYaml, "utf8");
-  const parsed = parseMissionFile(dest, ".gitagent/missions/id.yaml");
+  const parsed = await runTest(parseMissionFile(dest, ".gitagent/missions/id.yaml"), PlatformLive);
   assert.equal(parsed.msnId, "MSN-0555");
 });
 
@@ -97,38 +99,38 @@ function writeGateAdapterFixture(
   return dest;
 }
 
-test("parseMissionFile: gate_adapter parsed into GateSpec.adapter", () => {
+test("parseMissionFile: gate_adapter parsed into GateSpec.adapter", async () => {
   const dest = writeGateAdapterFixture("gate_adapter: tsc\n");
-  const parsed = parseMissionFile(dest, ".gitagent/missions/ga.yaml");
+  const parsed = await runTest(parseMissionFile(dest, ".gitagent/missions/ga.yaml"), PlatformLive);
   assert.equal(parsed.gate?.adapter, "tsc");
 });
 
-test("parseMissionFile: gate_adapter defaults to generic when omitted", () => {
+test("parseMissionFile: gate_adapter defaults to generic when omitted", async () => {
   const dest = writeGateAdapterFixture("");
-  const parsed = parseMissionFile(dest, ".gitagent/missions/ga.yaml");
+  const parsed = await runTest(parseMissionFile(dest, ".gitagent/missions/ga.yaml"), PlatformLive);
   assert.equal(parsed.gate?.adapter, "generic");
 });
 
-test("parseMissionFile: unknown gate_adapter rejected by schema", () => {
+test("parseMissionFile: unknown gate_adapter rejected by schema", async () => {
   const dest = writeGateAdapterFixture("gate_adapter: jest\n");
-  assert.throws(() => parseMissionFile(dest, ".gitagent/missions/ga.yaml"), /gate_adapter|enum|schema/i);
+  await assert.rejects(async () => runTest(parseMissionFile(dest, ".gitagent/missions/ga.yaml"), PlatformLive), /gate_adapter|enum|schema/i);
 });
 
-test("assertMissionGatePresent: tsc + && fails closed before spawn", () => {
+test("assertMissionGatePresent: tsc + && fails closed before spawn", async () => {
   const dest = writeGateAdapterFixture("gate_adapter: tsc\n", "npx tsc --noEmit && npm run lint:json");
-  const parsed = parseMissionFile(dest, ".gitagent/missions/ga.yaml");
-  assert.throws(() => assertMissionGatePresent(parsed), /GATE_ADAPTER_COMPOUND_COMMAND/);
+  const parsed = await runTest(parseMissionFile(dest, ".gitagent/missions/ga.yaml"), PlatformLive);
+  await assert.rejects(async () => runTest(assertMissionGatePresent(parsed), PlatformLive), /GATE_ADAPTER_COMPOUND_COMMAND/);
 });
 
-test("assertMissionGatePresent: generic + && is allowed", () => {
+test("assertMissionGatePresent: generic + && is allowed", async () => {
   const dest = writeGateAdapterFixture("", "npm run build && npm test");
-  const parsed = parseMissionFile(dest, ".gitagent/missions/ga.yaml");
-  assert.doesNotThrow(() => assertMissionGatePresent(parsed));
+  const parsed = await runTest(parseMissionFile(dest, ".gitagent/missions/ga.yaml"), PlatformLive);
+  await assert.doesNotReject(async () => runTest(assertMissionGatePresent(parsed), PlatformLive));
 });
 
-test("assertMissionGatePresent: eslint piped json is allowed", () => {
+test("assertMissionGatePresent: eslint piped json is allowed", async () => {
   const dest = writeGateAdapterFixture("gate_adapter: eslint\n", "eslint --format json | tee out.json");
-  const parsed = parseMissionFile(dest, ".gitagent/missions/ga.yaml");
-  assert.doesNotThrow(() => assertMissionGatePresent(parsed));
+  const parsed = await runTest(parseMissionFile(dest, ".gitagent/missions/ga.yaml"), PlatformLive);
+  await assert.doesNotReject(async () => runTest(assertMissionGatePresent(parsed), PlatformLive));
 });
 

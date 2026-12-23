@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -5,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { execSync, spawnSync } from "node:child_process";
 import { AIDER_TMVC_SCOPE_REL, ensureAiderConfRead, writeAiderTmvcScope } from "#missions/aider-scope.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import {
   TMVC_GUARD_STRICT_KEY,
   installTmvcStrictHook,
@@ -82,53 +84,53 @@ function commitNote(
   return result.status;
 }
 
-test("hooks install is idempotent, uninstall clears the key, and a foreign hooks path is refused", () => {
+test("hooks install is idempotent, uninstall clears the key, and a foreign hooks path is refused", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-hooks-"));
   initGitRepo(dest);
   placeTrackedHook(dest);
 
-  const first = installTmvcStrictHook(dest);
+  const first = await runTest(installTmvcStrictHook(dest), PlatformLive);
   assert.equal(first.ok, true);
   if (!first.ok) return;
   assert.equal(first.alreadyInstalled, false);
   assert.equal(localConfig(dest, "core.hooksPath"), ".githooks");
   assert.equal(localConfig(dest, TMVC_GUARD_STRICT_KEY), "true");
 
-  const second = installTmvcStrictHook(dest);
+  const second = await runTest(installTmvcStrictHook(dest), PlatformLive);
   assert.equal(second.ok, true);
   if (!second.ok) return;
   assert.equal(second.alreadyInstalled, true);
-  assert.equal(readHooksStatus(dest).strictArmed, true);
+  assert.equal((await runTest(readHooksStatus(dest), PlatformLive)).strictArmed, true);
 
-  assert.equal(uninstallTmvcStrictHook(dest).removed, true);
-  assert.equal(uninstallTmvcStrictHook(dest).removed, false);
+  assert.equal((await runTest(uninstallTmvcStrictHook(dest), PlatformLive)).removed, true);
+  assert.equal((await runTest(uninstallTmvcStrictHook(dest), PlatformLive)).removed, false);
   assert.equal(localConfig(dest, TMVC_GUARD_STRICT_KEY), "");
   assert.equal(localConfig(dest, "core.hooksPath"), ".githooks");
-  assert.equal(readHooksStatus(dest).strictArmed, false);
+  assert.equal((await runTest(readHooksStatus(dest), PlatformLive)).strictArmed, false);
 
   execSync("git config core.hooksPath .custom-hooks", { cwd: dest, stdio: "pipe" });
-  const refused = installTmvcStrictHook(dest);
+  const refused = await runTest(installTmvcStrictHook(dest), PlatformLive);
   assert.equal(refused.ok, false);
   assert.equal(localConfig(dest, TMVC_GUARD_STRICT_KEY), "");
 });
 
-test("hooks install reports a missing tracked pre-commit", () => {
+test("hooks install reports a missing tracked pre-commit", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-hooks-missing-"));
   initGitRepo(dest);
-  const result = installTmvcStrictHook(dest);
+  const result = await runTest(installTmvcStrictHook(dest), PlatformLive);
   assert.equal(result.ok, false);
   if (result.ok) return;
   assert.match(result.message, /missing \.githooks\/pre-commit/);
 });
 
-test("the tracked pre-commit shim delegates to gantry hook pre-commit; its exit code blocks the commit, --no-verify bypasses", () => {
+test("the tracked pre-commit shim delegates to gantry hook pre-commit; its exit code blocks the commit, --no-verify bypasses", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-hooks-commit-"));
   const binDir = fs.mkdtempSync(path.join(os.tmpdir(), "og-hooks-bin-"));
   const logFile = path.join(dest, "stub.log");
   initGitRepo(dest);
   placeTrackedHook(dest);
   placeStubGantry(binDir);
-  const installed = installTmvcStrictHook(dest);
+  const installed = await runTest(installTmvcStrictHook(dest), PlatformLive);
   assert.equal(installed.ok, true);
 
   fs.writeFileSync(logFile, "", "utf8");
@@ -144,12 +146,12 @@ test("the tracked pre-commit shim delegates to gantry hook pre-commit; its exit 
   assert.match(fs.readFileSync(logFile, "utf8"), /^hook pre-commit$/m);
 });
 
-test("aider scope file lists roots and patches read: once", () => {
+test("aider scope file lists roots and patches read: once", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-aider-scope-"));
   const conf = path.join(dest, ".aider.conf.yml");
   fs.writeFileSync(conf, "read:\n  - AGENTS.md\n", "utf8");
 
-  const first = writeAiderTmvcScope(dest, ["src/cli/", "package.json"]);
+  const first = await runTest(writeAiderTmvcScope(dest, ["src/cli/", "package.json"]), PlatformLive);
   assert.equal(first.scopeFile, AIDER_TMVC_SCOPE_REL);
   assert.equal(first.confPatched, true);
   const scope = fs.readFileSync(path.join(dest, AIDER_TMVC_SCOPE_REL), "utf8");
@@ -157,7 +159,7 @@ test("aider scope file lists roots and patches read: once", () => {
   assert.match(scope, /package\.json/);
   assert.match(scope, /Do not edit paths outside these roots/);
 
-  const second = writeAiderTmvcScope(dest, ["src/cli/", "package.json"]);
+  const second = await runTest(writeAiderTmvcScope(dest, ["src/cli/", "package.json"]), PlatformLive);
   assert.equal(second.confPatched, false);
   const body = fs.readFileSync(conf, "utf8");
   assert.equal(body.split(AIDER_TMVC_SCOPE_REL).length - 1, 1);

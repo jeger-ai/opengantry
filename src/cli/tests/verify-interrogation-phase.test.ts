@@ -1,3 +1,6 @@
+import type { Manifest } from "#core/manifest.js";
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -6,13 +9,13 @@ import path from "node:path";
 import { execSync } from "node:child_process";
 import { LEGISLATE_TRACE_PLACEHOLDER } from "#core/constants.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { isStubOperatorAnswer } from "#missions/interrogate/answers.js";
 import { interrogationSha256, stableFindingId } from "#core/interrogation.js";
 import { REL_PLANNER_ALLOWLIST } from "#missions/planner-identity.js";
 import { parseMissionFile } from "#missions/mission/parser.js";
 import type { ParsedMission } from "#core/mission-types.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { evaluateInterrogationPhase } from "#missions/mission-verify/interrogation.js";
 import { handleDraftLegislation } from "../mcp/mcp-draft-legislation.js";
 import { copyMissionSchema, gitCommit, gitInitCommit, writeManifest } from "./test-fixtures.js";
@@ -20,15 +23,15 @@ import { copyMissionSchema, gitCommit, gitInitCommit, writeManifest } from "./te
 const PLANNER = "planner@example.com";
 const EXECUTOR = "executor@example.com";
 
-function runInterrogationPhaseInTest(
+async function runInterrogationPhaseInTest(
   dest: string,
-  manifest: ReturnType<typeof loadManifest>,
+  manifest: Manifest,
   mission: ParsedMission,
   missionRel: string,
   options: { requireInterrogation?: boolean },
   proofMsnId: string,
 ) {
-  return evaluateInterrogationPhase({
+  return await runTest(evaluateInterrogationPhase({
     root: dest,
     manifest,
     mission,
@@ -36,7 +39,7 @@ function runInterrogationPhaseInTest(
     options,
     proofMsnId,
     executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
-  });
+  }), PlatformLive);
 }
 
 function sampleRow(operatorAnswer = "Operator approved for verify phase test.") {
@@ -125,7 +128,7 @@ test("isStubOperatorAnswer: exact placeholder matches only", () => {
   assert.equal(isStubOperatorAnswer("Do not use REPLACE_WITH_OPERATOR_ANSWER literally in prod"), false);
 });
 
-test("evaluateInterrogationPhase: requireInterrogation fails when block missing", () => {
+test("evaluateInterrogationPhase: requireInterrogation fails when block missing", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-interrogate-req-"));
   copyMissionSchema(path.join(ogRoot, ".gitagent", "planner"), path.join(dest, ".gitagent", "planner"));
@@ -144,13 +147,13 @@ trace_rows: []
 `,
     "utf8",
   );
-  const mission = parseMissionFile(dest, missionRel);
-  const manifest = loadManifest(dest);
-  const outcome = runInterrogationPhaseInTest(dest, manifest, mission, missionRel, { requireInterrogation: true }, "MSN-0931");
+  const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, { requireInterrogation: true }, "MSN-0931");
   assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_REQUIRED);
 });
 
-test("evaluateInterrogationPhase: stub operator answer fails on legislative stub mission", () => {
+test("evaluateInterrogationPhase: stub operator answer fails on legislative stub mission", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-interrogate-stub-"));
   copyMissionSchema(path.join(ogRoot, ".gitagent", "planner"), path.join(dest, ".gitagent", "planner"));
@@ -160,13 +163,13 @@ test("evaluateInterrogationPhase: stub operator answer fails on legislative stub
   const missionRel = ".gitagent/missions/stub.yaml";
   const rows = [sampleRow("PENDING_OPERATOR_RESPONSE")];
   writeInterrogationMission(dest, "MSN-0932", missionRel, rows);
-  const mission = parseMissionFile(dest, missionRel);
-  const manifest = loadManifest(dest);
-  const outcome = runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, "MSN-0932");
+  const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, "MSN-0932");
   assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_STUB);
 });
 
-test("evaluateInterrogationPhase: missing interrogation_sha256 fails closed", () => {
+test("evaluateInterrogationPhase: missing interrogation_sha256 fails closed", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-interrogate-nosha-"));
   writeManifest(dest, {
     gantry: { trust_threshold: "Tier-2", tmvc_roots: ["src/cli/"], forbidden_zones: [] },
@@ -187,32 +190,44 @@ test("evaluateInterrogationPhase: missing interrogation_sha256 fails closed", ()
     dependsOn: [],
     rawPath: path.join(dest, missionRel),
   };
-  const manifest = loadManifest(dest);
-  const outcome = runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, "MSN-0933");
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, "MSN-0933");
   assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_MISMATCH);
 });
 
-test("path drift: mission file in stamp commit is excluded", () => {
+test("path drift: mission file in stamp commit is excluded", async () => {
   const { dest, missionRel, msnId } = scaffoldDriftRepo();
-  const mission = parseMissionFile(dest, missionRel);
-  const manifest = loadManifest(dest);
-  const outcome = runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
+  const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
   assert.equal(outcome.failure, null);
 });
 
-test("path drift: mission file edited in later executor commit fires", () => {
+test("path drift: mission file edited in later executor commit fires", async () => {
   const { dest, missionRel, msnId } = scaffoldDriftRepo();
   const missionAbs = path.join(dest, missionRel);
   const body = fs.readFileSync(missionAbs, "utf8");
   fs.writeFileSync(missionAbs, `${body}\n# executor edit\n`, "utf8");
   gitCommit(dest, `[${msnId}] executor self-edit`, EXECUTOR);
-  const mission = parseMissionFile(dest, missionRel);
-  const manifest = loadManifest(dest);
-  const outcome = runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
+  const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
   assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_PATH_DRIFT);
 });
 
-test("path drift: spoofed planner commit with Tier-3 app path still fires", () => {
+test("path drift: an undeclared file under a Tier-3 glob fires, at any depth (MSN-0492)", async () => {
+  const { dest, missionRel, msnId } = scaffoldDriftRepo();
+  fs.mkdirSync(path.join(dest, "tests", "unit"), { recursive: true });
+  fs.writeFileSync(path.join(dest, "tests", "unit", "conftest.py"), "pytest_plugins = []\n", "utf8");
+  gitCommit(dest, `[${msnId}] executor adds a plugin`, EXECUTOR);
+  const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const drift = (path_risks: Record<string, string>) => runInterrogationPhaseInTest(dest, { ...manifest, path_risks }, mission, missionRel, {}, msnId);
+  assert.equal((await drift(manifest.path_risks)).failure, null, "no rule for it");
+  assert.equal((await drift({ ...manifest.path_risks, "**/conftest.py": "Tier-3" })).failure?.code, GXT_ERROR.INTERROGATION_PATH_DRIFT);
+});
+
+test("path drift: spoofed planner commit with Tier-3 app path still fires", async () => {
   const { dest, missionRel, msnId } = scaffoldDriftRepo();
   const tier3 = path.join(dest, ".gitagent", "foreman", "SMUGGLE.txt");
   fs.writeFileSync(tier3, "smuggle\n", "utf8");
@@ -221,13 +236,13 @@ test("path drift: spoofed planner commit with Tier-3 app path still fires", () =
     `git -C "${dest}" commit -m "[${msnId}] spoof planner bundle" --author="Planner <${PLANNER}>"`,
     { stdio: "pipe" },
   );
-  const mission = parseMissionFile(dest, missionRel);
-  const manifest = loadManifest(dest);
-  const outcome = runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
+  const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const outcome = await runInterrogationPhaseInTest(dest, manifest, mission, missionRel, {}, msnId);
   assert.equal(outcome.failure?.code, GXT_ERROR.INTERROGATION_PATH_DRIFT);
 });
 
-test("handleDraftLegislation: incomplete interrogation returns INTERROGATION_INCOMPLETE", () => {
+test("handleDraftLegislation: incomplete interrogation returns INTERROGATION_INCOMPLETE", async () => {
   const ogRoot = getRepoRoot();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-draft-incomplete-"));
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
@@ -243,13 +258,13 @@ test("handleDraftLegislation: incomplete interrogation returns INTERROGATION_INC
   const prevCwd = process.cwd();
   process.chdir(dest);
   try {
-    const result = handleDraftLegislation({
+    const result = await runTest(handleDraftLegislation({
       title: "Incomplete gate",
       msn_id: "MSN-0934",
       skill_key: "gantry",
       gate_command: "echo OK",
       interrogation: [],
-    });
+    }), PlatformLive);
     assert.equal(result.status, "error");
     if (result.status === "error") {
       assert.equal(result.error.code, "INTERROGATION_INCOMPLETE");

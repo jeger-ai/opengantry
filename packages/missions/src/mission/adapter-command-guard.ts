@@ -4,7 +4,9 @@
  * Routing is never inferred from the command string.
  */
 import { CLI_NAME } from "#core/constants.js";
-import { GantryUserError } from "#core/user-error.js";
+import { Effect } from "effect";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type RefusalOf } from "#core/refusal.js";
 import { hintTypedAdapterCompoundCommand } from "../fix-hints.js";
 import { isTypedGateAdapterId, type GateAdapterId } from "#core/gate-adapter.js";
 
@@ -58,15 +60,12 @@ export function typedAdapterCommandError(
   );
 }
 
+/** A typed adapter with a compound command refuses GXT_GATE_ADAPTER_MISCONFIG (exit 1, as before; MSN-0458). */
 export function assertTypedAdapterSingleCommand(
   adapter: GateAdapterId | undefined,
   command: string,
-): void {
+): Effect.Effect<void, RefusalOf<typeof GXT_ERROR.GATE_ADAPTER_MISCONFIG>> {
   const message = typedAdapterCommandError(adapter, command);
-  if (message === null) return;
-  throw new GantryUserError(
-    "GATE_ADAPTER_COMPOUND_COMMAND",
-    message,
-    hintTypedAdapterCompoundCommand(),
-  );
+  if (message === null) return Effect.void;
+  return Effect.fail(refusal(GXT_ERROR.GATE_ADAPTER_MISCONFIG, message, { hint: hintTypedAdapterCompoundCommand() }));
 }

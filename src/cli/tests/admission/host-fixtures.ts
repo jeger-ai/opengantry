@@ -1,3 +1,6 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
+import { Effect } from "effect";
 /**
  * Fixtures for the host broker tests (issue #356, owner decision Q7), all offline: a local bare repository stands in for
  * the GitHub remote, a small HTTP server on 127.0.0.1 stands in for the GitHub REST API (installation-token exchange,
@@ -12,14 +15,15 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { admissionDigest } from "#core/admission.js";
-import { gitChildEnv } from "#git/git.js";
+import { gitChildEnv } from "#git/git-env.js";
 import { AdmissionBroker, type BrokerResponse } from "#missions/admission/broker.js";
 import { buildAdmissionRequest } from "#missions/admission/client.js";
 import { pullRequestObjectId, type HostBrokerContext } from "#missions/admission/host-dispatch.js";
-import { SecretToken, type HostCredentialProvider } from "#missions/admission/host-credentials.js";
+import { SecretToken, type HostCredentialProvider, type HostCredentialRefusal } from "#missions/admission/host-credentials.js";
 import { hostConfigSchema, type HostConfig } from "#missions/admission/host-config.js";
 import { AdmissionJournalFile, admissionJournalPath } from "#missions/admission/journal-file.js";
 import { CONTRACT_DIGEST, HOST, manualClock, template } from "./fixtures.js";
+import { Schema } from "effect";
 
 export const REPOSITORY = "acme/widgets";
 export const CANONICAL_REMOTE = "https://github.com/acme/widgets";
@@ -32,9 +36,11 @@ export class TestCredentialProvider implements HostCredentialProvider {
   readonly kind = "test";
   calls = 0;
   constructor(private readonly value: string) {}
-  async token(): Promise<SecretToken> {
-    this.calls += 1;
-    return new SecretToken(this.value);
+  token(): Effect.Effect<SecretToken, HostCredentialRefusal> {
+    return Effect.sync(() => {
+      this.calls += 1;
+      return new SecretToken(this.value);
+    });
   }
 }
 
@@ -137,7 +143,7 @@ export function hostPolicy(file: string): string {
 }
 
 export function hostConfig(over: { apiBaseUrl?: string; gitBaseUrl?: string; protectedBranches?: string[] } = {}): HostConfig {
-  return hostConfigSchema.parse({
+  return Schema.decodeUnknownSync(hostConfigSchema)({
     schema: "opengantry.admission-host.v1",
     github: {
       repository: REPOSITORY,
@@ -157,11 +163,11 @@ export interface HostBroker {
 }
 
 /** A broker with host brokers enabled: the bare repo as the transport (file protocol allowed for the test only). */
-export function openHostBroker(repo: HostRepo, policyFile: string, host: Partial<HostBrokerContext> & { credentials: HostCredentialProvider }, privateDir?: string): HostBroker {
-  const journalFile = admissionJournalPath(repo.root)!;
-  const { journal, records } = AdmissionJournalFile.open(journalFile);
+export async function openHostBroker(repo: HostRepo, policyFile: string, host: Partial<HostBrokerContext> & { credentials: HostCredentialProvider }, privateDir?: string): Promise<HostBroker> {
+  const journalFile = (await runTest(admissionJournalPath(repo.root), PlatformLive))!;
+  const { journal, records } = await runTest(AdmissionJournalFile.open(journalFile), PlatformLive);
   const dir = privateDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "og-host-private-"));
-  const broker = new AdmissionBroker({
+  const broker = await runTest(AdmissionBroker.make({
     root: repo.root,
     host: HOST,
     policyFile,
@@ -176,7 +182,7 @@ export function openHostBroker(repo: HostRepo, policyFile: string, host: Partial
       git: host.git ?? { binary: repo.shim, transport: () => repo.bare, allowFileTransport: true },
       ...host,
     },
-  });
+  }), PlatformLive);
   return { broker, journal, journalFile, privateDir: dir };
 }
 

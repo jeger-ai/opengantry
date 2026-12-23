@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { LEGISLATE_TRACE_PLACEHOLDER } from "#core/constants.js";
 import { runVerify } from "../commands/verify.js";
 import { resolveGateWorkDir } from "#missions/gate.js";
 import { writeMiniGantryRepo, writeMiniGantryMission, gitInitCommit } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 
 test("resolveGateWorkDir: honors verify --cwd", () => {
   const root = "/repo";
@@ -36,15 +36,15 @@ test("runVerify --fix: gate evaluated once (same cwd semantics as normal verify)
   );
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
-      await runVerify({
+      await runCommand(runVerify({
         mission: ".gitagent/missions/cwd.yaml",
         executorLog: "EXECUTOR_LOG.md",
         cwd: "sub",
-      });
+      }));
       assert.equal(process.exitCode, undefined, "gate in sub/ should pass with trace match");
     } finally {
       process.chdir(prevCwd);
@@ -74,17 +74,17 @@ trace_rows:
   );
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/pending.yaml",
           fix: true,
           fixNonInteractive: true,
           audience: "executor",
-        });
+        }));
       });
       const combined = output.stdout + output.stderr;
       assert.equal(process.exitCode, 1);

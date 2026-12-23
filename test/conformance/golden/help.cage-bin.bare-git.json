@@ -1,0 +1,11 @@
+{
+  "id": "help.cage-bin.bare-git",
+  "fixture": "bare-git",
+  "bin": "gantry-cage",
+  "args": [
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Zero-config: run a command and restore changes to CI configs, .env secrets, git hooks/config, manifest forbidden zones and .cage.yaml protect entries while it runs and at exit (lockfiles reported, restored with --lock-deps); refuses git pushes of protected paths from inside the session\n\nUSAGE\n  gantry-cage <subcommand> [flags] <command...>\n\nARGUMENTS\n  command... string    Command to run, after --\n\nFLAGS\n  --json                        Emit the digest-only cage report as JSON on stdout\n  --report-only                 Detect and report protected changes without reverting them\n  --watch                       Restore live while the command runs (--no-watch: check only once, after it exits)\n  --watch-interval-ms string    Live check interval while the command runs (default 1000)\n  --max-file-bytes string       Per-file snapshot cap (default 5 MiB); a larger protected file stops cage before the command runs (exit 2)\n  --contest-limit string        Live restores of one path before cage terminates the command (default 3, or .cage.yaml contest_limit; 0 never halts)\n  --allow-override string       Report instead of restore changes under <path> for this run (repeatable; never git hooks/config or .cage.yaml)\n  --lock-deps                   Freeze dependencies: lockfiles and dependency manifests (package.json, pyproject.toml, go.mod, ...) become revert-rule paths for this run (or .cage.yaml dependencies: revert)\n  --allow-only string           Scope: protect every file git would track outside <glob> (repeatable; a glob matching a directory covers it; intersected with .cage.yaml allow_only)\n\nGLOBAL FLAGS\n  --help, -h       Show help information\n  --version, -v    Show version information\n\nSUBCOMMANDS\n  read-guard    Agent hook (Claude Code PreToolUse, Cursor beforeReadFile/beforeShellExecution): refuse tool calls that would read secret files\n",
+  "stderr_codes": []
+}

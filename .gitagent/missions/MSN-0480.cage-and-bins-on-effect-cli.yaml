@@ -1,0 +1,231 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0480]. Executor must not run until the [MSN-0480] legislation commit + pin.
+#
+# Legislated intent: S5.6 of issue 400 (spec v5.3 phase 5): the cage subtree and the gantry-cage and gantry-verify bins
+# on effect/cli; the command stands after -- (owner decision); unknown options exit 2 (owner decision).
+#
+# Owner request (2026-12-21). No trace rows: the evidence is .gitagent/runs/MSN-0480.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0480
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 1f1ccd5331a1
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0480.cage-and-bins-on-effect-cli.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/commands.yaml, .gitagent/runs/MSN-0480.json,
+      packages/opengantry-cage/tests/behaviour-parity.test.mjs,
+      packages/opengantry-cage/tests/package-shape.test.mjs,
+      packages/opengantry-verify/build.mjs,
+      packages/opengantry-verify/tests/verify-package.test.mjs,
+      scripts/bundle-net-check.mjs, src/cli/cage-bin.ts,
+      src/cli/commands/verify-contract.ts, src/cli/effect-cli/argv.ts,
+      src/cli/effect-cli/cage.ts, src/cli/effect-cli/command.ts,
+      src/cli/effect-cli/guards.ts, src/cli/effect-cli/root.ts,
+      src/cli/effect-cli/run.ts, src/cli/effect-cli/verify-contract.ts,
+      src/cli/effect-cli/verify.ts, src/cli/program-cage.ts, src/cli/router.ts,
+      src/cli/tests/cage-check.test.ts, src/cli/tests/cage-suggest.test.ts,
+      src/cli/tests/cage.test.ts, src/cli/tests/cage-watch-decisions.test.ts,
+      src/cli/tests/cli-router.test.ts, src/cli/tests/registry-surface.test.ts,
+      src/cli/verify-bin.ts, test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/argv.cage-bin.unknown-option.bare-git.json,
+      test/conformance/golden/argv.verify-bin.unknown-option.bare-git.json.
+      Changed: src/cli/effect-cli/cage.ts (the session, check, watch, suggest,
+      policy and the gantry-cage command), verify-contract.ts (the --contract
+      flags and the gantry-verify command) and run.ts (how every bin runs, moved
+      out of root.ts) (new), argv.ts (the cage's words), command.ts
+      (withoutAudience), root.ts, verify.ts and guards.ts, src/cli/cage-bin.ts
+      and verify-bin.ts (on run.ts), src/cli/commands/verify-contract.ts
+      (commander's option registration removed), src/cli/program-cage.ts
+      (description-only stubs; the raw-argv dispatch removed), src/cli/router.ts
+      (cage), .gitagent/registry/commands.yaml (the dispatch key removed),
+      packages/opengantry-verify/build.mjs and scripts/bundle-net-check.mjs
+      (minifyIdentifiers and keepNames for the verify bundle); tests:
+      cli-router, registry-surface, cage, cage-check, cage-suggest and
+      cage-watch-decisions, and the cage package's behaviour-parity and
+      package-shape, and the verify package's verify-package; test/conformance:
+      two argv goldens re-recorded with ledger rows; docs/CHANGELOG.md; ADR-0064
+      gains the S5.6 bullet; ARCH_BASELINE.json lowered. Not changed: the cage
+      and verify command bodies, every invariant golden (I3, I4), exit codes 3,
+      4 and 128+N, the GXT codes, the signed size budgets, the commander
+      dependency (S5.7)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S5.6 bullet: the cage
+      subtree and the gantry-cage and gantry-verify bins on effect/cli, --
+      required before the command, two argv goldens re-recorded with ledger
+      rows, and minifyIdentifiers with keepNames for the verify bundle (owner
+      decisions)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Rules, modes, overrides and the push guard
+      are untouched; an unknown option is now refused instead of being run as a
+      command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: 4ebd9f67f396
+    kind: adr_conflict
+    question: Intent may relate to ADR-0050. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0050 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. check and watch stay in the full package
+      only, and the session wrapper keeps every rule, cap and exit code; its
+      command must now stand after --, as this ADR already writes it.
+    adr_refs:
+      - ADR-0052
+      - ADR-0050
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. --format json|sarif|junit on gantry-verify
+      keeps its output; only the parser changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No command or flag is added or dropped; the
+      registry's dispatch key goes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: d645cd1e7443cf8593ce0e1ad812a04ad9589a8b1862a8c63cbd1834eedc9bdf
+declared_paths:
+  - .gitagent/missions/MSN-0480.cage-and-bins-on-effect-cli.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/commands.yaml
+  - .gitagent/runs/MSN-0480.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - packages/opengantry-cage/tests/behaviour-parity.test.mjs
+  - packages/opengantry-cage/tests/package-shape.test.mjs
+  - packages/opengantry-verify/build.mjs
+  - packages/opengantry-verify/tests/verify-package.test.mjs
+  - scripts/bundle-net-check.mjs
+  - src/cli/cage-bin.ts
+  - src/cli/commands/verify-contract.ts
+  - src/cli/effect-cli/argv.ts
+  - src/cli/effect-cli/cage.ts
+  - src/cli/effect-cli/command.ts
+  - src/cli/effect-cli/guards.ts
+  - src/cli/effect-cli/root.ts
+  - src/cli/effect-cli/run.ts
+  - src/cli/effect-cli/verify-contract.ts
+  - src/cli/effect-cli/verify.ts
+  - src/cli/program-cage.ts
+  - src/cli/router.ts
+  - src/cli/tests/cage-check.test.ts
+  - src/cli/tests/cage-suggest.test.ts
+  - src/cli/tests/cage-watch-decisions.test.ts
+  - src/cli/tests/cage.test.ts
+  - src/cli/tests/cli-router.test.ts
+  - src/cli/tests/registry-surface.test.ts
+  - src/cli/verify-bin.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/argv.cage-bin.unknown-option.bare-git.json
+  - test/conformance/golden/argv.verify-bin.unknown-option.bare-git.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0480.cage-and-bins-on-effect-cli.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/commands.yaml
+    - .gitagent/runs/MSN-0480.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - packages/opengantry-cage/tests/behaviour-parity.test.mjs
+    - packages/opengantry-cage/tests/package-shape.test.mjs
+    - packages/opengantry-verify/build.mjs
+    - packages/opengantry-verify/tests/verify-package.test.mjs
+    - scripts/bundle-net-check.mjs
+    - src/cli/cage-bin.ts
+    - src/cli/commands/verify-contract.ts
+    - src/cli/effect-cli/argv.ts
+    - src/cli/effect-cli/cage.ts
+    - src/cli/effect-cli/command.ts
+    - src/cli/effect-cli/guards.ts
+    - src/cli/effect-cli/root.ts
+    - src/cli/effect-cli/run.ts
+    - src/cli/effect-cli/verify-contract.ts
+    - src/cli/effect-cli/verify.ts
+    - src/cli/program-cage.ts
+    - src/cli/router.ts
+    - src/cli/tests/cage-check.test.ts
+    - src/cli/tests/cage-suggest.test.ts
+    - src/cli/tests/cage-watch-decisions.test.ts
+    - src/cli/tests/cage.test.ts
+    - src/cli/tests/cli-router.test.ts
+    - src/cli/tests/registry-surface.test.ts
+    - src/cli/verify-bin.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/argv.cage-bin.unknown-option.bare-git.json
+    - test/conformance/golden/argv.verify-bin.unknown-option.bare-git.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 75afc71e63af4e2270affc5834e05f5ec56dc5e1be98390e4328b9e8c5bdd0ae

@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -5,8 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import { formatContractBlock } from "#missions/contract/format.js";
 import { proposeContract } from "#missions/contract/propose.js";
-import { getRepoRoot } from "#git/git.js";
-import { loadManifest } from "#missions/manifest.js";
+import { getRepoRoot } from "./test-git.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { copyMissionSchema, writeManifest } from "./test-fixtures.js";
 
 function fixtureRepo(): string {
@@ -43,17 +45,17 @@ function fixtureRepo(): string {
   return dest;
 }
 
-test("proposer: same input yields identical contract and rationale (sorted)", () => {
+test("proposer: same input yields identical contract and rationale (sorted)", async () => {
   const dest = fixtureRepo();
   const input = {
     root: dest,
-    manifest: loadManifest(dest),
+    manifest: await runTest(loadManifestEffect(dest), PlatformLive),
     intent: "tighten src/billing/ cage",
     skillKey: "ui",
     paths: ["src/billing/"],
   };
-  const a = proposeContract(input);
-  const b = proposeContract(input);
+  const a = await runTest(proposeContract(input), PlatformLive);
+  const b = await runTest(proposeContract(input), PlatformLive);
   assert.deepEqual(a, b);
   assert.deepEqual(a.contract.tmvc_roots, ["src/billing/"]);
   assert.ok(a.contract.forbidden_zones?.includes(".gitagent/foreman/"));
@@ -66,15 +68,15 @@ test("proposer: same input yields identical contract and rationale (sorted)", ()
   assert.deepEqual([...a.rationale], [...a.rationale].sort((x, y) => a.rationale.indexOf(x) - a.rationale.indexOf(y)));
 });
 
-test("proposer: path outside skill roots is dropped (subset narrowing)", () => {
+test("proposer: path outside skill roots is dropped (subset narrowing)", async () => {
   const dest = fixtureRepo();
-  const proposed = proposeContract({
+  const proposed = await runTest(proposeContract({
     root: dest,
-    manifest: loadManifest(dest),
+    manifest: await runTest(loadManifestEffect(dest), PlatformLive),
     intent: "touch infra/ and src/billing/",
     skillKey: "ui",
     paths: ["infra/", "src/billing/"],
-  });
+  }), PlatformLive);
   assert.deepEqual(proposed.contract.tmvc_roots, ["src/billing/"]);
   assert.equal(proposed.contract.tmvc_roots?.includes("infra/"), false);
 });
@@ -104,4 +106,14 @@ test("formatContractBlock: compact Scope/Forbidden/Gate/Imports snapshot", () =>
       "  prisma",
     ].join("\n"),
   );
+});
+
+test("proposeContract: a Tier-3 glob in path_risks raises tiers but adds no forbidden zone (MSN-0492)", async () => {
+  const root = fixtureRepo();
+  const manifest = await runTest(loadManifestEffect(root), PlatformLive);
+  const propose = (path_risks: Record<string, string>) => runTest(proposeContract({ root, manifest: { ...manifest, path_risks }, skillKey: "ui", intent: "adjust billing" }), PlatformLive);
+  const plain = await propose(manifest.path_risks);
+  const withGlobs = await propose({ ...manifest.path_risks, "**/conftest.py": "Tier-3" });
+  assert.ok(plain.contract.forbidden_zones!.some((z) => z.startsWith("infra")), "a Tier-3 prefix is still a zone");
+  assert.deepEqual(withGlobs, plain);
 });

@@ -1,19 +1,16 @@
+// MSN-0469 (#400 S4.2b): the snapshot as Effects over FsService under the pinned paths of cage-write-path; the scope
+// tree is an Effect too since MSN-0471 (S4.3b). The sync names stay as bridges for the tests.
+import { Effect } from "effect";
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { toPosixRel } from "#core/posix-path.js";
-import { GantryUserError } from "#core/user-error.js";
-import { withCageDirectory, withCageReadFile, withCageWriteParent } from "./cage-write-path.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
+import { type FileInfo, type FsError, FsService } from "#git/services.js";
+import { cageReadsNoFollow, pinnedCageDirectory, pinnedCageParent } from "./cage-write-path.js";
 import { judgePath } from "#core/path-law.js";
 import { CAGE_SCAN_SKIP_DIRS, cageRuleSource, classifyCagePath, type CagePathRule, type CagePlan, type CageRuleId, type CageRuleMode } from "./cage-rules.js";
-import {
-  assertCageScopeGitRoot,
-  captureCageScopeTree,
-  createCageScopeIndex,
-  disposeCageScopeIndex,
-  readCageScopeBlob,
-  type CageScopeFile,
-} from "./cage-scope.js";
+import { assertCageScopeGitRoot, cageScopeIndex, captureCageScopeTree, readCageScopeBlob, type CageScopeFile, type CageScopeIo } from "./cage-scope.js";
 
 /** Baseline caps so an oversized or hostile protected set cannot stall the session. */
 export const CAGE_MAX_TARGETS = 5000;
@@ -85,60 +82,73 @@ interface CaptureContext {
   caps: { tooLarge: { rel: string; size: number }[]; wantedBytes: number };
 }
 
-const HASH_CHUNK_BYTES = 1024 * 1024;
-
-function sha256Hex(data: Buffer | string): string {
+function sha256Hex(data: Uint8Array | string): string {
   return crypto.createHash("sha256").update(data).digest("hex");
 }
 
-/** Streamed hash so files over the in-memory cap are still change-detected. */
-function hashFileChunked(fd: number): string {
-  const hash = crypto.createHash("sha256");
-  const buf = Buffer.alloc(HASH_CHUNK_BYTES);
-  let n: number;
-  while ((n = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
-    hash.update(buf.subarray(0, n));
-  }
-  return hash.digest("hex");
-}
-
 /** Past a cap, keep counting sizes (lstat only, no hashing) so the error can state the full totals. */
-function countScan(abs: string, st: fs.Stats, ctx: CaptureContext): boolean {
+function countScan(abs: string, st: FileInfo, ctx: CaptureContext): boolean {
   const limits = ctx.opts.limits;
   if (!limits || ctx.scanned.seen.has(abs)) return ctx.scanned.over;
   ctx.scanned.seen.add(abs);
   ctx.scanned.files += 1;
-  ctx.scanned.bytes += st.isFile() ? st.size : 0;
+  ctx.scanned.bytes += st.kind === "file" ? st.size : 0;
   if (ctx.scanned.files > limits.maxTargets || ctx.scanned.bytes > limits.maxScanBytes) ctx.scanned.over = true;
   return ctx.scanned.over;
 }
 
-function readEntry(abs: string, rel: string, resolved: CagePathRule, ctx: CaptureContext): CageEntry | null {
-  const base = { abs, rel, rule: resolved.rule, mode: resolved.mode, overridden: resolved.overridden };
-  const initial = withCageWriteParent(abs, false, (pinned) => {
-    const stat = fs.lstatSync(pinned);
-    const target = stat.isSymbolicLink() ? fs.readlinkSync(pinned) : null;
-    return { stat, target };
-  });
-  if (countScan(abs, initial.stat, ctx)) return null;
-  if (initial.target !== null) {
-    return { ...base, fileMode: initial.stat.mode & 0o7777, type: "symlink", sha256: sha256Hex(`symlink\0${initial.target}`), size: 0, bytes: null, linkTarget: initial.target };
-  }
-  if (!initial.stat.isFile()) return null;
-  return withCageReadFile(abs, (fd, stat) => {
-    const { size } = stat;
-    const fileMode = stat.mode & 0o7777;
-    const keepBaseline = ctx.opts.keepBytes && resolved.mode === "revert";
-    if (keepBaseline) {
-      if (size > ctx.opts.maxFileBytes) ctx.caps.tooLarge.push({ rel, size });
-      ctx.caps.wantedBytes += size;
+type Snap<A> = Effect.Effect<A, FsError, FsService>;
+
+/** What is at `abs` (not followed) and a symlink's target, under the pinned parent; null when nothing is there. */
+function lstatPinned(abs: string): Snap<{ info: FileInfo; target: string | null } | null> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const fsys = yield* FsService;
+      const pinned = yield* pinnedCageParent(abs, false);
+      const info = yield* fsys.info(pinned);
+      if (!info) return null;
+      return { info, target: info.kind === "symlink" ? yield* fsys.readLink(pinned) : null };
+    }),
+  );
+}
+
+/** A regular file's size, permission bits and either its bytes or its streamed digest, through one pinned descriptor. */
+export function readCagePinnedFile<A>(abs: string, use: (file: import("#git/services.js").RegularFile) => Snap<A>): Snap<A> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const pinned = yield* pinnedCageParent(abs, false);
+      return yield* use(yield* (yield* FsService).openRegularScoped(pinned, { noFollow: cageReadsNoFollow() }));
+    }),
+  );
+}
+
+function readEntry(abs: string, rel: string, resolved: CagePathRule, ctx: CaptureContext): Snap<CageEntry | null> {
+  return Effect.gen(function* () {
+    const base = { abs, rel, rule: resolved.rule, mode: resolved.mode, overridden: resolved.overridden };
+    const initial = yield* lstatPinned(abs);
+    if (!initial) return null;
+    if (countScan(abs, initial.info, ctx)) return null;
+    if (initial.target !== null) {
+      return { ...base, fileMode: initial.info.mode, type: "symlink", sha256: sha256Hex(`symlink\0${initial.target}`), size: 0, bytes: null, linkTarget: initial.target };
     }
-    if (!keepBaseline || size > ctx.opts.maxFileBytes || size > ctx.budget) {
-      return { ...base, type: "file", fileMode, sha256: hashFileChunked(fd), size, bytes: null, linkTarget: null };
-    }
-    const bytes = fs.readFileSync(fd);
-    ctx.budget -= bytes.length;
-    return { ...base, type: "file", fileMode, sha256: sha256Hex(bytes), size: bytes.length, bytes, linkTarget: null };
+    if (initial.info.kind !== "file") return null;
+    return yield* readCagePinnedFile(abs, (file) =>
+      Effect.gen(function* () {
+        const { size } = file;
+        const fileMode = file.mode;
+        const keepBaseline = ctx.opts.keepBytes && resolved.mode === "revert";
+        if (keepBaseline) {
+          if (size > ctx.opts.maxFileBytes) ctx.caps.tooLarge.push({ rel, size });
+          ctx.caps.wantedBytes += size;
+        }
+        if (!keepBaseline || size > ctx.opts.maxFileBytes || size > ctx.budget) {
+          return { ...base, type: "file" as const, fileMode, sha256: yield* file.sha256, size, bytes: null, linkTarget: null };
+        }
+        const bytes = Buffer.from(yield* file.read);
+        ctx.budget -= bytes.length;
+        return { ...base, type: "file" as const, fileMode, sha256: sha256Hex(bytes), size: bytes.length, bytes, linkTarget: null };
+      }),
+    );
   });
 }
 
@@ -147,88 +157,81 @@ function readEntry(abs: string, rel: string, resolved: CagePathRule, ctx: Captur
  * lockfile is restored like everything else there). A target outside the root keeps its own rule: no root-relative
  * rule can name it.
  */
-function captureEntry(abs: string, ctx: CaptureContext, outsideRoot: CagePathRule | null = null): void {
-  if (ctx.entries.has(abs)) return;
+function captureEntry(abs: string, ctx: CaptureContext, outsideRoot: CagePathRule | null = null): Effect.Effect<void, never, FsService> {
+  if (ctx.entries.has(abs)) return Effect.void;
   const rel = toPosixRel(ctx.plan.root, abs);
   const resolved = rel.startsWith("../") ? outsideRoot : classifyCagePath(ctx.plan, rel);
-  if (!resolved) return;
-  try {
-    const entry = readEntry(abs, rel, resolved, ctx);
-    if (entry) ctx.entries.set(abs, entry);
-  } catch {
-    // Vanished or unreadable between listing and reading: not part of this snapshot.
-  }
-}
-
-/** Visit files and symlinks under `absDir` without following directory symlinks. */
-function walkTree(absDir: string, skipDirs: ReadonlySet<string> | null, visit: (abs: string) => void): void {
-  let dirents: fs.Dirent[];
-  try {
-    dirents = withCageDirectory(absDir, false, (pinned) => fs.readdirSync(pinned, { withFileTypes: true }));
-  } catch {
-    return;
-  }
-  for (const d of dirents) {
-    const child = path.join(absDir, d.name);
-    if (d.isDirectory()) {
-      if (!skipDirs?.has(d.name)) walkTree(child, skipDirs, visit);
-      continue;
-    }
-    if (d.isFile() || d.isSymbolicLink()) visit(child);
-  }
-}
-
-function captureTarget(abs: string, rule: CageRuleId, mode: CageRuleMode, ctx: CaptureContext): void {
-  let st: fs.Stats;
-  try {
-    st = withCageWriteParent(abs, false, (pinned) => fs.lstatSync(pinned));
-  } catch {
-    return;
-  }
-  const outsideRoot: CagePathRule = { rule, source: cageRuleSource(rule), mode, overridden: false };
-  if (st.isDirectory()) {
-    walkTree(abs, null, (child) => captureEntry(child, ctx, outsideRoot));
-    return;
-  }
-  captureEntry(abs, ctx, outsideRoot);
-}
-
-/** Whole-tree scan: a file a rule covers (a basename rule, a `.cage.yaml` glob, a path target) is captured. */
-function captureScanned(abs: string, ctx: CaptureContext, rulesOnly: CagePlan["law"]): void {
-  if (judgePath(rulesOnly, toPosixRel(ctx.plan.root, abs)) === null) return;
-  captureEntry(abs, ctx);
-}
-
-function limitsError(ctx: CaptureContext): GantryUserError {
-  const l = ctx.opts.limits!;
-  const mib = (n: number): string => (n / (1024 * 1024)).toFixed(1);
-  return new GantryUserError(
-    "GXT_CAGE_LIMITS_EXCEEDED",
-    `cage: protected set too large: ${String(ctx.scanned.files)} file(s), ${mib(ctx.scanned.bytes)} MiB (limits ${String(l.maxTargets)} files, ${mib(l.maxScanBytes)} MiB); the command was not run`,
-    "Narrow broad .cage.yaml or manifest forbidden_zones entries.",
-    2,
+  if (!resolved) return Effect.void;
+  return readEntry(abs, rel, resolved, ctx).pipe(
+    Effect.map((entry) => void (entry && ctx.entries.set(abs, entry))),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: vanished or unreadable between listing and reading is not part of this snapshot, as the catch was
+    Effect.catch(() => Effect.void),
   );
 }
 
-function fileTooLargeError(ctx: CaptureContext): GantryUserError {
+/** Visit files and symlinks under `absDir` without following directory symlinks. */
+function walkTree(absDir: string, skipDirs: ReadonlySet<string> | null, visit: (abs: string) => Effect.Effect<void, never, FsService>): Effect.Effect<void, never, FsService> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const entries = yield* Effect.scoped(Effect.flatMap(pinnedCageDirectory(absDir, false), (pinned) => fsys.readDirectoryEntries(pinned))).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a directory that cannot be listed adds nothing, as the catch was
+      Effect.catch(() => Effect.succeed([])),
+    );
+    for (const d of entries) {
+      const child = path.join(absDir, d.name);
+      if (d.kind === "directory") {
+        if (!skipDirs?.has(d.name)) yield* walkTree(child, skipDirs, visit);
+        continue;
+      }
+      if (d.kind === "file" || d.kind === "symlink") yield* visit(child);
+    }
+  });
+}
+
+function captureTarget(abs: string, rule: CageRuleId, mode: CageRuleMode, ctx: CaptureContext): Effect.Effect<void, never, FsService> {
+  return Effect.gen(function* () {
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a target that cannot be read is not captured, as the catch was
+    const st = yield* Effect.catch(lstatPinned(abs), () => Effect.succeed(null));
+    if (!st) return;
+    const outsideRoot: CagePathRule = { rule, source: cageRuleSource(rule), mode, overridden: false };
+    if (st.info.kind === "directory") return yield* walkTree(abs, null, (child) => captureEntry(child, ctx, outsideRoot));
+    yield* captureEntry(abs, ctx, outsideRoot);
+  });
+}
+
+/** Whole-tree scan: a file a rule covers (a basename rule, a `.cage.yaml` glob, a path target) is captured. */
+function captureScanned(abs: string, ctx: CaptureContext, rulesOnly: CagePlan["law"]): Effect.Effect<void, never, FsService> {
+  if (judgePath(rulesOnly, toPosixRel(ctx.plan.root, abs)) === null) return Effect.void;
+  return captureEntry(abs, ctx);
+}
+
+function limitsError(ctx: CaptureContext): Refusal {
+  const l = ctx.opts.limits!;
+  const mib = (n: number): string => (n / (1024 * 1024)).toFixed(1);
+  return refusal(
+    GXT_ERROR.CAGE_LIMITS_EXCEEDED,
+    `cage: protected set too large: ${String(ctx.scanned.files)} file(s), ${mib(ctx.scanned.bytes)} MiB (limits ${String(l.maxTargets)} files, ${mib(l.maxScanBytes)} MiB); the command was not run`,
+    { hint: "Narrow broad .cage.yaml or manifest forbidden_zones entries.", exitCode: 2 },
+  );
+}
+
+function fileTooLargeError(ctx: CaptureContext): Refusal {
   const list = ctx.caps.tooLarge
     .sort((a, b) => a.rel.localeCompare(b.rel))
     .map((f) => `${f.rel} (${String(f.size)} bytes)`)
     .join(", ");
-  return new GantryUserError(
-    "GXT_CAGE_FILE_TOO_LARGE",
+  return refusal(
+    GXT_ERROR.CAGE_FILE_TOO_LARGE,
     `cage: ${String(ctx.caps.tooLarge.length)} protected file(s) exceed the ${String(ctx.opts.maxFileBytes)}-byte per-file snapshot cap and could not be restored: ${list}; the command was not run`,
-    "Raise --max-file-bytes, or pass --allow-override <path> to report that path instead of restoring it (announced in every report).",
-    2,
+    { hint: "Raise --max-file-bytes, or pass --allow-override <path> to report that path instead of restoring it (announced in every report).", exitCode: 2 },
   );
 }
 
-function budgetError(ctx: CaptureContext): GantryUserError {
-  return new GantryUserError(
-    "GXT_CAGE_SNAPSHOT_BUDGET_EXCEEDED",
+function budgetError(ctx: CaptureContext): Refusal {
+  return refusal(
+    GXT_ERROR.CAGE_SNAPSHOT_BUDGET_EXCEEDED,
     `cage: protected files total ${String(ctx.caps.wantedBytes)} bytes, over the ${String(ctx.opts.maxTotalBytes)}-byte in-memory snapshot budget; the command was not run`,
-    "Narrow broad .cage.yaml or manifest forbidden_zones entries, or pass --allow-override <path> for paths that may be reported instead of restored.",
-    2,
+    { hint: "Narrow broad .cage.yaml or manifest forbidden_zones entries, or pass --allow-override <path> for paths that may be reported instead of restored.", exitCode: 2 },
   );
 }
 
@@ -265,42 +268,44 @@ export function addCageScopeEntries(plan: CagePlan, entries: Map<string, CageEnt
   }
 }
 
-function captureScope(plan: CagePlan, opts: CageSnapshotOptions, entries: Map<string, CageEntry>): string {
-  if (opts.keepBytes) assertCageScopeGitRoot(plan.root);
-  const index = opts.scopeIndex ?? createCageScopeIndex(plan.root);
-  try {
-    const { tree, files } = captureCageScopeTree(plan.root, index, {
-      persist: opts.keepBytes,
-      ...(opts.scopeBaselineTree ? { baselineTree: opts.scopeBaselineTree } : {}),
-    });
-    addCageScopeEntries(plan, entries, files);
-    return tree;
-  } finally {
-    if (!opts.scopeIndex) disposeCageScopeIndex(index);
-  }
+function captureScope(plan: CagePlan, opts: CageSnapshotOptions, entries: Map<string, CageEntry>): Effect.Effect<string, Refusal | FsError, CageScopeIo> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      if (opts.keepBytes) yield* assertCageScopeGitRoot(plan.root);
+      const index = opts.scopeIndex ?? (yield* cageScopeIndex(plan.root));
+      const { tree, files } = yield* captureCageScopeTree(plan.root, index, {
+        persist: opts.keepBytes,
+        ...(opts.scopeBaselineTree ? { baselineTree: opts.scopeBaselineTree } : {}),
+      });
+      addCageScopeEntries(plan, entries, files);
+      return tree;
+    }),
+  );
 }
 
-export function takeCageSnapshot(plan: CagePlan, opts: CageSnapshotOptions): CageSnapshot {
-  const ctx: CaptureContext = {
-    plan,
-    opts,
-    budget: opts.maxTotalBytes,
-    entries: new Map(),
-    scanned: { files: 0, bytes: 0, over: false, seen: new Set() },
-    caps: { tooLarge: [], wantedBytes: 0 },
-  };
-  for (const target of plan.targets) captureTarget(target.abs, target.rule, target.mode, ctx);
-  // Areas decide out-of-scope files below (blob ids, no bytes); the scan only captures what a rule covers.
-  const rulesOnly = { ...plan.law, areas: [] };
-  walkTree(plan.root, CAGE_SCAN_SKIP_DIRS, (abs) => captureScanned(abs, ctx, rulesOnly));
-  if (ctx.scanned.over) throw limitsError(ctx);
-  if (ctx.opts.keepBytes) {
-    if (ctx.caps.tooLarge.length > 0) throw fileTooLargeError(ctx);
-    if (ctx.caps.wantedBytes > ctx.opts.maxTotalBytes) throw budgetError(ctx);
-  }
-  // Last, so rule-held paths keep their in-memory entry; the scope covers everything else git would track.
-  const scopeTree = plan.scope ? captureScope(plan, opts, ctx.entries) : null;
-  return { entries: ctx.entries, scopeTree };
+export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions): Effect.Effect<CageSnapshot, Refusal | FsError, CageScopeIo> {
+  return Effect.gen(function* () {
+    const ctx: CaptureContext = {
+      plan,
+      opts,
+      budget: opts.maxTotalBytes,
+      entries: new Map(),
+      scanned: { files: 0, bytes: 0, over: false, seen: new Set() },
+      caps: { tooLarge: [], wantedBytes: 0 },
+    };
+    for (const target of plan.targets) yield* captureTarget(target.abs, target.rule, target.mode, ctx);
+    // Areas decide out-of-scope files below (blob ids, no bytes); the scan only captures what a rule covers.
+    const rulesOnly = { ...plan.law, areas: [] };
+    yield* walkTree(plan.root, CAGE_SCAN_SKIP_DIRS, (abs) => captureScanned(abs, ctx, rulesOnly));
+    if (ctx.scanned.over) return yield* Effect.fail(limitsError(ctx));
+    if (ctx.opts.keepBytes) {
+      if (ctx.caps.tooLarge.length > 0) return yield* Effect.fail(fileTooLargeError(ctx));
+      if (ctx.caps.wantedBytes > ctx.opts.maxTotalBytes) return yield* Effect.fail(budgetError(ctx));
+    }
+    // Last, so rule-held paths keep their in-memory entry; the scope covers everything else git would track.
+    const scopeTree = plan.scope ? yield* captureScope(plan, opts, ctx.entries) : null;
+    return { entries: ctx.entries, scopeTree };
+  });
 }
 
 function entryChanged(a: CageEntry, b: CageEntry): boolean {
@@ -310,51 +315,55 @@ function entryChanged(a: CageEntry, b: CageEntry): boolean {
 }
 
 /** Fill in sha256 (and a symlink's target) for an out-of-scope entry, from its blob or, after, from disk. */
-function hydrate(e: CageEntry | null, side: "before" | "after"): CageEntry | null {
-  if (!e?.git || e.sha256) return e;
-  try {
-    if (side === "after") {
-      if (e.type === "symlink") {
-        const target = withCageWriteParent(e.abs, false, (pinned) => fs.readlinkSync(pinned));
-        return { ...e, sha256: sha256Hex(`symlink\0${target}`), linkTarget: target };
-      }
-      const bytes = withCageReadFile(e.abs, (fd) => fs.readFileSync(fd));
-      return { ...e, sha256: sha256Hex(bytes), size: bytes.length };
-    }
-    const blob = readCageScopeBlob(e.git.root, e.rel, e.git.oid);
-    if (e.type === "symlink") {
-      const target = blob.toString("utf8");
-      return { ...e, sha256: sha256Hex(`symlink\0${target}`), linkTarget: target };
-    }
-    return { ...e, sha256: sha256Hex(blob), size: blob.length };
-  } catch {
-    // Gone or unreadable between snapshot and diff: the change is still reported, without a digest.
-    return e;
-  }
+function hydrate(e: CageEntry | null, side: "before" | "after"): Effect.Effect<CageEntry | null, never, CageScopeIo> {
+  if (!e?.git || e.sha256) return Effect.succeed(e);
+  const git = e.git;
+  const read: Effect.Effect<CageEntry, Refusal | FsError, CageScopeIo> =
+    side === "after"
+      ? e.type === "symlink"
+        ? Effect.map(
+            Effect.scoped(Effect.flatMap(pinnedCageParent(e.abs, false), (pinned) => Effect.flatMap(Effect.service(FsService), (fsys) => fsys.readLink(pinned)))),
+            (target) => ({ ...e, sha256: sha256Hex(`symlink\0${target}`), linkTarget: target }),
+          )
+        : readCagePinnedFile(e.abs, (file) => Effect.map(file.read, (bytes) => ({ ...e, sha256: sha256Hex(bytes), size: bytes.length })))
+      : Effect.map(readCageScopeBlob(git.root, e.rel, git.oid), (blob) => {
+          if (e.type === "symlink") {
+            const target = blob.toString("utf8");
+            return { ...e, sha256: sha256Hex(`symlink\0${target}`), linkTarget: target };
+          }
+          return { ...e, sha256: sha256Hex(blob), size: blob.length };
+        });
+  // Gone or unreadable between snapshot and diff: the change is still reported, without a digest.
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable side keeps the entry without a digest, as the catch-all did
+  return Effect.catchCause(read, () => Effect.succeed(e));
 }
 
-export function diffCageSnapshots(before: CageSnapshot, after: CageSnapshot): CageChange[] {
-  const keys = new Set([...before.entries.keys(), ...after.entries.keys()]);
-  const changes: CageChange[] = [];
-  for (const abs of keys) {
-    const b = before.entries.get(abs) ?? null;
-    const a = after.entries.get(abs) ?? null;
-    let kind: CageChange["kind"] | null = null;
-    if (b && !a) kind = "deleted";
-    else if (!b && a) kind = "added";
-    else if (b && a && entryChanged(b, a)) kind = "modified";
-    if (!kind) continue;
-    const ref = (b ?? a)!;
-    changes.push({
-      abs,
-      rel: ref.rel,
-      kind,
-      rule: ref.rule,
-      mode: ref.mode,
-      overridden: ref.overridden,
-      before: hydrate(b, "before"),
-      after: hydrate(a, "after"),
-    });
-  }
-  return changes.sort((x, y) => x.rel.localeCompare(y.rel));
+export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapshot): Effect.Effect<CageChange[], never, CageScopeIo> {
+  return Effect.gen(function* () {
+    const keys = new Set([...before.entries.keys(), ...after.entries.keys()]);
+    const changes: CageChange[] = [];
+    for (const abs of keys) {
+      const b = before.entries.get(abs) ?? null;
+      const a = after.entries.get(abs) ?? null;
+      let kind: CageChange["kind"] | null = null;
+      if (b && !a) kind = "deleted";
+      else if (!b && a) kind = "added";
+      else if (b && a && entryChanged(b, a)) kind = "modified";
+      if (!kind) continue;
+      const ref = (b ?? a)!;
+      changes.push({
+        abs,
+        rel: ref.rel,
+        kind,
+        rule: ref.rule,
+        mode: ref.mode,
+        overridden: ref.overridden,
+        before: yield* hydrate(b, "before"),
+        after: yield* hydrate(a, "after"),
+      });
+    }
+    return changes.sort((x, y) => x.rel.localeCompare(y.rel));
+  });
 }
+
+// The sync forms stay for the tests.

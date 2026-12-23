@@ -1,0 +1,260 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0479]. Executor must not run until the [MSN-0479] legislation commit + pin.
+#
+# Legislated intent: S5.5 of issue 400 (spec v5.3 phase 5): arch, policy, ledger, deps, npm ci, mcp serve, admission,
+# cage-guard and read-guard on effect/cli; ownSignals for admission serve and launch (owner decision).
+#
+# Owner request (2026-12-21). No trace rows: the evidence is .gitagent/runs/MSN-0479.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0479
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 02e7d6b1f235
+    kind: adr_conflict
+    question: Intent may relate to ADR-0043. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0043 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The ledger commands keep their flags,
+      handlers and output.
+    adr_refs:
+      - ADR-0052
+      - ADR-0043
+  - finding_id: 18377d44c5d2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0055. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0055 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No signing change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0055
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No ingestion, envelope or CI contract change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S5.5 bullet: arch,
+      policy, ledger, deps, npm ci, mcp serve, admission, cage-guard and
+      read-guard on effect/cli, and ownSignals for admission serve and launch
+      (owner decision); git +11 lines, +1 export."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Only how gantry parses cage-guard pre-push
+      and read-guard changes; the rules and overrides do not.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: 864ac03b2fe5
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0479.org-arch-admission-on-effect-cli.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0479.json, packages/git/src/cli-platform.ts,
+      src/cli/effect-cli/admission.ts, src/cli/effect-cli/arch.ts,
+      src/cli/effect-cli/guards.ts, src/cli/effect-cli/org.ts,
+      src/cli/effect-cli/root.ts, src/cli/program-arch.ts,
+      src/cli/program-cage.ts, src/cli/program-mcp.ts, src/cli/program-org.ts,
+      src/cli/router.ts, src/cli/tests/admission-command.test.ts,
+      src/cli/tests/cli-router.test.ts, src/cli/tests/registry-surface.test.ts.
+      Changed: src/cli/effect-cli/arch.ts (arch pointer, fetch, check and cred),
+      org.ts (policy, ledger, deps, npm ci, mcp serve), admission.ts (the hidden
+      admission group) and guards.ts (cage-guard pre-push, read-guard) (new),
+      root.ts (the commands joined), src/cli/router.ts (the routes; a nested
+      group has its own row), packages/git/src/cli-platform.ts (ownSignals),
+      src/cli/program-arch.ts, program-org.ts, program-mcp.ts and
+      program-cage.ts (description-only stubs); tests: cli-router.test.ts
+      (routes), registry-surface.test.ts (hidden flags of the effect/cli tree),
+      admission-command.test.ts (help layout); docs/CHANGELOG.md; ADR-0064 gains
+      the S5.5 bullet; ARCH_BASELINE.json raised for git and lowered for
+      delivery. Not changed: the command modules, every golden, the GXT codes
+      and the --json envelope, the cage subtree and the gantry-cage and
+      gantry-verify bins (S5.6)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: a7bb97b7d55a
+    kind: adr_conflict
+    question: Intent may relate to ADR-0022. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0022 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. mcp serve starts the same server; the MCP
+      tools and write containment are untouched.
+    adr_refs:
+      - ADR-0052
+      - ADR-0022
+  - finding_id: bbbb95bd011b
+    kind: adr_conflict
+    question: Intent may relate to ADR-0063. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0063 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The admission commands stay hidden and keep
+      their handlers and signal exits (ownSignals); no capability level changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0063
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No command, flag or record is added or dropped.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: >-
+      substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0479.org-arch-admission-on-effect-cli.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0479.json, packages/git/src/cli-platform.ts,
+      src/cli/effect-cli/admission.ts, src/cli/effect-cli/arch.ts,
+      src/cli/effect-cli/guards.ts, src/cli/effect-cli/org.ts,
+      src/cli/effect-cli/root.ts, src/cli/program-arch.ts,
+      src/cli/program-cage.ts, src/cli/program-mcp.ts, src/cli/program-org.ts,
+      src/cli/router.ts, src/cli/tests/admission-command.test.ts,
+      src/cli/tests/cli-router.test.ts, src/cli/tests/registry-surface.test.ts.
+      Changed: src/cli/effect-cli/arch.ts (arch pointer, fetch, check and cred),
+      org.ts (policy, ledger, deps, npm ci, mcp serve), admission.ts (the hidden
+      admission group) and guards.ts (cage-guard pre-push, read-guard) (new),
+      root.ts (the commands joined), src/cli/router.ts (the routes; a nested
+      group has its own row), packages/git/src/cli-platform.ts (ownSignals),
+      src/cli/program-arch.ts, program-org.ts, program-mcp.ts and
+      program-cage.ts (description-only stubs); tests: cli-router.test.ts
+      (routes), registry-surface.test.ts (hidden flags of the effect/cli tree),
+      admission-command.test.ts (help layout); docs/CHANGELOG.md; ADR-0064 gains
+      the S5.5 bullet; ARCH_BASELINE.json raised for git and lowered for
+      delivery. Not changed: the command modules, every golden, the GXT codes
+      and the --json envelope, the cage subtree and the gantry-cage and
+      gantry-verify bins (S5.6). Owner decisions (2026-12-21, approved in chat):
+      (1) admission serve and admission launch take SIGINT and SIGTERM back from
+      runMain through ownSignals in cli-platform.ts, so they end on their own
+      handlers as in 4.1; every other command keeps the S5.2 behaviour; (2) the
+      S5.5 draft as shown: arch, policy, ledger, deps, npm ci, mcp serve,
+      admission, cage-guard and read-guard move, no flag is dropped, gantry-cage
+      keeps commander until S5.6. Implementation findings: Command.unlisted is
+      effect/cli's hidden command, and the registry test now compares the hidden
+      flags of both trees; admission-command.test.ts expected commander's
+      --runtime <path> in the help and is now layout-neutral. No trace rows: the
+      evidence is .gitagent/runs/MSN-0479.json written by gantry verify --record
+      (RULES §3).
+       ADR stamp (2026-12-21, approved in chat): ADR-0022, 0043, 0048, 0061 and 0063 accept unchanged, ADR-0037 and 0055 not applicable, ADR-0064 accept and amend, and the arch baseline raise (git +11 lines, +1 export; delivery -170 lines).
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 57911ef58e02a888631afb5c2a80f7c0798c5c9a7834e640a70ee189c9707cbd
+declared_paths:
+  - .gitagent/missions/MSN-0479.org-arch-admission-on-effect-cli.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0479.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - packages/git/src/cli-platform.ts
+  - src/cli/effect-cli/admission.ts
+  - src/cli/effect-cli/arch.ts
+  - src/cli/effect-cli/guards.ts
+  - src/cli/effect-cli/org.ts
+  - src/cli/effect-cli/root.ts
+  - src/cli/program-arch.ts
+  - src/cli/program-cage.ts
+  - src/cli/program-mcp.ts
+  - src/cli/program-org.ts
+  - src/cli/router.ts
+  - src/cli/tests/admission-command.test.ts
+  - src/cli/tests/cli-router.test.ts
+  - src/cli/tests/registry-surface.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0479.org-arch-admission-on-effect-cli.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0479.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - packages/git/src/cli-platform.ts
+    - src/cli/effect-cli/admission.ts
+    - src/cli/effect-cli/arch.ts
+    - src/cli/effect-cli/guards.ts
+    - src/cli/effect-cli/org.ts
+    - src/cli/effect-cli/root.ts
+    - src/cli/program-arch.ts
+    - src/cli/program-cage.ts
+    - src/cli/program-mcp.ts
+    - src/cli/program-org.ts
+    - src/cli/router.ts
+    - src/cli/tests/admission-command.test.ts
+    - src/cli/tests/cli-router.test.ts
+    - src/cli/tests/registry-surface.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 44be0c66bc9c7614276ea13b75d0f172b8e81b22e20739bc99d4c3fc62b2015c

@@ -1,20 +1,23 @@
+import { Effect } from "effect";
+import { errorMessage } from "#core/user-error.js";
+import { settled } from "../output/command-boundary.js";
 import { MSN_ID_PATTERN } from "#core/constants.js";
-import { createDraftToken, DraftTokenError } from "#missions/draft-token.js";
+import { createDraftTokenEffect, DraftTokenRefused } from "#missions/draft-token.js";
 import {
   mcpError,
   type DraftLegislationInput,
   type DraftLegislationResult,
   type McpErrorBody,
+  type McpTool,
 } from "./mcp-governance-shared.js";
 import { manifestHasSkill } from "#missions/skill-key.js";
 import { resolveLegislateGateOptions } from "#missions/legislate/legislate-gate-options.js";
 import { runInterrogate } from "#missions/interrogate/run.js";
 import { DEFAULT_GATE_ADAPTER } from "#core/gate-adapter.js";
-import { loadWorkspace } from "#missions/workspace.js";
+import { loadWorkspaceEffect } from "#missions/workspace.js";
 import { normalizeContract } from "#missions/contract/contract-hash.js";
 import { resolveEffectiveScope } from "#missions/contract/effective-scope.js";
 import { formatContractBlock } from "#missions/contract/format.js";
-import { isGantryUserError } from "#core/user-error.js";
 import type { MissionContract } from "#core/contract-types.js";
 
 function buildDraftChatMessage(input: DraftLegislationInput, manifestSkillDesc?: string): string {
@@ -85,88 +88,81 @@ function validateDraftInput(input: DraftLegislationInput): McpErrorBody | null {
   return null;
 }
 
-export function handleDraftLegislation(
-  input: DraftLegislationInput,
-): DraftLegislationResult | { status: "error"; error: McpErrorBody } {
-  const validation = validateDraftInput(input);
-  if (validation) return mcpError(validation.code, validation.message, validation.retryable);
+export function handleDraftLegislation(input: DraftLegislationInput): McpTool<DraftLegislationResult> {
+  return Effect.gen(function* () {
+    const validation = validateDraftInput(input);
+    if (validation) return mcpError(validation.code, validation.message, validation.retryable);
 
-  const { root, manifest } = loadWorkspace();
-  const skillKey = input.skill_key.trim();
-  if (!manifestHasSkill(manifest, skillKey)) {
-    return mcpError(
-      "UNKNOWN_SKILL",
-      `unknown skill_key "${input.skill_key}" (manifest skills: ${Object.keys(manifest.skills).join(", ")})`,
-      true,
-    );
-  }
-
-  const gate = resolveLegislateGateOptions({
-    gateCommand: input.gate_command.trim(),
-    gateSuccessSubstring: input.gate_success_substring,
-    adapter: input.gate_adapter,
-  });
-
-  let sealed: MissionContract | undefined;
-  let tmvcRoots: string[] | undefined;
-  if (input.contract) {
-    sealed = normalizeContract(input.contract);
-    try {
-      tmvcRoots = resolveEffectiveScope({ manifest, skillKey, contract: sealed }).tmvcRoots;
-    } catch (e) {
+    const { root, manifest } = yield* loadWorkspaceEffect();
+    const skillKey = input.skill_key.trim();
+    if (!manifestHasSkill(manifest, skillKey)) {
       return mcpError(
-        "CONTRACT_SCOPE_ESCAPE",
-        isGantryUserError(e) ? e.message : e instanceof Error ? e.message : String(e),
+        "UNKNOWN_SKILL",
+        `unknown skill_key "${input.skill_key}" (manifest skills: ${Object.keys(manifest.skills).join(", ")})`,
         true,
       );
     }
-  }
 
-  const interrogate = runInterrogate({
-    root,
-    manifest,
-    intent: input.title,
-    skillKey,
-    gateCommand: gate.command,
-    gateSuccessSubstring: gate.successSubstring,
-    paths: input.paths ?? [],
-    interrogation: input.interrogation,
-    tmvcRoots,
-  });
+    const gate = resolveLegislateGateOptions({
+      gateCommand: input.gate_command.trim(),
+      gateSuccessSubstring: input.gate_success_substring,
+      adapter: input.gate_adapter,
+    });
 
-  if (interrogate.status === "halt") {
-    return mcpError(
-      "INTERROGATION_INCOMPLETE",
-      `Interrogation incomplete: ${interrogate.next_question.finding_id}`,
-      false,
-    );
-  }
+    let sealed: MissionContract | undefined;
+    let tmvcRoots: string[] | undefined;
+    if (input.contract) {
+      sealed = normalizeContract(input.contract);
+      const scope = yield* settled(resolveEffectiveScope({ manifest, skillKey, contract: sealed }));
+      if (!scope.ok) return mcpError("CONTRACT_SCOPE_ESCAPE", errorMessage(scope.error), true);
+      tmvcRoots = scope.value.tmvcRoots;
+    }
 
-  let token: ReturnType<typeof createDraftToken>;
-  try {
+    const interrogate = yield* runInterrogate({
+      root,
+      manifest,
+      intent: input.title,
+      skillKey,
+      gateCommand: gate.command,
+      gateSuccessSubstring: gate.successSubstring,
+      paths: input.paths ?? [],
+      interrogation: input.interrogation,
+      tmvcRoots,
+    });
+
+    if (interrogate.status === "halt") {
+      return mcpError(
+        "INTERROGATION_INCOMPLETE",
+        `Interrogation incomplete: ${interrogate.next_question.finding_id}`,
+        false,
+      );
+    }
+
     const gateFields = { gate_command: gate.command, gate_success_substring: gate.successSubstring ?? undefined, gate_adapter: gate.adapter };
     const { interrogation, interrogation_sha256, declared_paths } = interrogate;
-    token = createDraftToken(root, { title: input.title, msn_id: input.msn_id.trim(), skill_key: skillKey, ...gateFields, interrogation, interrogation_sha256, declared_paths, contract: sealed });
-  } catch (err) {
     // A legacy in-repo key or a bad state dir refuses the draft (MSN-0381); the message tells the operator what to fix.
-    if (err instanceof DraftTokenError) return mcpError(err.code, err.message, err.retryable);
-    throw err;
-  }
+    const drafted = yield* settled(createDraftTokenEffect(root, { title: input.title, msn_id: input.msn_id.trim(), skill_key: skillKey, ...gateFields, interrogation, interrogation_sha256, declared_paths, contract: sealed }));
+    if (!drafted.ok) {
+      if (drafted.error instanceof DraftTokenRefused) return mcpError(drafted.error.code, drafted.error.message, drafted.error.retryable);
+      return yield* Effect.fail(drafted.error);
+    }
+    const token = drafted.value;
 
-  const draftInput: DraftLegislationInput = {
-    ...input,
-    skill_key: skillKey,
-    interrogation: interrogate.interrogation,
-    interrogation_sha256: interrogate.interrogation_sha256,
-    declared_paths: interrogate.declared_paths,
-    contract: sealed,
-  };
+    const draftInput: DraftLegislationInput = {
+      ...input,
+      skill_key: skillKey,
+      interrogation: interrogate.interrogation,
+      interrogation_sha256: interrogate.interrogation_sha256,
+      declared_paths: interrogate.declared_paths,
+      contract: sealed,
+    };
 
-  return {
-    status: "awaiting_human_approval",
-    draft_token: token.draft_token,
-    chat_message_to_user: buildDraftChatMessage(draftInput, manifest.skills[skillKey]?.desc),
-    expires_at: token.expires_at,
-    requires_planner_commit: true,
-  };
+    return {
+      status: "awaiting_human_approval",
+      draft_token: token.draft_token,
+      chat_message_to_user: buildDraftChatMessage(draftInput, manifest.skills[skillKey]?.desc),
+      expires_at: token.expires_at,
+      requires_planner_commit: true,
+    };
+  });
 }

@@ -45,7 +45,7 @@ The payload carries no gate output and no source text. The executor reads the ga
 | `gantry verify --format sarif` | SARIF 2.1.0 with `properties.resolution_hint` |
 | `gantry verify --format junit` | JUnit XML (`testsuites` / `gantry-verify`) |
 | MCP `gxt_verify` | The same JSON payload as `--json` |
-| `@jeger-ai/opengantry/kernel` | `verifyMission` and `evaluateScope` in process ([MCP tools and kernel](../reference/mcp-tools.md#kernel-library)) |
+| `@jeger-ai/opengantry/kernel` | `verifyMission` (an Effect) and `evaluateScope` in process ([MCP tools and kernel](../reference/mcp-tools.md#kernel-library)) |
 
 ## Remote handoff
 

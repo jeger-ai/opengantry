@@ -1,3 +1,5 @@
+import { GXT_ERROR } from "./error-codes.js";
+import { refusal } from "./refusal.js";
 import { admissionDigest } from "./admission.js";
 import { canonicalJson } from "./canonical-json.js";
 import {
@@ -6,7 +8,7 @@ import {
   admissionReceiptSchema,
   type AdmissionJournalRecord,
 } from "./schemas/admission-schema.js";
-import { formatSchemaIssues } from "./schemas/issues.js";
+import { decodeStrict, formatSchemaProblems, schemaProblems } from "./schemas/issues.js";
 
 /**
  * The admission journal, pure part (ADR-0063 decision 8, owner decision Q6): one canonical-JSON record per line, each
@@ -16,8 +18,6 @@ import { formatSchemaIssues } from "./schemas/issues.js";
 
 /** `prevDigest` of the first record. */
 export const ADMISSION_JOURNAL_GENESIS = "0".repeat(64);
-
-export class AdmissionJournalError extends Error {}
 
 /** Where a journal stood when it was bound (the run record keeps this). */
 export interface AdmissionJournalAnchor {
@@ -31,15 +31,15 @@ type AdmissionJournalVerdict =
   | { ok: true; count: number; headDigest: string }
   | { ok: false; problem: AdmissionJournalProblem; index: number; detail: string };
 
-/** The next record after `prev` (null for the first). Throws on a receipt the schema refuses. */
+/** The next record after `prev` (null for the first). Throws a `GXT_ADMISSION_JOURNAL_INVALID` refusal on a receipt the schema refuses. */
 export function appendAdmissionJournal(prev: AdmissionJournalRecord | null, receipt: unknown): AdmissionJournalRecord {
-  const parsed = admissionReceiptSchema.safeParse(receipt);
-  if (!parsed.success) throw new AdmissionJournalError(`receipt refused: ${formatSchemaIssues(parsed.error)}`);
+  const parsed = decodeStrict(admissionReceiptSchema, receipt);
+  if (parsed === null) throw refusal(GXT_ERROR.ADMISSION_JOURNAL_INVALID, `receipt refused: ${formatSchemaProblems(schemaProblems(admissionReceiptSchema, receipt) ?? [])}`);
   const body = {
     schema: ADMISSION_SCHEMA_IDS.journalRecord,
     seq: prev === null ? 0 : prev.seq + 1,
     prevDigest: prev === null ? ADMISSION_JOURNAL_GENESIS : prev.recordDigest,
-    receipt: parsed.data,
+    receipt: parsed,
   };
   return { ...body, recordDigest: admissionDigest(body) };
 }
@@ -58,9 +58,8 @@ function parseLine(line: string, index: number): AdmissionJournalRecord | Admiss
   } catch {
     return fail("malformed", index, "line is not JSON");
   }
-  const parsed = admissionJournalRecordSchema.safeParse(value);
-  if (!parsed.success) return fail("malformed", index, formatSchemaIssues(parsed.error));
-  return parsed.data;
+  const parsed = decodeStrict(admissionJournalRecordSchema, value);
+  return parsed ?? fail("malformed", index, formatSchemaProblems(schemaProblems(admissionJournalRecordSchema, value) ?? []));
 }
 
 function judgeRecord(rec: AdmissionJournalRecord, line: string, index: number, prevDigest: string): AdmissionJournalVerdict | null {

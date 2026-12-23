@@ -1,3 +1,5 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -6,10 +8,10 @@ import path from "node:path";
 import { execSync } from "node:child_process";
 import { runLegislate } from "../flows/legislate.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { stableFindingId } from "#core/interrogation.js";
 import { runInterrogate } from "#missions/interrogate/run.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { parseMissionFile } from "#missions/mission/parser.js";
 import { evaluateInterrogationPhase } from "#missions/mission-verify/interrogation.js";
 import { copyMissionSchema } from "./test-fixtures.js";
@@ -33,10 +35,10 @@ function scaffoldGantryLegislateRepo(): string {
   return dest;
 }
 
-function legislateWithEchoOkAnswer(dest: string, msnId: string): string {
-  const manifest = loadManifest(dest);
+async function legislateWithEchoOkAnswer(dest: string, msnId: string): Promise<string> {
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
   const gate = "echo OK";
-  const halt = runInterrogate({
+  const halt = await runTest(runInterrogate({
     root: dest,
     manifest,
     intent: "gantry cli helper tweak",
@@ -45,11 +47,11 @@ function legislateWithEchoOkAnswer(dest: string, msnId: string): string {
     gateSuccessSubstring: "OK",
     paths: [],
     interrogation: [],
-  });
+  }), PlatformLive);
   assert.equal(halt.status, "halt");
   if (halt.status !== "halt") throw new Error("expected halt");
   const finding_id = stableFindingId("missing_test_criteria", `gate:${gate}`);
-  const clear = runInterrogate({
+  const clear = await runTest(runInterrogate({
     root: dest,
     manifest,
     intent: "gantry cli helper tweak",
@@ -66,11 +68,11 @@ function legislateWithEchoOkAnswer(dest: string, msnId: string): string {
         operator_answer: "Operator approved echo OK for roundtrip test.",
       },
     ],
-  });
+  }), PlatformLive);
   assert.equal(clear.status, "clear");
   if (clear.status !== "clear") throw new Error("expected clear");
 
-  const result = runLegislate({
+  const result = await runTest(runLegislate({
     intent: "gantry cli helper tweak",
     msn: msnId,
     skillKey: "gantry",
@@ -81,18 +83,18 @@ function legislateWithEchoOkAnswer(dest: string, msnId: string): string {
       rows: clear.interrogation,
     },
     silent: true,
-  });
+  }), PlatformLive);
   assert.equal(result.ok, true);
   if (!result.ok) throw new Error("legislate failed");
   return result.missionRel;
 }
 
-test("interrogation tamper: verify fails GXT_INTERROGATION_MISMATCH when answer edited", () => {
+test("interrogation tamper: verify fails GXT_INTERROGATION_MISMATCH when answer edited", async () => {
   const dest = scaffoldGantryLegislateRepo();
   const prevCwd = process.cwd();
   process.chdir(dest);
   try {
-    const missionRel = legislateWithEchoOkAnswer(dest, "MSN-0911");
+    const missionRel = await legislateWithEchoOkAnswer(dest, "MSN-0911");
     const missionAbs = path.join(dest, missionRel);
     const body = fs.readFileSync(missionAbs, "utf8");
     fs.writeFileSync(
@@ -103,9 +105,9 @@ test("interrogation tamper: verify fails GXT_INTERROGATION_MISMATCH when answer 
       ),
       "utf8",
     );
-    const mission = parseMissionFile(dest, missionRel);
-    const manifest = loadManifest(dest);
-    const outcome = evaluateInterrogationPhase({
+    const mission = await runTest(parseMissionFile(dest, missionRel), PlatformLive);
+    const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+    const outcome = await runTest(evaluateInterrogationPhase({
       root: dest,
       manifest,
       mission,
@@ -113,7 +115,7 @@ test("interrogation tamper: verify fails GXT_INTERROGATION_MISMATCH when answer 
       options: { requireInterrogation: false },
       proofMsnId: mission.msnId!,
       executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
-    });
+    }), PlatformLive);
     assert.ok(outcome.failure);
     if (!outcome.failure) return;
     assert.equal(outcome.failure.code, GXT_ERROR.INTERROGATION_MISMATCH);

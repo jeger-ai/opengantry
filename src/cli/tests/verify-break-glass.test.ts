@@ -4,7 +4,7 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { execSync, spawnSync } from "node:child_process";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { ENV_BYPASS_SECRET } from "#missions/break-glass.js";
 import { runVerify } from "../commands/verify.js";
 import {
@@ -12,7 +12,7 @@ import {
   writeBypassAnchor,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 
 /** MSN-0385: the gxt-bypass note is SSH-signed with the git signing key, so the fixture repository gets one. */
 function configureSshSigning(dest: string): void {
@@ -32,12 +32,12 @@ test("runVerify: break-glass without secret exits 2", async () => {
   try {
     process.chdir(dest);
     process.exitCode = undefined;
-    await runVerify({
+    await runCommand(runVerify({
       mission: ".gitagent/missions/m.yaml",
       executorLog: "EXECUTOR_LOG.md",
       breakGlass: true,
       breakGlassReason: "production outage requires hotfix",
-    });
+    }));
     assert.equal(process.exitCode, 2);
   } finally {
     process.chdir(prevCwd);
@@ -74,12 +74,12 @@ test("runVerify: break-glass skips gate requirement on gate-less mission", async
   try {
     process.chdir(dest);
     process.exitCode = undefined;
-    await runVerify({
+    await runCommand(runVerify({
       mission: missionRel,
       executorLog: "EXECUTOR_LOG.md",
       breakGlass: true,
       breakGlassReason: "production outage requires hotfix",
-    });
+    }));
     assert.equal(process.exitCode, undefined);
   } finally {
     process.chdir(prevCwd);
@@ -108,12 +108,12 @@ test("runVerify: missing gate prints Fix hint without stack", async () => {
   );
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({ mission: missionRel, executorLog: "EXECUTOR_LOG.md" });
+        await runCommand(runVerify({ mission: missionRel, executorLog: "EXECUTOR_LOG.md" }));
       });
       const combined = output.stdout + output.stderr;
       assert.equal(process.exitCode, 1);
@@ -143,12 +143,12 @@ test("runVerify: break-glass with secret skips gates", async () => {
   try {
     process.chdir(dest);
     process.exitCode = undefined;
-    await runVerify({
+    await runCommand(runVerify({
       mission: ".gitagent/missions/m.yaml",
       executorLog: "EXECUTOR_LOG.md",
       breakGlass: true,
       breakGlassReason: "production outage requires hotfix",
-    });
+    }));
     assert.equal(process.exitCode, undefined);
     const head = execSync("git rev-parse HEAD", { cwd: dest, encoding: "utf8" }).trim();
     const note = JSON.parse(execSync(`git notes --ref=refs/notes/gxt-bypass show ${head}`, { cwd: dest, encoding: "utf8" })) as { reason: string };

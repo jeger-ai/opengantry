@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import https from "node:https";
 import tls from "node:tls";
+import { Effect } from "effect";
+import { FsService } from "#git/services.js";
 import { fetchUrlProblem, redirectProblem } from "#core/dependency-install.js";
 
 /**
@@ -30,14 +32,14 @@ export type FetchResult =
 
 type Hop = { kind: "body"; size: number } | { kind: "redirect"; location: string } | { kind: "error"; code: "fetch_failed" | "fetch_too_large"; detail: string };
 
-function request(url: string, file: string, opts: FetchOptions, deadline: number): Promise<Hop> {
-  return new Promise((resolve) => {
+/** One hop; interrupting it (the overall deadline) destroys the request. */
+function request(url: string, file: string, opts: FetchOptions): Effect.Effect<Hop> {
+  return Effect.callback<Hop>((resume) => {
     let settled = false;
     const done = (hop: Hop) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
-      resolve(hop);
+      resume(Effect.succeed(hop));
     };
     const req = https.get(
       url,
@@ -84,48 +86,38 @@ function request(url: string, file: string, opts: FetchOptions, deadline: number
         res.pipe(out);
       },
     );
-    const timer = setTimeout(() => {
-      req.destroy();
-      done({ kind: "error", code: "fetch_failed", detail: `not finished within the ${String(opts.deadlineMs)} ms deadline` });
-    }, Math.max(0, deadline - Date.now()));
     req.on("timeout", () => req.destroy(new Error(`no data for ${String(opts.timeoutMs)} ms`)));
     req.on("error", (e) => done({ kind: "error", code: "fetch_failed", detail: e.message }));
+    return Effect.sync(() => req.destroy());
   });
 }
 
-/** Fetch `url` into `file` (created or replaced); on failure the file is removed. */
-export async function fetchTarball(url: string, file: string, opts: FetchOptions): Promise<FetchResult> {
-  const r = await fetchHops(url, file, opts);
-  if (!r.ok) fs.rmSync(file, { force: true });
-  return r;
+/** Fetch `url` into `file` (created or replaced); on failure the file is removed (MSN-0456: an Effect; the deadline is the Clock's). */
+export function fetchTarball(url: string, file: string, opts: FetchOptions): Effect.Effect<FetchResult, never, FsService> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const first = fetchUrlProblem(url, opts.registries);
+    if (first !== null) return { ok: false, ...first } as FetchResult;
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the deadline is a fetch_failed result
+    const within = yield* Effect.timeoutOption(fetchHops(url, file, opts), Math.max(0, opts.deadlineMs));
+    const r: FetchResult = within._tag === "Some" ? within.value : { ok: false, code: "fetch_failed", detail: `not finished within the ${String(opts.deadlineMs)} ms deadline` };
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a file that cannot be removed leaves the refusal as it is
+    if (!r.ok) yield* Effect.ignore(fsys.remove(file));
+    return r;
+  });
 }
 
-async function fetchHops(url: string, file: string, opts: FetchOptions): Promise<FetchResult> {
-  const first = fetchUrlProblem(url, opts.registries);
-  if (first !== null) return { ok: false, ...first };
-  const deadline = Date.now() + opts.deadlineMs;
-  let current = url;
-  for (let hop = 0; hop <= opts.maxRedirects; hop++) {
-    const r = await request(current, file, opts, deadline);
-    if (r.kind === "body") return { ok: true, size: r.size };
-    if (r.kind === "error") return { ok: false, code: r.code, detail: r.detail };
-    const problem = redirectProblem(current, r.location, opts.registries);
-    if (problem !== null) return { ok: false, ...problem };
-    current = new URL(r.location, current).href;
-  }
-  return { ok: false, code: "redirect_refused", detail: `more than ${String(opts.maxRedirects)} redirects` };
-}
-
-/** Run `fn` over `items` with at most `limit` in flight; results keep the input order. */
-export async function pool<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out = new Array<R>(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i]!);
+function fetchHops(url: string, file: string, opts: FetchOptions): Effect.Effect<FetchResult> {
+  return Effect.gen(function* () {
+    let current = url;
+    for (let hop = 0; hop <= opts.maxRedirects; hop++) {
+      const r = yield* request(current, file, opts);
+      if (r.kind === "body") return { ok: true, size: r.size } as FetchResult;
+      if (r.kind === "error") return { ok: false, code: r.code, detail: r.detail } as FetchResult;
+      const problem = redirectProblem(current, r.location, opts.registries);
+      if (problem !== null) return { ok: false, ...problem } as FetchResult;
+      current = new URL(r.location, current).href;
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
+    return { ok: false, code: "redirect_refused", detail: `more than ${String(opts.maxRedirects)} redirects` } as FetchResult;
+  });
 }

@@ -1,3 +1,5 @@
+import { EFFECT_IMPORTS } from "./test-shared.js";
+import { getRepoRoot, gitOutput, gitRun } from "./test-git.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execSync, spawn } from "node:child_process";
@@ -6,8 +8,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { LEDGER_REF } from "#core/constants.js";
-import { GantryUserError } from "#core/user-error.js";
-import { getRepoRoot, gitRevParse, gitRun } from "#git/git.js";
+import type { Effect } from "effect";
+import { isRefusal } from "#core/refusal.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
+import type { Platform } from "#git/services.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import {
   buildLedgerEntry,
@@ -25,6 +30,9 @@ import { appendLedgerEntry, appendLedgerIfEnabled, ledgerFailureLine } from "#mi
 import { gitInitCommit } from "./test-fixtures.js";
 import { PLANNER_EMAIL } from "./test-shared.js";
 import { appendLedgerFixture, writeLedgerEnabledConfig } from "./test-org-fixtures.js";
+
+/** A ported plane Effect over the async platform (MSN-0446: inputs and expected values as in 4.x). */
+const run = <A, E>(effect: Effect.Effect<A, E, Platform>): Promise<A> => runTest(effect, PlatformLive);
 
 function freshRepo(): string {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ledger-"));
@@ -47,9 +55,9 @@ function commitBlobAsEntry(root: string, parent: string | null, body: string): s
   return commit.stdout.trim();
 }
 
-test("ledger-chain: refuses relative or empty root", () => {
-  assert.throws(() => readLedgerTip("."), /absolute repo root/);
-  assert.throws(() => readLedgerTip(""), /absolute repo root/);
+test("ledger-chain: refuses relative or empty root", async () => {
+  await assert.rejects(run(readLedgerTip(".")), /absolute repo root/);
+  await assert.rejects(run(readLedgerTip("")), /absolute repo root/);
 });
 
 test("ledger-chain: source never spawns git without gitRun -C", () => {
@@ -60,29 +68,29 @@ test("ledger-chain: source never spawns git without gitRun -C", () => {
   assert.doesNotMatch(src, /execSync\("git/);
 });
 
-test("ledger-verify: empty ref is ok", () => {
+test("ledger-verify: empty ref is ok", async () => {
   const dest = freshRepo();
-  const report = verifyLedgerChain(dest);
+  const report = await run(verifyLedgerChain(dest));
   assert.equal(report.ok, true);
   assert.equal(report.count, 0);
 });
 
-test("ledger-verify: an unreadable repository or non-commit ledger tip is an error", () => {
+test("ledger-verify: an unreadable repository or non-commit ledger tip is an error", async () => {
   const root = freshRepo();
   try {
-    assert.equal(verifyLedgerChain(path.join(root, "absent")).ok, false);
+    assert.equal((await run(verifyLedgerChain(path.join(root, "absent")))).ok, false);
     const blob = gitRun(root, ["hash-object", "-w", "--stdin"], { input: "fixture" });
     assert.equal(gitRun(root, ["update-ref", LEDGER_REF, blob.stdout.trim()]).ok, true);
-    assert.equal(verifyLedgerChain(root).ok, false);
-    assert.throws(() => readLedgerTip(root), /rev-parse/);
+    assert.equal((await run(verifyLedgerChain(root))).ok, false);
+    await assert.rejects(run(readLedgerTip(root)), /rev-parse/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("ledger-tip resolves a ref created between the commit and existence lookups", { skip: process.platform === "win32" }, () => {
+test("ledger-tip resolves a ref created between the commit and existence lookups", { skip: process.platform === "win32" }, async () => {
   const root = freshRepo();
-  const expected = gitRevParse(root, "HEAD");
+  const expected = gitOutput(root, ["rev-parse", "HEAD"]).trim();
   assert.ok(expected);
   const bin = path.join(root, "bin");
   fs.mkdirSync(bin);
@@ -100,7 +108,7 @@ test("ledger-tip resolves a ref created between the commit and existence lookups
   try {
     process.env.TEST_REAL_GIT = realGit;
     process.env.PATH = bin + path.delimiter + priorPath;
-    assert.equal(readLedgerTip(root), expected);
+    assert.equal(await run(readLedgerTip(root)), expected);
   } finally {
     if (priorGit === undefined) delete process.env.TEST_REAL_GIT;
     else process.env.TEST_REAL_GIT = priorGit;
@@ -109,109 +117,109 @@ test("ledger-tip resolves a ref created between the commit and existence lookups
   }
 });
 
-test("ledger-verify: chained appends verify", () => {
+test("ledger-verify: chained appends verify", async () => {
   const dest = freshRepo();
-  appendLedgerFixture(dest, { msn_id: "MSN-0100" });
-  appendLedgerFixture(dest, { msn_id: "MSN-0101" });
-  const report = verifyLedgerChain(dest);
+  await appendLedgerFixture(dest, { msn_id: "MSN-0100" });
+  await appendLedgerFixture(dest, { msn_id: "MSN-0101" });
+  const report = await run(verifyLedgerChain(dest));
   assert.equal(report.ok, true);
   assert.equal(report.count, 2);
   assert.equal(report.entries[1]?.prev_entry_hash, entryHash(report.entries[0]!));
 });
 
-test("ledger-verify: mismatched prev_entry_hash fails", () => {
+test("ledger-verify: mismatched prev_entry_hash fails", async () => {
   const dest = freshRepo();
-  const first = appendLedgerFixture(dest, { msn_id: "MSN-0100" });
-  const tip = readLedgerTip(dest);
-  const bad = buildLedgerEntry({
+  const first = await appendLedgerFixture(dest, { msn_id: "MSN-0100" });
+  const tip = await run(readLedgerTip(dest));
+  const bad = await run(buildLedgerEntry({
     kind: "receipt",
     msn_id: "MSN-0101",
     git_head: first.git_head,
     payload: { verify_status: "passed" },
     prev_entry_hash: genesisPrevHash(),
-  });
-  const commit = commitLedgerEntry(dest, bad, tip, false);
-  assert.equal(casUpdateLedgerRef(dest, commit, tip), true);
-  const report = verifyLedgerChain(dest);
+  }));
+  const commit = await run(commitLedgerEntry(dest, bad, tip, false));
+  assert.equal(await run(casUpdateLedgerRef(dest, commit, tip)), true);
+  const report = await run(verifyLedgerChain(dest));
   assert.equal(report.ok, false);
   assert.ok(report.errors.some((e) => e.includes(GXT_ERROR.LEDGER_CHAIN_BROKEN)));
 });
 
-test("ledger-verify: rewritten ref to a non-entry commit fails", () => {
+test("ledger-verify: rewritten ref to a non-entry commit fails", async () => {
   const dest = freshRepo();
-  appendLedgerFixture(dest, { msn_id: "MSN-0100" });
-  const head = gitRevParse(dest, "HEAD");
+  await appendLedgerFixture(dest, { msn_id: "MSN-0100" });
+  const head = gitOutput(dest, ["rev-parse", "HEAD"]).trim();
   assert.ok(head);
   gitRun(dest, ["update-ref", LEDGER_REF, head]);
-  const report = verifyLedgerChain(dest);
+  const report = await run(verifyLedgerChain(dest));
   assert.equal(report.ok, false);
 });
 
-test("ledger-verify: requireSignatures fails on unsigned commits", () => {
+test("ledger-verify: requireSignatures fails on unsigned commits", async () => {
   const dest = freshRepo();
-  appendLedgerFixture(dest, { msn_id: "MSN-0100" });
-  const report = verifyLedgerChain(dest, LEDGER_REF, { requireSignatures: true });
+  await appendLedgerFixture(dest, { msn_id: "MSN-0100" });
+  const report = await run(verifyLedgerChain(dest, LEDGER_REF, { requireSignatures: true }));
   assert.equal(report.ok, false);
   assert.ok(report.errors.some((e) => e.includes(GXT_ERROR.LEDGER_UNSIGNED)));
 });
 
-test("ledger-verify: CAS rejects stale expected-old then retry succeeds", () => {
+test("ledger-verify: CAS rejects stale expected-old then retry succeeds", async () => {
   const dest = freshRepo();
-  const first = appendLedgerFixture(dest, { msn_id: "MSN-0100" });
-  const tip = readLedgerTip(dest);
-  const a = buildLedgerEntry({
+  const first = await appendLedgerFixture(dest, { msn_id: "MSN-0100" });
+  const tip = await run(readLedgerTip(dest));
+  const a = await run(buildLedgerEntry({
     kind: "receipt",
     msn_id: "MSN-0101",
     git_head: first.git_head,
     payload: { verify_status: "passed", source: "a" },
     prev_entry_hash: entryHash(first),
-  });
-  const b = buildLedgerEntry({
+  }));
+  const b = await run(buildLedgerEntry({
     kind: "receipt",
     msn_id: "MSN-0102",
     git_head: first.git_head,
     payload: { verify_status: "passed", source: "b" },
     prev_entry_hash: entryHash(first),
-  });
-  const ca = commitLedgerEntry(dest, a, tip, false);
-  const cb = commitLedgerEntry(dest, b, tip, false);
-  assert.equal(casUpdateLedgerRef(dest, ca, tip), true);
-  assert.equal(casUpdateLedgerRef(dest, cb, tip), false);
-  const retried = appendLedgerEntry(dest, {
+  }));
+  const ca = await run(commitLedgerEntry(dest, a, tip, false));
+  const cb = await run(commitLedgerEntry(dest, b, tip, false));
+  assert.equal(await run(casUpdateLedgerRef(dest, ca, tip)), true);
+  assert.equal(await run(casUpdateLedgerRef(dest, cb, tip)), false);
+  const retried = await runTest(appendLedgerEntry(dest, {
     kind: "receipt",
     msn_id: "MSN-0103",
     payload: { verify_status: "passed", source: "retry" },
     sign: false,
-  });
+  }), PlatformLive);
   assert.equal(retried.msn_id, "MSN-0103");
-  const report = verifyLedgerChain(dest);
+  const report = await run(verifyLedgerChain(dest));
   assert.equal(report.ok, true);
   assert.equal(report.count, 3);
 });
 
-test("ledger-append: unreadable tip entry.json is LEDGER_CHAIN_BROKEN and does not append", () => {
+test("ledger-append: unreadable tip entry.json is LEDGER_CHAIN_BROKEN and does not append", async () => {
   const dest = freshRepo();
-  appendLedgerFixture(dest, { msn_id: "MSN-0100" });
-  const tip = readLedgerTip(dest);
+  await appendLedgerFixture(dest, { msn_id: "MSN-0100" });
+  const tip = await run(readLedgerTip(dest));
   assert.ok(tip);
   const corrupt = commitBlobAsEntry(dest, tip, "not-json\n");
-  assert.equal(casUpdateLedgerRef(dest, corrupt, tip), true);
-  assert.throws(
-    () =>
-      appendLedgerEntry(dest, {
+  assert.equal(await run(casUpdateLedgerRef(dest, corrupt, tip)), true);
+  await assert.rejects(
+    async () =>
+      runTest(appendLedgerEntry(dest, {
         kind: "receipt",
         msn_id: "MSN-0101",
         payload: { verify_status: "passed" },
         sign: false,
-      }),
-    (err: unknown) => err instanceof GantryUserError && err.code === GXT_ERROR.LEDGER_CHAIN_BROKEN,
+      }), PlatformLive),
+    (err: unknown) => isRefusal(err) && err.gxtCode === GXT_ERROR.LEDGER_CHAIN_BROKEN,
   );
-  assert.equal(readLedgerTip(dest), corrupt);
+  assert.equal(await run(readLedgerTip(dest)), corrupt);
 });
 
-test("ledger-append: CAS conflict retries then LEDGER_CAS_EXHAUSTED", () => {
+test("ledger-append: CAS conflict retries then LEDGER_CAS_EXHAUSTED", async () => {
   const dest = freshRepo();
-  appendLedgerFixture(dest, { msn_id: "MSN-0100" });
+  await appendLedgerFixture(dest, { msn_id: "MSN-0100" });
   const bin = path.join(dest, "git-bin");
   fs.mkdirSync(bin);
   const realGit = execSync("which git", { encoding: "utf8" }).trim();
@@ -231,88 +239,126 @@ exec ${JSON.stringify(realGit)} "$@"
   const prevPath = process.env.PATH;
   process.env.PATH = `${bin}${path.delimiter}${prevPath ?? ""}`;
   try {
-    assert.throws(
-      () =>
-        appendLedgerEntry(dest, {
+    await assert.rejects(
+      async () =>
+        runTest(appendLedgerEntry(dest, {
           kind: "receipt",
           msn_id: "MSN-0101",
           payload: { verify_status: "passed" },
           sign: false,
-        }),
-      (err: unknown) => err instanceof GantryUserError && err.code === GXT_ERROR.LEDGER_CAS_EXHAUSTED,
+        }), PlatformLive),
+      (err: unknown) => isRefusal(err) && err.gxtCode === GXT_ERROR.LEDGER_CAS_EXHAUSTED,
     );
   } finally {
     process.env.PATH = prevPath;
   }
 });
 
-test("ledger-chain: a pre-4.0 entry with org_id, repository_hash and its old payload still verifies (ADR-0061)", () => {
+test("ledger-append (A3.1): through the sync bridge, a CAS that always loses makes 8 attempts and sleeps today's bounds between them", async () => {
+  const dest = freshRepo();
+  await appendLedgerFixture(dest, { msn_id: "MSN-0100" });
+  const bin = path.join(dest, "git-bin");
+  fs.mkdirSync(bin);
+  const calls = path.join(dest, "update-ref.log");
+  const realGit = execSync("which git", { encoding: "utf8" }).trim();
+  fs.writeFileSync(
+    path.join(bin, "git"),
+    `#!/bin/sh
+for a in "$@"; do
+  if [ "$a" = "update-ref" ]; then
+    echo x >> ${JSON.stringify(calls)}
+    exit 1
+  fi
+done
+exec ${JSON.stringify(realGit)} "$@"
+`,
+    { mode: 0o755 },
+  );
+  const prevPath = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${prevPath ?? ""}`;
+  const started = Date.now();
+  try {
+    await assert.rejects(
+      async () => runTest(appendLedgerEntry(dest, { kind: "receipt", msn_id: "MSN-0101", payload: { verify_status: "passed" }, sign: false }), PlatformLive),
+      (err: unknown) => isRefusal(err) && err.gxtCode === GXT_ERROR.LEDGER_CAS_EXHAUSTED,
+    );
+  } finally {
+    process.env.PATH = prevPath;
+  }
+  const elapsed = Date.now() - started;
+  assert.equal(fs.readFileSync(calls, "utf8").trim().split("\n").length, 8);
+  // Seven sleeps of min(50·2ⁿ, 400) ms: 50 + 100 + 200 + 4 × 400 = 1950 ms at least.
+  assert.ok(elapsed >= 1950, `slept ${String(elapsed)} ms, less than the 1950 ms the bounds require`);
+});
+
+test("ledger-chain: a pre-4.0 entry with org_id, repository_hash and its old payload still verifies (ADR-0061)", async () => {
   const dest = freshRepo();
   const legacyPayload = { verify_status: "attest_only", receipt_sha256: "a".repeat(64), signed: true } as ReceiptLedgerPayload;
   const legacy = {
-    ...buildLedgerEntry({ kind: "receipt", msn_id: "MSN-0100", git_head: "h", payload: legacyPayload, prev_entry_hash: genesisPrevHash(), issued_at: "2026-01-01T00:00:00Z" }),
+    ...(await run(buildLedgerEntry({ kind: "receipt", msn_id: "MSN-0100", git_head: "h", payload: legacyPayload, prev_entry_hash: genesisPrevHash(), issued_at: "2026-01-01T00:00:00Z" }))),
     org_id: "org-a",
     repository_hash: "c".repeat(64),
   };
-  assert.equal(casUpdateLedgerRef(dest, commitLedgerEntry(dest, legacy, null, false), null), true);
-  const next = appendLedgerFixture(dest, { msn_id: "MSN-0101", payload: { verify_status: "passed", run_record_sha256: "b".repeat(64) } });
+  assert.equal(await run(casUpdateLedgerRef(dest, await run(commitLedgerEntry(dest, legacy, null, false)), null)), true);
+  const next = await appendLedgerFixture(dest, { msn_id: "MSN-0101", payload: { verify_status: "passed", run_record_sha256: "b".repeat(64) } });
   assert.equal(next.prev_entry_hash, entryHash(legacy));
-  const report = verifyLedgerChain(dest);
+  const report = await run(verifyLedgerChain(dest));
   assert.equal(report.ok, true, report.errors.join("; "));
   assert.deepEqual(report.entries.map((e) => e.payload), [legacyPayload, { verify_status: "passed", run_record_sha256: "b".repeat(64) }]);
   assert.equal(report.entries[0]?.org_id, "org-a");
 });
 
-test("ledger-append: works without any org config and writes no org_id or repository_hash (ADR-0061)", () => {
+test("ledger-append: works without any org config and writes no org_id or repository_hash (ADR-0061)", async () => {
   const dest = freshRepo();
   assert.equal(fs.existsSync(path.join(dest, ".gitagent/foreman/ORG.export.local")), false);
-  const entry = appendLedgerEntry(dest, { kind: "receipt", msn_id: "MSN-0100", payload: { verify_status: "passed" }, sign: false });
+  const entry = await runTest(appendLedgerEntry(dest, { kind: "receipt", msn_id: "MSN-0100", payload: { verify_status: "passed" }, sign: false }), PlatformLive);
   assert.equal("org_id" in entry, false);
   assert.equal("repository_hash" in entry, false);
-  assert.equal(verifyLedgerChain(dest).ok, true);
+  assert.equal((await run(verifyLedgerChain(dest))).ok, true);
 });
 
-test("ledger-append: failure under ledger.mode=local warns and verify still reports", () => {
+test("ledger-append: failure under ledger.mode=local warns and verify still reports", async () => {
   const dest = freshRepo();
-  appendLedgerFixture(dest, { msn_id: "MSN-0100" });
-  const tip = readLedgerTip(dest);
+  await appendLedgerFixture(dest, { msn_id: "MSN-0100" });
+  const tip = await run(readLedgerTip(dest));
   assert.ok(tip);
   const corrupt = commitBlobAsEntry(dest, tip, "not-json\n");
-  assert.equal(casUpdateLedgerRef(dest, corrupt, tip), true);
-  const result = appendLedgerIfEnabled(dest, "receipt", "MSN-0101", { verify_status: "passed" });
+  assert.equal(await run(casUpdateLedgerRef(dest, corrupt, tip)), true);
+  const result = await runTest(appendLedgerIfEnabled(dest, "receipt", "MSN-0101", { verify_status: "passed" }), PlatformLive);
   assert.equal(result.kind, "failed");
   assert.match(ledgerFailureLine(result) ?? "", /GXT_LEDGER_CHAIN_BROKEN/);
-  const report = verifyLedgerChain(dest);
+  const report = await run(verifyLedgerChain(dest));
   assert.equal(report.ok, false);
   assert.ok(report.errors.length > 0);
 });
 
-test("ledger-append: stdin/mktree commit is byte-identical entry.json and prev chain", () => {
+test("ledger-append: stdin/mktree commit is byte-identical entry.json and prev chain", async () => {
   const dest = freshRepo();
-  const first = appendLedgerFixture(dest, {
+  const first = await appendLedgerFixture(dest, {
     msn_id: "MSN-0100",
     payload: { verify_status: "passed" },
   });
-  const tip = readLedgerTip(dest);
+  const tip = await run(readLedgerTip(dest));
   assert.ok(tip);
   const shown = gitRun(dest, ["show", `${tip}:entry.json`]);
   assert.equal(shown.ok, true);
   assert.equal(shown.stdout, `${JSON.stringify(first, null, 2)}\n`);
   assert.equal(first.prev_entry_hash, genesisPrevHash());
-  const second = appendLedgerFixture(dest, { msn_id: "MSN-0101" });
+  const second = await appendLedgerFixture(dest, { msn_id: "MSN-0101" });
   assert.equal(second.prev_entry_hash, entryHash(first));
 });
 
 function appendInChild(root: string, msnId: string): Promise<{ status: number | null; stderr: string }> {
-  const appendJs = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../packages/missions/src/ledger/ledger-append.js");
+  const dist = (rel: string) => JSON.stringify(pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..", rel)).href);
   const script = `
-    import { appendLedgerEntry } from ${JSON.stringify(pathToFileURL(appendJs).href)};
-    appendLedgerEntry(${JSON.stringify(root)}, {
+    ${EFFECT_IMPORTS}
+    import { appendLedgerEntry } from ${dist("packages/missions/src/ledger/ledger-append.js")};
+    await runTest(appendLedgerEntry(${JSON.stringify(root)}, {
       kind: "receipt",
       msn_id: ${JSON.stringify(msnId)},
       payload: { verify_status: "passed" },
       sign: false,
-    });
+    }), PlatformLive);
   `;
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
@@ -331,7 +377,7 @@ test("ledger-append: two concurrent appenders never fork the ref", async () => {
   const [a, b] = await Promise.all([appendInChild(dest, "MSN-0201"), appendInChild(dest, "MSN-0202")]);
   assert.equal(a.status, 0, a.stderr);
   assert.equal(b.status, 0, b.stderr);
-  const report = verifyLedgerChain(dest);
+  const report = await run(verifyLedgerChain(dest));
   assert.equal(report.ok, true);
   assert.equal(report.count, 2);
   const parents = gitRun(dest, ["rev-list", "--parents", LEDGER_REF]);

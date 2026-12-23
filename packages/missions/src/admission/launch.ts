@@ -19,15 +19,17 @@
  * Node marks fds close-on-exec only up to the first closed fd above 15, so without this an fd the launcher inherited
  * past such a gap would reach the harness and, through it, srt's sandbox (PR #379 review). The broker runs inside this
  * process, so no other child needs it. The trampoline execs, so the harness keeps its pid and the signal rules above.
+ *
+ * MSN-0439 (#400 S2.7): the harness runs through ProcService.spawnScoped (in this process's group, stdio inherited) under
+ * a Scope that closes before the broker stops: a launch interrupted while the harness runs sends it SIGTERM, then SIGKILL.
  */
-import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Effect } from "effect";
 import { fdClosingSpawn } from "#core/close-fds.js";
-import { BrokerSetupError, startBroker, type ServeOptions } from "./serve.js";
-
-type RunningBroker = Awaited<ReturnType<typeof startBroker>>;
+import { type FsService, type GitService, type ProcHandle, ProcService } from "#git/services.js";
+import { BrokerSetupError, startBroker, type RunningBroker, type ServeOptions } from "./serve.js";
 
 const HANDLED: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 const FORWARDED = new Set<NodeJS.Signals>(["SIGTERM", "SIGHUP"]);
@@ -63,42 +65,45 @@ function assertStartable(file: string, cwd: string, env: NodeJS.ProcessEnv): voi
   if (!found) throw new BrokerSetupError("config", `the harness command ${file} could not start: not found or not executable`);
 }
 
-/** Start the broker, run `command` under it, stop the broker; resolves with the harness's exit status. */
-export async function launchWithBroker(opts: ServeOptions & { command: string[]; onReady?: (running: RunningBroker) => void }): Promise<LaunchResult> {
+/** Start the broker, run `command` under it, stop the broker; the harness's exit status. */
+export function launchWithBroker(opts: ServeOptions & { command: string[]; onReady?: (running: RunningBroker) => void }): Effect.Effect<LaunchResult, Error, FsService | GitService | ProcService> {
   const [file, ...args] = opts.command;
-  if (file === undefined || file === "") throw new BrokerSetupError("config", "name the harness command after --, e.g. gantry admission launch … -- claude");
-  // Installed before the broker starts and removed only after it is stopped: no signal kills the launcher holding the lock.
-  let child: ChildProcess | null = null;
+  if (file === undefined || file === "") return Effect.fail(new BrokerSetupError("config", "name the harness command after --, e.g. gantry admission launch … -- claude"));
+  let child: ProcHandle | null = null;
   let early: NodeJS.Signals | null = null;
   const onSignal = (sig: NodeJS.Signals): void => {
     if (child === null) early ??= sig;
-    else if (FORWARDED.has(sig) && child.exitCode === null && child.signalCode === null) child.kill(sig);
+    else if (FORWARDED.has(sig)) Effect.runFork(child.signal(sig));
   };
-  for (const sig of HANDLED) process.on(sig, onSignal);
-  try {
-    const running = await startBroker(opts);
+  const underBroker = Effect.gen(function* () {
+    const running = yield* startBroker(opts);
     const { plan, broker } = running;
-    try {
-      if (early !== null) return { exitCode: signalExitCode(early), socket: plan.socket, brokerId: broker.brokerId, interrupted: early };
-      opts.onReady?.(running);
-      const env = { ...(opts.env ?? process.env), GANTRY_BROKER_SOCKET: plan.socket };
-      assertStartable(file, plan.root, env);
-      const trampoline = fdClosingSpawn([file, ...args], [], "gantry-admission-launch");
-      const exitCode = await new Promise<number>((resolve, reject) => {
-        const proc = spawn(trampoline.command, trampoline.args, { cwd: plan.root, env, stdio: "inherit" });
-        child = proc;
-        proc.once("error", (err) => reject(new BrokerSetupError("config", `the harness command ${file} could not start: ${trampoline.command}, which closes inherited fds before it, failed: ${err.message}`)));
-        proc.once("exit", (code, signal) => resolve(code ?? (signal ? signalExitCode(signal) : 1)));
-      });
-      return { exitCode, socket: plan.socket, brokerId: broker.brokerId };
-    } finally {
-      await running.close();
-    }
-  } catch (err) {
-    // A startup that failed after a signal: what started is already released (`startBroker` cleans up on refusal).
-    if (early !== null && child === null) return { exitCode: signalExitCode(early), socket: "", brokerId: "", interrupted: early };
-    throw err;
-  } finally {
-    for (const sig of HANDLED) process.off(sig, onSignal);
-  }
+    const started = { socket: plan.socket, brokerId: broker.brokerId };
+    if (early !== null) return { exitCode: signalExitCode(early), ...started, interrupted: early };
+    opts.onReady?.(running);
+    const env = { ...(opts.env ?? process.env), GANTRY_BROKER_SOCKET: plan.socket };
+    assertStartable(file, plan.root, env);
+    const trampoline = fdClosingSpawn([file, ...args], [], "gantry-admission-launch");
+    const harness = Effect.gen(function* () {
+      const proc = yield* (yield* ProcService)
+        .spawnScoped(trampoline.command, trampoline.args, { cwd: plan.root, env, group: false, stdio: ["inherit", "inherit", "inherit"] })
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a harness that cannot start is the config refusal, as before
+        .pipe(Effect.mapError((err) => new BrokerSetupError("config", `the harness command ${file} could not start: ${trampoline.command}, which closes inherited fds before it, failed: ${err.message}`)));
+      child = proc;
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a harness killed by a signal exits 128+n, as before
+      return yield* proc.exit.pipe(Effect.catchTag("ProcBroken", (e) => Effect.succeed(e.signal ? signalExitCode(e.signal) : 1)));
+    });
+    return { exitCode: yield* Effect.scoped(harness), ...started };
+  });
+  return Effect.acquireUseRelease(
+    // Installed before the broker starts and removed only after it is stopped: no signal kills the launcher holding the lock.
+    Effect.sync(() => HANDLED.forEach((sig) => process.on(sig, onSignal))),
+    () =>
+      Effect.scoped(underBroker).pipe(
+        // A startup that failed after a signal: what started is already released (the broker's scope is closed).
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the signal is the result; without one the failure stands
+        Effect.catchCause((cause) => (early !== null && child === null ? Effect.succeed({ exitCode: signalExitCode(early), socket: "", brokerId: "", interrupted: early }) : Effect.failCause(cause))),
+      ),
+    () => Effect.sync(() => HANDLED.forEach((sig) => process.off(sig, onSignal))),
+  );
 }

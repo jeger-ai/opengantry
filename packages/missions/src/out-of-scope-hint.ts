@@ -1,4 +1,5 @@
-import fs from "node:fs";
+import { Effect } from "effect";
+import { type FsError, FsService } from "#git/services.js";
 import path from "node:path";
 import YAML from "yaml";
 import { REL_OUT_OF_SCOPE_DIR } from "#core/constants.js";
@@ -49,20 +50,18 @@ function intentMatchesTerms(intentNorm: string, terms: string[]): boolean {
  * Non-binding ADR hints for triage output. Routing stays manifest-only; Teacher
  * MUST still evaluate ADRs during legislation (see RULES).
  */
-export function collectOutOfScopeAdrHints(root: string, intentNorm: string): AdrHint[] {
+export function collectOutOfScopeAdrHints(root: string, intentNorm: string): Effect.Effect<AdrHint[], FsError, FsService> {
+  return Effect.gen(function* () {
+  const fsys = yield* FsService;
   const dir = path.join(root, REL_OUT_OF_SCOPE_DIR);
-  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return [];
+  if ((yield* fsys.stat(dir, { follow: true })) !== "directory") return [];
 
   const hints: AdrHint[] = [];
-  const names = fs.readdirSync(dir).filter((n) => n.endsWith(".md") && n.toUpperCase() !== "README.MD");
+  const names = (yield* fsys.readDirectory(dir)).filter((n) => n.endsWith(".md") && n.toUpperCase() !== "README.MD");
   for (const name of names) {
-    const abs = path.join(dir, name);
-    let body: string;
-    try {
-      body = fs.readFileSync(abs, "utf8");
-    } catch {
-      continue;
-    }
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable ADR file gives no hint, as before
+    const body = yield* Effect.orElseSucceed(fsys.readText(path.join(dir, name)), () => null);
+    if (body === null) continue;
     const { meta } = parseAdrFrontmatter(body);
     if (!meta) continue;
     if (meta.status === "SUPERSEDED") continue;
@@ -75,4 +74,5 @@ export function collectOutOfScopeAdrHints(root: string, intentNorm: string): Adr
     });
   }
   return hints;
+  });
 }

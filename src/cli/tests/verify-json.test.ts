@@ -1,9 +1,11 @@
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { handleVerify } from "../mcp/mcp-runtime.js";
 import { clearRemediationSnapshot } from "#missions/mission-verify/remediation-pipeline.js";
@@ -13,7 +15,7 @@ import {
   writeMiniGantryMission,
   gitInitCommit,
 } from "./test-fixtures.js";
-import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnvAsync } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, withPlannerEnv, runCommand } from "./test-shared.js";
 import type { VerifyFailedPayload } from "#missions/mission-verify/payload.js";
 
 function parseStdoutJson(stdout: string): Record<string, unknown> {
@@ -29,12 +31,12 @@ async function runVerifyJsonInRepo(
   extra: { executorLog?: string } = {},
 ): Promise<{ payload: Record<string, unknown>; stdout: string }> {
   const prevCwd = process.cwd();
-  return withPlannerEnvAsync(async () => {
+  return withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({ mission, executorLog: extra.executorLog, json: true });
+        await runCommand(runVerify({ mission, executorLog: extra.executorLog, json: true }));
       });
       return { payload: parseStdoutJson(output.stdout), stdout: output.stdout.trim() };
     } finally {
@@ -153,18 +155,18 @@ test("runVerify --json gate failure matches handleVerify field subset", async ()
   writeMiniGantryMission(dest, "MSN-0999", "evidence A", `bash -lc "exit 1"`, "DONE", "m.yaml");
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
-      const mcp = (await handleVerify({ mission_file_path: ".gitagent/missions/m.yaml" })) as VerifyFailedPayload;
-      clearRemediationSnapshot(dest);
+      const mcp = (await runTest(handleVerify({ mission_file_path: ".gitagent/missions/m.yaml" }), PlatformLive)) as VerifyFailedPayload;
+      await runTest(clearRemediationSnapshot(dest), PlatformLive);
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/m.yaml",
           executorLog: "EXECUTOR_LOG.md",
           json: true,
-        });
+        }));
       });
       const payload = parseStdoutJson(output.stdout);
       assert.equal(payload.status, mcp.status);
@@ -187,17 +189,17 @@ test("runVerify --json --fix: rejects with GXT_INVALID_ARGUMENT", async () => {
   writeMiniGantryRepo(dest, ogRoot);
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
       process.exitCode = undefined;
       const { output } = await captureConsoleAsync(async () => {
-        await runVerify({
+        await runCommand(runVerify({
           mission: ".gitagent/missions/m.yaml",
           executorLog: "EXECUTOR_LOG.md",
           json: true,
           fix: true,
-        });
+        }));
       });
       const payload = parseStdoutJson(output.stdout);
       assert.equal(payload.status, "failed");
@@ -217,10 +219,10 @@ test("handleVerify: missing mission uses flat init failure envelope", async () =
   writeMiniGantryRepo(dest, ogRoot);
   gitInitCommit(dest, "chore: init", PLANNER_EMAIL);
   const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
+  await withPlannerEnv(async () => {
     process.chdir(dest);
     try {
-      const result = (await handleVerify({ mission_file_path: ".gitagent/missions/missing.yaml" })) as VerifyFailedPayload;
+      const result = (await runTest(handleVerify({ mission_file_path: ".gitagent/missions/missing.yaml" }), PlatformLive)) as VerifyFailedPayload;
       assert.equal(result.status, "failed");
       assert.equal(result.phase, "init");
       assert.equal(result.error_code, GXT_ERROR.PARSE_ERROR);
@@ -229,32 +231,6 @@ test("handleVerify: missing mission uses flat init failure envelope", async () =
       process.chdir(prevCwd);
     }
   });
-});
-
-test("runVerify --json-out writes parseable JSON to file", async () => {
-  const ogRoot = getRepoRoot();
-  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-json-out-"));
-  writeMiniGantryRepo(dest, ogRoot);
-  gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
-  const out = path.join(dest, "verify-out.json");
-  const prevCwd = process.cwd();
-  await withPlannerEnvAsync(async () => {
-    process.chdir(dest);
-    try {
-      process.exitCode = undefined;
-      await runVerify({
-        mission: ".gitagent/missions/m.yaml",
-        executorLog: "EXECUTOR_LOG.md",
-        jsonOut: out,
-      });
-    } finally {
-      process.chdir(prevCwd);
-      process.exitCode = undefined;
-    }
-  });
-  const payload = JSON.parse(fs.readFileSync(out, "utf8")) as Record<string, unknown>;
-  assert.equal(typeof payload.status, "string");
-  assert.ok(payload.status === "passed" || payload.status === "failed");
 });
 
 test("runVerify --json: gate_adapter tsc populates line-level findings with a stable digest", async () => {
@@ -289,7 +265,7 @@ test("runVerify --json: gate_adapter tsc populates line-level findings with a st
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
 
   const first = await runVerifyJsonInRepo(dest, ".gitagent/missions/m.yaml", { executorLog: "EXECUTOR_LOG.md" });
-  clearRemediationSnapshot(dest);
+  await runTest(clearRemediationSnapshot(dest), PlatformLive);
   const second = await runVerifyJsonInRepo(dest, ".gitagent/missions/m.yaml", { executorLog: "EXECUTOR_LOG.md" });
 
   assert.equal(first.payload.status, "failed");

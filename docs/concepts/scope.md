@@ -21,7 +21,7 @@ The **TMVC** (target mission verification context) is the set of paths an execut
 
 `forbidden_zones` are paths no executor may touch, whatever the roots say, such as `.gitagent/foreman/` and `.gitagent/planner/RULES.md`. Effective forbidden zones are the union of the skill's, the contract's and the org policy's. Expansion into a forbidden zone must not proceed: escalate to the Planner or fail closed.
 
-The manifest also marks `path_risks` (a tier per path prefix), `risk_keywords` that escalate triage, and `perimeter_protected` files.
+The manifest also marks `path_risks` (a tier per path prefix, or per glob when the key contains `*`; the manifest `gantry init` writes puts test-runner config such as `**/conftest.py` at Tier-3), `risk_keywords` that escalate triage, and `perimeter_protected` files.
 
 ## Working outside the scope
 

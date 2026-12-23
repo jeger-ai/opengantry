@@ -1,12 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://opengantry.local/schemas/opengantry.admission-permit.v1.json",
-  "$comment": "Generated from packages/core/src/schemas/admission-schema.ts (ADR-0063, owner decision Q9). Do not edit. Cross-field rules this JSON Schema cannot express: expiresAtMs > issuedAtMs and the lifetime is at most 30000 ms; a permit authorizes only if its digest is in the issuing broker's state (checkPermit). Validate with the zod schema or the reference validator in packages/core/src/admission*.ts as well; JSON Schema alone accepts records that break these rules.",
+  "$comment": "Generated from packages/core/src/schemas/admission-schema.ts (ADR-0063, owner decision Q9). Do not edit. Cross-field rules this JSON Schema cannot express: expiresAtMs > issuedAtMs and the lifetime is at most 30000 ms; a permit authorizes only if its digest is in the issuing broker's state (checkPermit). Validate with the Effect Schema decoder or the reference validator in packages/core/src/admission*.ts as well; JSON Schema alone accepts records that break these rules.",
   "type": "object",
   "properties": {
     "schema": {
       "type": "string",
-      "const": "opengantry.admission-permit.v1"
+      "enum": [
+        "opengantry.admission-permit.v1"
+      ]
     },
     "requestDigest": {
       "type": "string",
@@ -66,7 +68,9 @@
       "properties": {
         "kind": {
           "type": "string",
-          "const": "monotonic"
+          "enum": [
+            "monotonic"
+          ]
         },
         "clockId": {
           "type": "string",
@@ -104,6 +108,5 @@
     "issuedAtMs",
     "expiresAtMs"
   ],
-  "additionalProperties": false,
-  "description": "OpenGantryAdmissionPermit"
+  "additionalProperties": false
 }

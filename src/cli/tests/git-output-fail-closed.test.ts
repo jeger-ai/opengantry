@@ -1,22 +1,28 @@
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync, type SpawnSyncOptions } from "node:child_process";
+import { spawnSync } from "node:child_process";
+import { Layer } from "effect";
 import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
-import { runCageCheck } from "#cage/cage-check.js";
+import { runCageCheckEffect } from "#cage/cage-check.js";
 import { APPROVAL_SIGNATURE_NAMESPACE, approvalSignedMessage, parseDependencyApproval, sshSignatureSignedData } from "#core/dependency-approval.js";
 import { parseNpmLockfile, type NpmGraph } from "#core/dependency-graph.js";
 import { dependencyPolicyRevision } from "#core/dependency-policy.js";
-import { gitChildEnv, setGitSpawnForTests } from "#git/git.js";
+import { gitChildEnv } from "#git/git-env.js";
+import type { Platform } from "#git/services.js";
+import { PlatformFaulty } from "#git/testing/platform-test.js";
 import { checkMsnRange } from "#missions/ci-checks.js";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { discoverChangedMissions } from "#missions/mission-changed.js";
 import { discoverChangedMissionFiles } from "#missions/mission-verify/engine.js";
 import { evaluateTrustedAutomationCommit } from "#missions/trusted-automation.js";
 import { verifyLedgerChain } from "#plane/ledger-chain.js";
+import { runTest } from "#core/testing/run-test.js";
 import { parseVerifyYaml } from "#verify/contract.js";
+import { SigstoreLive } from "#verify/keyless.js";
 import { runVerifyContract, type VerifyContractResult } from "#verify/run.js";
 import { runVerifyCheck } from "#verify/checks.js";
 import { writeManifest } from "./test-fixtures.js";
@@ -24,30 +30,18 @@ import { appendLedgerFixture } from "./test-org-fixtures.js";
 
 /**
  * MSN-0389 (issues #355/#356): a git read that fails, or comes back cut short, never counts as success or as
- * "nothing there". spawnSync reports `status: 0` with truncated stdout when git exits before Node notices the
- * buffer overflow; only its `error` (ENOBUFS) shows it. The seam below makes git reads fail that way on demand.
+ * "nothing there". The seam below makes git reads fail, or be cut, on demand: a cut read is one whose output passed
+ * `maxBuffer` (ENOBUFS under the spawnSync of 4.x).
  */
 
 // --- the fault seam -------------------------------------------------------------------------------------------
 
-type Out = string | Buffer;
-const asBuffer = (o: Out | null | undefined): Buffer => (o == null ? Buffer.alloc(0) : typeof o === "string" ? Buffer.from(o) : o);
-const like = (o: Out | null | undefined, b: Buffer): Out => (typeof o === "string" ? b.toString("utf8") : b);
-
-/**
- * Real git, except for calls `match` selects: "truncate" keeps `keep(stdout)` and reports status 0 with ENOBUFS
- * (what Node reports when git exits before the overflow is noticed); "fail" reports exit 128 with no stdout.
- */
-function inject(match: (args: string[]) => boolean, fault: "truncate" | "fail", keep: (out: Buffer) => Buffer = (b) => b.subarray(0, 16)): void {
-  setGitSpawnForTests((command: string, args: string[], options: SpawnSyncOptions) => {
-    const r = spawnSync(command, args, options);
-    if (!match(args)) return r;
-    if (fault === "fail") return { ...r, stdout: like(r.stdout, Buffer.alloc(0)), stderr: like(r.stderr, Buffer.from("fatal: injected failure (MSN-0389 test)\n")), status: 128, signal: null };
-    const error = Object.assign(new Error(`spawnSync ${command} ENOBUFS`), { code: "ENOBUFS" });
-    return { ...r, stdout: like(r.stdout, keep(asBuffer(r.stdout))), status: 0, signal: null, error };
-  });
-}
-test.afterEach(() => setGitSpawnForTests(null));
+let current: Layer.Layer<Platform> = PlatformLive;
+const platform = () => current;
+const verifyPlatform = () => Layer.merge(current, SigstoreLive);
+/** Real git, except for the calls `match` selects: `{ cut: n }` gives their stdout a maxBuffer of n bytes, "fail" reports exit 128 with none. */
+const inject = (match: (args: string[]) => boolean, fault: "fail" | { cut: number }): void => void (current = PlatformFaulty((args) => match([...args]), fault));
+test.afterEach(() => void (current = PlatformLive));
 
 const has = (...parts: string[]) => (args: string[]) => parts.every((p) => args.some((a) => a === p || a.includes(p)));
 
@@ -88,8 +82,9 @@ function newRepo(prefix: string, files: Record<string, string>): { dest: string;
   return { dest, base: commit(dest, files, "base") };
 }
 
-const gitFailed = (code: string) => (err: unknown) => (err as { code?: string }).code === code;
-const mentionsGit = (err: unknown) => /git .*failed|injected failure|ENOBUFS/.test((err as Error).message);
+// A verify function refuses (gxtCode).
+const gitFailed = (code: string) => (err: unknown) => ((err as { code?: string }).code ?? (err as { gxtCode?: string }).gxtCode) === code;
+const mentionsGit = (err: unknown) => /git .*failed|injected failure|output exceeded maxBuffer/.test((err as Error).message);
 
 // --- dependency approvals (verify --contract) -------------------------------------------------------------------
 
@@ -150,14 +145,14 @@ function graph(lockText: string, manifestText: string): NpmGraph {
 }
 
 /** A signed approval of `b` in the added graph, and a revocation of that approval. */
-function approvalAndRevocation(): { approval: string; revocation: string } {
+async function approvalAndRevocation(): Promise<{ approval: string; revocation: string }> {
   const head = graph(lock(ADDED.deps, ADDED.pkgs), manifest(ADDED.deps));
   const b = head.nodes.find((n) => n.location === "node_modules/b")!;
   const body = {
     schema: "opengantry.dependency-approval.v1",
     lockfile: "package-lock.json",
     graph_digest: head.digest,
-    policy_revision: dependencyPolicyRevision(parseVerifyYaml(policy()).dependencies!),
+    policy_revision: dependencyPolicyRevision((await runTest(parseVerifyYaml(policy()), platform())).dependencies!),
     identities: [{ name: b.name, version: b.version, source: { kind: b.source.kind, ref: b.source.ref }, integrity: b.integrity }],
     lifecycle: [],
     root_scripts: [],
@@ -177,8 +172,8 @@ function approvalAndRevocation(): { approval: string; revocation: string } {
   return { approval, revocation };
 }
 
-test("verify --contract: a truncated approvals listing that drops a revocation holds instead of admitting the revoked approval (MSN-0389)", () => {
-  const { approval, revocation } = approvalAndRevocation();
+test("verify --contract: a truncated approvals listing that drops a revocation holds instead of admitting the revoked approval (MSN-0389)", async () => {
+  const { approval, revocation } = await approvalAndRevocation();
   const { dest, base } = newRepo("og-trunc-approvals-", {
     "verify.yaml": policy(),
     "package.json": manifest(BASE.deps),
@@ -188,17 +183,17 @@ test("verify --contract: a truncated approvals listing that drops a revocation h
     ".gitagent/dependency-approvals/z-revoke-b.json": revocation,
   });
   commit(dest, { "package.json": manifest(ADDED.deps), "package-lock.json": lock(ADDED.deps, ADDED.pkgs) }, "add b");
-  const run = (): VerifyContractResult => runVerifyContract({ cwd: dest, base, now: "2026-11-17T12:00:00Z" });
+  const run = async (): Promise<VerifyContractResult> => runTest(runVerifyContract({ cwd: dest, base, now: "2026-11-17T12:00:00Z" }), verifyPlatform());
 
-  const honest = run();
+  const honest = await run();
   assert.equal(honest.status, "fail", "the revocation is honoured when the listing is complete");
   assert.ok(honest.dependencies!.reasons.some((r) => r.code === "approval_revoked"));
 
-  // The listing comes back with the approval only: the revocation, sorted after it, is cut off.
-  inject(has("ls-tree", ".gitagent/dependency-approvals/"), "truncate", (out) => out.subarray(0, out.indexOf(0) + 1));
+  // The listing is cut after the approval: a read that kept the cut output would miss the revocation, sorted after it.
+  inject(has("ls-tree", ".gitagent/dependency-approvals/"), { cut: ".gitagent/dependency-approvals/b.json\0".length });
   let truncated: VerifyContractResult | null = null;
   try {
-    truncated = run();
+    truncated = await run();
   } catch (err) {
     assert.ok(mentionsGit(err), String(err));
   }
@@ -214,40 +209,40 @@ test("verify --contract: a truncated approvals listing that drops a revocation h
 const STRICT = ["schema: opengantry.verify.v1", "scope:", "  allowed_paths: [app]", "  forbidden_paths: [app/secret]", ""].join("\n");
 const LOOSE = ["schema: opengantry.verify.v1", "scope:", "  allowed_paths: [app]", "  forbidden_paths: []", ""].join("\n");
 
-test("verify --contract: a failed tracking check does not let a tracked contract be read from the change (MSN-0389)", () => {
+test("verify --contract: a failed tracking check does not let a tracked contract be read from the change (MSN-0389)", async () => {
   const { dest, base } = newRepo("og-trunc-tracked-", { "ci/strict.yaml": STRICT, "app/x.txt": "x\n" });
   commit(dest, { "ci/strict.yaml": LOOSE, "app/secret/key.txt": "k\n" }, "loosen the contract and touch the forbidden path");
-  const run = () => runVerifyContract({ cwd: dest, base, contract: "ci/strict.yaml" });
-  assert.equal(run().status, "fail", "the base contract forbids app/secret");
+  const run = async () => runTest(runVerifyContract({ cwd: dest, base, contract: "ci/strict.yaml" }), verifyPlatform());
+  assert.equal((await run()).status, "fail", "the base contract forbids app/secret");
 
   inject(has("ls-files"), "fail");
-  assert.throws(run, gitFailed("GXT_VERIFY_GIT_FAILED"));
+  await assert.rejects(run, gitFailed("GXT_VERIFY_GIT_FAILED"));
 });
 
-test("verify --contract: a failed read of the base verify.yaml is an error, not a repository without law (MSN-0389)", () => {
+test("verify --contract: a failed read of the base verify.yaml is an error, not a repository without law (MSN-0389)", async () => {
   const { dest, base } = newRepo("og-trunc-repolaw-", { "verify.yaml": STRICT, "app/x.txt": "x\n" });
   commit(dest, { "app/secret/key.txt": "k\n" }, "touch the forbidden path");
   const outside = tmp("og-trunc-task-");
   fs.writeFileSync(path.join(outside, "gate.json"), JSON.stringify({ schema: "opengantry.gate.v1", base, allowed_paths: ["."], forbidden_paths: [], checks: [] }));
-  const run = () => runVerifyContract({ cwd: dest, contract: path.join(outside, "gate.json") });
-  assert.equal(run().status, "fail", "the base verify.yaml forbids app/secret under any task contract");
+  const run = async () => runTest(runVerifyContract({ cwd: dest, contract: path.join(outside, "gate.json") }), verifyPlatform());
+  assert.equal((await run()).status, "fail", "the base verify.yaml forbids app/secret under any task contract");
 
   inject(has(`${base}:verify.yaml`), "fail");
-  assert.throws(run, gitFailed("GXT_VERIFY_GIT_FAILED"));
+  await assert.rejects(run, gitFailed("GXT_VERIFY_GIT_FAILED"));
 });
 
 // --- cage check rules at base ------------------------------------------------------------------------------------
 
-test("cage check: a failed read of the base manifest is an error, not a manifest without zones (MSN-0389)", () => {
+test("cage check: a failed read of the base manifest is an error, not a manifest without zones (MSN-0389)", async () => {
   const dest = tmp("og-trunc-cage-");
   git(dest, "init", "-q", "-b", "main");
   writeManifest(dest, { app: { trust_threshold: "Tier-2", tmvc_roots: ["src/"], forbidden_zones: ["infra/"] } });
   const base = commit(dest, { "infra/main.tf": "# infra\n", "README.md": "r\n" }, "base");
   commit(dest, { "infra/main.tf": "# changed\n" }, "edit a forbidden zone");
-  assert.equal(runCageCheck({ cwd: dest, base }).status, "violations");
+  assert.equal((await runTest(runCageCheckEffect({ cwd: dest, base }), platform())).status, "violations");
 
   inject(has(".gitagent/foreman/MANIFEST.json"), "fail");
-  assert.throws(() => runCageCheck({ cwd: dest, base }), gitFailed("GXT_CAGE_CHECK_RULES_INVALID"));
+  await assert.rejects(async () => runTest(runCageCheckEffect({ cwd: dest, base }), platform()), gitFailed("GXT_CAGE_CHECK_RULES_INVALID"));
 });
 
 // --- CI checks, trusted automation, mission discovery -------------------------------------------------------------
@@ -259,81 +254,81 @@ function appRepo(prefix: string): { dest: string; base: string } {
   return { dest, base: commit(dest, { "src/a.ts": "export const a = 1;\n" }, "base") };
 }
 
-test("ci msn-range: a failed commit listing fails the check instead of finding no commits (MSN-0389)", () => {
+test("ci msn-range: a failed commit listing fails the check instead of finding no commits (MSN-0389)", async () => {
   const { dest, base } = appRepo("og-trunc-msn-");
   const head = commit(dest, { "src/a.ts": "export const a = 2;\n" }, "feat: no mission");
-  assert.equal(checkMsnRange(dest, loadManifest(dest), base, head).ok, false);
+  assert.equal((await runTest(checkMsnRange(dest, await runTest(loadManifestEffect(dest), PlatformLive), base, head), platform())).ok, false);
 
   inject(has("rev-list"), "fail");
-  assert.throws(() => checkMsnRange(dest, loadManifest(dest), base, head), mentionsGit);
+  await assert.rejects(async () => runTest(checkMsnRange(dest, await runTest(loadManifestEffect(dest), PlatformLive), base, head), platform()), mentionsGit);
 });
 
-test("trusted automation: a failed numstat is an error, not zero changed lines (MSN-0389)", () => {
+test("trusted automation: a failed numstat is an error, not zero changed lines (MSN-0389)", async () => {
   const BOT = "223556219+Copilot@users.noreply.github.com";
   const { dest } = appRepo("og-trunc-ta-");
   const rules = { trusted_automation: { rules: [{ id: "autofix", allowed_actors: [BOT], allowed_paths: ["src/**"], allowed_structural_changes: ["bounded_content"], max_net_loc: 5 }] } };
   commit(dest, { ".gitagent/config.json": JSON.stringify(rules) }, "policy");
   const head = commit(dest, { "src/a.ts": `export const a = 2;\n${"// padding\n".repeat(30)}` }, "fix: oversized autofix", BOT);
-  const honest = evaluateTrustedAutomationCommit(dest, loadManifest(dest), head);
+  const honest = await runTest(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), head), platform());
   assert.equal(honest.eligible, false);
   assert.match(honest.reason, /net_loc/);
 
   inject(has("--numstat"), "fail");
-  assert.throws(() => evaluateTrustedAutomationCommit(dest, loadManifest(dest), head), mentionsGit);
+  await assert.rejects(async () => runTest(evaluateTrustedAutomationCommit(dest, await runTest(loadManifestEffect(dest), PlatformLive), head), platform()), mentionsGit);
 });
 
-test("mission discovery: a failed diff or log is an error, not 'no missions changed' (MSN-0389)", () => {
+test("mission discovery: a failed diff or log is an error, not 'no missions changed' (MSN-0389)", async () => {
   const { dest, base } = appRepo("og-trunc-missions-");
   commit(dest, { ".gitagent/missions/MSN-0001.x.yaml": "msn_id: MSN-0001\n" }, "[MSN-0001] legislate");
-  assert.deepEqual(discoverChangedMissionFiles(dest, base), [".gitagent/missions/MSN-0001.x.yaml"]);
+  assert.deepEqual(await runTest(discoverChangedMissionFiles(dest, base), platform()), [".gitagent/missions/MSN-0001.x.yaml"]);
 
   inject(has("diff"), "fail");
-  assert.throws(() => discoverChangedMissionFiles(dest, base), mentionsGit);
-  setGitSpawnForTests(null);
+  await assert.rejects(async () => runTest(discoverChangedMissionFiles(dest, base), platform()), mentionsGit);
+  current = PlatformLive;
   inject(has("log", "--no-merges"), "fail");
-  assert.throws(() => discoverChangedMissions(dest, { baseRef: base, headRef: "HEAD" }), mentionsGit);
+  await assert.rejects(async () => runTest(discoverChangedMissions(dest, { baseRef: base, headRef: "HEAD" }), platform()), mentionsGit);
 });
 
 // --- ledger chain -------------------------------------------------------------------------------------------------
 
-test("ledger chain: a failed commit listing is reported, not read as an empty valid chain (MSN-0389)", () => {
+test("ledger chain: a failed commit listing is reported, not read as an empty valid chain (MSN-0389)", async () => {
   const dest = tmp("og-trunc-ledger-");
   git(dest, "init", "-q", "-b", "main");
   // The ledger appends with git commit-tree, which reads the repository's own identity (CI has no global one).
   git(dest, "config", "user.email", "fixture@example.com");
   git(dest, "config", "user.name", "Fixture");
   commit(dest, { "README.md": "r\n" }, "init");
-  appendLedgerFixture(dest, { msn_id: "MSN-0100" });
-  appendLedgerFixture(dest, { msn_id: "MSN-0101" });
-  assert.equal(verifyLedgerChain(dest).count, 2);
+  await appendLedgerFixture(dest, { msn_id: "MSN-0100" });
+  await appendLedgerFixture(dest, { msn_id: "MSN-0101" });
+  assert.equal((await runTest(verifyLedgerChain(dest), platform())).count, 2);
 
-  inject(has("rev-list"), "truncate", () => Buffer.alloc(0));
-  const r = verifyLedgerChain(dest);
+  inject(has("rev-list"), { cut: 0 });
+  const r = await runTest(verifyLedgerChain(dest), platform());
   assert.equal(r.ok, false);
   assert.ok(r.errors.length > 0);
 });
 
-test("verify check: a run killed by a signal is never judged against the baseline (MSN-0389 review)", () => {
+test("verify check: a run killed by a signal is never judged against the baseline (MSN-0389 review)", async () => {
   const dest = tmp("og-trunc-signal-");
   const check = { name: "unit", run: "echo 'FAIL known-flake'; kill -9 $$", expect: "exit0" as const, heavy: false, quickRun: null, failures: "^FAIL (\\S+)" };
-  const r = runVerifyCheck(dest, check, "full", { unit: ["known-flake"] });
+  const r = await runTest(runVerifyCheck(dest, check, "full", { unit: ["known-flake"] }), platform());
   assert.equal(r.result.ok, false, r.result.reason);
   assert.match(r.result.reason, /killed by SIGKILL/);
 });
 
-test("ledger chain: an unreadable tip is a broken chain, a missing ledger ref is still empty and valid (MSN-0389 review)", () => {
+test("ledger chain: an unreadable tip is a broken chain, a missing ledger ref is still empty and valid (MSN-0389 review)", async () => {
   const dest = tmp("og-trunc-ledger-tip-");
   git(dest, "init", "-q", "-b", "main");
   git(dest, "config", "user.email", "fixture@example.com");
   git(dest, "config", "user.name", "Fixture");
   commit(dest, { "README.md": "r\n" }, "init");
-  const none = verifyLedgerChain(dest);
+  const none = await runTest(verifyLedgerChain(dest), platform());
   assert.equal(none.ok, true);
   assert.equal(none.count, 0);
 
-  appendLedgerFixture(dest, { msn_id: "MSN-0100" });
+  await appendLedgerFixture(dest, { msn_id: "MSN-0100" });
   inject(has("rev-parse"), "fail");
-  const r = verifyLedgerChain(dest);
+  const r = await runTest(verifyLedgerChain(dest), platform());
   assert.equal(r.ok, false);
   assert.match(r.errors.join("\n"), /cannot read the ledger tip/);
 });

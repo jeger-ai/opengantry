@@ -1,10 +1,9 @@
 // MSN-0414 (#400 S1.3, ADR-0064): refusals as Effect errors. A refusal is an expected "no" that carries the fields
-// GantryUserError has today (gxtCode, message, hint?, exitCode). Each GXT_* code belongs to exactly one family; the
+// gxtCode, message, hint? and exitCode. Each GXT_* code belongs to exactly one family; the
 // family is the `_tag`. Consumers switch on `_tag` or `gxtCode`. Defects are bugs, never refusals.
 import { Data } from "effect";
 import { GXT_ERROR, type GxtErrorCode } from "./error-codes.js";
 import { EXIT_CODE } from "./exit-codes.js";
-import type { GantryUserError } from "./user-error.js";
 
 const E = GXT_ERROR;
 
@@ -62,6 +61,69 @@ export const REFUSAL_FAMILY = {
   [E.UPGRADE_STAGING_DRIFT]: "UpgradeRefusal",
   [E.UPGRADE_HASH_MISMATCH]: "UpgradeRefusal",
   [E.UPGRADE_EMPTY_MANIFEST]: "UpgradeRefusal",
+  [E.ADMISSION_BROKER_CONFIG_INVALID]: "InputRefusal",
+  [E.ADMISSION_BROKER_UNSUPPORTED]: "InputRefusal",
+  [E.ADMISSION_BROKER_LOCKED]: "GateRefusal",
+  [E.ADMISSION_BROKER_NOT_RUNNING]: "GateRefusal",
+  [E.ADMISSION_JOURNAL_INVALID]: "TraceRefusal",
+  [E.ADMISSION_JOURNAL_BROKEN]: "TraceRefusal",
+  [E.ADMISSION_JOURNAL_CHANGED]: "TraceRefusal",
+  [E.ADMISSION_JOURNAL_IO]: "GateRefusal",
+  [E.ADMISSION_JOURNAL_LOCKED]: "GateRefusal",
+  [E.ADMISSION_JOURNAL_FULL]: "GateRefusal",
+  [E.ADMISSION_JOURNAL_DENIAL_FULL]: "GateRefusal",
+  [E.ADMISSION_HOST_KEY_FILE]: "GateRefusal",
+  [E.ADMISSION_HOST_EXCHANGE]: "GateRefusal",
+  [E.ADMISSION_HOST_SCOPE]: "GateRefusal",
+  [E.ADMISSION_HOST_NOT_IMPLEMENTED]: "GateRefusal",
+  [E.ADMISSION_CANDIDATE_REPO]: "GateRefusal",
+  [E.VERIFY_GIT_FAILED]: "InputRefusal",
+  [E.VERIFY_NOT_GIT]: "InputRefusal",
+  [E.VERIFY_NO_HEAD]: "InputRefusal",
+  [E.VERIFY_BASE_REQUIRED]: "InputRefusal",
+  [E.VERIFY_BASE_MISSING]: "InputRefusal",
+  [E.VERIFY_BASE_INVALID]: "InputRefusal",
+  [E.VERIFY_BASELINE_INVALID]: "InputRefusal",
+  [E.VERIFY_BASELINE_STALE]: "InputRefusal",
+  [E.VERIFY_BASELINE_DIRTY]: "InputRefusal",
+  [E.VERIFY_BASELINE_NOT_AT_BASE]: "InputRefusal",
+  [E.VERIFY_RESULT_UNREADABLE]: "InputRefusal",
+  [E.VERIFY_SIGN_NO_KEY]: "InputRefusal",
+  [E.VERIFY_CONTRACT_INVALID]: "InputRefusal",
+  [E.VERIFY_CONTRACT_NOT_AT_BASE]: "InputRefusal",
+  [E.VERIFY_SIGN_NO_IDENTITY]: "InputRefusal",
+  [E.VERIFY_SIGN_FAILED]: "InputRefusal",
+  [E.VERIFY_INPUT_INVALID]: "InputRefusal",
+  [E.ADAPT_PLAN_INVALID]: "InputRefusal",
+  [E.ARCH_SPEC_INVALID]: "LawRefusal",
+  [E.ARCH_POINTER_INVALID]: "LawRefusal",
+  [E.ARCH_CREDENTIAL_INVALID]: "InputRefusal",
+  [E.TEMPLATES_MISSING]: "InputRefusal",
+  [E.MANIFEST_MISSING]: "LawRefusal",
+  [E.MSN_BAND_FULL]: "MissionRefusal",
+  [E.BREAK_GLASS_REFUSED]: "PolicyRefusal",
+  [E.CAGE_CHECK_NOT_GIT]: "InputRefusal",
+  [E.CAGE_CHECK_REF_INVALID]: "InputRefusal",
+  [E.CAGE_SCOPE_NOT_GIT]: "InputRefusal",
+  [E.CAGE_SCOPE_GIT_FAILED]: "InputRefusal",
+  [E.CAGE_WATCH_NO_TTY]: "InputRefusal",
+  [E.CAGE_POLICY_EXISTS]: "InputRefusal",
+  [E.CAGE_SUGGEST_EXISTS]: "InputRefusal",
+  [E.CAGE_CHECK_RULES_INVALID]: "LawRefusal",
+  [E.CAGE_CONFIG_INVALID]: "LawRefusal",
+  [E.CAGE_OVERRIDE_INVALID]: "LawRefusal",
+  [E.CAGE_POLICY_INVALID]: "LawRefusal",
+  [E.CAGE_SCOPE_INVALID]: "LawRefusal",
+  [E.CAGE_SESSION_ACTIVE]: "ScopeRefusal",
+  [E.CAGE_POLICY_IN_SESSION]: "ScopeRefusal",
+  [E.CAGE_SUGGEST_IN_SESSION]: "ScopeRefusal",
+  [E.CAGE_LIMITS_EXCEEDED]: "ScopeRefusal",
+  [E.CAGE_FILE_TOO_LARGE]: "ScopeRefusal",
+  [E.CAGE_SNAPSHOT_BUDGET_EXCEEDED]: "ScopeRefusal",
+  [E.CAGE_JOURNAL_CORRUPT]: "TraceRefusal",
+  [E.CAGE_RECOVERY_FAILED]: "GateRefusal",
+  [E.ADMISSION_PROBE_UNAVAILABLE]: "GateRefusal",
+  [E.ADMISSION_PROBE_RUNTIME]: "GateRefusal",
 } as const satisfies Record<GxtErrorCode, string>;
 
 type Family = typeof REFUSAL_FAMILY;
@@ -104,29 +166,11 @@ export type Refusal = InstanceType<Classes[RefusalTag]>;
 /** The refusal class a code belongs to. */
 export type RefusalOf<C extends GxtErrorCode> = InstanceType<Classes[Family[C]]>;
 
-/** Build the refusal for `code`; `exitCode` defaults to EXIT_CODE.FAILURE, as GantryUserError's does. */
+/** Build the refusal for `code`; `exitCode` defaults to EXIT_CODE.FAILURE. */
 export function refusal<C extends GxtErrorCode>(code: C, message: string, opts: { hint?: string; exitCode?: number } = {}): RefusalOf<C> {
   const Class = CLASSES[REFUSAL_FAMILY[code]] as unknown as new (fields: RefusalFields) => RefusalOf<C>;
   const fields: RefusalFields = { gxtCode: code, message, exitCode: opts.exitCode ?? EXIT_CODE.FAILURE };
   return new Class(opts.hint === undefined ? fields : { ...fields, hint: opts.hint });
-}
-
-/** True when `code` is a GXT_ERROR code, and so has a refusal family. */
-export function hasRefusalFamily(code: string): code is GxtErrorCode {
-  return Object.hasOwn(REFUSAL_FAMILY, code);
-}
-
-/**
- * The refusal with the same GXT code, message, hint and exit code as a thrown GantryUserError (for porting slices).
- * Some thrown codes are not in GXT_ERROR yet (GXT_VERIFY_*, GXT_CAGE_*, GXT_ADMISSION_*, …); the slice that ports
- * their thrower adds them to GXT_ERROR and REFUSAL_FAMILY (ADR-0064). Until then this throws, naming the code.
- */
-export function fromGantryUserError(e: GantryUserError): Refusal {
-  const code = e.gxtCode;
-  if (!hasRefusalFamily(code)) {
-    throw new Error(`${code} has no refusal family: add it to GXT_ERROR and REFUSAL_FAMILY in the slice that ports its thrower (ADR-0064)`);
-  }
-  return refusal(code, e.message, { hint: e.hint, exitCode: e.exitCode });
 }
 
 const CLASS_LIST: ReadonlyArray<Classes[RefusalTag]> = Object.values(CLASSES);

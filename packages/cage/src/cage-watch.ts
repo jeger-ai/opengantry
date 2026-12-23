@@ -1,12 +1,18 @@
+// MSN-0470 (#400 S4.3a): the session log on FsService and the live watcher as a scoped fiber; the sync log opener stays
+// as a bridge for the tests.
+import { Cause, Effect, Fiber, type Scope } from "effect";
 import crypto from "node:crypto";
-import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { resolveCageChanges, type CageResolvedChange } from "./cage-revert.js";
+import { nowIso } from "#core/clock.js";
+import { FsService, type FsError } from "#git/services.js";
+import { resolveCageChangesEffect, type CageResolvedChange } from "./cage-revert.js";
 import type { CagePlan, CageRuleId } from "./cage-rules.js";
+import type { CageScopeIo } from "./cage-scope.js";
+import type { CageDecisionStep } from "./cage-watch-decisions.js";
 import {
-  diffCageSnapshots,
-  takeCageSnapshot,
+  diffCageSnapshotsEffect,
+  takeCageSnapshotEffect,
   type CageChange,
   type CageSnapshot,
   type CageSnapshotOptions,
@@ -22,18 +28,36 @@ const BELL = "\x07";
 /** Append-only session event log in the OS temp dir: one JSON object per line, never file bodies. */
 export interface CageSessionLog {
   path: string;
-  append(event: Record<string, unknown>): void;
+  append(event: Record<string, unknown>): Effect.Effect<void, FsError, FsService>;
 }
 
-export function openCageSessionLog(dir = os.tmpdir()): CageSessionLog {
+/** Append `line` (0600, never through a symlink), opening and closing the file as appendFileSync did. */
+function appendLine(file: string, line: string): Effect.Effect<void, FsError, FsService> {
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const handle = yield* (yield* FsService).openAppendScoped(file, { mode: 0o600 });
+      const data = Buffer.from(line);
+      for (let offset = 0; offset < data.length; ) offset += yield* handle.write(data, offset);
+    }),
+  );
+}
+
+export function openCageSessionLogEffect(dir = os.tmpdir()): Effect.Effect<CageSessionLog, FsError, FsService> {
   const file = path.join(dir, `gantry-cage-${String(process.pid)}-${crypto.randomBytes(4).toString("hex")}.log`);
-  fs.writeFileSync(file, "", { mode: 0o600 });
-  return {
+  return Effect.as(appendLine(file, ""), {
     path: file,
-    append(event) {
-      fs.appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), ...event })}\n`);
-    },
-  };
+    append: (event) => Effect.flatMap(nowIso, (at) => appendLine(file, `${JSON.stringify({ at, ...event })}\n`)),
+  });
+}
+
+/** A step that failed or died is logged as `watch_error` and the watch goes on, as the try/catch around each tick did. */
+export function logWatchError(log: CageSessionLog, step: CageDecisionStep<void>): Effect.Effect<void, never, CageScopeIo> {
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: one failed tick or answer is logged and the watch goes on, as the catch was
+  return Effect.catchCause(step, (cause) => {
+    const err = Cause.squash(cause);
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a log that cannot take the error line leaves nothing else to tell
+    return Effect.ignore(log.append({ event: "watch_error", message: err instanceof Error ? err.message : String(err) }));
+  });
 }
 
 /** The path that tripped the contest limit and halted the command. */
@@ -52,7 +76,8 @@ export interface CageWatchSummary {
 }
 
 export interface CageWatcher {
-  stop(): CageWatchSummary;
+  /** Stop the tick fiber (a tick in progress finishes first) and summarize. */
+  stop: Effect.Effect<CageWatchSummary>;
 }
 
 export interface CageWatchInput {
@@ -77,54 +102,52 @@ interface WatchState {
   halt: CageHaltInfo | null;
 }
 
-function noteEvent(log: CageSessionLog, bell: () => void, event: Record<string, unknown>): void {
-  log.append(event);
-  bell();
+function noteEvent(log: CageSessionLog, bell: () => void, event: Record<string, unknown>): Effect.Effect<void, FsError, FsService> {
+  return Effect.andThen(log.append(event), Effect.sync(bell));
 }
 
-function handleLiveChange(change: CageResolvedChange, state: WatchState, log: CageSessionLog, bell: () => void): void {
+function handleLiveChange(change: CageResolvedChange, state: WatchState, log: CageSessionLog, bell: () => void): Effect.Effect<void, FsError, FsService> {
   const base = { path: change.rel, kind: change.kind, rule: change.rule };
   if (change.outcome === "reverted" || change.outcome === "removed") {
     state.liveRestores += 1;
     state.restored.set(change.abs, change);
-    noteEvent(log, bell, { event: "restored", ...base, outcome: change.outcome });
-    return;
+    return noteEvent(log, bell, { event: "restored", ...base, outcome: change.outcome });
   }
-  if (!state.unrestorable.has(change.abs)) {
-    state.unrestorable.add(change.abs);
-    noteEvent(log, bell, { event: change.outcome, ...base, error_code: change.errorCode });
-  }
+  if (state.unrestorable.has(change.abs)) return Effect.void;
+  state.unrestorable.add(change.abs);
+  return noteEvent(log, bell, { event: change.outcome, ...base, error_code: change.errorCode });
 }
 
 /** Whether a changed path is restored this tick; past the limit it either trips the halt or is contested. */
-function shouldRestore(c: CageChange, input: CageWatchInput, state: WatchState, bell: () => void): boolean {
-  if (c.mode !== "revert" || state.contested.has(c.abs)) return false;
+function shouldRestore(c: CageChange, input: CageWatchInput, state: WatchState, bell: () => void): Effect.Effect<boolean, FsError, FsService> {
+  if (c.mode !== "revert" || state.contested.has(c.abs)) return Effect.succeed(false);
   const count = state.restoresByPath.get(c.abs) ?? 0;
-  if (count < input.contestLimit) return true;
+  if (count < input.contestLimit) return Effect.succeed(true);
   if (input.onHalt) {
     // Keep restoring until the command is dead; the halt itself fires once, after this tick's restore.
     state.halt ??= { path: c.rel, rule: c.rule, liveRestores: count };
-    return true;
+    return Effect.succeed(true);
   }
   state.contested.add(c.abs);
-  noteEvent(input.log, bell, { event: "contested", path: c.rel, rule: c.rule, live_restores: count });
-  return false;
+  return Effect.as(noteEvent(input.log, bell, { event: "contested", path: c.rel, rule: c.rule, live_restores: count }), false);
 }
 
-function tick(input: CageWatchInput, state: WatchState, bell: () => void): void {
-  const current = takeCageSnapshot(input.plan, { ...input.snapshotOptions, keepBytes: false });
-  const halted = state.halt !== null;
-  const pending = diffCageSnapshots(input.baseline, current).filter((c) => shouldRestore(c, input, state, bell));
-  for (const change of resolveCageChanges(pending, { reportOnly: false })) {
-    if (change.outcome === "reverted" || change.outcome === "removed") {
-      state.restoresByPath.set(change.abs, (state.restoresByPath.get(change.abs) ?? 0) + 1);
+function tick(input: CageWatchInput, state: WatchState, bell: () => void): CageDecisionStep<void> {
+  return Effect.gen(function* () {
+    const current = yield* takeCageSnapshotEffect(input.plan, { ...input.snapshotOptions, keepBytes: false });
+    const halted = state.halt !== null;
+    const pending = yield* Effect.filter(yield* diffCageSnapshotsEffect(input.baseline, current), (c) => shouldRestore(c, input, state, bell));
+    for (const change of yield* resolveCageChangesEffect(pending, { reportOnly: false })) {
+      if (change.outcome === "reverted" || change.outcome === "removed") {
+        state.restoresByPath.set(change.abs, (state.restoresByPath.get(change.abs) ?? 0) + 1);
+      }
+      yield* handleLiveChange(change, state, input.log, bell);
     }
-    handleLiveChange(change, state, input.log, bell);
-  }
-  if (state.halt && !halted) {
-    noteEvent(input.log, bell, { event: "halt", path: state.halt.path, rule: state.halt.rule, live_restores: state.halt.liveRestores });
-    input.onHalt?.(state.halt);
-  }
+    if (state.halt && !halted) {
+      yield* noteEvent(input.log, bell, { event: "halt", path: state.halt.path, rule: state.halt.rule, live_restores: state.halt.liveRestores });
+      input.onHalt?.(state.halt);
+    }
+  });
 }
 
 /**
@@ -133,34 +156,28 @@ function tick(input: CageWatchInput, state: WatchState, bell: () => void): void 
  * `contestLimit` times and rewritten again trips `onHalt` (the command is terminated) or, without a
  * halt, is marked contested and restored only at exit.
  */
-export function startCageWatch(input: CageWatchInput): CageWatcher {
-  const bell = input.bell ?? (() => process.stderr.write(BELL));
-  const state: WatchState = {
-    restoresByPath: new Map(),
-    contested: new Set(),
-    unrestorable: new Set(),
-    restored: new Map(),
-    liveRestores: 0,
-    halt: null,
-  };
-  const timer = setInterval(() => {
-    try {
-      tick(input, state, bell);
-    } catch (err) {
-      input.log.append({ event: "watch_error", message: err instanceof Error ? err.message : String(err) });
-    }
-  }, input.intervalMs);
-  return {
-    stop() {
-      clearInterval(timer);
-      const rel = (abs: string): string =>
-        state.restored.get(abs)?.rel ?? path.relative(input.plan.root, abs).split(path.sep).join("/");
-      return {
+export function startCageWatch(input: CageWatchInput): Effect.Effect<CageWatcher, never, CageScopeIo | Scope.Scope> {
+  return Effect.gen(function* () {
+    const bell = input.bell ?? (() => process.stderr.write(BELL));
+    const state: WatchState = {
+      restoresByPath: new Map(),
+      contested: new Set(),
+      unrestorable: new Set(),
+      restored: new Map(),
+      liveRestores: 0,
+      halt: null,
+    };
+    // A tick is never cut short: stopping the watcher waits for the restore in progress.
+    const step = Effect.uninterruptible(logWatchError(input.log, tick(input, state, bell)));
+    const fiber = yield* Effect.forkScoped(Effect.forever(Effect.andThen(Effect.sleep(input.intervalMs), step)));
+    const rel = (abs: string): string => state.restored.get(abs)?.rel ?? path.relative(input.plan.root, abs).split(path.sep).join("/");
+    return {
+      stop: Effect.map(Fiber.interrupt(fiber), () => ({
         liveRestores: state.liveRestores,
         contested: [...state.contested].map(rel).sort(),
         halt: state.halt,
         restored: state.restored,
-      };
-    },
-  };
+      })),
+    };
+  });
 }

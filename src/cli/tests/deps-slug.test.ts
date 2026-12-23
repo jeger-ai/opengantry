@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GantryUserError } from "#core/user-error.js";
+import { expectRefusal, runTest } from "#core/testing/run-test.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import {
   assertSafeFetchRef,
@@ -9,25 +9,19 @@ import {
   gitUrlForRepo,
 } from "#plane/deps-slug.js";
 
-test("deps-slug: canonical host/owner/repo becomes a deps ref and https URL", () => {
-  assert.equal(depsSlug("github.com/jeger-ai/producer"), "github-com-jeger-ai-producer");
+test("deps-slug: canonical host/owner/repo becomes a deps ref and https URL", async () => {
+  assert.equal(await runTest(depsSlug("github.com/jeger-ai/producer")), "github-com-jeger-ai-producer");
   assert.equal(
-    depsRefForRepo("github.com/jeger-ai/producer"),
+    await runTest(depsRefForRepo("github.com/jeger-ai/producer")),
     "refs/gxt/deps/github-com-jeger-ai-producer",
   );
-  assert.equal(gitUrlForRepo("github.com/jeger-ai/producer"), "https://github.com/jeger-ai/producer.git");
+  assert.equal(await runTest(gitUrlForRepo("github.com/jeger-ai/producer")), "https://github.com/jeger-ai/producer.git");
 });
 
-test("deps-slug: rejects shell metacharacters in repo and ref", () => {
-  assert.throws(() => gitUrlForRepo("github.com/foo/bar;id"), GantryUserError);
-  assert.throws(() => gitUrlForRepo("github.com/foo/bar$(whoami)"), GantryUserError);
-  assert.throws(() => gitUrlForRepo("/tmp/repo;rm"), GantryUserError);
-  try {
-    assertSafeFetchRef("refs/gxt/ledger;id");
-    assert.fail("expected throw");
-  } catch (err) {
-    assert.ok(err instanceof GantryUserError);
-    assert.equal(err.code, GXT_ERROR.DEPENDENCY_UNFETCHED);
-  }
-  assert.throws(() => assertSafeFetchRef("refs/gxt/../HEAD"), GantryUserError);
+test("deps-slug: rejects shell metacharacters in repo and ref", async () => {
+  await expectRefusal(gitUrlForRepo("github.com/foo/bar;id"), GXT_ERROR.DEPENDENCY_UNFETCHED);
+  await expectRefusal(gitUrlForRepo("github.com/foo/bar$(whoami)"), GXT_ERROR.DEPENDENCY_UNFETCHED);
+  await expectRefusal(gitUrlForRepo("/tmp/repo;rm"), GXT_ERROR.DEPENDENCY_UNFETCHED);
+  await expectRefusal(assertSafeFetchRef("refs/gxt/ledger;id"), GXT_ERROR.DEPENDENCY_UNFETCHED);
+  await expectRefusal(assertSafeFetchRef("refs/gxt/../HEAD"), GXT_ERROR.DEPENDENCY_UNFETCHED);
 });

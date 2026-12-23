@@ -3,7 +3,7 @@
 # class script: drives a file under scripts/; those scripts go away with ADR-0052 A8, so this is not CLI contract.
 # class none: spawns git only (in-process CLI calls); listed for completeness.
 schema: opengantry.spawning-tests.v1
-count: 54
+count: 59
 entries:
   - file: admission/broker-process.test.ts
     class: cli
@@ -63,6 +63,10 @@ entries:
   - file: cage-policy.test.ts
     class: cli
     spawns: [cli, git]
+  # cage-runner-config.test.ts also runs node as the caged command through runCage (in process, not the CLI).
+  - file: cage-runner-config.test.ts
+    class: none
+    spawns: [git]
   - file: cage-suggest.test.ts
     class: cli
     spawns: [cli, git]
@@ -162,6 +166,21 @@ entries:
   - file: upgrade-plan-payload.test.ts
     class: none
     spawns: [git]
+  # upgrade-4-to-5.test.ts installs the published 4.1.0 and this build's tarball with npm and runs both through npx, the hooks and PATH (needs the registry).
+  - file: upgrade-4-to-5.test.ts
+    class: cli
+    spawns: [cli, git]
+  # mcp-dogfood.test.ts runs scripts/validate-mcp-dogfood.sh, which calls the MCP tools in process and commits in a temporary repository.
+  - file: mcp-dogfood.test.ts
+    class: script
+    spawns: [script, git]
+  # benchmark-example.test.ts runs examples/benchmark-agent, which drives the CLI from init to verify --record.
+  - file: benchmark-example.test.ts
+    class: cli
+    spawns: [cli, git]
+  - file: cli-callers-check.test.ts
+    class: script
+    spawns: [script, git]
   - file: upgrade.test.ts
     class: none
     spawns: [git]

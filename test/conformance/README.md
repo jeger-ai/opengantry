@@ -41,6 +41,7 @@ Normalizers replace what legitimately differs between runs: the fixture path (`<
 | `mission-branch` | `mission-pass` with the mission commit on branch `feature` and `main` one commit behind (a real push range) |
 | `cage-config` | a committed `.cage.yaml` in the `protect: - path:` format, protecting `db/migrations` |
 | `contract-dependencies` | `verify.yaml` with an audit-mode `dependencies` policy, then a change that adds one unapproved npm package (MSN-0383: the `opengantry.verify-result.v2` shape) |
+| `adopter-4.1.0` | the repository `gantry init --yes` of the published 4.1.0 left (`test/fixtures/adopter-4.1.0`), where an upgrade to 5 starts |
 
 ## Running
 

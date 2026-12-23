@@ -16,9 +16,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
-import { z } from "zod";
+import { Effect, Schema, Stream } from "effect";
 import { admissionDigest } from "#core/admission.js";
+import { type FsService, type ProcHandle, ProcService } from "#git/services.js";
 import type { AdmissionRequest } from "#core/schemas/admission-schema.js";
 
 type WriteRequest = Extract<AdmissionRequest, { kind: "workspace.write" }>;
@@ -39,23 +39,27 @@ export interface DispatchOutcome {
  * A dispatch that passed its checks: `run` performs the effect after the intent is journaled. `intentEvidence`, when
  * set, is a digest the `dispatch-intent` record binds (its `provenance.evidenceDigest`), fsynced before `run` starts.
  */
-export type DispatchCheck = { ok: true; run: () => Promise<DispatchOutcome>; release: () => void; intentEvidence?: string } | { ok: false; detail: string };
+export type DispatchCheck =
+  | { ok: true; run: Effect.Effect<DispatchOutcome, never, ProcService | FsService>; release: Effect.Effect<void>; intentEvidence?: string }
+  | { ok: false; detail: string };
 
 const MAX_CONTENT_BYTES = 768 * 1024;
 const MAX_EXECUTABLE_BYTES = 512 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 
 /** The raw arguments of each family the broker dispatches; `argsDigest` is the digest of exactly this value. */
+// MSN-0440 (S2.8): Effect Schema; decode with decodeStrict (#core/schemas/issues.js), unknown keys refused.
+const noNul = Schema.isPattern(/^[^\0]*$/u);
 export const brokerArgsSchemas = {
-  "workspace.write": z.object({ contentBase64: z.string().max(Math.ceil(MAX_CONTENT_BYTES / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/) }).strict(),
-  "process.spawn": z
-    .object({
-      argv: z.array(z.string().min(1).max(4096).regex(/^[^\0]*$/)).min(1).max(256),
-      env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), z.string().max(8192).regex(/^[^\0]*$/)),
-    })
-    .strict(),
+  "workspace.write": Schema.Struct({
+    contentBase64: Schema.String.check(Schema.isMaxLength(Math.ceil(MAX_CONTENT_BYTES / 3) * 4), Schema.isPattern(/^[A-Za-z0-9+/]*={0,2}$/u)),
+  }),
+  "process.spawn": Schema.Struct({
+    argv: Schema.Array(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4096), noNul)).check(Schema.isMinLength(1), Schema.isMaxLength(256)),
+    env: Schema.Record(Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/u)), Schema.String.check(Schema.isMaxLength(8192), noNul)),
+  }),
 } as const;
-type BrokerArgs<K extends keyof typeof brokerArgsSchemas> = z.infer<(typeof brokerArgsSchemas)[K]>;
+type BrokerArgs<K extends keyof typeof brokerArgsSchemas> = (typeof brokerArgsSchemas)[K]["Type"];
 
 /** The environment names a spawned process may receive; nothing is inherited from the broker. */
 export const BROKER_SPAWN_ENV_ALLOWLIST: readonly string[] = ["HOME", "LANG", "LC_ALL", "PATH", "TMPDIR", "TZ", "USER"];
@@ -242,7 +246,8 @@ export function checkWorkspaceWrite(request: WriteRequest, args: BrokerArgs<"wor
   } catch (err) {
     return refuse(`${res.path}: ${errCode(err)}`);
   }
-  const run = async (): Promise<DispatchOutcome> => {
+  // MSN-0455 (#400 S3.4c): run and release are Effects; the held-fd writes stay node:fs (the openat equivalent).
+  const run = Effect.sync((): DispatchOutcome => {
     const mutation: Mutation = { started: false };
     try {
       if (prior === null) createIn(dirFd, name, content, io, mutation);
@@ -257,8 +262,8 @@ export function checkWorkspaceWrite(request: WriteRequest, args: BrokerArgs<"wor
     }
     const digest = sha256(content);
     return { state: "confirmed", ambiguity: null, evidenceDigest: digest, detail: `wrote ${content.length} bytes`, result: { contentDigest: digest, bytes: content.length } };
-  };
-  return { ok: true, run, release: () => closeQuietly(dirFd) };
+  });
+  return { ok: true, run, release: Effect.sync(() => closeQuietly(dirFd)) };
 }
 
 /** The broker's private directory: a real directory, owned by this user, 0700. Anything else refuses. */
@@ -317,11 +322,13 @@ function holdExecutable(res: SpawnRequest["resourceIdentity"], privateDir: strin
   }
 }
 
-function collect(stream: NodeJS.ReadableStream | null, sink: { hash: crypto.Hash; bytes: number }): void {
-  stream?.on("data", (chunk: Buffer) => {
-    sink.bytes += chunk.length;
-    if (sink.bytes <= MAX_OUTPUT_BYTES) sink.hash.update(chunk);
-  });
+function collect(stream: ProcHandle["stdout"], sink: { hash: crypto.Hash; bytes: number }) {
+  return Stream.runForEach(stream, (chunk) =>
+    Effect.sync(() => {
+      sink.bytes += chunk.length;
+      if (sink.bytes <= MAX_OUTPUT_BYTES) sink.hash.update(chunk);
+    }),
+  );
 }
 
 // The private status pipe is never inherited by the workload. Node's spawn result distinguishes
@@ -376,69 +383,117 @@ function removeScopeTree(dir: string, removalPath = dir): void {
 }
 
 /** Removing the empty leaf completes cleanup and prevents any later entry into it. */
-async function stopDescendantScope(leaf: string, held = leaf): Promise<boolean> {
-  try {
-    fs.writeFileSync(path.join(held, "cgroup.kill"), "1");
-    for (let attempt = 0; attempt < 100; attempt++) {
-      if (/^populated 0$/m.test(fs.readFileSync(path.join(held, "cgroup.events"), "utf8"))) {
-        removeScopeTree(held, leaf);
-        return true;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 10));
+function stopDescendantScope(leaf: string, held = leaf): Effect.Effect<boolean> {
+  // The cgroup files are kernel interfaces read through node:fs; a 10 ms wait between polls, on Clock.
+  const step = (): "empty" | "populated" | "failed" => {
+    try {
+      if (!/^populated 0$/m.test(fs.readFileSync(path.join(held, "cgroup.events"), "utf8"))) return "populated";
+      removeScopeTree(held, leaf);
+      return "empty";
+    } catch {
+      // Missing delegation, unreadable evidence and concurrent removal cannot attest cleanup.
+      return "failed";
     }
-  } catch {
-    // Missing delegation, unreadable evidence and concurrent removal cannot attest cleanup.
-  }
-  return false;
+  };
+  return Effect.gen(function* () {
+    try {
+      fs.writeFileSync(path.join(held, "cgroup.kill"), "1");
+    } catch {
+      return false;
+    }
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const seen = step();
+      if (seen !== "populated") return seen === "empty";
+      yield* Effect.sleep("10 millis");
+    }
+    return false;
+  });
 }
 
 /** Called under both broker locks, before replacing the previous private exec directory. */
-export async function recoverDescendantScopes(dir: string): Promise<void> {
-  if (!fs.lstatSync(dir, { throwIfNoEntry: false })) return;
-  const problem = checkPrivateDir(dir);
-  if (problem) throw new Error(problem);
-  for (const name of fs.readdirSync(dir).filter(entry => /^gantry-spawn-[a-zA-Z0-9]{6}$/.test(entry))) {
-    const [boot, leaf, device, inode] = z.tuple([z.uuid(), z.string(), z.string().regex(/^\d+$/), z.string().regex(/^\d+$/)])
-      .parse(JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")));
-    if (boot !== fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()) continue;
-    if (!leaf.startsWith("/sys/fs/cgroup/") || path.resolve(leaf) !== leaf || path.basename(leaf) !== name) {
-      throw new Error("invalid recorded descendant scope");
-    }
-    const directory = holdDirectory({ path: leaf, identity: { scheme: "posix", device, inode } });
-    if ("detail" in directory) {
-      if (!fs.lstatSync(leaf, { throwIfNoEntry: false })) continue;
-      throw new Error(directory.detail);
-    }
-    try {
-      const held = fdPath(directory.fd);
-      if (fs.statfsSync(held).type !== 0x63677270 || !await stopDescendantScope(leaf, held)) {
-        throw new Error("cannot confirm cleanup of recorded descendant scope");
+export function recoverDescendantScopes(dir: string): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    if (!fs.lstatSync(dir, { throwIfNoEntry: false })) return;
+    const problem = checkPrivateDir(dir);
+    if (problem) throw new Error(problem);
+    for (const name of fs.readdirSync(dir).filter(entry => /^gantry-spawn-[a-zA-Z0-9]{6}$/.test(entry))) {
+      const digits = Schema.String.check(Schema.isPattern(/^\d+$/u));
+      const [boot, leaf, device, inode] = Schema.decodeUnknownSync(Schema.Tuple([Schema.String.check(Schema.isUUID()), Schema.String, digits, digits]))(
+        JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")),
+      );
+      if (boot !== fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()) continue;
+      if (!leaf.startsWith("/sys/fs/cgroup/") || path.resolve(leaf) !== leaf || path.basename(leaf) !== name) {
+        throw new Error("invalid recorded descendant scope");
       }
-    } finally {
-      closeQuietly(directory.fd);
+      const directory = holdDirectory({ path: leaf, identity: { scheme: "posix", device, inode } });
+      if ("detail" in directory) {
+        if (!fs.lstatSync(leaf, { throwIfNoEntry: false })) continue;
+        throw new Error(directory.detail);
+      }
+      try {
+        const held = fdPath(directory.fd);
+        if (fs.statfsSync(held).type !== 0x63677270 || !(yield* stopDescendantScope(leaf, held))) {
+          throw new Error("cannot confirm cleanup of recorded descendant scope");
+        }
+      } finally {
+        closeQuietly(directory.fd);
+      }
     }
-  }
+  });
 }
 
+/** The workload's process group under the caller's Scope (MSN-0439, S2.7): closing it SIGTERMs, then SIGKILLs, the group. */
 function launchWorkload(args: BrokerArgs<"process.spawn">, exeFd: number, cwdFd: number, scope: ReturnType<typeof openDescendantScope>) {
   const argv = scope ? ["-e", SCOPED_SPAWN_BOOTSTRAP, "--", ...args.argv] : args.argv.slice(1);
-  let child;
-  try {
-    child = spawn(scope ? process.execPath : "/proc/self/fd/3", argv, {
+  return Effect.flatMap(Effect.service(ProcService), (p) =>
+    p.spawnScoped(scope ? process.execPath : "/proc/self/fd/3", argv, {
       argv0: scope ? process.execPath : args.argv[0],
       cwd: "/proc/self/fd/4",
       env: scope ? {} : { ...args.env },
-      detached: true,
-      stdio: [scope ? "pipe" : "ignore", "pipe", "pipe", exeFd, cwdFd, ...(scope ? [scope.membership, "pipe" as const] : [])],
-    });
-  } catch (error) {
-    if (scope) { fs.rmdirSync(scope.leaf); fs.unlinkSync(scope.marker); }
-    return { detail: `spawn failed: ${errCode(error)}` };
-  } finally {
-    if (scope) closeQuietly(scope.membership);
-  }
-  child.stdin?.on("error", () => {}).end(JSON.stringify(args.env));
-  return child;
+      ...(scope ? { input: JSON.stringify(args.env) } : {}),
+      fds: [exeFd, cwdFd, ...(scope ? [scope.membership, "output" as const] : [])],
+    }),
+  ).pipe(Effect.ensuring(Effect.sync(() => scope && closeQuietly(scope.membership))));
+}
+
+/** The workload's output, status pipe and exit, as the dispatch outcome (S2.7: over the ProcService handle). */
+function observeWorkload(child: ProcHandle, scope: ReturnType<typeof openDescendantScope>, out: { hash: crypto.Hash; bytes: number }, onStatus: (text: string) => void) {
+  let status = "";
+  const exit = child.exit.pipe(
+    Effect.map((code): [number | null, NodeJS.Signals | null] => [code, null]),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a signal at exit is part of the outcome, not a failure
+    Effect.catchTag("ProcBroken", (e) => Effect.succeed<[number | null, NodeJS.Signals | null]>([null, e.signal ?? null])),
+  );
+  const readStatus = Stream.runForEach(child.output(6), (b) => Effect.sync(() => { const text = Buffer.from(b).toString(); status += text; onStatus(text); }));
+  return Effect.all([collect(child.stdout, out), collect(child.stderr, out), scope ? readStatus : Effect.void, exit], { concurrency: "unbounded" }).pipe(
+    Effect.map(([, , , [exitCode, exitSignal]]): DispatchOutcome => {
+      let code = exitCode;
+      let signal = exitSignal;
+      if (scope) {
+        if (status.startsWith("JE")) return failed(`spawn failed: ${status.slice(2)}`);
+        if (/^JC\d+$/.test(status)) { code = Number(status.slice(2)); signal = null; }
+        else if (/^JSSIG[A-Z0-9]+$/.test(status)) { code = null; signal = status.slice(2) as NodeJS.Signals; }
+        else return { state: "unknown", ambiguity: "lost-acknowledgement", evidenceDigest: null, detail: "workload status missing", result: {} };
+      }
+      const outputDigest = out.hash.digest("hex");
+      const evidence = admissionDigest({ exitCode: code, signal, outputDigest, outputBytes: out.bytes });
+      return { state: "confirmed", ambiguity: null, evidenceDigest: evidence, detail: `exited ${code ?? signal}`, result: { exitCode: code, signal, outputDigest, outputBytes: out.bytes } };
+    }),
+  );
+}
+
+/** "timeout" once `timeoutMs` pass, or "revoked" when `cancellation` aborts, whichever comes first. */
+function cancelledBy(timeoutMs: number, cancellation?: AbortSignal) {
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: neither side can fail
+  return Effect.race(
+    Effect.as(Effect.sleep(timeoutMs), "timeout"),
+    Effect.callback<string>((resume) => {
+      const abort = (): void => resume(Effect.succeed("revoked"));
+      if (cancellation?.aborted) return abort();
+      cancellation?.addEventListener("abort", abort, { once: true });
+      return Effect.sync(() => cancellation?.removeEventListener("abort", abort));
+    }),
+  );
 }
 
 /** Execute the held workload (fd 3) in the held directory (fd 4), preserving the bound argv and environment. */
@@ -452,67 +507,44 @@ export function checkProcessSpawn(request: SpawnRequest, args: BrokerArgs<"proce
     exe.remove();
     return { ok: false, detail: cwd.detail };
   }
-  const release = (): void => {
+  const release = Effect.sync((): void => {
     closeQuietly(exe.fd);
     closeQuietly(cwd.fd);
     exe.remove();
-  };
-  const run = (): Promise<DispatchOutcome> =>
-    new Promise((resolve) => {
-      const out = { hash: crypto.createHash("sha256"), bytes: 0 };
-      let scope: ReturnType<typeof openDescendantScope>;
-      try { scope = openDescendantScope(privateDir); }
-      catch (error) { return resolve(failed(`cannot record descendant scope: ${errCode(error)}`)); }
-      const child = launchWorkload(args, exe.fd, cwd.fd, scope);
-      if ("detail" in child) return resolve(failed(child.detail));
-      let status = "";
-      const acknowledgment = child.stdio.at(6);
-      if (acknowledgment && "readable" in acknowledgment) acknowledgment.on("data", (data: Buffer) => { status += data.toString(); });
-      let settled = false;
-      const finish = async (outcome: DispatchOutcome): Promise<void> => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        cancellation?.removeEventListener("abort", abort);
-        const empty = scope ? await stopDescendantScope(scope.leaf) : false;
-        if (empty && scope) {
-          // A stale record for a removed leaf is harmless and will be cleared on restart.
-          try { fs.unlinkSync(scope.marker); } catch { /* retry at restart */ }
-        }
-        if (scope || outcome.state === "unknown") {
-          outcome.result.descendantCleanup = empty && status.startsWith("J") ? "confirmed-scope-empty" : "unknown";
-          outcome.detail += `; local descendant cleanup: ${outcome.result.descendantCleanup}`;
-          outcome.evidenceDigest = admissionDigest({ evidence: outcome.evidenceDigest, ...outcome.result });
-        }
-        resolve(outcome);
-      };
-      collect(child.stdout, out);
-      collect(child.stderr, out);
-      const cancel = (reason: string): void => {
-        if (settled) return;
-        void finish({ state: "unknown", ambiguity: reason === "timeout" ? "timeout" : "lost-acknowledgement", evidenceDigest: null, detail: reason, result: {} });
-        try {
-          if (scope) child.kill("SIGKILL");
-          else if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-        } catch { /* already gone */ }
-      };
-      const abort = (): void => cancel("revoked");
-      const timer = setTimeout(() => cancel("timeout"), timeoutMs);
-      child.on("error", (err) => void finish(failed(`spawn failed: ${errCode(err)}`)));
-      cancellation?.addEventListener("abort", abort, { once: true });
-      if (cancellation?.aborted) abort();
-      child.on("close", (code, signal) => {
-        if (settled) return;
-        if (scope) {
-          if (status.startsWith("JE")) return void finish(failed(`spawn failed: ${status.slice(2)}`));
-          if (/^JC\d+$/.test(status)) { code = Number(status.slice(2)); signal = null; }
-          else if (/^JSSIG[A-Z0-9]+$/.test(status)) { code = null; signal = status.slice(2) as NodeJS.Signals; }
-          else return void finish({ state: "unknown", ambiguity: "lost-acknowledgement", evidenceDigest: null, detail: "workload status missing", result: {} });
-        }
-        const outputDigest = out.hash.digest("hex");
-        const evidence = admissionDigest({ exitCode: code, signal, outputDigest, outputBytes: out.bytes });
-        void finish({ state: "confirmed", ambiguity: null, evidenceDigest: evidence, detail: `exited ${code ?? signal}`, result: { exitCode: code, signal, outputDigest, outputBytes: out.bytes } });
-      });
+  });
+  const run = Effect.suspend((): Effect.Effect<DispatchOutcome, never, ProcService> => {
+    const out = { hash: crypto.createHash("sha256"), bytes: 0 };
+    let scope: ReturnType<typeof openDescendantScope>;
+    try { scope = openDescendantScope(privateDir); }
+    catch (error) { return Effect.succeed(failed(`cannot record descendant scope: ${errCode(error)}`)); }
+    let status = "";
+    const finish = (outcome: DispatchOutcome): Effect.Effect<DispatchOutcome> => Effect.gen(function* () {
+      const empty = scope ? yield* stopDescendantScope(scope.leaf) : false;
+      if (empty && scope) {
+        // A stale record for a removed leaf is harmless and will be cleared on restart.
+        try { fs.unlinkSync(scope.marker); } catch { /* retry at restart */ }
+      }
+      if (scope || outcome.state === "unknown") {
+        outcome.result.descendantCleanup = empty && status.startsWith("J") ? "confirmed-scope-empty" : "unknown";
+        outcome.detail += `; local descendant cleanup: ${outcome.result.descendantCleanup}`;
+        outcome.evidenceDigest = admissionDigest({ evidence: outcome.evidenceDigest, ...outcome.result });
+      }
+      return outcome;
     });
+    const dispatch = Effect.scoped(
+      Effect.gen(function* () {
+        const child = yield* launchWorkload(args, exe.fd, cwd.fd, scope);
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: both sides end in an outcome; neither fails with a refusal
+        return yield* Effect.raceFirst(
+          observeWorkload(child, scope, out, (b) => { status += b; }),
+          Effect.flatMap(cancelledBy(timeoutMs, cancellation), (reason) =>
+            Effect.as(child.signal("SIGKILL"), { state: "unknown", ambiguity: reason === "timeout" ? "timeout" : "lost-acknowledgement", evidenceDigest: null, detail: reason, result: {} } as DispatchOutcome),
+          ),
+        );
+      }),
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a workload that could not start is a failed dispatch, as before
+    ).pipe(Effect.catchTag("ProcBroken", (e) => Effect.succeed(failed(`spawn failed: ${e.code ?? e.message}`))));
+    return Effect.flatMap(dispatch, finish);
+  });
   return { ok: true, run, release };
 }

@@ -1,3 +1,5 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -135,7 +137,7 @@ describe("tscAdapter", () => {
       path.join(dir, "fake-tsc.cjs"),
       "console.log(\"src/a.ts(1,5): error TS2322: Type 'string' is not assignable to type 'number'.\");\nconsole.log('Found 1 error in 1 file.');\nprocess.exit(2);\n",
     );
-    const result = await tscAdapter("node fake-tsc.cjs", ctxIn(dir));
+    const result = await runTest(tscAdapter("node fake-tsc.cjs", ctxIn(dir)), PlatformLive);
     assert.equal(result.adapter_id, "tsc");
     assert.equal(result.exitCode, 2);
     assert.equal(result.findings.length, 1);

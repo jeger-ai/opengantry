@@ -1,10 +1,12 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
+import { gitOutput } from "./test-git.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { execFileSync, execSync } from "node:child_process";
-import { gitDiffNameOnlySinceCommit } from "#git/git.js";
 import { parseBlamePorcelainByLine, UNCOMMITTED_BLAME_COMMIT, verifyTraceEvidenceFreshness } from "#missions/trace-evidence.js";
 import { verifyTraceRows } from "#missions/trace-quote.js";
 import { copyMissionSchema, gitInitCommit, writeManifest, writeSkillsForManifest } from "./test-fixtures.js";
@@ -72,7 +74,7 @@ test("parseBlamePorcelainByLine: uncommitted short header (3-field) maps line", 
   assert.equal(map.get(55), UNCOMMITTED_BLAME_COMMIT);
 });
 
-test("verifyTraceEvidenceFreshness: committed quote with no TMVC drift passes", () => {
+test("verifyTraceEvidenceFreshness: committed quote with no TMVC drift passes", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-stale-fresh-"));
   writeMiniRepoWithTmvc(dest, ogRoot);
@@ -84,31 +86,19 @@ test("verifyTraceEvidenceFreshness: committed quote with no TMVC drift passes", 
     fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
   );
   const row = { dodId: "1", traceQuote: "evidence fresh", anchor: "1", status: "PASS" as const };
-  const { resolvedLines: resolved } = verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]);
-  const result = verifyTraceEvidenceFreshness(
+  const { resolvedLines: resolved } = await runTest(verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]), PlatformLive);
+  const result = await runTest(verifyTraceEvidenceFreshness(
     dest,
     manifest,
     "gantry",
     path.join(dest, "EXECUTOR_LOG.md"),
     resolved,
-  );
+  ), PlatformLive);
   assert.equal(result.failures.length, 0);
-  const diff = gitDiffNameOnlySinceCommit(dest, head, ["src/app/"]);
-  assert.equal(diff.ok, true);
-  if (diff.ok) assert.equal(diff.paths.length, 0);
+  assert.equal(gitOutput(dest, ["diff", "--name-only", head, "--", "src/app/"]), "");
 });
 
-test("gitDiffNameOnlySinceCommit: bogus commit returns ok false", () => {
-  const ogRoot = process.cwd();
-  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-diff-bogus-"));
-  writeMiniRepoWithTmvc(dest, ogRoot);
-  gitInitCommit(dest, "[MSN-0999] init", TEACHER);
-  const bogusCommit = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
-  const diff = gitDiffNameOnlySinceCommit(dest, bogusCommit, ["src/app/"]);
-  assert.equal(diff.ok, false);
-});
-
-test("verifyTraceEvidenceFreshness: TMVC edit after attestation is STALE", () => {
+test("verifyTraceEvidenceFreshness: TMVC edit after attestation is STALE", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-stale-drift-"));
   writeMiniRepoWithTmvc(dest, ogRoot);
@@ -120,20 +110,20 @@ test("verifyTraceEvidenceFreshness: TMVC edit after attestation is STALE", () =>
     fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
   );
   const row = { dodId: "1", traceQuote: "stale test quote", anchor: "1", status: "PASS" as const };
-  const { resolvedLines: resolved } = verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]);
-  const result = verifyTraceEvidenceFreshness(
+  const { resolvedLines: resolved } = await runTest(verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]), PlatformLive);
+  const result = await runTest(verifyTraceEvidenceFreshness(
     dest,
     manifest,
     "gantry",
     path.join(dest, "EXECUTOR_LOG.md"),
     resolved,
-  );
+  ), PlatformLive);
   assert.equal(result.failures.length, 1);
   assert.match(result.failures[0]!.reason, /Trace STALE/);
   assert.ok(result.failures[0]!.stalePaths.some((p) => p.includes("src/app/main.ts")));
 });
 
-test("verifyTraceEvidenceFreshness: uncommitted quote line skips stale check", () => {
+test("verifyTraceEvidenceFreshness: uncommitted quote line skips stale check", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-stale-uncommitted-"));
   writeMiniRepoWithTmvc(dest, ogRoot);
@@ -144,19 +134,19 @@ test("verifyTraceEvidenceFreshness: uncommitted quote line skips stale check", (
     fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
   );
   const row = { dodId: "1", traceQuote: "uncommitted quote", anchor: "1", status: "PASS" as const };
-  const { resolvedLines: resolved } = verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]);
-  const result = verifyTraceEvidenceFreshness(
+  const { resolvedLines: resolved } = await runTest(verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]), PlatformLive);
+  const result = await runTest(verifyTraceEvidenceFreshness(
     dest,
     manifest,
     "gantry",
     path.join(dest, "EXECUTOR_LOG.md"),
     resolved,
-  );
+  ), PlatformLive);
   assert.equal(result.failures.length, 0);
   assert.equal(result.skippedUncommitted, 1);
 });
 
-test("verifyTraceEvidenceFreshness: skipStaleEvidence bypasses drift", () => {
+test("verifyTraceEvidenceFreshness: skipStaleEvidence bypasses drift", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-stale-skip-"));
   writeMiniRepoWithTmvc(dest, ogRoot);
@@ -168,19 +158,19 @@ test("verifyTraceEvidenceFreshness: skipStaleEvidence bypasses drift", () => {
     fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
   );
   const row = { dodId: "1", traceQuote: "skip flag quote", anchor: "1", status: "PASS" as const };
-  const { resolvedLines: resolved } = verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]);
-  const result = verifyTraceEvidenceFreshness(
+  const { resolvedLines: resolved } = await runTest(verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]), PlatformLive);
+  const result = await runTest(verifyTraceEvidenceFreshness(
     dest,
     manifest,
     "gantry",
     path.join(dest, "EXECUTOR_LOG.md"),
     resolved,
     { skipStaleEvidence: true },
-  );
+  ), PlatformLive);
   assert.equal(result.failures.length, 0);
 });
 
-test("verifyTraceEvidenceFreshness: empty tmvc_roots passes", () => {
+test("verifyTraceEvidenceFreshness: empty tmvc_roots passes", async () => {
   const ogRoot = process.cwd();
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-stale-empty-"));
   copyMissionSchema(path.join(ogRoot, ".gitagent", "planner"), path.join(dest, ".gitagent", "planner"));
@@ -194,14 +184,14 @@ test("verifyTraceEvidenceFreshness: empty tmvc_roots passes", () => {
     fs.readFileSync(path.join(dest, ".gitagent", "foreman", "MANIFEST.json"), "utf8"),
   );
   const row = { dodId: "1", traceQuote: "quote", anchor: "1", status: "PASS" as const };
-  const { resolvedLines: resolved } = verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]);
-  const result = verifyTraceEvidenceFreshness(
+  const { resolvedLines: resolved } = await runTest(verifyTraceRows(path.join(dest, "EXECUTOR_LOG.md"), [row]), PlatformLive);
+  const result = await runTest(verifyTraceEvidenceFreshness(
     dest,
     manifest,
     "gantry",
     path.join(dest, "EXECUTOR_LOG.md"),
     resolved,
-  );
+  ), PlatformLive);
   assert.equal(result.failures.length, 0);
 });
 

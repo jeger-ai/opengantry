@@ -7,17 +7,17 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { runArchCheckCommand } from "../commands/arch.js";
 import { writeMiniGantryRepo, gitInitCommit } from "./test-fixtures.js";
-import { captureConsole, PLANNER_EMAIL } from "./test-shared.js";
+import { captureConsoleAsync, PLANNER_EMAIL, runCommand } from "./test-shared.js";
 
-function inRepo<T>(dest: string, fn: () => T): T {
+async function inRepo<T>(dest: string, fn: () => Promise<T>): Promise<T> {
   const prevCwd = process.cwd();
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    return fn();
+    return await fn();
   } finally {
     process.chdir(prevCwd);
     process.exitCode = undefined;
@@ -49,40 +49,34 @@ function makeArchRepo(): string {
   return dest;
 }
 
-test("arch check command: clean file reports OK with exit 0", () => {
+test("arch check command: clean file reports OK with exit 0", async () => {
   const dest = makeArchRepo();
-  inRepo(dest, () => {
-    const { output } = captureConsole(() => {
-      runArchCheckCommand({ cwd: dest, files: ["src/lib/clean.ts"] });
-    });
+  await inRepo(dest, async () => {
+    const { output } = await captureConsoleAsync(() => runCommand(runArchCheckCommand({ cwd: dest, files: ["src/lib/clean.ts"] })));
     assert.match(output.stdout, /arch check: OK/);
     assert.equal(process.exitCode, undefined);
   });
 });
 
-test("arch check command: rule violation prints location and exits 1", () => {
+test("arch check command: rule violation prints location and exits 1", async () => {
   const dest = makeArchRepo();
   fs.writeFileSync(
     path.join(dest, "src", "lib", "bad.ts"),
     `import { Command } from "commander";\nexport const x = Command;\n`,
     "utf8",
   );
-  inRepo(dest, () => {
-    const { output } = captureConsole(() => {
-      runArchCheckCommand({ cwd: dest, files: ["src/lib/bad.ts"] });
-    });
+  await inRepo(dest, async () => {
+    const { output } = await captureConsoleAsync(() => runCommand(runArchCheckCommand({ cwd: dest, files: ["src/lib/bad.ts"] })));
     assert.match(output.stdout, /1 violation\(s\)/);
     assert.match(output.stdout, /RULE-LIB-COMMANDER/);
     assert.equal(process.exitCode, 1);
   });
 });
 
-test("arch check command: --json emits schema_version payload", () => {
+test("arch check command: --json emits schema_version payload", async () => {
   const dest = makeArchRepo();
-  inRepo(dest, () => {
-    const { output } = captureConsole(() => {
-      runArchCheckCommand({ cwd: dest, files: ["src/lib/clean.ts"], json: true });
-    });
+  await inRepo(dest, async () => {
+    const { output } = await captureConsoleAsync(() => runCommand(runArchCheckCommand({ cwd: dest, files: ["src/lib/clean.ts"], json: true })));
     const payload = JSON.parse(output.stdout) as Record<string, unknown>;
     assert.equal(payload.schema_version, 1);
     assert.equal(payload.ok, true);
@@ -90,26 +84,22 @@ test("arch check command: --json emits schema_version payload", () => {
   });
 });
 
-test("arch check command: auto-walks scan_roots when no file args", () => {
+test("arch check command: auto-walks scan_roots when no file args", async () => {
   const dest = makeArchRepo();
-  inRepo(dest, () => {
-    const { output } = captureConsole(() => {
-      runArchCheckCommand({ cwd: dest, files: [] });
-    });
+  await inRepo(dest, async () => {
+    const { output } = await captureConsoleAsync(() => runCommand(runArchCheckCommand({ cwd: dest, files: [] })));
     assert.match(output.stdout, /arch check: OK/);
     assert.equal(process.exitCode, undefined);
   });
 });
 
-test("arch check command: outside a git repo exits 2", () => {
+test("arch check command: outside a git repo exits 2", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-arch-check-norepo-"));
   const prevCwd = process.cwd();
   process.chdir(dest);
   try {
     process.exitCode = undefined;
-    const { output } = captureConsole(() => {
-      runArchCheckCommand({ cwd: dest, files: ["src/lib/clean.ts"] });
-    });
+    const { output } = await captureConsoleAsync(() => runCommand(runArchCheckCommand({ cwd: dest, files: ["src/lib/clean.ts"] })));
     assert.ok(output.stderr.length > 0);
     assert.equal(process.exitCode, 2);
   } finally {

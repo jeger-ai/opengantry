@@ -1,7 +1,9 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import {
   INTEGRATION_IDE_KEYS,
   loadIntegrationCompat,
@@ -15,25 +17,25 @@ import { defaultInitProfile, shouldRunInteractiveWizard, type InitProfile } from
 import { canPromptInitOverwrite } from "../init/init-interactive.js";
 import type { IntegrationIdeKey } from "#missions/integration-compat.js";
 
-test("integration compat: all IDE keys have manifest entries and recipes", () => {
+test("integration compat: all IDE keys have manifest entries and recipes", async () => {
   const root = getRepoRoot();
   const templatesRoot = path.join(root, "templates");
-  const compat = loadIntegrationCompat(templatesRoot);
-  validateIntegrationCompat(compat);
-  recipeFilesExist(templatesRoot, compat);
+  const compat = await runTest(loadIntegrationCompat(templatesRoot), PlatformLive);
+  await runTest(validateIntegrationCompat(compat), PlatformLive);
+  await runTest(recipeFilesExist(templatesRoot, compat), PlatformLive);
   for (const key of INTEGRATION_IDE_KEYS) {
     assert.ok(compat.integrations[key], key);
     assert.ok(compat.integrations[key].bootstrap_mode, `${key} bootstrap_mode`);
   }
 });
 
-test("resolveAssetsFromProfile: default catalog covers all core managed paths", () => {
+test("resolveAssetsFromProfile: default catalog covers all core managed paths", async () => {
   const templatesRoot = path.join(getRepoRoot(), "templates");
-  const fromCatalog = resolveAssetsFromProfile(
+  const fromCatalog = (await runTest(resolveAssetsFromProfile(
     defaultInitProfile(),
-    loadIntegrationCompat(templatesRoot),
+    await runTest(loadIntegrationCompat(templatesRoot), PlatformLive),
     templatesRoot,
-  )
+  ), PlatformLive))
     .map((a) => a.targetPath)
     .sort();
   assert.ok(fromCatalog.includes(".github/workflows/gxt-validate.yml"));
@@ -44,26 +46,26 @@ test("resolveAssetsFromProfile: default catalog covers all core managed paths", 
   assert.ok(fromCatalog.length >= 20);
 });
 
-test("resolveAssetsFromProfile: claude-code only skips cursor assets", () => {
+test("resolveAssetsFromProfile: claude-code only skips cursor assets", async () => {
   const profile: InitProfile = {
     ...defaultInitProfile(),
     ides: ["claude-code"],
   };
   const templatesRoot = path.join(getRepoRoot(), "templates");
-  const assets = resolveAssetsFromProfile(profile, loadIntegrationCompat(templatesRoot), templatesRoot);
+  const assets = await runTest(resolveAssetsFromProfile(profile, await runTest(loadIntegrationCompat(templatesRoot), PlatformLive), templatesRoot), PlatformLive);
   const targets = assets.map((a) => a.targetPath);
   assert.ok(targets.includes("CLAUDE.md"));
   assert.ok(!targets.some((t) => t.startsWith(".cursor/")));
 });
 
-test("composeIntegrationsDoc: includes selected IDE recipes and docs", () => {
+test("composeIntegrationsDoc: includes selected IDE recipes and docs", async () => {
   const root = getRepoRoot();
   const templatesRoot = path.join(root, "templates");
   const profile: InitProfile = {
     ...defaultInitProfile(),
     ides: ["cursor", "claude-code"] as IntegrationIdeKey[],
   };
-  const doc = composeIntegrationsDoc(profile, templatesRoot);
+  const doc = await runTest(composeIntegrationsDoc(profile, templatesRoot), PlatformLive);
   assert.match(doc, /### Cursor/);
   assert.match(doc, /### Claude Code/);
   assert.match(doc, /cursor\.com\/docs/);

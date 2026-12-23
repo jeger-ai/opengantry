@@ -1,0 +1,302 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0449]. Executor must not run until the [MSN-0449] legislation commit + pin.
+#
+# Legislated intent: S3.2b of issue 400 (spec v5.3 phase 3, A3.4): verify imports, test-integrity, criticality and
+# dependencies on Effect; every verify spawn through ProcService or GitService; ProcOptions.timeout and FsService.stat;
+# contentDigestAt an Effect in the verify library.
+#
+# Owner request (2026-12-19). No trace rows: the evidence is .gitagent/runs/MSN-0449.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0449
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plane or ingestion change; the
+      dependency judge reads the same git objects at the base as before.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains an S3.2b bullet: the four
+      verify modules on Effect (A3.4), SourceTree as Effects where only a
+      missing path is absent, ProcOptions.timeout with ETIMEDOUT,
+      FsService.stat, contentDigestAt an Effect whose error channel is never (a
+      failed read stays no digest, MSN-0393; the 5.0 GitRefusal row is left to
+      S6.1), parseCriticality and mergeCriticality deferred to S3.2c. No new
+      codes, so the refusal-families table is unchanged."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 76ba41578621
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0449.s3-2b-verify-modules-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0449.json, packages/git/src/fs-service.ts,
+      packages/git/src/proc-service.ts, packages/git/src/services.ts,
+      packages/git/src/testing/platform-test.ts,
+      packages/git/tests/platform-contract.test.ts,
+      packages/missions/src/npm-ci/plan.ts,
+      packages/opengantry-verify/README.md, packages/verify/src/criticality.ts,
+      packages/verify/src/dependencies.ts, packages/verify/src/diff.ts,
+      packages/verify/src/imports.ts, packages/verify/src/run.ts,
+      packages/verify/src/test-integrity.ts, src/cli/tests/api-surface.test.ts,
+      src/cli/tests/fail-closed-follow-ups.test.ts,
+      src/cli/tests/verify-dependency-admission.test.ts. Changed:
+      packages/verify/src/imports.ts (SourceTree has and read as Effects;
+      gitSourceTree over GitService, diskSourceTree over GitService and
+      FsService where only a missing file is absent; evaluateImports an Effect;
+      a failed git read refuses GXT_VERIFY_GIT_FAILED, exit 2),
+      test-integrity.ts (evaluateTestIntegrity an Effect; countTestSignals stays
+      pure), criticality.ts (judgeCriticality an Effect: the diff through
+      GitService, the classifier sh -c through ProcService with today's env,
+      buffer and timeout, the record through FsService at a Clock time; a broken
+      classifier or diff stays the unknown verdict with today's reasons;
+      parseCriticality and mergeCriticality port with contract.ts in S3.2c),
+      dependencies.ts (judgeDependencies and contentDigestAt Effects; git
+      through GitService with today's buffers; a failed tree listing still
+      refuses GXT_VERIFY_GIT_FAILED, never an empty list; the working tree's
+      symlinks through FsService.stat, where only a missing path is no link),
+      diff.ts (exports gitText), run.ts (the four modules run without the
+      unported adapter, which stays for the contract loader and the signature
+      check); packages/git: ProcOptions.timeout on the sync and async
+      ProcService (a run past it is killed and broken with code ETIMEDOUT),
+      FsService.stat (sync, async, test layer, contract case); packages/missions
+      npm-ci/plan.ts bridges judgeDependencies with runBridgeSync;
+      packages/opengantry-verify README names contentDigestAt as an Effect;
+      ADR-0064 Conventions gains the S3.2b bullet; the verify tests keep their
+      inputs and expected values, direct calls bridged over bridgePlatform();
+      api-surface.test follows contentDigestAt's row; ARCH_BASELINE.json raised
+      for git, verify and missions. Not changed: verify conformance cases, the
+      result format, exit codes, the imports, tests, criticality and dependency
+      verdicts; no new error codes."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. SARIF and JUnit are built from the same
+      verify result, whose imports, tests, criticality and dependencies sections
+      keep their fields and verdicts.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: a02fe079b553
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0449.s3-2b-verify-modules-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0449.json, packages/git/src/fs-service.ts,
+      packages/git/src/proc-service.ts, packages/git/src/services.ts,
+      packages/git/src/testing/platform-test.ts,
+      packages/git/tests/platform-contract.test.ts,
+      packages/missions/src/npm-ci/plan.ts,
+      packages/opengantry-verify/README.md, packages/verify/src/criticality.ts,
+      packages/verify/src/dependencies.ts, packages/verify/src/diff.ts,
+      packages/verify/src/imports.ts, packages/verify/src/run.ts,
+      packages/verify/src/test-integrity.ts, src/cli/tests/api-surface.test.ts,
+      src/cli/tests/fail-closed-follow-ups.test.ts,
+      src/cli/tests/verify-dependency-admission.test.ts. Changed:
+      packages/verify/src/imports.ts (SourceTree has and read as Effects;
+      gitSourceTree over GitService, diskSourceTree over GitService and
+      FsService where only a missing file is absent; evaluateImports an Effect;
+      a failed git read refuses GXT_VERIFY_GIT_FAILED, exit 2),
+      test-integrity.ts (evaluateTestIntegrity an Effect; countTestSignals stays
+      pure), criticality.ts (judgeCriticality an Effect: the diff through
+      GitService, the classifier sh -c through ProcService with today's env,
+      buffer and timeout, the record through FsService at a Clock time; a broken
+      classifier or diff stays the unknown verdict with today's reasons;
+      parseCriticality and mergeCriticality port with contract.ts in S3.2c),
+      dependencies.ts (judgeDependencies and contentDigestAt Effects; git
+      through GitService with today's buffers; a failed tree listing still
+      refuses GXT_VERIFY_GIT_FAILED, never an empty list; the working tree's
+      symlinks through FsService.stat, where only a missing path is no link),
+      diff.ts (exports gitText), run.ts (the four modules run without the
+      unported adapter, which stays for the contract loader and the signature
+      check); packages/git: ProcOptions.timeout on the sync and async
+      ProcService (a run past it is killed and broken with code ETIMEDOUT),
+      FsService.stat (sync, async, test layer, contract case); packages/missions
+      npm-ci/plan.ts bridges judgeDependencies with runBridgeSync;
+      packages/opengantry-verify README names contentDigestAt as an Effect;
+      ADR-0064 Conventions gains the S3.2b bullet; the verify tests keep their
+      inputs and expected values, direct calls bridged over bridgePlatform();
+      api-surface.test follows contentDigestAt's row; ARCH_BASELINE.json raised
+      for git, verify and missions. Not changed: verify conformance cases, the
+      result format, exit codes, the imports, tests, criticality and dependency
+      verdicts; no new error codes."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0449.s3-2b-verify-modules-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0449.json, packages/git/src/fs-service.ts,
+      packages/git/src/proc-service.ts, packages/git/src/services.ts,
+      packages/git/src/testing/platform-test.ts,
+      packages/git/tests/platform-contract.test.ts,
+      packages/missions/src/npm-ci/plan.ts,
+      packages/opengantry-verify/README.md, packages/verify/src/criticality.ts,
+      packages/verify/src/dependencies.ts, packages/verify/src/diff.ts,
+      packages/verify/src/imports.ts, packages/verify/src/run.ts,
+      packages/verify/src/test-integrity.ts, src/cli/tests/api-surface.test.ts,
+      src/cli/tests/fail-closed-follow-ups.test.ts,
+      src/cli/tests/verify-dependency-admission.test.ts. Changed:
+      packages/verify/src/imports.ts (SourceTree has and read as Effects;
+      gitSourceTree over GitService, diskSourceTree over GitService and
+      FsService where only a missing file is absent; evaluateImports an Effect;
+      a failed git read refuses GXT_VERIFY_GIT_FAILED, exit 2),
+      test-integrity.ts (evaluateTestIntegrity an Effect; countTestSignals stays
+      pure), criticality.ts (judgeCriticality an Effect: the diff through
+      GitService, the classifier sh -c through ProcService with today's env,
+      buffer and timeout, the record through FsService at a Clock time; a broken
+      classifier or diff stays the unknown verdict with today's reasons;
+      parseCriticality and mergeCriticality port with contract.ts in S3.2c),
+      dependencies.ts (judgeDependencies and contentDigestAt Effects; git
+      through GitService with today's buffers; a failed tree listing still
+      refuses GXT_VERIFY_GIT_FAILED, never an empty list; the working tree's
+      symlinks through FsService.stat, where only a missing path is no link),
+      diff.ts (exports gitText), run.ts (the four modules run without the
+      unported adapter, which stays for the contract loader and the signature
+      check); packages/git: ProcOptions.timeout on the sync and async
+      ProcService (a run past it is killed and broken with code ETIMEDOUT),
+      FsService.stat (sync, async, test layer, contract case); packages/missions
+      npm-ci/plan.ts bridges judgeDependencies with runBridgeSync;
+      packages/opengantry-verify README names contentDigestAt as an Effect;
+      ADR-0064 Conventions gains the S3.2b bullet; the verify tests keep their
+      inputs and expected values, direct calls bridged over bridgePlatform();
+      api-surface.test follows contentDigestAt's row; ARCH_BASELINE.json raised
+      for git, verify and missions. Not changed: verify conformance cases, the
+      result format, exit codes, the imports, tests, criticality and dependency
+      verdicts; no new error codes. Owner decisions (2026-12-19, approved in
+      chat): (1) S3.2b as drafted: imports, test-integrity, criticality and
+      dependencies on Effect, A3.4 (every verify spawn through ProcService or
+      GitService); python-imports stays pure; (2) fail loudly: the working-tree
+      reader and the dependency symlink check treat only a missing path as
+      absent, any other read or stat error fails, as S3.1b decided for
+      readLawFileAtEffect; (3) parseCriticality and mergeCriticality port with
+      contract.ts in S3.2c and keep throwing GXT_VERIFY_CONTRACT_INVALID inside
+      the contract loader until then; (4) ProcOptions gains timeout and
+      FsService gains stat; contentDigestAt is an Effect in the verify library
+      (consistent with the S3.2a flip), and a failed read stays no digest
+      (MSN-0393), so its error channel is never; (5) the line budget of about
+      400 to 550 lines and an arch baseline raise are accepted as for S3.1a. No
+      trace rows: the evidence is .gitagent/runs/MSN-0449.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 9526ecd715a042748bf44b794e5ca237725215e756e96425343c2ffa29819606
+declared_paths:
+  - .gitagent/missions/MSN-0449.s3-2b-verify-modules-effect.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0449.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - packages/git/src/fs-service.ts
+  - packages/git/src/proc-service.ts
+  - packages/git/src/services.ts
+  - packages/git/src/testing/platform-test.ts
+  - packages/git/tests/platform-contract.test.ts
+  - packages/missions/src/npm-ci/plan.ts
+  - packages/opengantry-verify/README.md
+  - packages/verify/src/criticality.ts
+  - packages/verify/src/dependencies.ts
+  - packages/verify/src/diff.ts
+  - packages/verify/src/imports.ts
+  - packages/verify/src/run.ts
+  - packages/verify/src/test-integrity.ts
+  - src/cli/tests/api-surface.test.ts
+  - src/cli/tests/fail-closed-follow-ups.test.ts
+  - src/cli/tests/verify-dependency-admission.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0449.s3-2b-verify-modules-effect.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0449.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - packages/git/src/fs-service.ts
+    - packages/git/src/proc-service.ts
+    - packages/git/src/services.ts
+    - packages/git/src/testing/platform-test.ts
+    - packages/git/tests/platform-contract.test.ts
+    - packages/missions/src/npm-ci/plan.ts
+    - packages/opengantry-verify/README.md
+    - packages/verify/src/criticality.ts
+    - packages/verify/src/dependencies.ts
+    - packages/verify/src/diff.ts
+    - packages/verify/src/imports.ts
+    - packages/verify/src/run.ts
+    - packages/verify/src/test-integrity.ts
+    - src/cli/tests/api-surface.test.ts
+    - src/cli/tests/fail-closed-follow-ups.test.ts
+    - src/cli/tests/verify-dependency-admission.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 839d77eba8f83aa6aded828a8b81323027207d2e89ac74cfda350be7af75f3a7

@@ -1,0 +1,341 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0451]. Executor must not run until the [MSN-0451] legislation commit + pin.
+#
+# Legislated intent: S3.3a of issue 400 (spec v5.3 phase 3, A3.6), one slice: missions mission-verify on Effect over
+# GitService, FsService, ProcService and Clock; unported modules through an adapter; the CLI verify flows bridge;
+# verify --mission conformance unchanged.
+#
+# Owner request (2026-12-19). No trace rows: the evidence is .gitagent/runs/MSN-0451.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0451
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. The policy and dependency phases call the
+      plane's existing Effects; the plane is unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S3.3a bullet:
+      mission-verify on Effect, the unported and unportedPromise adapter in
+      mission-verify/io.ts, GXT_INVALID_ARGUMENT for the legacy INVALID_ARGUMENT
+      string, Clock for issued_at, written_at and the gate duration, the
+      best-effort remediation feed, and the kernel's buildVerifyResultPayload
+      flipped to an Effect with an interim KernelEnv and KernelLive (error
+      channel never, not the 5.0 file's MissionRefusal) while verifyMission
+      stays a Promise until S6.1. No new codes."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 65ad9f25bc93
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0451.s3-3a-mission-verify-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0451.json,
+      packages/missions/src/mission-verify/contract.ts,
+      packages/missions/src/mission-verify/engine.ts,
+      packages/missions/src/mission-verify/interrogation.ts,
+      packages/missions/src/mission-verify/io.ts,
+      packages/missions/src/mission-verify/org-phases.ts,
+      packages/missions/src/mission-verify/payload.ts,
+      packages/missions/src/mission-verify/phase-steps.ts,
+      packages/missions/src/mission-verify/remediation-pipeline.ts,
+      packages/missions/src/mission-verify/run-record.ts,
+      src/cli/commands/verify.ts, src/cli/flows/verify-presenters.ts,
+      src/cli/flows/verify-run.ts, src/cli/kernel.ts,
+      src/cli/tests/admission/journal-file.test.ts,
+      src/cli/tests/api-surface.test.ts, src/cli/tests/contract-verify.test.ts,
+      src/cli/tests/deps-resolve.test.ts,
+      src/cli/tests/findings-circuit-breaker.test.ts,
+      src/cli/tests/git-output-fail-closed.test.ts,
+      src/cli/tests/interrogate-verify-roundtrip.test.ts,
+      src/cli/tests/run-record.test.ts,
+      src/cli/tests/verify-changed-paths.test.ts,
+      src/cli/tests/verify-interrogation-phase.test.ts,
+      src/cli/tests/verify-json.test.ts,
+      src/cli/tests/verify-org-policy-phase.test.ts. Changed:
+      packages/missions/src/mission-verify/io.ts (new: MissionVerifyRefusal,
+      MissionVerifyEnv, the unported and unportedPromise adapters, gitOk,
+      revParse, present), run-record.ts (missionRunRecord,
+      evaluateRunRecordPhase, assertCleanTreeForRecord, writeRunRecord,
+      admissionJournalAnchorForRecord, checkAdmissionJournalAnchor and
+      admissionJournalProblem as Effects over GitService, FsService and Clock;
+      GXT_INVALID_ARGUMENT and GXT_ADMISSION_JOURNAL_INVALID refusals; only a
+      missing path is absent), remediation-pipeline.ts (the feed over FsService
+      and Clock, still best-effort), interrogation.ts and contract.ts (git
+      through GitService; git proof and msn-commits through unported),
+      org-phases.ts (the plane Effects directly; the policy resolver seam is an
+      Effect), phase-steps.ts (git proof, gate and trace phases as Effects; the
+      gate adapter awaited through unportedPromise), engine.ts
+      (evaluateVerifyPhases and discoverChangedMissionFiles as Effects; gate
+      duration from Clock; a failed listing stays a plain Error), payload.ts
+      (buildVerifyResultPayload an Effect whose every failure and defect is the
+      failed init payload); src/cli flows/verify-run.ts,
+      flows/verify-presenters.ts, commands/verify.ts and kernel.ts bridge with
+      runBridgePromise or runBridgeSync, and the public kernel entry exports
+      buildVerifyResultPayload as the Effect with an interim KernelEnv and
+      KernelLive (verifyMission stays a Promise); api-surface.test follows the
+      kernel rows; the tests (admission journal-file, contract-verify,
+      deps-resolve, findings-circuit-breaker, interrogate-verify-roundtrip,
+      verify-changed-paths, verify-interrogation-phase, verify-org-policy-phase,
+      git-output-fail-closed, run-record, verify-json) keep their inputs and
+      expected values, their calls bridged over bridgePlatform(); ADR-0064
+      Conventions gains the S3.3a bullet; ARCH_BASELINE.json raised. Not
+      changed: the verify envelope (schema 4), the run-record format, the
+      remediation snapshot, exit codes, the verify --mission conformance cases
+      (A3.6); no new error codes."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 67ac2be17ab4
+    kind: adr_conflict
+    question: Intent may relate to ADR-0039. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0039 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The gate phase runs the same adapters
+      through the same allowlist, now awaited inside the Effect.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: 876976182e3c
+    kind: adr_conflict
+    question: Intent may relate to ADR-0044. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0044 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Findings and their order are unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0044
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. payloadExportFindings and payloadJUnitCases
+      stay pure; the envelope fields are unchanged.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0451.s3-3a-mission-verify-effect.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0451.json,
+      packages/missions/src/mission-verify/contract.ts,
+      packages/missions/src/mission-verify/engine.ts,
+      packages/missions/src/mission-verify/interrogation.ts,
+      packages/missions/src/mission-verify/io.ts,
+      packages/missions/src/mission-verify/org-phases.ts,
+      packages/missions/src/mission-verify/payload.ts,
+      packages/missions/src/mission-verify/phase-steps.ts,
+      packages/missions/src/mission-verify/remediation-pipeline.ts,
+      packages/missions/src/mission-verify/run-record.ts,
+      src/cli/commands/verify.ts, src/cli/flows/verify-presenters.ts,
+      src/cli/flows/verify-run.ts, src/cli/kernel.ts,
+      src/cli/tests/admission/journal-file.test.ts,
+      src/cli/tests/api-surface.test.ts, src/cli/tests/contract-verify.test.ts,
+      src/cli/tests/deps-resolve.test.ts,
+      src/cli/tests/findings-circuit-breaker.test.ts,
+      src/cli/tests/git-output-fail-closed.test.ts,
+      src/cli/tests/interrogate-verify-roundtrip.test.ts,
+      src/cli/tests/run-record.test.ts,
+      src/cli/tests/verify-changed-paths.test.ts,
+      src/cli/tests/verify-interrogation-phase.test.ts,
+      src/cli/tests/verify-json.test.ts,
+      src/cli/tests/verify-org-policy-phase.test.ts. Changed:
+      packages/missions/src/mission-verify/io.ts (new: MissionVerifyRefusal,
+      MissionVerifyEnv, the unported and unportedPromise adapters, gitOk,
+      revParse, present), run-record.ts (missionRunRecord,
+      evaluateRunRecordPhase, assertCleanTreeForRecord, writeRunRecord,
+      admissionJournalAnchorForRecord, checkAdmissionJournalAnchor and
+      admissionJournalProblem as Effects over GitService, FsService and Clock;
+      GXT_INVALID_ARGUMENT and GXT_ADMISSION_JOURNAL_INVALID refusals; only a
+      missing path is absent), remediation-pipeline.ts (the feed over FsService
+      and Clock, still best-effort), interrogation.ts and contract.ts (git
+      through GitService; git proof and msn-commits through unported),
+      org-phases.ts (the plane Effects directly; the policy resolver seam is an
+      Effect), phase-steps.ts (git proof, gate and trace phases as Effects; the
+      gate adapter awaited through unportedPromise), engine.ts
+      (evaluateVerifyPhases and discoverChangedMissionFiles as Effects; gate
+      duration from Clock; a failed listing stays a plain Error), payload.ts
+      (buildVerifyResultPayload an Effect whose every failure and defect is the
+      failed init payload); src/cli flows/verify-run.ts,
+      flows/verify-presenters.ts, commands/verify.ts and kernel.ts bridge with
+      runBridgePromise or runBridgeSync, and the public kernel entry exports
+      buildVerifyResultPayload as the Effect with an interim KernelEnv and
+      KernelLive (verifyMission stays a Promise); api-surface.test follows the
+      kernel rows; the tests (admission journal-file, contract-verify,
+      deps-resolve, findings-circuit-breaker, interrogate-verify-roundtrip,
+      verify-changed-paths, verify-interrogation-phase, verify-org-policy-phase,
+      git-output-fail-closed, run-record, verify-json) keep their inputs and
+      expected values, their calls bridged over bridgePlatform(); ADR-0064
+      Conventions gains the S3.3a bullet; ARCH_BASELINE.json raised. Not
+      changed: the verify envelope (schema 4), the run-record format, the
+      remediation snapshot, exit codes, the verify --mission conformance cases
+      (A3.6); no new error codes. Owner decisions (2026-12-19, approved in
+      chat): (1) S3.3a lands as one slice (all of mission-verify), not split in
+      two; (2) the modules later slices port (git proof, msn-commits, trace
+      checks, the admission journal, effective scope, break-glass, the gate log,
+      the gate adapters) run through one unported adapter, and the gate adapter
+      is awaited inside the Effect until S3.3b; (3) the run record refuses
+      GXT_INVALID_ARGUMENT in place of the legacy INVALID_ARGUMENT string; (4)
+      timestamps and the gate duration come from Clock; (5) the public
+      @jeger-ai/opengantry/kernel export buildVerifyResultPayload flips to the
+      Effect now, ahead of S6.1, with an interim KernelEnv (GitService,
+      FsService, ProcService) and KernelLive (PlatformLive); verifyMission stays
+      a Promise until S6.1; (6) a line budget of about 700 to 1000 lines and an
+      arch baseline raise. No trace rows: the evidence is
+      .gitagent/runs/MSN-0451.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plan adapter change; the match is on wording only.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The contract phase checks the same seal,
+      scope, forbidden zones and import sites, with the same messages.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+interrogation_sha256: 8ca8e7fc1f45eae86bc46762bec026fefef88b3d28aff73cfd8c80cdb01f05ef
+declared_paths:
+  - .gitagent/missions/MSN-0451.s3-3a-mission-verify-effect.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0451.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - packages/missions/src/mission-verify/contract.ts
+  - packages/missions/src/mission-verify/engine.ts
+  - packages/missions/src/mission-verify/interrogation.ts
+  - packages/missions/src/mission-verify/io.ts
+  - packages/missions/src/mission-verify/org-phases.ts
+  - packages/missions/src/mission-verify/payload.ts
+  - packages/missions/src/mission-verify/phase-steps.ts
+  - packages/missions/src/mission-verify/remediation-pipeline.ts
+  - packages/missions/src/mission-verify/run-record.ts
+  - src/cli/commands/verify.ts
+  - src/cli/flows/verify-presenters.ts
+  - src/cli/flows/verify-run.ts
+  - src/cli/kernel.ts
+  - src/cli/tests/admission/journal-file.test.ts
+  - src/cli/tests/api-surface.test.ts
+  - src/cli/tests/contract-verify.test.ts
+  - src/cli/tests/deps-resolve.test.ts
+  - src/cli/tests/findings-circuit-breaker.test.ts
+  - src/cli/tests/git-output-fail-closed.test.ts
+  - src/cli/tests/interrogate-verify-roundtrip.test.ts
+  - src/cli/tests/run-record.test.ts
+  - src/cli/tests/verify-changed-paths.test.ts
+  - src/cli/tests/verify-interrogation-phase.test.ts
+  - src/cli/tests/verify-json.test.ts
+  - src/cli/tests/verify-org-policy-phase.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0451.s3-3a-mission-verify-effect.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0451.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - packages/missions/src/mission-verify/contract.ts
+    - packages/missions/src/mission-verify/engine.ts
+    - packages/missions/src/mission-verify/interrogation.ts
+    - packages/missions/src/mission-verify/io.ts
+    - packages/missions/src/mission-verify/org-phases.ts
+    - packages/missions/src/mission-verify/payload.ts
+    - packages/missions/src/mission-verify/phase-steps.ts
+    - packages/missions/src/mission-verify/remediation-pipeline.ts
+    - packages/missions/src/mission-verify/run-record.ts
+    - src/cli/commands/verify.ts
+    - src/cli/flows/verify-presenters.ts
+    - src/cli/flows/verify-run.ts
+    - src/cli/kernel.ts
+    - src/cli/tests/admission/journal-file.test.ts
+    - src/cli/tests/api-surface.test.ts
+    - src/cli/tests/contract-verify.test.ts
+    - src/cli/tests/deps-resolve.test.ts
+    - src/cli/tests/findings-circuit-breaker.test.ts
+    - src/cli/tests/git-output-fail-closed.test.ts
+    - src/cli/tests/interrogate-verify-roundtrip.test.ts
+    - src/cli/tests/run-record.test.ts
+    - src/cli/tests/verify-changed-paths.test.ts
+    - src/cli/tests/verify-interrogation-phase.test.ts
+    - src/cli/tests/verify-json.test.ts
+    - src/cli/tests/verify-org-policy-phase.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: d94bd560c304ffa20d13c545d6867c860c5dbe359f7348175271fcd65864fa3c

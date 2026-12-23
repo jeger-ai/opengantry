@@ -1,14 +1,16 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { loadManifest } from "#missions/manifest.js";
+import { loadManifestEffect } from "#missions/manifest.js";
 import { runInterrogate } from "#missions/interrogate/run.js";
 import { stableFindingId } from "#core/interrogation.js";
 import { writeManifest } from "./test-fixtures.js";
 
-test("runInterrogate: halt until operator answers trivial gate finding", () => {
+test("runInterrogate: halt until operator answers trivial gate finding", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "og-interrogate-halt-"));
   writeManifest(root, {
     gantry: {
@@ -18,9 +20,9 @@ test("runInterrogate: halt until operator answers trivial gate finding", () => {
       gate_commands: ["npm test"],
     },
   });
-  const manifest = loadManifest(root);
+  const manifest = await runTest(loadManifestEffect(root), PlatformLive);
   const gate = "echo OK";
-  const halt = runInterrogate({
+  const halt = await runTest(runInterrogate({
     root,
     manifest,
     intent: "Small gantry cli fix",
@@ -29,13 +31,13 @@ test("runInterrogate: halt until operator answers trivial gate finding", () => {
     gateSuccessSubstring: "OK",
     paths: [],
     interrogation: [],
-  });
+  }), PlatformLive);
   assert.equal(halt.status, "halt");
   if (halt.status !== "halt") return;
   const finding_id = stableFindingId("missing_test_criteria", `gate:${gate}`);
   assert.equal(halt.next_question.finding_id, finding_id);
 
-  const clear = runInterrogate({
+  const clear = await runTest(runInterrogate({
     root,
     manifest,
     intent: "Small gantry cli fix",
@@ -52,7 +54,7 @@ test("runInterrogate: halt until operator answers trivial gate finding", () => {
         operator_answer: "Operator approved echo OK for this trivial halt test.",
       },
     ],
-  });
+  }), PlatformLive);
   assert.equal(clear.status, "clear");
   if (clear.status !== "clear") return;
   assert.ok(clear.interrogation_sha256.length === 64);

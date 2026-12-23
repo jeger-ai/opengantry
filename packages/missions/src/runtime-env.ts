@@ -1,5 +1,10 @@
-import fs from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { EXIT_CODE } from "#core/exit-codes.js";
+import { refusal, type Refusal } from "#core/refusal.js";
+import type { FsError, FsService } from "#git/services.js";
+import { exists } from "./git-io.js";
 import { toPosixRel } from "#core/posix-path.js";
 import { CLI_NAME } from "#core/constants.js";
 import type { EffectiveScope } from "#core/contract-types.js";
@@ -26,14 +31,18 @@ export interface ResolvedRuntimeEnv {
   executor_log: string;
   /** Effective cage (skill ∪ contract ∪ policy, tighten-only). */
   scope: EffectiveScope;
+  /** The agent error file when one exists, else "" (read when the env is resolved; MSN-0463). */
+  last_error_file: string;
 }
 
-function toRepoRelativePosix(repoRoot: string, absolutePath: string): string {
+/** A runtime refusal keeps today's exit 1 and message (MSN-0463 owner decision). */
+const runtimeRefusal = (code: typeof GXT_ERROR.MISSION_SCHEMA_INVALID | typeof GXT_ERROR.INVALID_ARGUMENT, message: string) =>
+  Effect.fail(refusal(code, `${CLI_NAME} runtime: ${message}`, { exitCode: EXIT_CODE.FAILURE }));
+
+function toRepoRelativePosix(repoRoot: string, absolutePath: string): Effect.Effect<string, Refusal> {
   const rel = toPosixRel(repoRoot, path.resolve(absolutePath));
-  if (rel.startsWith("..") || path.isAbsolute(rel)) {
-    throw new Error(`${CLI_NAME} runtime: mission path outside repository`);
-  }
-  return rel;
+  if (rel.startsWith("..") || path.isAbsolute(rel)) return runtimeRefusal(GXT_ERROR.INVALID_ARGUMENT, "mission path outside repository");
+  return Effect.succeed(rel);
 }
 
 function resolvePaths(repoRoot: string, rootsOrZones: readonly string[]): string[] {
@@ -45,35 +54,24 @@ function resolvePaths(repoRoot: string, rootsOrZones: readonly string[]): string
 /**
  * Resolve executor runtime variables for a mission (manifest-aligned TMVC/forbidden zones).
  */
-export function resolveRuntimeEnv(workspace: Workspace, missionRepoOrAbsPath: string): ResolvedRuntimeEnv {
+export function resolveRuntimeEnv(workspace: Workspace, missionRepoOrAbsPath: string): Effect.Effect<ResolvedRuntimeEnv, Refusal | FsError, FsService> {
+  return Effect.gen(function* () {
   const { root, manifest } = workspace;
-  const missionArg = missionRepoOrAbsPath;
-  const mission = parseMissionFile(root, missionArg);
+  const mission = yield* parseMissionFile(root, missionRepoOrAbsPath);
   const skillKey = mission.skillKey?.trim();
-
-  if (!skillKey?.length) {
-    throw new Error(`${CLI_NAME} runtime: mission missing skill_key / Skill key (${mission.rawPath})`);
-  }
+  if (!skillKey?.length) return yield* runtimeRefusal(GXT_ERROR.MISSION_SCHEMA_INVALID, `mission missing skill_key / Skill key (${mission.rawPath})`);
 
   const resolvedKey = skillKey;
-  const skill = manifest.skills[resolvedKey];
-  if (!skill) {
-    throw new Error(
-      `${CLI_NAME} runtime: manifest has no skill "${skillKey}". Rule 4.4: sync manifest with skills.`,
-    );
+  if (!manifest.skills[resolvedKey]) {
+    return yield* runtimeRefusal(GXT_ERROR.MISSION_SCHEMA_INVALID, `manifest has no skill "${skillKey}". Rule 4.4: sync manifest with skills.`);
   }
 
   const missionAbs = path.resolve(mission.rawPath);
-  const missionRel = toRepoRelativePosix(root, missionAbs);
+  const missionRel = yield* toRepoRelativePosix(root, missionAbs);
   const msnRaw = mission.msnId ?? "";
   const msn_id = /^MSN-\d{4}$/.test(msnRaw) ? msnRaw : "";
 
-  const scope = resolveEffectiveScope({
-    manifest,
-    skillKey: resolvedKey,
-    contract: mission.contract,
-    policy: loadPolicyBundleQuiet(root),
-  });
+  const scope = yield* resolveEffectiveScope({ manifest, skillKey: resolvedKey, contract: mission.contract, policy: yield* loadPolicyBundleQuiet(root) });
   const tmvcAbs = resolvePaths(root, scope.tmvcRoots);
   const fzAbs = resolvePaths(root, scope.forbiddenZones);
 
@@ -87,12 +85,9 @@ export function resolveRuntimeEnv(workspace: Workspace, missionRepoOrAbsPath: st
     forbidden_zones_joined: fzAbs.join("\n"),
     executor_log: defaultExecutorLogPath(root),
     scope,
+    last_error_file: (yield* exists(agentErrorAbsolutePath(root))) ? agentErrorAbsolutePath(root) : "",
   };
-}
-
-function lastErrorFileForRepo(repoRoot: string): string {
-  const abs = agentErrorAbsolutePath(repoRoot);
-  return fs.existsSync(abs) ? abs : "";
+  });
 }
 
 export function resolvedRuntimeEnvToJsonPayload(r: ResolvedRuntimeEnv): Record<string, string> {
@@ -107,6 +102,6 @@ export function resolvedRuntimeEnvToJsonPayload(r: ResolvedRuntimeEnv): Record<s
     GANTRY_ALLOWED_IMPORTS: r.scope.allowedImports.join("\n"),
     GANTRY_BANNED_IMPORTS: r.scope.bannedImports.join("\n"),
     GANTRY_EXECUTOR_LOG: r.executor_log,
-    GANTRY_LAST_ERROR_FILE: lastErrorFileForRepo(r.repo_root),
+    GANTRY_LAST_ERROR_FILE: r.last_error_file,
   };
 }

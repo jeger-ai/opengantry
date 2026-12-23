@@ -12,14 +12,14 @@ Layered layout for [`src/cli/`](../src/cli/). Agents locate this file via [`.git
 
 | Layer | Paths | Responsibility |
 |-------|--------|----------------|
-| **core** (package) | `packages/core/src/**` | pure domain: the path law (`PathLaw`, `judgePath`, `tightenPathLaw`), the import discipline (`Law`, `evaluateImportSite`, `ArchLaw`, `evaluateLayerImport`), the import scanner and specifier classifier, the run record and trusted-automation evaluators, the mission, contract and config types, the zod schemas, canonical JSON, exit and error codes | `zod`, `yaml`, `effect` (ADR-0064) |
-| **git** (package) | `packages/git/src/**` | the single git adapter (`gitRun`, staged index); imports core only |
+| **core** (package) | `packages/core/src/**` | pure domain: the path law (`PathLaw`, `judgePath`, `tightenPathLaw`), the import discipline (`Law`, `evaluateImportSite`, `ArchLaw`, `evaluateLayerImport`), the import scanner and specifier classifier, the run record and trusted-automation evaluators, the mission, contract and config types, the Effect schemas, canonical JSON, exit and error codes | `yaml`, `effect` (ADR-0064) |
+| **git** (package) | `packages/git/src/**` | the single git adapter (`GitService`, staged index) and the file and process services; imports core only |
 | **cage** (package) | `packages/cage/src/**` | the cage runtime: check, watch, session, suggest, push guard; imports core and git only |
 | **plane** (package) | `packages/plane/src/**` | the org plane: policy pointer, bundle and floor, ledger chain and append, cross-repository dependency checks, the export envelope; imports core and git only; identity, config and logging come in as parameters |
-| **CLI delivery** | `src/cli/index.ts`, `src/cli/program*.ts`, `src/cli/commands/**` | argv, stdin, exit codes, human output |
+| **CLI delivery** | `src/cli/index.ts`, `src/cli/effect-cli/**`, `src/cli/commands/**` | argv, stdin, exit codes, human output |
 | **Application** | `*orchestrator*.ts`, `commands/*` orchestration | compose domain steps into use-cases |
 | **Domain** | `mission-*.ts`, `trace.ts`, `triage-logic.ts`, `git-proof.ts`, `gate.ts`, `manifest.ts`, … | policy and pure rules |
-| **Infrastructure** | `git-repo.ts`, `git.ts`, `runtime-exec-process.ts` | git, subprocess, FS |
+| **Infrastructure** | `git-service.ts`, `proc-service.ts`, `fs-service.ts`, `runtime-exec-process.ts` | git, subprocess, FS |
 | **Governance surface** | `.githooks/`, `scripts/`, `.github/workflows/` | shell out to `gantry`; no duplicated policy |
 
 ```mermaid
@@ -47,7 +47,7 @@ Every question of the form "may this change touch this path" is answered by `jud
 1. The CLI's support modules (`src/cli/output`, `mcp`, `doctor`, `report`, `init`, `flows`; layer `lib`) MUST NOT import from `src/cli/commands/**`.
 1. `packages/core/src/**` MUST NOT import `node:fs`, `node:child_process`, `node:os`, `node:net` or `node:http`, nor any module of the git, lib or command layers; `packages/git/src/**` MUST NOT import the lib or command layers; `packages/cage/src/**` MUST NOT import the lib, command or delivery layers; `packages/plane/src/**` MUST NOT import the cage, missions, lib, command or delivery layers; `packages/verify/src/**` MUST NOT import cage, plane, missions, lib, command or delivery; `packages/missions/src/**` MUST NOT import cage, lib, command or delivery (`TARGET_ARCHITECTURE.yaml` RULE-CORE-*, RULE-GIT-*, RULE-CAGE-*, RULE-PLANE-*, RULE-VERIFY-*, RULE-MISSIONS-*).
 2. `src/cli/commands/**` MUST NOT import `runtime-exec-process.ts` directly (use `runtime-exec.js`).
-3. Domain modules SHOULD NOT import `commander`.
+3. Domain modules (`packages/*/src`) SHOULD NOT import `effect/cli`; command parsing is in `src/cli/effect-cli/`.
 4. Hooks and shell scripts MUST NOT reimplement MSN/git-proof logic; call `gantry`.
 5. Effect brings no network path ([ADR-0064](../.gitagent/out-of-scope/ADR-0064-effect-migration.md)). No file imports `ws`, `undici`, `@effect/platform-node`, the bare `@effect/platform-node-shared` or any of its subpaths except `NodeFileSystem`, `NodePath`, `NodeChildProcessSpawner`, `NodeRuntime`, `NodeStdio` and `NodeTerminal` (`NodeSocket` can connect to any host), nor any `effect` subpath outside the allowlist: `effect`, one-segment root modules such as `effect/Schema`, and `effect/{schema,cli,process,encoding}` (RULE-NET-EFFECT, a pattern rule that covers `from`, side-effect, dynamic and `require` imports in any quotes). `effect/testing` belongs to `packages/*/src/testing/` (OWNER-EFFECT-TESTING). Global `fetch` and `WebSocket` appear only in `missions/src/admission/github-client.ts` and `missions/src/arch/external/architecture-fetch.ts` (OWNER-NET-GLOBALS). The main package is not bundled, so these rules are its only guard against a direct import. Only `packages/git/src/platform.ts` imports `@effect/platform-node-shared` (OWNER-EFFECT-PLATFORM). `packages/core/src/**` MUST NOT import `effect/process`, `effect/socket`, `effect/cli`, `effect/FileSystem` or `effect/Path`, nor `FileSystem`, `Path`, `ChildProcess` or `ChildProcessSpawner` from `"effect"` (RULE-CORE-EFFECT-PURE).
 
@@ -72,4 +72,4 @@ OpenGantry contributors use the **full GXT stack** — see [`docs/DEVELOPMENT.md
 - `npm run validate` (build, tests, doctor, changed-code, MSN subjects)
 - Mission + Planner `[MSN-…]` commit when GXT or CLI behavior changes
 - `gantry verify --mission …` with matching `EXECUTOR_LOG.md` trace
-- No new duplicate git spawn helpers (use `gitRun` from [`git/git.ts`](../packages/git/src/git.ts))
+- No new git spawn helpers: git runs through `GitService` ([`git-service.ts`](../packages/git/src/git-service.ts))

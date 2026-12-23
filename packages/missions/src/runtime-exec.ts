@@ -1,14 +1,17 @@
 import crypto from "node:crypto";
+import { Cause, Effect, type Scope } from "effect";
+import type { Refusal } from "#core/refusal.js";
+import type { FsError, FsService, GitService, ProcService } from "#git/services.js";
 import path from "node:path";
 import { errorMessage } from "#core/user-error.js";
 import { scanContractImports } from "./contract/contract-scan.js";
 import type { ContractImportViolation, EffectiveScope } from "#core/contract-types.js";
 import { writeAgentErrorPayload } from "./error-payloads.js";
 import { buildForbiddenBaseline, detectForbiddenViolations, type ForbiddenViolation } from "./forbidden-scan.js";
-import { createTelemetryWriter } from "./telemetry-log.js";
-import { resolvedRuntimeEnvToJsonPayload, resolveRuntimeEnv } from "./runtime-env.js";
-import { hashProcessChunk, spawnWithStreamCapture } from "./runtime-exec-process.js";
-import { loadGxtConfig } from "./gxt-config.js";
+import { createTelemetryWriter, type TelemetryWriter } from "./telemetry-log.js";
+import { type ResolvedRuntimeEnv, resolvedRuntimeEnvToJsonPayload, resolveRuntimeEnv } from "./runtime-env.js";
+import { captureProcess, hashProcessChunk } from "./runtime-exec-process.js";
+import { loadGxtConfigEffect } from "./gxt-config.js";
 import { resolveFlightTelemetryBodyMode } from "#core/config.js";
 import type { Workspace } from "./workspace.js";
 
@@ -92,15 +95,17 @@ function runtimeErrorResult(
   };
 }
 
-type TelemetryWriter = ReturnType<typeof createTelemetryWriter>;
-
 interface WorkerCaptureResult {
   code: number | null;
   signal: NodeJS.Signals | null;
   timedOut: boolean;
 }
 
-async function captureWorkerProcess(input: {
+/** A telemetry write that fails is a defect: the flight's catch-all turns it into the runtime_error result. */
+// eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed EXECUTOR_LOG write is not a refusal; it ends the flight as runtime_error
+const logged = (writer: TelemetryWriter, event: Parameters<TelemetryWriter["logEvent"]>[0]): Effect.Effect<void> => Effect.orDie(writer.logEvent(event));
+
+function captureWorkerProcess(input: {
   command: string;
   argv: string[];
   cwd: string;
@@ -109,55 +114,27 @@ async function captureWorkerProcess(input: {
   timeoutMs?: number;
   writer: TelemetryWriter;
   telemetryBodyMode?: "hash_only" | "full";
-}): Promise<WorkerCaptureResult> {
+}): Effect.Effect<WorkerCaptureResult, never, ProcService> {
   const includeStreamBodies = input.telemetryBodyMode === "full";
-
-  const emitStreamChunk = (stream: "stdout" | "stderr", chunk: Buffer, seq: number): void => {
-    const event: Record<string, unknown> = {
-      type: "stream",
-      stream,
-      seq,
-      chunk_sha256: hashProcessChunk(chunk),
-      bytes: chunk.byteLength,
-    };
-    if (includeStreamBodies) {
-      event.chunk_b64 = chunk.toString("base64");
-    }
-    input.writer.logEvent(event);
-  };
-
-  const exit = await spawnWithStreamCapture({
+  return captureProcess({
     command: input.command,
     argv: input.argv,
     cwd: input.cwd,
     env: input.env,
     streamOutput: input.streamOutput,
-    timeoutMs: input.timeoutMs,
-    onSpawn: (pid) => {
-      input.writer.logEvent({
-        type: "proc_spawn",
-        pid,
-        cwd: input.cwd,
-        command: input.command,
-        argv: input.argv,
-      });
-    },
-    onStdout: (chunk, seq) => {
-      emitStreamChunk("stdout", chunk, seq);
-    },
-    onStderr: (chunk, seq) => {
-      emitStreamChunk("stderr", chunk, seq);
-    },
-    onRuntimeError: (message, errno) => {
-      input.writer.logEvent({
-        type: "runtime_error",
-        message,
-        errno,
-      });
-    },
+    ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
+    onSpawn: (pid) => logged(input.writer, { type: "proc_spawn", pid, cwd: input.cwd, command: input.command, argv: input.argv }),
+    onChunk: (stream, chunk, seq) =>
+      logged(input.writer, {
+        type: "stream",
+        stream,
+        seq,
+        chunk_sha256: hashProcessChunk(chunk),
+        bytes: chunk.byteLength,
+        ...(includeStreamBodies ? { chunk_b64: chunk.toString("base64") } : {}),
+      }),
+    onRuntimeError: (message, errno) => logged(input.writer, { type: "runtime_error", message, errno }),
   });
-
-  return { code: exit.code, signal: exit.signal, timedOut: exit.timedOut };
 }
 
 interface RuntimeExecOptions {
@@ -182,15 +159,9 @@ function parseJoinedLines(s: string): string[] {
 }
 
 /** Contract import scan runs only for missions that sealed a contract block. */
-function scanContractAfterWorker(
-  repoRoot: string,
-  scope: EffectiveScope,
-  writer: TelemetryWriter,
-): ContractImportViolation[] {
-  if (!scope.hasContract) return [];
-  const violations = scanContractImports(repoRoot, scope);
-  writer.logEvent({ type: "contract_scan", violations, violation_count: violations.length });
-  return violations;
+function scanContractAfterWorker(repoRoot: string, scope: EffectiveScope, writer: TelemetryWriter): Effect.Effect<ContractImportViolation[], unknown, FsService | GitService> {
+  if (!scope.hasContract) return Effect.succeed([]);
+  return Effect.tap(scanContractImports(repoRoot, scope), (violations) => writer.logEvent({ type: "contract_scan", violations, violation_count: violations.length }));
 }
 
 function chooseWorkingDirectory(repoRoot: string, cwd?: string): string {
@@ -198,27 +169,22 @@ function chooseWorkingDirectory(repoRoot: string, cwd?: string): string {
   return path.resolve(repoRoot, cwd);
 }
 
-function logFlightEnd(
-  writer: ReturnType<typeof createTelemetryWriter>,
-  result: RuntimeExecResult,
-  violationCount: number,
-): void {
-  writer.logEvent({
-    type: "flight_end",
-    status: result.status,
-    exit_code: result.exitCode,
-    worker_exit_code: result.workerExitCode,
-    worker_signal: result.workerSignal,
-    violation_count: violationCount,
-  });
-  writer.close();
+function logFlightEnd(writer: TelemetryWriter, result: RuntimeExecResult, violationCount: number): Effect.Effect<void, FsError> {
+  return Effect.andThen(
+    writer.logEvent({
+      type: "flight_end",
+      status: result.status,
+      exit_code: result.exitCode,
+      worker_exit_code: result.workerExitCode,
+      worker_signal: result.workerSignal,
+      violation_count: violationCount,
+    }),
+    writer.close,
+  );
 }
 
-function beginRuntimeFlight(
-  workspace: Workspace,
-  options: RuntimeExecOptions,
-): {
-  resolved: ReturnType<typeof resolveRuntimeEnv>;
+interface RuntimeFlight {
+  resolved: ResolvedRuntimeEnv;
   envPayload: Record<string, string>;
   repoRoot: string;
   forbiddenZones: string[];
@@ -226,113 +192,88 @@ function beginRuntimeFlight(
   cwd: string;
   flightId: string;
   streamOutput: boolean;
-  baseline: ReturnType<typeof buildForbiddenBaseline>;
-  writer: ReturnType<typeof createTelemetryWriter>;
+  baseline: Effect.Success<ReturnType<typeof buildForbiddenBaseline>>;
+  writer: TelemetryWriter;
   telemetryBodyMode: "hash_only" | "full";
-} {
-  const resolved = resolveRuntimeEnv(workspace, options.mission);
-  const envPayload = resolvedRuntimeEnvToJsonPayload(resolved);
-  const repoRoot = resolved.repo_root;
-  const telemetryBodyMode = resolveFlightTelemetryBodyMode(loadGxtConfig(repoRoot));
-  const forbiddenZones = parseJoinedLines(resolved.forbidden_zones_joined);
-  const executorLogPath = options.executorLog
-    ? path.resolve(repoRoot, options.executorLog)
-    : resolved.executor_log;
-  const cwd = chooseWorkingDirectory(repoRoot, options.cwd);
-  const flightId = randomFlightId();
-  const streamOutput = options.streamOutput !== false;
-  const baseline = buildForbiddenBaseline(repoRoot, forbiddenZones);
-  const writer = createTelemetryWriter(
-    executorLogPath,
-    {
-      flight_id: flightId,
-      msn_id: resolved.msn_id,
-      mission_file: resolved.mission_file,
-      skill_key: resolved.skill_key,
-      worker_command: options.workerCommand,
-    },
-    options.append === true,
-  );
-  writer.logEvent({
-    type: "flight_start",
-    repo_root: repoRoot,
-    skill_key: resolved.skill_key,
-    executor_log: executorLogPath,
-    worker_command: options.workerCommand,
-    forbidden_zones: forbiddenZones,
-  });
-  return {
-    resolved,
-    envPayload,
-    repoRoot,
-    forbiddenZones,
-    executorLogPath,
-    cwd,
-    flightId,
-    streamOutput,
-    baseline,
-    writer,
-    telemetryBodyMode,
-  };
 }
 
-export async function runRuntimeExec(
+/** The flight's setup: env, config, baseline and the EXECUTOR_LOG writer (closed with the caller's scope). A failure here is not the runtime_error result: it propagates, as it did. */
+function beginRuntimeFlight(workspace: Workspace, options: RuntimeExecOptions): Effect.Effect<RuntimeFlight, Refusal | FsError, FsService | Scope.Scope> {
+  return Effect.gen(function* () {
+    const resolved = yield* resolveRuntimeEnv(workspace, options.mission);
+    const envPayload = resolvedRuntimeEnvToJsonPayload(resolved);
+    const repoRoot = resolved.repo_root;
+    const telemetryBodyMode = resolveFlightTelemetryBodyMode(yield* loadGxtConfigEffect(repoRoot));
+    const forbiddenZones = parseJoinedLines(resolved.forbidden_zones_joined);
+    const executorLogPath = options.executorLog ? path.resolve(repoRoot, options.executorLog) : resolved.executor_log;
+    const cwd = chooseWorkingDirectory(repoRoot, options.cwd);
+    const flightId = randomFlightId();
+    const streamOutput = options.streamOutput !== false;
+    const baseline = yield* buildForbiddenBaseline(repoRoot, forbiddenZones);
+    const writer = yield* createTelemetryWriter(
+      executorLogPath,
+      { flight_id: flightId, msn_id: resolved.msn_id, mission_file: resolved.mission_file, skill_key: resolved.skill_key, worker_command: options.workerCommand },
+      options.append === true,
+    );
+    yield* writer.logEvent({
+      type: "flight_start",
+      repo_root: repoRoot,
+      skill_key: resolved.skill_key,
+      executor_log: executorLogPath,
+      worker_command: options.workerCommand,
+      forbidden_zones: forbiddenZones,
+    });
+    return { resolved, envPayload, repoRoot, forbiddenZones, executorLogPath, cwd, flightId, streamOutput, baseline, writer, telemetryBodyMode };
+  });
+}
+
+/** One worker run under the mission's runtime env (MSN-0456: an Effect; after setup any failure is the runtime_error result). */
+export function runRuntimeExec(
   workspace: Workspace,
   options: RuntimeExecOptions,
-): Promise<RuntimeExecResult> {
+): Effect.Effect<RuntimeExecResult, Refusal | FsError, ProcService | FsService | GitService> {
   if (options.workerCommand.length === 0) {
-    return emptyWorkerCommandResult();
+    return Effect.succeed(emptyWorkerCommandResult());
   }
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const flight = yield* beginRuntimeFlight(workspace, options);
+      return yield* workerFlight(flight, options).pipe(
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unexpected failure is the runtime_error result, as the catch was
+        Effect.catchCause((cause) =>
+          Effect.gen(function* () {
+            yield* flight.writer.logEvent({ type: "runtime_error", message: errorMessage(Cause.squash(cause)) });
+            const errorResult = runtimeErrorResult(flight.executorLogPath, flight.flightId);
+            yield* logFlightEnd(flight.writer, errorResult, 0);
+            yield* writeAgentErrorPayload(flight.repoRoot, flight.resolved, errorResult);
+            return errorResult;
+          }),
+        ),
+      );
+    }),
+  );
+}
 
-  const {
-    resolved,
-    envPayload,
-    repoRoot,
-    forbiddenZones,
-    executorLogPath,
-    cwd,
-    flightId,
-    streamOutput,
-    baseline,
-    writer,
-    telemetryBodyMode,
-  } = beginRuntimeFlight(workspace, options);
-
+function workerFlight(flight: RuntimeFlight, options: RuntimeExecOptions): Effect.Effect<RuntimeExecResult, unknown, ProcService | FsService | GitService> {
+  const { resolved, envPayload, repoRoot, forbiddenZones, executorLogPath, cwd, flightId, streamOutput, baseline, writer, telemetryBodyMode } = flight;
   const timeoutMs = options.timeoutMs;
   const [cmd, ...argv] = options.workerCommand;
-
-  try {
-    const exit = await captureWorkerProcess({
+  return Effect.gen(function* () {
+    const exit = yield* captureWorkerProcess({
       command: cmd!,
       argv,
       cwd,
       env: { ...process.env, ...envPayload, GANTRY_EXECUTOR_LOG: executorLogPath },
       streamOutput,
-      timeoutMs,
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
       writer,
       telemetryBodyMode,
     });
-
-    if (exit.timedOut) {
-      writer.logEvent({ type: "timeout_kill", timeout_ms: timeoutMs ?? null });
-    }
-
-    writer.logEvent({
-      type: "proc_exit",
-      code: exit.code,
-      signal: exit.signal,
-      timed_out: exit.timedOut,
-    });
-
-    const violations = detectForbiddenViolations(baseline, forbiddenZones);
-    writer.logEvent({
-      type: "forbidden_scan",
-      violations,
-      violation_count: violations.length,
-    });
-
-    const contractViolations = scanContractAfterWorker(repoRoot, resolved.scope, writer);
-
+    if (exit.timedOut) yield* writer.logEvent({ type: "timeout_kill", timeout_ms: timeoutMs ?? null });
+    yield* writer.logEvent({ type: "proc_exit", code: exit.code, signal: exit.signal, timed_out: exit.timedOut });
+    const violations = yield* detectForbiddenViolations(baseline, forbiddenZones);
+    yield* writer.logEvent({ type: "forbidden_scan", violations, violation_count: violations.length });
+    const contractViolations = yield* scanContractAfterWorker(repoRoot, resolved.scope, writer);
     const result = buildRuntimeExecResult({
       violations,
       contractViolations,
@@ -342,20 +283,8 @@ export async function runRuntimeExec(
       executorLogPath,
       flightId,
     });
-
-    logFlightEnd(writer, result, violations.length + contractViolations.length);
-    if (result.exitCode !== 0) {
-      writeAgentErrorPayload(repoRoot, resolved, result);
-    }
+    yield* logFlightEnd(writer, result, violations.length + contractViolations.length);
+    if (result.exitCode !== 0) yield* writeAgentErrorPayload(repoRoot, resolved, result);
     return result;
-  } catch (e) {
-    writer.logEvent({
-      type: "runtime_error",
-      message: errorMessage(e),
-    });
-    const errorResult = runtimeErrorResult(executorLogPath, flightId);
-    logFlightEnd(writer, errorResult, 0);
-    writeAgentErrorPayload(repoRoot, resolved, errorResult);
-    return errorResult;
-  }
+  });
 }

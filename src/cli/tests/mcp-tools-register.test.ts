@@ -1,16 +1,17 @@
 /**
  * Smoke test for mcp-tools-register: all GXT tools register with unique
- * names, descriptions, zod schemas, and async handlers.
+ * names, descriptions, input schemas, and async handlers (MSN-0441: listGxtTools and callGxtTool).
  */
+import { PlatformLive } from "#git/platform.js";
+import { runTest } from "#core/testing/run-test.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { getRepoRoot } from "#git/git.js";
+import { getRepoRoot } from "./test-git.js";
 import { handleProposeContract } from "../mcp/mcp-propose-contract.js";
-import { registerGxtMcpTools } from "../mcp/mcp-tools-register.js";
+import { callGxtTool, listGxtTools } from "../mcp/mcp-tools-register.js";
 import { writeMiniGantryRepo, gitInitCommit } from "./test-fixtures.js";
 import { PLANNER_EMAIL } from "./test-shared.js";
 
@@ -22,19 +23,12 @@ interface RegisteredTool {
 }
 
 function collectRegisteredTools(): RegisteredTool[] {
-  const tools: RegisteredTool[] = [];
-  const fakeServer = {
-    tool: (
-      name: string,
-      description: string,
-      schema: Record<string, unknown>,
-      handler: (args: Record<string, unknown>) => Promise<unknown>,
-    ) => {
-      tools.push({ name, description, schema, handler });
-    },
-  } as unknown as McpServer;
-  registerGxtMcpTools(fakeServer);
-  return tools;
+  return listGxtTools().map((t) => ({
+    name: t.name,
+    description: t.description,
+    schema: (t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {},
+    handler: (args: Record<string, unknown>) => runTest(callGxtTool(t.name, args), PlatformLive),
+  }));
 }
 
 test("mcp-tools-register: registers the full gxt_* tool surface", () => {
@@ -71,8 +65,8 @@ test("mcp-tools-register: gxt_draft_legislation schema includes contract", () =>
   assert.ok(propose, "gxt_propose_contract must be registered");
 });
 
-test("mcp-tools-register: gxt_propose_contract requires skill_key", () => {
-  const r = handleProposeContract({ intent: "fold scanner" });
+test("mcp-tools-register: gxt_propose_contract requires skill_key", async () => {
+  const r = await runTest(handleProposeContract({ intent: "fold scanner" }), PlatformLive);
   assert.equal(r.status, "error");
   if (r.status === "error") assert.match(r.error.message, /skill_key is required/);
 });

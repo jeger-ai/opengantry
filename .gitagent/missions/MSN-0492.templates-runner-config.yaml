@@ -1,0 +1,206 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0492]. Executor must not run until the [MSN-0492] legislation commit + pin.
+#
+# Legislated intent: S6.5 of issue 400 (spec v5.3 L3, v5.4 C1): install lines at ^5, the attest workflow in the asset
+# catalog as opt-in (owner decision), yaml asserted by pack:check, globs in path_risks and runner config at Tier-3.
+#
+# Owner request (2026-12-22). No trace rows: the evidence is .gitagent/runs/MSN-0492.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0492
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 127dea5ffe41
+    kind: adr_conflict
+    question: Intent may relate to ADR-0065. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0065 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The template uses the same runner config
+      list as factory verify and the cage; a test compares the two.
+    adr_refs:
+      - ADR-0052
+      - ADR-0065
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. The attest workflow only installs a newer
+      major; ingestion and the envelope stay the same.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Conventions gains the S6.5 bullet.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: dd6c94194e3f
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: docs/CHANGELOG.md, docs/concepts/scope.md,
+      docs/guides/ci.md, docs/start/install.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0492.templates-runner-config.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0492.json, packages/missions/src/contract/propose.ts,
+      packages/missions/src/init/init-asset-catalog.ts,
+      packages/missions/src/tmvc-path.ts, packages/missions/src/triage-logic.ts,
+      packages/missions/src/upgrade/upgrade-plan-catalog.ts,
+      packages/missions/src/upgrade/upgrade-plan.ts,
+      scripts/lib/asset-catalog-static.mjs, scripts/lib/runtime-deps.mjs,
+      scripts/npm-pack-check.sh, src/cli/tests/ci-template-adopter.test.ts,
+      src/cli/tests/contract-propose.test.ts,
+      src/cli/tests/template-parity.test.ts, src/cli/tests/triage.test.ts,
+      src/cli/tests/upgrade-4-to-5.test.ts, src/cli/tests/upgrade.test.ts,
+      src/cli/tests/verify-interrogation-phase.test.ts,
+      templates/.gitagent/foreman/MANIFEST.yaml,
+      templates/.github/workflows/gxt-attest-ingest.yml,
+      templates/.github/workflows/gxt-validate.yml,
+      templates/integrations/asset-catalog.json,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/upgrade-plan.adopter-4.1.0.json,
+      test/conformance/golden/upgrade-plan-stage.adopter-4.1.0.json. Changed:
+      templates/.github/workflows/ gxt-validate.yml and gxt-attest-ingest.yml
+      (install @^5); templates/.gitagent/foreman/MANIFEST.yaml (nine runner
+      config globs at Tier-3, MANIFEST.json in perimeter_protected);
+      templates/integrations/asset-catalog.json and
+      scripts/lib/asset-catalog-static.mjs (the attest workflow, tag opt-in);
+      packages/missions/src/ tmvc-path.ts and triage-logic.ts (globs in
+      path_risks), contract/propose.ts (a glob adds no forbidden zone),
+      init/init-asset-catalog.ts (the tag), upgrade/ upgrade-plan.ts and
+      upgrade-plan-catalog.ts (opt-in assets the repository has);
+      scripts/npm-pack-check.sh and scripts/lib/runtime-deps.mjs (new); tests;
+      two goldens of the 4.1.0 fixture with ledger rows; docs/start/install.md,
+      docs/guides/ci.md, docs/concepts/scope.md, docs/CHANGELOG.md; ADR-0064
+      gains the S6.5 bullet; ARCH_BASELINE.json. Changed behaviour: as named.
+      Not changed: what gantry init writes apart from the two templates'
+      content, prefix keys in path_risks, compatibility.json, this repository's
+      own manifest and workflows."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The manifest stays YAML with the same
+      schema; a path_risks key may now be a glob.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+interrogation_sha256: c7709bbcb28df737c721b9cbaf1f9237e4c740827c098108bf63a72c5b7f97af
+declared_paths:
+  - .gitagent/missions/MSN-0492.templates-runner-config.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0492.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/concepts/scope.md
+  - docs/guides/ci.md
+  - docs/start/install.md
+  - packages/missions/src/contract/propose.ts
+  - packages/missions/src/init/init-asset-catalog.ts
+  - packages/missions/src/tmvc-path.ts
+  - packages/missions/src/triage-logic.ts
+  - packages/missions/src/upgrade/upgrade-plan-catalog.ts
+  - packages/missions/src/upgrade/upgrade-plan.ts
+  - scripts/lib/asset-catalog-static.mjs
+  - scripts/lib/runtime-deps.mjs
+  - scripts/npm-pack-check.sh
+  - src/cli/tests/ci-template-adopter.test.ts
+  - src/cli/tests/contract-propose.test.ts
+  - src/cli/tests/template-parity.test.ts
+  - src/cli/tests/triage.test.ts
+  - src/cli/tests/upgrade-4-to-5.test.ts
+  - src/cli/tests/upgrade.test.ts
+  - src/cli/tests/verify-interrogation-phase.test.ts
+  - templates/.gitagent/foreman/MANIFEST.yaml
+  - templates/.github/workflows/gxt-attest-ingest.yml
+  - templates/.github/workflows/gxt-validate.yml
+  - templates/integrations/asset-catalog.json
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/upgrade-plan-stage.adopter-4.1.0.json
+  - test/conformance/golden/upgrade-plan.adopter-4.1.0.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0492.templates-runner-config.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0492.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/concepts/scope.md
+    - docs/guides/ci.md
+    - docs/start/install.md
+    - packages/missions/src/contract/propose.ts
+    - packages/missions/src/init/init-asset-catalog.ts
+    - packages/missions/src/tmvc-path.ts
+    - packages/missions/src/triage-logic.ts
+    - packages/missions/src/upgrade/upgrade-plan-catalog.ts
+    - packages/missions/src/upgrade/upgrade-plan.ts
+    - scripts/lib/asset-catalog-static.mjs
+    - scripts/lib/runtime-deps.mjs
+    - scripts/npm-pack-check.sh
+    - src/cli/tests/ci-template-adopter.test.ts
+    - src/cli/tests/contract-propose.test.ts
+    - src/cli/tests/template-parity.test.ts
+    - src/cli/tests/triage.test.ts
+    - src/cli/tests/upgrade-4-to-5.test.ts
+    - src/cli/tests/upgrade.test.ts
+    - src/cli/tests/verify-interrogation-phase.test.ts
+    - templates/.gitagent/foreman/MANIFEST.yaml
+    - templates/.github/workflows/gxt-attest-ingest.yml
+    - templates/.github/workflows/gxt-validate.yml
+    - templates/integrations/asset-catalog.json
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/upgrade-plan-stage.adopter-4.1.0.json
+    - test/conformance/golden/upgrade-plan.adopter-4.1.0.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 1ec7fa6e2fc84832a970c3cb89ac976a4e8145e59925ab62a8a03552df719db6

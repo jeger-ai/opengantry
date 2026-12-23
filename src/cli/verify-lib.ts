@@ -17,9 +17,32 @@ export {
   type VerifyContractResult,
   type VerifyContractOptions,
   type VerifyBaselineReport,
+  type VerifyRefusal,
+  type VerifyEnv,
 } from "#verify/run.js";
+export type { VerifyInputRefusal } from "#verify/factory-verify.js";
+// MSN-0448 (#400 S3.2a): runVerifyContract, writeVerifyBaseline and checkVerifyResult return Effects (owner decision,
+// ahead of S6.1). A consumer runs them with `Effect.runPromise(op.pipe(Effect.provide(VerifyLive)))`, using this
+// package's Effect (the runtime it bundles), never another copy of effect.
+export { VerifyLive } from "#verify/live.js";
+export { GitService, FsService, ProcService, type FsError } from "#git/services.js";
+export {
+  isRefusal,
+  type Refusal,
+  MissionRefusal,
+  TraceRefusal,
+  LawRefusal,
+  GateRefusal,
+  InputRefusal,
+  PolicyRefusal,
+  DependencyRefusal,
+  ScopeRefusal,
+  UpgradeRefusal,
+} from "#core/refusal.js";
+export { Effect, Exit, Layer, Cause } from "effect";
 export {
   parseVerifyContract,
+  type ContractRefusal,
   VERIFY_CONTRACT_SCHEMA,
   GATE_SCHEMA,
   COMMITLY_GATE_SCHEMA,
@@ -35,13 +58,15 @@ export type { CriticalityLevel, CriticalityVerdict } from "#verify/criticality.j
 export type { VerifyTestsRule, TestFileCounts, TestMetric } from "#verify/test-integrity.js";
 export { verifyResultSarif, verifyResultJUnit } from "#verify/export.js";
 export { contentDigestAt, VERIFY_DEPENDENCIES_SCHEMA, verifyDependenciesProblem, type VerifyDependencies } from "#verify/dependencies.js";
-export { adaptPlan, type AdaptOptions, type PlanScope } from "#verify/plan-adapters.js";
+export { adaptPlan, type AdaptOptions, type AdaptRefusal, type PlanScope } from "#verify/plan-adapters.js";
 export {
   signVerifyResultKeyless,
   checkKeylessSignature,
   GITHUB_ACTIONS_ISSUER,
+  SigstoreApi,
+  SigstoreLive,
+  type KeylessRefusal,
   type KeylessSignature,
   type SigstoreBundle,
   type KeylessCheck,
 } from "#verify/keyless.js";
-export { GantryUserError } from "#core/user-error.js";

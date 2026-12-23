@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -8,7 +9,9 @@ import { evaluatePolicyPhase } from "#missions/mission-verify/org-phases.js";
 import type { PhaseContext } from "#missions/mission-verify/phase-steps.js";
 import type { OrgPolicyFail } from "#plane/policy-resolve.js";
 import { loadPolicyPointer, resolveOrgPolicy } from "#plane/policy-resolve.js";
-import { getRepoRoot } from "#git/git.js";
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
+import { getRepoRoot } from "./test-git.js";
 import { writeOrgPolicyRepo } from "./test-org-fixtures.js";
 import { REL_POLICY_POINTER_JSON } from "#core/constants.js";
 
@@ -35,11 +38,11 @@ function phaseCtx(root: string): PhaseContext {
   };
 }
 
-test("evaluatePolicyPhase: UNPINNED from missing cache reaches VerifyPhaseFailure", () => {
+test("evaluatePolicyPhase: UNPINNED from missing cache reaches VerifyPhaseFailure", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-policy-unpinned-"));
   writeOrgPolicyRepo(dest, getRepoRoot());
   fs.rmSync(path.join(dest, ".gitagent", "history", "policy"), { recursive: true, force: true });
-  const outcome = evaluatePolicyPhase(phaseCtx(dest));
+  const outcome = await runTest(evaluatePolicyPhase(phaseCtx(dest)), PlatformLive);
   assert.equal(outcome.kind, "fail");
   if (outcome.kind !== "fail") return;
   assert.equal(outcome.failure.phase, "policy");
@@ -47,22 +50,22 @@ test("evaluatePolicyPhase: UNPINNED from missing cache reaches VerifyPhaseFailur
   assert.equal(outcome.failure.findings?.[0]?.rule_id, GXT_ERROR.POLICY_UNPINNED);
 });
 
-test("evaluatePolicyPhase: SIGNATURE_INVALID code reaches VerifyPhaseFailure without message matching", () => {
+test("evaluatePolicyPhase: SIGNATURE_INVALID code reaches VerifyPhaseFailure without message matching", async () => {
   const fail: OrgPolicyFail = {
     ok: false,
     code: GXT_ERROR.POLICY_SIGNATURE_INVALID,
     message: "policy commit failed git verify-commit",
   };
-  const outcome = evaluatePolicyPhase(phaseCtx("/tmp"), () => fail);
+  const outcome = await runTest(evaluatePolicyPhase(phaseCtx("/tmp"), () => Effect.succeed(fail)), PlatformLive);
   assert.equal(outcome.kind, "fail");
   if (outcome.kind !== "fail") return;
   assert.equal(outcome.failure.code, GXT_ERROR.POLICY_SIGNATURE_INVALID);
   assert.doesNotMatch(fail.message, /UNPINNED/);
 });
 
-test("loadPolicyPointer: absent vs scaffold vs pinned", () => {
+test("loadPolicyPointer: absent vs scaffold vs pinned", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-pointer-state-"));
-  assert.equal(loadPolicyPointer(dest).kind, "absent");
+  assert.equal((await runTest(loadPolicyPointer(dest), PlatformLive)).kind, "absent");
   fs.mkdirSync(path.join(dest, ".gitagent", "foreman"), { recursive: true });
   fs.writeFileSync(
     path.join(dest, REL_POLICY_POINTER_JSON),
@@ -75,8 +78,8 @@ test("loadPolicyPointer: absent vs scaffold vs pinned", () => {
     }),
     "utf8",
   );
-  assert.equal(loadPolicyPointer(dest).kind, "scaffold");
-  const resolved = resolveOrgPolicy(dest);
+  assert.equal((await runTest(loadPolicyPointer(dest), PlatformLive)).kind, "scaffold");
+  const resolved = await runTest(resolveOrgPolicy(dest), PlatformLive);
   assert.equal(resolved.ok, true);
   if (resolved.ok) assert.equal(resolved.present, false);
 });

@@ -1,0 +1,6 @@
+{
+ "head": "feature/x",
+ "base": "main",
+ "title": "Add x",
+ "body": "Why x."
+}

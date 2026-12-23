@@ -1,3 +1,7 @@
+import { runTest } from "#core/testing/run-test.js";
+import { PlatformLive } from "#git/platform.js";
+import type { Effect } from "effect";
+import type { Platform } from "#git/services.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -12,31 +16,33 @@ import {
   writeArchitectureCredential,
 } from "#missions/arch/external/architecture-credential.js";
 
-test("validateCredentialSlot: accepts architecture/confluence", () => {
-  assert.equal(validateCredentialSlot("architecture/confluence"), "architecture/confluence");
+const sync = async <A, E>(effect: Effect.Effect<A, E, Platform>): Promise<A> => runTest(effect, PlatformLive);
+
+test("validateCredentialSlot: accepts architecture/confluence", async () => {
+  assert.equal(await sync(validateCredentialSlot("architecture/confluence")), "architecture/confluence");
 });
 
-test("validateCredentialSlot: rejects invalid slot", () => {
-  assert.throws(() => validateCredentialSlot("../evil"), /slot must match/);
+test("validateCredentialSlot: rejects invalid slot", async () => {
+  await assert.rejects(async () => sync(validateCredentialSlot("../evil")), /slot must match/);
 });
 
-test("writeArchitectureCredential: stores and lists without exposing secret in status path", () => {
+test("writeArchitectureCredential: stores and lists without exposing secret in status path", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-arch-cred-"));
-  writeArchitectureCredential(dest, "architecture/wiki", "bearer", { token: "secret-value" });
-  const slots = listArchitectureCredentialSlots(dest);
+  await sync(writeArchitectureCredential(dest, "architecture/wiki", "bearer", { token: "secret-value" }));
+  const slots = await sync(listArchitectureCredentialSlots(dest));
   assert.deepEqual(slots, ["architecture/wiki"]);
-  const record = loadArchitectureCredential(dest, "architecture/wiki");
+  const record = await sync(loadArchitectureCredential(dest, "architecture/wiki"));
   assert.equal(record?.values.token, "secret-value");
-  assert.equal(removeArchitectureCredential(dest, "architecture/wiki"), true);
-  assert.deepEqual(listArchitectureCredentialSlots(dest), []);
+  assert.equal(await sync(removeArchitectureCredential(dest, "architecture/wiki")), true);
+  assert.deepEqual(await sync(listArchitectureCredentialSlots(dest)), []);
 });
 
-test("parseCredentialValuesFromStdin: bearer uses whole stdin as token", () => {
-  assert.deepEqual(parseCredentialValuesFromStdin("bearer", "tok123\n"), { token: "tok123" });
+test("parseCredentialValuesFromStdin: bearer uses whole stdin as token", async () => {
+  assert.deepEqual(await sync(parseCredentialValuesFromStdin("bearer", "tok123\n")), { token: "tok123" });
 });
 
-test("parseCredentialValuesFromStdin: basic parses JSON", () => {
-  assert.deepEqual(parseCredentialValuesFromStdin("basic", '{"username":"a","password":"b"}'), {
+test("parseCredentialValuesFromStdin: basic parses JSON", async () => {
+  assert.deepEqual(await sync(parseCredentialValuesFromStdin("basic", '{"username":"a","password":"b"}')), {
     username: "a",
     password: "b",
   });

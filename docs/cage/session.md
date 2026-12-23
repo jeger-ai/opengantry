@@ -25,7 +25,7 @@ To keep an agent inside one area of the repository, add `--allow-only <glob>`: e
 | Installed slim package | `npm install -g @jeger-ai/opengantry-cage`, then `gantry-cage -- <cmd>` |
 | Full OpenGantry package | `gantry cage -- <cmd>`, or `gantry-cage -- <cmd>` |
 
-`@jeger-ai/opengantry-cage` is a slim build of the session cage from the same sources: `commander` is its only runtime dependency, with no native modules and no install scripts. Its only command is `gantry-cage`. Releases up to 3.8.2 named it `opengantry-cage`, and the full package still accepts that name. `cage check` and `cage suggest` are in the full package only.
+`@jeger-ai/opengantry-cage` is a slim build of the session cage from the same sources: it has no runtime dependencies, no native modules and no install scripts. Its only command is `gantry-cage`. Releases up to 3.8.2 named it `opengantry-cage`, and the full package still accepts that name. `cage check` and `cage suggest` are in the full package only.
 
 The cage root is the enclosing git work tree, or the current directory outside git.
 

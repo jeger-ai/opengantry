@@ -1,0 +1,477 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0482]. Executor must not run until the [MSN-0482] legislation commit + pin.
+#
+# Legislated intent: S6.1 of issue 400 (spec v5.3 phase 6): the verify package's public API at its 5.0 rows and
+# GantryUserError deleted; the target API file follows the code (owner decision).
+#
+# Owner request (2026-12-22). No trace rows: the evidence is .gitagent/runs/MSN-0482.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0482
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 09266262993a
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: delete. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: >-
+      substrate (Tier-3). contract.tmvc_roots: api-surface.5.0.txt,
+      ARCH_BASELINE.json, docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0482.verify-api-and-no-user-error.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/error-codes.yaml, .gitagent/runs/MSN-0482.json,
+      packages/cage/src/cage-check.ts, packages/cage/src/cage-config.ts,
+      packages/cage/src/cage-host-git.ts, packages/cage/src/cage-journal.ts,
+      packages/cage/src/cage-rules.ts, packages/cage/src/cage-scope.ts,
+      packages/cage/src/cage-snapshot.ts, packages/cage/src/cage-suggest.ts,
+      packages/cage/src/cage-watch-run.ts,
+      packages/cage/src/sandbox-probe/runtime.ts,
+      packages/core/src/error-codes.ts, packages/core/src/law-file.ts,
+      packages/core/src/refusal.ts, packages/core/src/testing/run-test.ts,
+      packages/core/src/user-error.ts, packages/core/tests/core.test.ts,
+      packages/core/tests/refusal.test.ts, packages/git/src/git.ts,
+      packages/git/src/repo-text.ts, packages/git/src/services.ts,
+      packages/git/tests/git-service.test.ts,
+      packages/missions/src/error-payloads.ts,
+      packages/missions/src/ledger/ledger-append.ts,
+      packages/missions/src/mission/resolution.ts,
+      packages/missions/src/mission-verify/payload.ts,
+      packages/opengantry-verify/README.md,
+      packages/opengantry-verify/tests/verify-package.test.mjs,
+      packages/plane/src/ledger-chain.ts, packages/plane/src/ledger-export.ts,
+      packages/verify/src/diff.ts, src/cli/commands/adapt.ts,
+      src/cli/commands/admission.ts, src/cli/commands/ci.ts,
+      src/cli/commands/contract.ts, src/cli/commands/interrogate.ts,
+      src/cli/commands/mission.ts, src/cli/commands/pin.ts,
+      src/cli/commands/policy.ts, src/cli/commands/verify-contract.ts,
+      src/cli/commands/verify.ts, src/cli/effect-cli/argv.ts, src/cli/exit.ts,
+      src/cli/flows/approve-prompt.ts, src/cli/flows/cli-options.ts,
+      src/cli/flows/legislate-from-intent.ts, src/cli/flows/legislate.ts,
+      src/cli/flows/mission-arg.ts, src/cli/flows/verify-presenters.ts,
+      src/cli/flows/verify-run.ts, src/cli/mcp/mcp-check-signature.ts,
+      src/cli/mcp/mcp-draft-legislation.ts, src/cli/output/command-boundary.ts,
+      src/cli/output/errors.ts, src/cli/tests/api-surface.test.ts,
+      src/cli/tests/dx-mission-pin.test.ts,
+      src/cli/tests/fail-closed-follow-ups.test.ts,
+      src/cli/tests/git-output-fail-closed.test.ts,
+      src/cli/tests/git-proof.test.ts, src/cli/tests/gxt-error-codes.test.ts,
+      src/cli/tests/planner-signature.test.ts, src/cli/tests/user-error.test.ts,
+      src/cli/tests/verify-finding-envelope.test.ts, src/cli/verify-lib.ts,
+      TARGET_ARCHITECTURE.yaml. Changed: packages/core/src/user-error.ts (only
+      errorMessage is left), error-codes.ts (gxtCodeFromGantryUserError and its
+      table deleted) and refusal.ts (hasRefusalFamily deleted); the 53
+      constructor sites and the isGantryUserError readers in packages/git, cage,
+      missions and src/cli call refusal and isRefusal with the same code,
+      message, hint and exit code; gitOutput's code option is a GxtErrorCode;
+      src/cli/verify-lib.ts (the export removed); api-surface.5.0.txt (the
+      verify rows follow the code); TARGET_ARCHITECTURE.yaml (OWNER-USER-ERROR
+      removed, RULE-COMMAND-NO-EXITCODE-LADDER names isRefusal);
+      .gitagent/registry/error-codes.yaml (note); ARCH_BASELINE.json; tests:
+      refusal, core, gxt-error-codes, user-error, api-surface, git-service,
+      dx-mission-pin, verify-finding-envelope and the verify package's API list
+      plus the new consumer test that runs dist without node_modules;
+      packages/opengantry-verify/README.md, docs/CHANGELOG.md; ADR-0064 gains
+      the S6.1 bullet. Not changed: every golden, the GXT codes, messages, hints
+      and exit codes, the kernel's API (S6.2), the signed budgets. Owner
+      decisions (2026-12-22, approved in chat): (1) where api-surface.5.0.txt
+      and the code differ, the file follows the code, whose types are narrower
+      (adaptPlan, contentDigestAt, verifyFactoryCandidate, parseVerifyContract;
+      no GitRefusal; FsError exported); (2) the S6.1 draft as shown:
+      GantryUserError, its helpers and the old code-name table are deleted, the
+      node-and-git-only consumer test is added, the two law rules are adjusted.
+      Implementation finding: a git read with an unknown code name used to
+      report GXT_VERIFY_FAILED; the compiler now refuses such a name, and only a
+      test used one. No trace rows: the evidence is .gitagent/runs/MSN-0482.json
+      written by gantry verify --record (RULES §3).
+       ADR stamp (2026-12-22, approved in chat): ADR-0027, 0054, 0058 and 0061 accept unchanged, ADR-0037 not applicable, ADR-0064 accept and amend, and the arch baseline raise (missions +2, command +2, lib +6 lines; core -69 lines and -5 exports, cage -8, delivery -1 export). Order (owner decision): S6.2, then S5.8 and S5.9, then S6.3.
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No ingestion, envelope or CI contract change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Conventions gains the S6.1 bullet
+      (GantryUserError deleted, the verify rows of the target API follow the
+      code, the node-and-git-only consumer test), and the claim that phase 5 is
+      complete is corrected: S5.8 and S5.9 are open and come before S6.3 (owner
+      decision)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Tests of the deleted alias go with it; the
+      others are ported and one consumer test is added.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The export formats are untouched.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: abf672d1765f
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: api-surface.5.0.txt, ARCH_BASELINE.json,
+      docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0482.verify-api-and-no-user-error.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/error-codes.yaml, .gitagent/runs/MSN-0482.json,
+      packages/cage/src/cage-check.ts, packages/cage/src/cage-config.ts,
+      packages/cage/src/cage-host-git.ts, packages/cage/src/cage-journal.ts,
+      packages/cage/src/cage-rules.ts, packages/cage/src/cage-scope.ts,
+      packages/cage/src/cage-snapshot.ts, packages/cage/src/cage-suggest.ts,
+      packages/cage/src/cage-watch-run.ts,
+      packages/cage/src/sandbox-probe/runtime.ts,
+      packages/core/src/error-codes.ts, packages/core/src/law-file.ts,
+      packages/core/src/refusal.ts, packages/core/src/testing/run-test.ts,
+      packages/core/src/user-error.ts, packages/core/tests/core.test.ts,
+      packages/core/tests/refusal.test.ts, packages/git/src/git.ts,
+      packages/git/src/repo-text.ts, packages/git/src/services.ts,
+      packages/git/tests/git-service.test.ts,
+      packages/missions/src/error-payloads.ts,
+      packages/missions/src/ledger/ledger-append.ts,
+      packages/missions/src/mission/resolution.ts,
+      packages/missions/src/mission-verify/payload.ts,
+      packages/opengantry-verify/README.md,
+      packages/opengantry-verify/tests/verify-package.test.mjs,
+      packages/plane/src/ledger-chain.ts, packages/plane/src/ledger-export.ts,
+      packages/verify/src/diff.ts, src/cli/commands/adapt.ts,
+      src/cli/commands/admission.ts, src/cli/commands/ci.ts,
+      src/cli/commands/contract.ts, src/cli/commands/interrogate.ts,
+      src/cli/commands/mission.ts, src/cli/commands/pin.ts,
+      src/cli/commands/policy.ts, src/cli/commands/verify-contract.ts,
+      src/cli/commands/verify.ts, src/cli/effect-cli/argv.ts, src/cli/exit.ts,
+      src/cli/flows/approve-prompt.ts, src/cli/flows/cli-options.ts,
+      src/cli/flows/legislate-from-intent.ts, src/cli/flows/legislate.ts,
+      src/cli/flows/mission-arg.ts, src/cli/flows/verify-presenters.ts,
+      src/cli/flows/verify-run.ts, src/cli/mcp/mcp-check-signature.ts,
+      src/cli/mcp/mcp-draft-legislation.ts, src/cli/output/command-boundary.ts,
+      src/cli/output/errors.ts, src/cli/tests/api-surface.test.ts,
+      src/cli/tests/dx-mission-pin.test.ts,
+      src/cli/tests/fail-closed-follow-ups.test.ts,
+      src/cli/tests/git-output-fail-closed.test.ts,
+      src/cli/tests/git-proof.test.ts, src/cli/tests/gxt-error-codes.test.ts,
+      src/cli/tests/planner-signature.test.ts, src/cli/tests/user-error.test.ts,
+      src/cli/tests/verify-finding-envelope.test.ts, src/cli/verify-lib.ts,
+      TARGET_ARCHITECTURE.yaml. Changed: packages/core/src/user-error.ts (only
+      errorMessage is left), error-codes.ts (gxtCodeFromGantryUserError and its
+      table deleted) and refusal.ts (hasRefusalFamily deleted); the 53
+      constructor sites and the isGantryUserError readers in packages/git, cage,
+      missions and src/cli call refusal and isRefusal with the same code,
+      message, hint and exit code; gitOutput's code option is a GxtErrorCode;
+      src/cli/verify-lib.ts (the export removed); api-surface.5.0.txt (the
+      verify rows follow the code); TARGET_ARCHITECTURE.yaml (OWNER-USER-ERROR
+      removed, RULE-COMMAND-NO-EXITCODE-LADDER names isRefusal);
+      .gitagent/registry/error-codes.yaml (note); ARCH_BASELINE.json; tests:
+      refusal, core, gxt-error-codes, user-error, api-surface, git-service,
+      dx-mission-pin, verify-finding-envelope and the verify package's API list
+      plus the new consumer test that runs dist without node_modules;
+      packages/opengantry-verify/README.md, docs/CHANGELOG.md; ADR-0064 gains
+      the S6.1 bullet. Not changed: every golden, the GXT codes, messages, hints
+      and exit codes, the kernel's API (S6.2), the signed budgets."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: bd21bb80f529
+    kind: adr_conflict
+    question: Intent may relate to ADR-0054. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0054 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The packages and layers stay; an alias is deleted.
+    adr_refs:
+      - ADR-0052
+      - ADR-0054
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No command or record changes; the 10 added
+      lines are offset by core -69.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: d4f172570c09
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier unlisted).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: api-surface.5.0.txt, ARCH_BASELINE.json,
+      docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0482.verify-api-and-no-user-error.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/error-codes.yaml, .gitagent/runs/MSN-0482.json,
+      packages/cage/src/cage-check.ts, packages/cage/src/cage-config.ts,
+      packages/cage/src/cage-host-git.ts, packages/cage/src/cage-journal.ts,
+      packages/cage/src/cage-rules.ts, packages/cage/src/cage-scope.ts,
+      packages/cage/src/cage-snapshot.ts, packages/cage/src/cage-suggest.ts,
+      packages/cage/src/cage-watch-run.ts,
+      packages/cage/src/sandbox-probe/runtime.ts,
+      packages/core/src/error-codes.ts, packages/core/src/law-file.ts,
+      packages/core/src/refusal.ts, packages/core/src/testing/run-test.ts,
+      packages/core/src/user-error.ts, packages/core/tests/core.test.ts,
+      packages/core/tests/refusal.test.ts, packages/git/src/git.ts,
+      packages/git/src/repo-text.ts, packages/git/src/services.ts,
+      packages/git/tests/git-service.test.ts,
+      packages/missions/src/error-payloads.ts,
+      packages/missions/src/ledger/ledger-append.ts,
+      packages/missions/src/mission/resolution.ts,
+      packages/missions/src/mission-verify/payload.ts,
+      packages/opengantry-verify/README.md,
+      packages/opengantry-verify/tests/verify-package.test.mjs,
+      packages/plane/src/ledger-chain.ts, packages/plane/src/ledger-export.ts,
+      packages/verify/src/diff.ts, src/cli/commands/adapt.ts,
+      src/cli/commands/admission.ts, src/cli/commands/ci.ts,
+      src/cli/commands/contract.ts, src/cli/commands/interrogate.ts,
+      src/cli/commands/mission.ts, src/cli/commands/pin.ts,
+      src/cli/commands/policy.ts, src/cli/commands/verify-contract.ts,
+      src/cli/commands/verify.ts, src/cli/effect-cli/argv.ts, src/cli/exit.ts,
+      src/cli/flows/approve-prompt.ts, src/cli/flows/cli-options.ts,
+      src/cli/flows/legislate-from-intent.ts, src/cli/flows/legislate.ts,
+      src/cli/flows/mission-arg.ts, src/cli/flows/verify-presenters.ts,
+      src/cli/flows/verify-run.ts, src/cli/mcp/mcp-check-signature.ts,
+      src/cli/mcp/mcp-draft-legislation.ts, src/cli/output/command-boundary.ts,
+      src/cli/output/errors.ts, src/cli/tests/api-surface.test.ts,
+      src/cli/tests/dx-mission-pin.test.ts,
+      src/cli/tests/fail-closed-follow-ups.test.ts,
+      src/cli/tests/git-output-fail-closed.test.ts,
+      src/cli/tests/git-proof.test.ts, src/cli/tests/gxt-error-codes.test.ts,
+      src/cli/tests/planner-signature.test.ts, src/cli/tests/user-error.test.ts,
+      src/cli/tests/verify-finding-envelope.test.ts, src/cli/verify-lib.ts,
+      TARGET_ARCHITECTURE.yaml. Changed: packages/core/src/user-error.ts (only
+      errorMessage is left), error-codes.ts (gxtCodeFromGantryUserError and its
+      table deleted) and refusal.ts (hasRefusalFamily deleted); the 53
+      constructor sites and the isGantryUserError readers in packages/git, cage,
+      missions and src/cli call refusal and isRefusal with the same code,
+      message, hint and exit code; gitOutput's code option is a GxtErrorCode;
+      src/cli/verify-lib.ts (the export removed); api-surface.5.0.txt (the
+      verify rows follow the code); TARGET_ARCHITECTURE.yaml (OWNER-USER-ERROR
+      removed, RULE-COMMAND-NO-EXITCODE-LADDER names isRefusal);
+      .gitagent/registry/error-codes.yaml (note); ARCH_BASELINE.json; tests:
+      refusal, core, gxt-error-codes, user-error, api-surface, git-service,
+      dx-mission-pin, verify-finding-envelope and the verify package's API list
+      plus the new consumer test that runs dist without node_modules;
+      packages/opengantry-verify/README.md, docs/CHANGELOG.md; ADR-0064 gains
+      the S6.1 bullet. Not changed: every golden, the GXT codes, messages, hints
+      and exit codes, the kernel's API (S6.2), the signed budgets."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: dbe1720509bed4c4d7cb946d22def75ee1a7bcdb4d40ce2f49483a526119a3ec
+declared_paths:
+  - .gitagent/missions/MSN-0482.verify-api-and-no-user-error.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/error-codes.yaml
+  - .gitagent/runs/MSN-0482.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - TARGET_ARCHITECTURE.yaml
+  - api-surface.5.0.txt
+  - docs/CHANGELOG.md
+  - packages/cage/src/cage-check.ts
+  - packages/cage/src/cage-config.ts
+  - packages/cage/src/cage-host-git.ts
+  - packages/cage/src/cage-journal.ts
+  - packages/cage/src/cage-rules.ts
+  - packages/cage/src/cage-scope.ts
+  - packages/cage/src/cage-snapshot.ts
+  - packages/cage/src/cage-suggest.ts
+  - packages/cage/src/cage-watch-run.ts
+  - packages/cage/src/sandbox-probe/runtime.ts
+  - packages/core/src/error-codes.ts
+  - packages/core/src/law-file.ts
+  - packages/core/src/refusal.ts
+  - packages/core/src/testing/run-test.ts
+  - packages/core/src/user-error.ts
+  - packages/core/tests/core.test.ts
+  - packages/core/tests/refusal.test.ts
+  - packages/git/src/git.ts
+  - packages/git/src/repo-text.ts
+  - packages/git/src/services.ts
+  - packages/git/tests/git-service.test.ts
+  - packages/missions/src/error-payloads.ts
+  - packages/missions/src/ledger/ledger-append.ts
+  - packages/missions/src/mission-verify/payload.ts
+  - packages/missions/src/mission/resolution.ts
+  - packages/opengantry-verify/README.md
+  - packages/opengantry-verify/tests/verify-package.test.mjs
+  - packages/plane/src/ledger-chain.ts
+  - packages/plane/src/ledger-export.ts
+  - packages/verify/src/diff.ts
+  - src/cli/commands/adapt.ts
+  - src/cli/commands/admission.ts
+  - src/cli/commands/ci.ts
+  - src/cli/commands/contract.ts
+  - src/cli/commands/interrogate.ts
+  - src/cli/commands/mission.ts
+  - src/cli/commands/pin.ts
+  - src/cli/commands/policy.ts
+  - src/cli/commands/verify-contract.ts
+  - src/cli/commands/verify.ts
+  - src/cli/effect-cli/argv.ts
+  - src/cli/exit.ts
+  - src/cli/flows/approve-prompt.ts
+  - src/cli/flows/cli-options.ts
+  - src/cli/flows/legislate-from-intent.ts
+  - src/cli/flows/legislate.ts
+  - src/cli/flows/mission-arg.ts
+  - src/cli/flows/verify-presenters.ts
+  - src/cli/flows/verify-run.ts
+  - src/cli/mcp/mcp-check-signature.ts
+  - src/cli/mcp/mcp-draft-legislation.ts
+  - src/cli/output/command-boundary.ts
+  - src/cli/output/errors.ts
+  - src/cli/tests/api-surface.test.ts
+  - src/cli/tests/dx-mission-pin.test.ts
+  - src/cli/tests/fail-closed-follow-ups.test.ts
+  - src/cli/tests/git-output-fail-closed.test.ts
+  - src/cli/tests/git-proof.test.ts
+  - src/cli/tests/gxt-error-codes.test.ts
+  - src/cli/tests/planner-signature.test.ts
+  - src/cli/tests/user-error.test.ts
+  - src/cli/tests/verify-finding-envelope.test.ts
+  - src/cli/verify-lib.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0482.verify-api-and-no-user-error.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/error-codes.yaml
+    - .gitagent/runs/MSN-0482.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - TARGET_ARCHITECTURE.yaml
+    - api-surface.5.0.txt
+    - docs/CHANGELOG.md
+    - packages/cage/src/cage-check.ts
+    - packages/cage/src/cage-config.ts
+    - packages/cage/src/cage-host-git.ts
+    - packages/cage/src/cage-journal.ts
+    - packages/cage/src/cage-rules.ts
+    - packages/cage/src/cage-scope.ts
+    - packages/cage/src/cage-snapshot.ts
+    - packages/cage/src/cage-suggest.ts
+    - packages/cage/src/cage-watch-run.ts
+    - packages/cage/src/sandbox-probe/runtime.ts
+    - packages/core/src/error-codes.ts
+    - packages/core/src/law-file.ts
+    - packages/core/src/refusal.ts
+    - packages/core/src/testing/run-test.ts
+    - packages/core/src/user-error.ts
+    - packages/core/tests/core.test.ts
+    - packages/core/tests/refusal.test.ts
+    - packages/git/src/git.ts
+    - packages/git/src/repo-text.ts
+    - packages/git/src/services.ts
+    - packages/git/tests/git-service.test.ts
+    - packages/missions/src/error-payloads.ts
+    - packages/missions/src/ledger/ledger-append.ts
+    - packages/missions/src/mission-verify/payload.ts
+    - packages/missions/src/mission/resolution.ts
+    - packages/opengantry-verify/README.md
+    - packages/opengantry-verify/tests/verify-package.test.mjs
+    - packages/plane/src/ledger-chain.ts
+    - packages/plane/src/ledger-export.ts
+    - packages/verify/src/diff.ts
+    - src/cli/commands/adapt.ts
+    - src/cli/commands/admission.ts
+    - src/cli/commands/ci.ts
+    - src/cli/commands/contract.ts
+    - src/cli/commands/interrogate.ts
+    - src/cli/commands/mission.ts
+    - src/cli/commands/pin.ts
+    - src/cli/commands/policy.ts
+    - src/cli/commands/verify-contract.ts
+    - src/cli/commands/verify.ts
+    - src/cli/effect-cli/argv.ts
+    - src/cli/exit.ts
+    - src/cli/flows/approve-prompt.ts
+    - src/cli/flows/cli-options.ts
+    - src/cli/flows/legislate-from-intent.ts
+    - src/cli/flows/legislate.ts
+    - src/cli/flows/mission-arg.ts
+    - src/cli/flows/verify-presenters.ts
+    - src/cli/flows/verify-run.ts
+    - src/cli/mcp/mcp-check-signature.ts
+    - src/cli/mcp/mcp-draft-legislation.ts
+    - src/cli/output/command-boundary.ts
+    - src/cli/output/errors.ts
+    - src/cli/tests/api-surface.test.ts
+    - src/cli/tests/dx-mission-pin.test.ts
+    - src/cli/tests/fail-closed-follow-ups.test.ts
+    - src/cli/tests/git-output-fail-closed.test.ts
+    - src/cli/tests/git-proof.test.ts
+    - src/cli/tests/gxt-error-codes.test.ts
+    - src/cli/tests/planner-signature.test.ts
+    - src/cli/tests/user-error.test.ts
+    - src/cli/tests/verify-finding-envelope.test.ts
+    - src/cli/verify-lib.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+  allow_dynamic_specifiers: true
+contract_sha256: 891d58b4f65148ca164edba0b8455e8ef68757a12a57cb8b8f8001af4a328135

@@ -1,0 +1,11 @@
+{
+  "id": "help.gantry-planner.bare-git",
+  "fixture": "bare-git",
+  "args": [
+    "planner",
+    "--help"
+  ],
+  "exit": 0,
+  "stdout": "DESCRIPTION\n  Repo-local Planner identity (git-proof allowlist)\n\nUSAGE\n  gantry planner <subcommand> [flags]\n\nGLOBAL FLAGS\n  --help, -h           Show help information\n  --version, -v        Show version information\n  --audience string    Tailor stdout/stderr: executor|planner|verifier|platform (also GANTRY_AUDIENCE env)\n\nSUBCOMMANDS\n  show    Show resolved Planner emails and source for this repository\n  set     Write .gitagent/foreman/PLANNER.allowlist.local (gitignored, per-repo)\n",
+  "stderr_codes": []
+}

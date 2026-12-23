@@ -1,0 +1,181 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0443]. Executor must not run until the [MSN-0443] legislation commit + pin.
+#
+# Legislated intent: issue 400 slice S2.8d on release/5.0, after S2.8c (MSN-0442), spec v5.4 C1, verifier part. Core
+# gains RUNNER_CONFIG (the runner config files as basename globs at any depth) and isRunnerConfig; the factory verifier
+# reports runner_config for every changed runner config file whatever the policy says, and prefix policies are
+# unchanged (A2.21).
+#
+# Owner request (2026-12-18). No trace rows: the evidence is .gitagent/runs/MSN-0443.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0443
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+  dist/cli/index.js arch check
+trace_rows: []
+interrogation:
+  - finding_id: 127dea5ffe41
+    kind: adr_conflict
+    question: Intent may relate to ADR-0065. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0065 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. C1 is the static side that C2's counts back
+      up; ADR-0065 already names S2.8d for RUNNER_CONFIG and runner_config, and
+      the package.json gap with R2 as the backstop. No test-evidence rule
+      changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0065
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. ADR-0037 is the plane deployment and CI
+      ingestion contract; the overlap is the word CI, as runner config files are
+      what CI runs tests with. No plane, ingestion, pepper or signer change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0443.runner-config-factory.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0443.json, docs/CHANGELOG.md,
+      docs/reference/factory-acceptance.md, packages/core/src/runner-config.ts,
+      packages/verify/src/factory-verify.ts,
+      src/cli/tests/factory-acceptance.test.ts. Changed:
+      packages/core/src/runner-config.ts (new: RUNNER_CONFIG, the spec v5.4 list
+      as globs at any depth: **/pytest.ini, **/tox.ini, **/setup.cfg,
+      **/pyproject.toml, **/conftest.py, **/vitest.config.*,
+      **/vitest.workspace.*, **/jest.config.*, **/.mocharc.*;
+      isRunnerConfig(path) through core's pathMatchesGlobPattern);
+      packages/verify/src/factory-verify.ts (every changed path, added, modified
+      or deleted, that isRunnerConfig matches reports runner_config whatever the
+      policy says; the policy's prefix lists keep their semantics);
+      src/cli/tests/factory-acceptance.test.ts (A2.21 cases); docs/CHANGELOG.md,
+      docs/reference/factory-acceptance.md and ADR-0064 (an S2.8d note);
+      ARCH_BASELINE.json (only if a layer moves, by gantry arch check --ratchet
+      --allow-raise). Not changed: the cage rule (S4.6), template path_risks
+      (S6.5), package.json off the list (spec v5.4 decision 2). Owner decisions
+      (2026-12-18, approved with this draft; spec v5.4 signed 2026-12-15): (1)
+      RUNNER_CONFIG lives in core (packages/core/src/runner-config.ts) as the
+      spec's list of globs matched at any depth: **/pytest.ini, **/tox.ini,
+      **/setup.cfg, **/pyproject.toml (the whole file, spec decision 1),
+      **/conftest.py, **/vitest.config.*, **/vitest.workspace.*,
+      **/jest.config.*, **/.mocharc.*; isRunnerConfig(path) matches with core's
+      existing glob matcher; package.json stays off the list (spec decision 2,
+      the known gap with R2 as backstop); (2) the factory verifier reports
+      runner_config for every changed path (added, modified or deleted) that
+      isRunnerConfig matches, whatever the caller's policy says; like
+      tier3_review it makes the candidate ineligible, so a human decides; the
+      caller's prefix lists keep today's semantics, and the basename matching is
+      for this list only; (3) A2.21 tests: each listed file reports
+      runner_config at the root and nested; near misses (jest.config without an
+      extension, pyproject.toml.bak, xconftest.py) do not; a prefix policy keeps
+      its findings; existing cases unchanged; (4) docs: the CHANGELOG,
+      docs/reference/factory-acceptance.md and an S2.8d note in ADR-0064; (5)
+      the gate runs CI's suites; (6) not in scope: the cage's built-in
+      runner_config rule (S4.6, which reuses RUNNER_CONFIG) and template
+      path_risks (S6.5). Budget: at most 80 changed lines (spec v5.4 S2.8d). No
+      trace rows: the evidence is .gitagent/runs/MSN-0443.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e54a7baad82c
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check" with documented success substring for
+      verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/release/5.0 && node
+      dist/cli/index.js arch check` runs ./scripts/dev-validate-core.sh (the
+      substrate allowlist gate) followed by the named commands, each of which
+      must exit 0; success is exit 0 of the whole command.
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+  - finding_id: f0e12ec56396
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0443.runner-config-factory.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0443.json, docs/CHANGELOG.md,
+      docs/reference/factory-acceptance.md, packages/core/src/runner-config.ts,
+      packages/verify/src/factory-verify.ts,
+      src/cli/tests/factory-acceptance.test.ts. Changed:
+      packages/core/src/runner-config.ts (new: RUNNER_CONFIG, the spec v5.4 list
+      as globs at any depth: **/pytest.ini, **/tox.ini, **/setup.cfg,
+      **/pyproject.toml, **/conftest.py, **/vitest.config.*,
+      **/vitest.workspace.*, **/jest.config.*, **/.mocharc.*;
+      isRunnerConfig(path) through core's pathMatchesGlobPattern);
+      packages/verify/src/factory-verify.ts (every changed path, added, modified
+      or deleted, that isRunnerConfig matches reports runner_config whatever the
+      policy says; the policy's prefix lists keep their semantics);
+      src/cli/tests/factory-acceptance.test.ts (A2.21 cases); docs/CHANGELOG.md,
+      docs/reference/factory-acceptance.md and ADR-0064 (an S2.8d note);
+      ARCH_BASELINE.json (only if a layer moves, by gantry arch check --ratchet
+      --allow-raise). Not changed: the cage rule (S4.6), template path_risks
+      (S6.5), package.json off the list (spec v5.4 decision 2)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+interrogation_sha256: fbd2f32c98447481e4121f1d4ce575b7280c999d1ff99f5823b5da2f838d34ea
+declared_paths:
+  - .gitagent/missions/MSN-0443.runner-config-factory.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0443.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/reference/factory-acceptance.md
+  - packages/core/src/runner-config.ts
+  - packages/verify/src/factory-verify.ts
+  - src/cli/tests/factory-acceptance.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0443.runner-config-factory.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0443.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/reference/factory-acceptance.md
+    - packages/core/src/runner-config.ts
+    - packages/verify/src/factory-verify.ts
+    - src/cli/tests/factory-acceptance.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 275e782be5746e5310e0fabd7e488a6a00a76402ed8d21c1857087ef63fa8daf

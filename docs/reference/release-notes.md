@@ -9,6 +9,46 @@ order: 6
 
 Install the latest release with `npm install -g @jeger-ai/opengantry`, or pin a version listed here. Upgrade steps and behaviour changes for each version are in [`CHANGELOG.md`](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).
 
+## 5.0.0
+
+Install with `npm install -g @jeger-ai/opengantry`. A repository on 4.x is upgraded first: [Upgrade from 4.x to 5](../guides/upgrade-5.md).
+
+- **Runs on Effect:** the CLI, the cage, the verifier and the MCP server are written with [Effect](https://effect.website). `zod`, `commander` and `@clack/prompts` are gone, and `@jeger-ai/opengantry-cage` has no runtime dependencies. Missions, contracts, run records and signatures from 4.x stay valid.
+- **Breaking, command line:** `gantry cage` and `gantry-cage` need `--` before the command (`gantry cage -- npm test`). Every usage error exits 2. Unused flags of `verify`, `runtime exec` and `init` are gone, and `--help` has a new layout.
+- **Breaking, libraries:** the functions of `@jeger-ai/opengantry-verify` that read files, run git or sign return Effects, as do `verifyMission` and `loadGovernanceBundle` from `@jeger-ai/opengantry/kernel`. `isRefusal(e)` replaces `e instanceof GantryUserError`, and `verifyInput` is an Effect Schema.
+- **Signals:** SIGINT and SIGTERM stop what `gantry verify`, `runtime exec`, `npm ci`, `mcp serve` and `admission probe` started, and temporary folders are removed.
+- **Test-runner config is protected:** the cage's `runner_config` rule covers files such as `pytest.ini`, `conftest.py` and `jest.config.*`, and new repositories list them as Tier-3.
+- **Factory verifier:** structured test evidence with the findings `gate_no_tests`, `test_count_drop` and `test_count_unknown`.
+- **Upgrades:** `npx @jeger-ai/opengantry@5` works, an interrupted `gantry upgrade apply` can be run again, and the workflow templates install `@^5`.
+- **Mission check:** a release branch into the default branch is judged merge by merge.
+- **Security fixes** ship for 5.x only.
+
+## 5.0.0-next.3 (prerelease)
+
+Install with `npm install -g @jeger-ai/opengantry@next`; the `latest` tag stays on 4.1.1. Coming from 4.x, read [Upgrade from 4.x to 5](../guides/upgrade-5.md). 5.0.0-next.2 was tagged but never published.
+
+- **Breaking, command line:** `gantry cage` and `gantry-cage` need `--` before the command (`gantry cage -- npm test`). Every usage error exits 2. Unused flags of `verify`, `runtime exec` and `init` are gone, and `--help` has a new layout.
+- **Breaking, libraries:** `verifyMission` and `loadGovernanceBundle` from `@jeger-ai/opengantry/kernel` return Effects, and `isRefusal(e)` replaces `e instanceof GantryUserError` in `@jeger-ai/opengantry-verify`.
+- **Signals:** SIGINT and SIGTERM stop what `gantry verify`, `runtime exec`, `npm ci`, `mcp serve` and `admission probe` started, and temporary folders are removed.
+- **Cage:** the built-in `runner_config` rule protects test-runner config such as `pytest.ini`, `conftest.py` and `jest.config.*`. The cage stops when it cannot read the manifest's directory.
+- **Upgrades:** the package has the command `opengantry`, so `npx` finds it. An interrupted `gantry upgrade apply` can be run again. A repository that has the attest workflow gets its new version.
+- **Mission check:** a release branch into the default branch is judged merge by merge.
+- **Fewer dependencies:** `commander` and `@clack/prompts` are gone, and `@jeger-ai/opengantry-cage` has no runtime dependencies.
+- **Examples:** four parked examples that no longer built are removed; they stay readable at the tag `v4.1.1`.
+
+## 5.0.0-next.1 (prerelease)
+
+Install with `npm install -g @jeger-ai/opengantry@next`; the `latest` tag stays on 4.1.1.
+
+- **Effect Schema replaces zod:** missions, org policy, admission records, dependency files, the factory verifier's input and the MCP tools validate with Effect Schema, with the same verdicts and issue paths as zod (checked against verdicts frozen before each change). Error messages use Effect's wording; codes and exit codes are unchanged.
+- **Breaking for library users:** `verifyInput` from `@jeger-ai/opengantry-verify` is an Effect Schema; decode with `Schema.decodeUnknownSync(verifyInput)`. The package depends on `effect` for its types and no longer on `zod`.
+- **Factory verifier:** structured test evidence (`report`, `testGates`, `baseEvidence`, `testCount` amendments) with the findings `gate_no_tests`, `test_count_drop` and `test_count_unknown`; a changed runner config file (`pytest.ini`, `conftest.py`, `jest.config.*` and others) reports `runner_config`.
+- **Admission broker:** its socket, launch and dispatch run under a scope that cleans up on every exit; a dispatch's background processes end with it.
+- **MCP:** the server runs the SDK's low-level `Server`; `tools/list` is unchanged.
+- **Upgrades:** `gantry upgrade` orders prerelease versions, and prereleases publish under the npm dist-tag `next`.
+
+Design notes: ADR-0064, ADR-0065.
+
 ## 4.1.1
 
 - **Security:** `cross-spawn` 7.1.2 in the repository's lockfile (Windows command and argument injection; a fresh install already resolved a fixed version), with `tuf-js` 6.0.3 and `minimatch` 11.0.12 under sigstore.

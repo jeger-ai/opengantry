@@ -1,9 +1,11 @@
-import { trustedCageGit } from "./cage-host-git.js";
-import fs from "node:fs";
-import os from "node:os";
+// MSN-0471 (#400 S4.3b): the session's hooks dir is a scoped temp dir written through FsService, and git runs through
+// GitService; the sync findPushViolations stays as a bridge for the cage-guard pre-push command (phase 5). cage check
+// yields changedPathsInRangeEffect (MSN-0473).
+import { Effect, type Scope } from "effect";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { gitRun } from "#git/git.js";
+import { FsService, GitService, type FsError } from "#git/services.js";
+import { trustedCageGit } from "./cage-host-git.js";
 import { classifyCagePath, serializeCagePlan, type CagePlan, type CageRuleId } from "./cage-rules.js";
 
 /** Standard client-side git hooks; each session wrapper chains to the repo's real hook of the same name. */
@@ -41,19 +43,28 @@ export interface CagePushGuard {
   hooksDir: string;
   /** Env additions for the caged process tree (GIT_CONFIG_* appends, never replaces, existing entries). */
   env: NodeJS.ProcessEnv;
-  dispose(): void;
 }
 
 function shellQuote(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
-function activeHooksDir(root: string): string | null {
+/** The repo's hooks dir; null outside a git work tree (or when git cannot run). */
+function activeHooksDir(root: string): Effect.Effect<string | null, never, GitService> {
   const host = trustedCageGit(root);
-  if (host) return host.hooksDir;
-  const r = gitRun(root, ["rev-parse", "--path-format=absolute", "--git-path", "hooks"]);
-  const out = r.stdout.trim();
-  return r.ok && out ? path.resolve(out) : null;
+  if (host) return Effect.succeed(host.hooksDir);
+  return gitStdout(root, ["rev-parse", "--path-format=absolute", "--git-path", "hooks"]).pipe(
+    Effect.map((out) => (out !== null && out.trim() ? path.resolve(out.trim()) : null)),
+  );
+}
+
+/** Stdout of a git run that exited 0; null when it did not, or could not run. */
+function gitStdout(root: string, args: string[]): Effect.Effect<string | null, never, GitService> {
+  return Effect.flatMap(Effect.service(GitService), (g) => g.run(root, args)).pipe(
+    Effect.map((r) => (r.ok ? r.stdout : null)),
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: git that cannot run is a failed run, as gitRun reported it
+    Effect.catch(() => Effect.succeed(null)),
+  );
 }
 
 /** The CLI entry the session pre-push hook calls: `dist/cli/index.js`, from this module at `dist/packages/cage/src/`. */
@@ -85,22 +96,25 @@ function gitConfigEnv(hooksDir: string): NodeJS.ProcessEnv {
 }
 
 /**
- * Create a temporary hooks dir outside the repo and the env that points the caged process tree at it.
- * Returns null outside a git work tree. Nothing is written into the repository.
+ * Create a temporary hooks dir outside the repo, removed when the scope closes, and the env that points the caged
+ * process tree at it. Null outside a git work tree. Nothing is written into the repository.
  */
-export function createCagePushGuard(plan: CagePlan, sessionLogPath: string | null): CagePushGuard | null {
-  const root = plan.root;
-  const realHooks = activeHooksDir(root);
-  if (!realHooks) return null;
-  const hooksDir = fs.mkdtempSync(path.join(os.tmpdir(), "gantry-cage-hooks-"));
-  const planFile = path.join(hooksDir, PLAN_FILE);
-  fs.writeFileSync(planFile, serializeCagePlan(plan), { mode: 0o600 });
-  for (const name of GIT_HOOK_NAMES) {
-    fs.writeFileSync(path.join(hooksDir, name), hookScript(name, realHooks, root, planFile), { mode: 0o755 });
-  }
-  const env: NodeJS.ProcessEnv = { ...gitConfigEnv(hooksDir) };
-  if (sessionLogPath) env[CAGE_SESSION_LOG_ENV] = sessionLogPath;
-  return { hooksDir, env, dispose: () => fs.rmSync(hooksDir, { recursive: true, force: true }) };
+export function createCagePushGuard(plan: CagePlan, sessionLogPath: string | null): Effect.Effect<CagePushGuard | null, FsError, GitService | FsService | Scope.Scope> {
+  return Effect.gen(function* () {
+    const root = plan.root;
+    const realHooks = yield* activeHooksDir(root);
+    if (!realHooks) return null;
+    const fsys = yield* FsService;
+    const hooksDir = yield* fsys.mkdtempScoped("gantry-cage-hooks-");
+    const planFile = path.join(hooksDir, PLAN_FILE);
+    yield* fsys.writeAtomic(planFile, serializeCagePlan(plan), { mode: 0o600 });
+    for (const name of GIT_HOOK_NAMES) {
+      yield* fsys.writeAtomic(path.join(hooksDir, name), hookScript(name, realHooks, root, planFile), { mode: 0o755 });
+    }
+    const env: NodeJS.ProcessEnv = { ...gitConfigEnv(hooksDir) };
+    if (sessionLogPath) env[CAGE_SESSION_LOG_ENV] = sessionLogPath;
+    return { hooksDir, env };
+  });
 }
 
 /**
@@ -127,22 +141,24 @@ export interface PushGuardViolation {
  * and a merge lists the paths it changed against every parent (an edit made while resolving it), not the
  * paths it brought in from the merged branch (MSN-0267).
  */
-export function changedPathsInRange(root: string, range: readonly string[]): string[] | null {
-  const r = gitRun(root, ["log", "--format=", "--name-only", "-z", "--no-renames", "--cc", ...range]);
-  if (!r.ok) return null;
-  return [...new Set(r.stdout.split("\0").filter(Boolean))];
+export function changedPathsInRangeEffect(root: string, range: readonly string[]): Effect.Effect<string[] | null, never, GitService> {
+  return Effect.map(gitStdout(root, ["log", "--format=", "--name-only", "-z", "--no-renames", "--cc", ...range]), (out) =>
+    out === null ? null : [...new Set(out.split("\0").filter(Boolean))],
+  );
 }
 
 /** Parse pre-push stdin (`<local ref> <local sha> <remote ref> <remote sha>` per line) and list protected paths. */
-export function findPushViolations(plan: CagePlan, prePushStdin: string): PushGuardViolation[] {
-  const hits = new Map<string, CageRuleId>();
-  for (const line of prePushStdin.split(/\r?\n/)) {
-    const [, localSha, , remoteSha] = line.trim().split(/\s+/);
-    if (!localSha || !remoteSha || ZERO_SHA.test(localSha)) continue;
-    for (const rel of changedPathsInRange(plan.root, outgoingRange(localSha, remoteSha)) ?? []) {
-      const rule = pushGuardRule(plan, rel);
-      if (rule) hits.set(rel, rule);
+export function findPushViolationsEffect(plan: CagePlan, prePushStdin: string): Effect.Effect<PushGuardViolation[], never, GitService> {
+  return Effect.gen(function* () {
+    const hits = new Map<string, CageRuleId>();
+    for (const line of prePushStdin.split(/\r?\n/)) {
+      const [, localSha, , remoteSha] = line.trim().split(/\s+/);
+      if (!localSha || !remoteSha || ZERO_SHA.test(localSha)) continue;
+      for (const rel of (yield* changedPathsInRangeEffect(plan.root, outgoingRange(localSha, remoteSha))) ?? []) {
+        const rule = pushGuardRule(plan, rel);
+        if (rule) hits.set(rel, rule);
+      }
     }
-  }
-  return [...hits].map(([p, rule]) => ({ path: p, rule })).sort((a, b) => a.path.localeCompare(b.path));
+    return [...hits].map(([p, rule]) => ({ path: p, rule })).sort((a, b) => a.path.localeCompare(b.path));
+  });
 }

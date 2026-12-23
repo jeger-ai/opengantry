@@ -1,3 +1,7 @@
+// MSN-0452 (#400 S3.3b, owner decision: the public type flips now, ahead of S6.1): a gate adapter is an Effect over
+// ProcService and FsService. It fails with GateExecError when the gate cannot be run or its log cannot be written.
+import type { Effect } from "effect";
+import type { FsError, FsService, ProcBroken, ProcService } from "#git/services.js";
 import type { VerifyFinding } from "../mission-verify/finding.js";
 import type { GateAdapterId } from "#core/gate-adapter.js";
 
@@ -16,7 +20,10 @@ export interface GateExecutionResult {
   findings: VerifyFinding[];
 }
 
+/** A gate that could not run (spawn failed) or whose log could not be written. */
+export type GateExecError = ProcBroken | FsError;
+
 export type GateExecAdapter = (
   command: string,
   ctx: GateExecContext,
-) => Promise<GateExecutionResult>;
+) => Effect.Effect<GateExecutionResult, GateExecError, ProcService | FsService>;
