@@ -13,13 +13,15 @@ An IDE agent's own edit tool is convenient but advisory. Compliance and security
 
 | Tier | Mechanism | What it actually traps |
 |------|-----------|------------------------|
-| **Process boundary** | `gantry runtime exec` | Edit roots and forbidden zones for subprocess executors, with a forbidden-zone scan |
+| **Process boundary** | `gantry runtime exec` | Changes in forbidden zones, found by a scan when the subprocess ends, and imports the mission's contract bans (exit 3). It gets the edit roots as `GANTRY_*` variables; they are not checked |
 | **Deterministic hook** | Pre-commit TMVC guard (`gantry hook pre-commit`, strict once `gantry hook install` armed it), pre-push verify, tool hooks (today: Cursor `beforeShellExecution` on governance paths) | Commits outside the pinned mission, unlegislated handoffs, shell writes to `.gitagent/foreman/` and `RULES.md` |
 | **Advisory** | IDE rules, `AGENTS.md`, session-start context, MCP context | Nothing: the model is guided, not trapped |
 
-**An IDE agent's file edits are not scope-trapped unless the tool runs inside `gantry runtime exec`.** Rules and `AGENTS.md` shape what the agent tries; hooks, `gantry verify` and `runtime exec` decide what lands. IDE suggestions alone never count as approval.
+**Nothing traps an IDE agent's file edits while it works.** Rules and `AGENTS.md` shape what the agent tries; hooks, `gantry verify` and `runtime exec` decide what lands. IDE suggestions alone never count as approval.
 
-Regulated teams and headless orchestrators should run executors under the process boundary and gate merges with verify. Advisory-only setups are acceptable only when that is documented. Teams that legislate missions but skip `runtime exec` and merge-time verify keep the audit artifacts but weaken the blast-radius guarantee.
+Regulated teams and headless orchestrators should run executors under the process boundary and gate merges with verify. Advisory-only setups are acceptable only when that is documented. A pull request without a mission is judged less: it needs one only when it touches the substrate or a skill's edit roots, so a change in a forbidden zone that no skill roots passes the mission checks. Run [`gantry cage check`](../cage/check.md) beside them; it covers every forbidden zone of the manifest.
+
+Teams that legislate missions but skip `runtime exec` and merge-time verify keep the audit artifacts but weaken the blast-radius guarantee.
 
 ## The process boundary
 
@@ -27,11 +29,11 @@ Regulated teams and headless orchestrators should run executors under the proces
 gantry runtime exec --mission .gitagent/missions/MSN-0001.<slug>.yaml -- <agent command>
 ```
 
-`runtime exec` runs the command with the mission environment and checks edit roots and forbidden zones around it. On failure it prints a one-line summary on stdout and full JSON on stderr and in `.gitagent/history/.ignored-last-error.json`; orchestrators read the path from `GANTRY_LAST_ERROR_FILE` in `gantry runtime env`. Break-glass never disables its forbidden-zone enforcement.
+`runtime exec` runs the command with the mission environment and, when it ends, scans for changes in forbidden zones and, when the mission has a contract, for imports it bans. The scan takes a zone as a path: it does not expand a glob such as `**/conftest.py`, and it does not look at symlinks. `gantry verify` judges those from the commits. A write outside the edit roots is no violation here; `gantry verify` warns about it ([Changed paths at verify](scope.md#changed-paths-at-verify)). On failure it prints a one-line summary on stdout and full JSON on stderr and in `.gitagent/history/.ignored-last-error.json`; orchestrators read the path from `GANTRY_LAST_ERROR_FILE` in `gantry runtime env`. Break-glass never disables its forbidden-zone enforcement.
 
 ## Zero trust
 
-Git cannot attest how a line was produced. Every change is untrusted until it passes the same result-state checks, whether a human typed it or an agent generated it: compile, tests, import layers, the mission gate and trace mapping.
+Git cannot attest how a line was produced. Every change is untrusted until it passes the same result-state checks, whether a human typed it or an agent generated it: compile, tests, import layers, the mission gate and its recorded evidence.
 
 Third-party agent skill packs and style guides are local IDE preferences, not OpenGantry law. Keep them in local, gitignored config, for example `.cursor/external-skills.local.mdc` or `.clinerules/*.local.md`, and do not add them to `AGENTS.md`, `.gitagent/` or `gantry init` templates.
 

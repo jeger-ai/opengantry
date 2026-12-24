@@ -36,7 +36,7 @@ An IDE agent with write access is an untrusted worker inside your management sys
 | Control | Mechanism |
 |---------|-----------|
 | Declared edit scope | `tmvc_roots` and `forbidden_zones` in the manifest, narrowed per mission |
-| Hard subprocess boundary | `gantry runtime exec` checks edit roots and forbidden zones for orchestrated runs |
+| Subprocess boundary | `gantry runtime exec` fails an orchestrated run that changed a forbidden zone |
 | Governance path protection | Hooks block casual shell writes to `.gitagent/foreman/`, `RULES.md` and similar paths |
 | Merge gate | Pre-push and CI `gantry verify` fail closed without the Planner commit, the gate and the evidence |
 
@@ -64,7 +64,7 @@ An IDE agent with write access is an untrusted worker inside your management sys
 |---------------------|---------------------|---------------------|---------------|
 | ISO 27001 change control | Managed, approved changes | Planner commit and mission YAML before merge; verify gate and evidence | Full strength when verify gates merges and the Planner workflow is mandatory |
 | ISO 27001 audit logs | Who or what changed systems | `EXECUTOR_LOG.md`, `[MSN-NNNN]` commits, mission history; stale-evidence checks bind evidence to the code | Quote matching is forensic process control, not an immutable crypto log |
-| ISO 27001 least privilege | Limited actor capabilities | Edit roots and forbidden zones; hard enforcement through `runtime exec` | An IDE agent's own edits are advisory; document your tier |
+| ISO 27001 least privilege | Limited actor capabilities | Forbidden zones fail verify, CI and `runtime exec`; edit roots are declared, and changes outside them listed | An IDE agent's own edits are advisory; document your tier |
 | ISO 42001 AI boundaries | Documented, verified limits | Mission files and manifest routing before execution | Scope must be legislated and pinned, not implied in chat |
 | ISO 42001 accountability | Clear ownership of AI outcomes | The Planner email on the legislation commit owns the authorized scope | The Planner owns the scope, not every line the model wrote; review and verify still apply |
 | ISO 42001 monitoring | Ongoing oversight of AI in operations | Git-native artifacts, CI validation, structured verify failures | Treat unrecorded bypass or advisory-only use as an audit finding |
@@ -73,7 +73,7 @@ An IDE agent with write access is an untrusted worker inside your management sys
 
 Compliance claims must match what your deployment actually enforces ([Enforcement boundary](../concepts/enforcement-boundary.md)):
 
-- `gantry runtime exec` is the strongest scope trap for subprocess and headless agents.
+- `gantry runtime exec` fails a subprocess or headless run that changed a forbidden zone. A change outside the edit roots that is in no forbidden zone fails only at the strict pre-commit hook; verify and CI warn about it when the mission has edit roots. The scan of `runtime exec` has [limits](../concepts/enforcement-boundary.md#the-process-boundary), so gate merges with verify.
 - Hooks and pre-push verify block unlegislated governance edits and check the Planner commit on handoff.
 - IDE rules, `AGENTS.md` and MCP context are guidance only, never enough for an "AI cannot touch X" claim.
 
@@ -98,4 +98,4 @@ cat .gitagent/runs/MSN-0042.json                              # run record
 gantry verify --mission .gitagent/missions/MSN-0042.<slug>.yaml --audience verifier   # verify record
 ```
 
-Include a statement of your enforcement tier (advisory IDE, or `runtime exec` plus merge verify) and your Planner allowlist policy (`GANTRY_PLANNER_EMAILS`).
+Include a statement of your enforcement tier (advisory IDE, or `runtime exec` plus merge verify) and your Planner allowlist policy (`.gitagent/foreman/PLANNER.allowlist`).

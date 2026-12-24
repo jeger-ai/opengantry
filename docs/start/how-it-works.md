@@ -42,7 +42,7 @@ Three roles keep the duties separate:
 | **Legislate** | Write that YAML with `gantry legislate` and lock it with a Planner commit before work starts |
 | **TMVC** | The mission's edit scope: the `tmvc_roots` an executor may touch |
 | **Forbidden zones** | Paths no executor may touch, such as the governance files themselves |
-| **Governance** | Hooks and `gantry verify` that fail closed when scope or gates are violated, not a committee |
+| **Governance** | Hooks and `gantry verify`, which fail when a forbidden zone is touched, the gate fails, or the approval or the evidence is missing; not a committee |
 | **Verdict** | Pass or fail from shell gates plus evidence checks; on fail, a `findings[]` JSON envelope |
 
 ## What lives in your repository
@@ -71,9 +71,9 @@ You keep `npm test` and your CI. OpenGantry makes them usable when an agent runs
 |------------------|--------------------------|-----------------|
 | Tests and CI | Structured failure an agent can retry on | `findings[]` envelope |
 | Pull request CI | A declared edit blast radius | Scope and forbidden zones in the mission |
-| Code review | Proof the agent stayed in scope | A Planner commit and a run record in Git |
+| Code review | A record of what was approved and what was checked | A Planner commit and a run record in Git. Verify fails on a forbidden zone and warns about changes outside the mission's edit roots |
 
-## Three phases, any domain
+## Two steps, any domain
 
 The graph is the same for TypeScript imports and for marketing copy. The `domain` in `TARGET_ARCHITECTURE.yaml` picks the rules:
 
@@ -86,6 +86,6 @@ Details: [Perimeters and domains](../concepts/perimeters.md).
 
 ## Where the cage fits
 
-[The cage](../cage/index.md) needs none of this: `gantry cage check` fails a pull request whose commits change CI configs, secrets, git hooks or your own protected paths, `gantry cage watch` asks you about every change to those files on disk while you work, and the session cage restores them during scripted agent runs. Missions add what the cage cannot: a scope for each task, work approved before it starts, and evidence a reviewer can check in CI.
+[The cage](../cage/index.md) needs none of this: `gantry cage check` fails a pull request whose commits change CI configs, secrets, test-runner config, git hooks or your own protected paths, `gantry cage watch` asks you about every change to those files on disk while you work, and the session cage restores them during scripted agent runs. Missions add what the cage cannot: a scope for each task, work approved before it starts, and evidence a reviewer can check in CI.
 
 Install the CLI and run the tutorial next: [Install](install.md).

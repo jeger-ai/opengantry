@@ -7,7 +7,7 @@ order: 3
 
 # Your first mission
 
-This page takes an empty repository to one verified change: planned, approved, done and recorded. Every command below runs in a test of each release, in this order, in a new repository. In a repository of your own, work on a new branch.
+This page takes an empty repository to one verified change: planned, approved, done and recorded. Every command below runs in a test of each release, in this order, in a new repository. In a repository of your own, [land the setup of step 1 first](install.md#land-the-setup-first), then do each mission on a new branch.
 
 You need Git and Node.js 24.15 or a later 24.x, or Node.js 26 or newer ([Install](install.md)). To be asked instead of typing the commands, run `gantry init --tutorial`.
 
@@ -107,7 +107,7 @@ lists the plan, the work and the record. That is the audit trail.
 
 ## In a pull request
 
-The checks of `gxt-validate.yml` ask for the same three commits in the pull request: one plan, the work, one record. An approval counts for one pull request. `gantry ci verify-missions --base origin/main --head HEAD` runs the check on your machine.
+The checks of `gxt-validate.yml` ask for the same three commits in the pull request: one plan, the work, one record. An approval counts for one pull request. In a clone with a remote, `gantry ci verify-missions --base origin/main --head HEAD` runs the check on your machine; in the repository of this page, use the commit `Add OpenGantry` as the base.
 
 ## When a step fails
 
@@ -115,6 +115,6 @@ Look the `GXT_*` code up in [Troubleshooting](../guides/troubleshooting.md). If 
 
 ## Let an agent draft the mission
 
-`gantry legislate --from-intent "<story>"` proposes the scope from the repository and asks you to approve it. In Cursor the Mission Architect does the same in the chat ([Missions](../concepts/missions.md)).
+`gantry legislate --from-intent "<story>" --msn MSN-NNNN --skill-key <key>`, run in a terminal, proposes the scope from the repository and asks you to approve it. In Cursor the Mission Architect does the same in the chat ([Missions](../concepts/missions.md)).
 
 Next, [wire your agent](../guides/agents.md).

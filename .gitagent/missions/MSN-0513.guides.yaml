@@ -1,0 +1,213 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0513]. Executor must not run until the [MSN-0513] legislation commit + pin.
+#
+# Legislated intent: guides (issue 400, second review before the 5.0.0 tag, mission 5 of 5): the pages say what the scope
+# holds and what it does not, how the setup lands, who counts as Planner, what 4.x can delete and what the upgrade changes.
+#
+# Owner request (2026-12-24). No trace rows: the evidence is .gitagent/runs/MSN-0513.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0513
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 09266262993a
+    kind: risk_escalation
+    question: "Triage escalated: Intent contains risk_keyword: delete. Which
+      skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/cage/index.md, docs/cage/limits.md, docs/CHANGELOG.md,
+      docs/concepts/enforcement-boundary.md, docs/concepts/missions.md,
+      docs/concepts/scope.md, docs/guides/agents.md, docs/guides/ci.md,
+      docs/guides/claude-code.md, docs/guides/codex.md, docs/guides/cursor.md,
+      docs/guides/other-agents.md, docs/guides/regulated-teams.md,
+      docs/guides/troubleshooting.md, docs/guides/upgrade-5.md,
+      docs/guides/verify-contract.md, docs/reference/release-notes.md,
+      docs/SECURITY.md, docs/start/first-mission.md, docs/start/how-it-works.md,
+      docs/start/install.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0513.guides.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0513.json, packages/opengantry-cage/README.md,
+      README.md, src/cli/tests/docs-commands.test.ts. Changed: README.md,
+      packages/opengantry-cage/README.md, docs/ (SECURITY, CHANGELOG, release
+      notes, start, concepts, guides and cage pages), ADR-0064,
+      src/cli/tests/docs-commands.test.ts (the upgrade guide's commands on the
+      4.1.0 adopter fixture; scripts and --from-intent examples named in the
+      guides). Not changed: product code, commands, templates, goldens, the size
+      baseline. Owner decisions (2026-12-23 and 2026-12-24, approved in chat):
+      (1) last of five missions after the second review before the tag v5.0.0;
+      (2) changes outside a mission's allowed area stay a warning, and the
+      guides are corrected; (3) fixes ship for 5.x only, so the guides warn
+      users of 4.x clearly; (4) GANTRY_HOOK_LOCAL_BUILD=1 is approved per
+      command for MSN-0509 to MSN-0513; it is never exported; (5) pull requests
+      may merge without cage (macos-latest). ADR stamp (2026-12-24, approved in
+      chat): ADR-0064 accept and amend, ADR-0023, ADR-0045 and ADR-0053 accept
+      unchanged, ADR-0059 and ADR-0061 not applicable. No baseline raise. No
+      trace rows: the evidence is .gitagent/runs/MSN-0513.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Conventions gains the MSN-0513 bullet.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The install page says where the Planner's
+      signing key goes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0023
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The path law does not change; the pages
+      describe it correctly.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Reject applicability. The command set does not change; the
+      match is by wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plan adapter changes; the match is by wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Contracts work as before; the pages describe
+      what verify does with changes outside the roots.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 762a18342b83775230553414dbc0717e9f452daa2616a9ec7644ce76de30b5c7
+declared_paths:
+  - .gitagent/missions/MSN-0513.guides.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0513.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - README.md
+  - docs/CHANGELOG.md
+  - docs/SECURITY.md
+  - docs/cage/index.md
+  - docs/cage/limits.md
+  - docs/concepts/enforcement-boundary.md
+  - docs/concepts/missions.md
+  - docs/concepts/scope.md
+  - docs/guides/agents.md
+  - docs/guides/ci.md
+  - docs/guides/claude-code.md
+  - docs/guides/codex.md
+  - docs/guides/cursor.md
+  - docs/guides/other-agents.md
+  - docs/guides/regulated-teams.md
+  - docs/guides/troubleshooting.md
+  - docs/guides/upgrade-5.md
+  - docs/guides/verify-contract.md
+  - docs/reference/release-notes.md
+  - docs/start/first-mission.md
+  - docs/start/how-it-works.md
+  - docs/start/install.md
+  - packages/opengantry-cage/README.md
+  - src/cli/tests/docs-commands.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0513.guides.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0513.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - README.md
+    - docs/CHANGELOG.md
+    - docs/SECURITY.md
+    - docs/cage/index.md
+    - docs/cage/limits.md
+    - docs/concepts/enforcement-boundary.md
+    - docs/concepts/missions.md
+    - docs/concepts/scope.md
+    - docs/guides/agents.md
+    - docs/guides/ci.md
+    - docs/guides/claude-code.md
+    - docs/guides/codex.md
+    - docs/guides/cursor.md
+    - docs/guides/other-agents.md
+    - docs/guides/regulated-teams.md
+    - docs/guides/troubleshooting.md
+    - docs/guides/upgrade-5.md
+    - docs/guides/verify-contract.md
+    - docs/reference/release-notes.md
+    - docs/start/first-mission.md
+    - docs/start/how-it-works.md
+    - docs/start/install.md
+    - packages/opengantry-cage/README.md
+    - src/cli/tests/docs-commands.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 4325a7e1804c34193971a22e0577b39346bb64f5fef09c57a0416771a7a3f37a

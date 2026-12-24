@@ -20,7 +20,7 @@ The steps every tool shares are on [Wire any agent](agents.md). Below are the co
 - **Bootstrap:** OpenCode does not run project hook directories; use the shell wrapper.
 
   ```bash
-  scripts/gxt-pin-mission.sh .gitagent/missions/MSN-0001.<slug>.yaml
+  gantry mission pin .gitagent/missions/MSN-0001.<slug>.yaml
   scripts/gxt-shell-agent.sh opencode .gitagent/missions/MSN-0001.<slug>.yaml
   ```
 

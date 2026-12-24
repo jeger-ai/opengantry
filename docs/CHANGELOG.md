@@ -59,6 +59,8 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 npm install -g @jeger-ai/opengantry@5   # in a 4.x repository only as step 4 of the upgrade guide
 ```
 
+**If you use the session cage or `cage watch` with a scope, upgrade now:** 4.x can delete ignored files of yours. Without a scope it has rarer losses too ([upgrade guide](guides/upgrade-5.md)).
+
 OpenGantry 5 runs on [Effect](https://effect.website). Missions, contracts, run records and signatures from 4.x stay valid, and `--json`, SARIF and JUnit output, the `GXT_*` codes and the exit codes of checks are the same. The breaking changes: an approval covers one pull request, `gantry cage` needs `--` before the command, usage errors exit 2, a few unused flags are gone, and the kernel and verify libraries return Effects. Follow [Upgrade from 4.x to 5](guides/upgrade-5.md): the git hooks of a 4.x repository refuse gantry 5 until the repository is upgraded.
 
 Every single change is in the two prerelease sections below, `v5.0.0-next.3` and `v5.0.0-next.1`. New since `v5.0.0-next.3`:
@@ -135,6 +137,7 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - `[MSN-0002] Revert "[MSN-0001] …"` counts as a commit of `MSN-0002` only.
   - The pre-push hook checks a push of `main` or `master` itself; it said there was nothing to verify.
   - `legislate` prints each open question once, and names an answers file it cannot use. `ci verify-missions` says so when a mission needs a new approval.
+- **The guides say what holds and what does not (ADR-0064, MSN-0513):** a change outside a mission's allowed paths is at most a warning; `gantry runtime exec` checks forbidden zones and the contract's imports, not the edit roots; where no file, setting or variable names the Planners, the repository's own git identity is one. The [upgrade guide](guides/upgrade-5.md) covers open missions, a pin that 4.x committed, the instructions of your agents and what can turn a pull request red; a test runs its commands on a 4.1 repository.
 - **The first mission works as documented (ADR-0064, MSN-0508):** none of the documented ways to a first mission ended in a passing verify, in 4.x either. A test now runs the commands of [the guide](start/first-mission.md) in a new repository.
   - `gantry legislate` and `gantry upgrade plan` write missions without trace rows: `gantry verify --record` writes the evidence. Missions with trace rows are verified as before. A mission approved without them cannot get them later without a new Planner commit, and nothing is recorded when `HEAD` moves while the checks run.
   - When an answer is missing, `legislate` prints the answers file to complete, and it no longer writes a mission that its own schema refuses.

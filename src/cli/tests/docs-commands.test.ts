@@ -101,3 +101,36 @@ test("docs: gantry init writes every file its own instructions send an agent to"
   }
   assert.deepEqual([...new Set(missing)], []);
 });
+
+test("docs: the upgrade guide works on a 4.1 repository, and a mission that was open meanwhile keeps its approval", () => {
+  const { root, paste } = reader();
+  const run = (script: string): string => {
+    const r = paste(script);
+    assert.equal(r.status, 0, `${script}\n${r.out}`);
+    return r.out;
+  };
+  fs.cpSync(path.join(ROOT, "test/fixtures/adopter-4.1.0"), root, { recursive: true });
+  // A pin that 4.x let users commit.
+  run('mkdir -p .gitagent/missions src/lib && echo ".gitagent/missions/x.yaml" > .gitagent/missions/.active-mission && git add -Af && git commit -qm "gantry 4.1"');
+  run(`git switch -qc open && printf 'msn_id: MSN-0001\\nskill_key: logic\\ngate_command: echo OK\\ntrace_rows: []\\n' > .gitagent/missions/MSN-0001.open.yaml && git add -A && git commit -qm "[MSN-0001] plan"`);
+  run('echo "export {};" > src/lib/a.mjs && git add -A && git commit -qm "[MSN-0001] work" && git switch -q main && git switch -qc upgrade');
+
+  run('npx() { [ "$1 $2" = "-y @jeger-ai/opengantry@5" ] || return 1; shift 2; gantry "$@"; }\n' + blocks("docs/guides/upgrade-5.md")[0]!);
+  assert.equal(run("git status --porcelain"), "");
+  assert.equal(run("git ls-files .gitagent/missions/.active-mission"), "", "the pin is no longer tracked");
+  for (const check of ["ci verify-missions --base main --head HEAD", "ci msn-range --base main --head HEAD", "perimeter --ci --base-ref main"]) run(`gantry ${check}`);
+
+  run("git switch -q main && git merge -q --no-ff --no-edit upgrade && git update-ref refs/remotes/origin/main main && git switch -q open && git merge -q --no-edit main");
+  run('gantry verify --mission .gitagent/missions/MSN-0001.open.yaml --record && git add -A && git commit -qm "[MSN-0001] record"');
+  run("gantry ci verify-missions --base main --head HEAD");
+});
+
+test("docs: a guide names only scripts that gantry init writes, and --from-intent with its skill", () => {
+  const pages = ["README.md", ...fs.readdirSync(path.join(ROOT, "docs"), { recursive: true, encoding: "utf8" }).filter((f) => /^(?:start|concepts|guides|cage)[\\/].*\.md$/.test(f)).map((f) => path.join("docs", f))];
+  assert.ok(pages.length > 20);
+  for (const page of pages) {
+    const text = fs.readFileSync(path.join(ROOT, page), "utf8");
+    for (const [script] of text.matchAll(/scripts\/gxt-[\w-]+\.sh/g)) assert.ok(fs.existsSync(path.join(ROOT, "templates", script)), `${page}: ${script}`);
+    for (const [command] of text.matchAll(/gantry legislate --from-intent[^`\n]*/g)) assert.match(command, /--skill-key/, `${page}: ${command}`);
+  }
+});

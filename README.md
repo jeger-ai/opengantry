@@ -18,7 +18,7 @@ No setup and no config. Check what any agent committed, whatever started it (a t
 npx -p @jeger-ai/opengantry gantry cage check --base origin/main
 ```
 
-`cage check` fails with exit `3` when a commit in `base..HEAD` changes CI configs, `.env` files, hook files under an in-repository `core.hooksPath` (such as `.githooks/`), your manifest `forbidden_zones` or your `.cage.yaml` entries. Lockfile changes are listed without failing it. The rules come from the base commit, so a branch cannot loosen them, and every commit counts, so a secret committed and removed again still fails. Put it where every agent's work lands, the pull request:
+`cage check` fails with exit `3` when a commit in `base..HEAD` changes CI configs, `.env` files, test-runner config (`pyproject.toml`, `conftest.py`, `vitest.config.*` and others), hook files under an in-repository `core.hooksPath` (such as `.githooks/`), your manifest `forbidden_zones` or your `.cage.yaml` entries. Lockfile changes are listed without failing it. The rules come from the base commit, so a branch cannot loosen them, and every commit counts, so a secret committed and removed again still fails. Put it where every agent's work lands, the pull request:
 
 ```yaml
 # .github/workflows/cage-check.yml
@@ -53,7 +53,7 @@ npx @jeger-ai/opengantry-cage -- claude -p "…"
 
 ## Then govern agent work with missions
 
-The cage protects a fixed set of paths. Missions add a scope for each task, work approved before it starts, and evidence a reviewer can check in CI. The scope is checked at commit, by `gantry verify`, and after each run under `gantry runtime exec`; it does not stop an IDE agent from writing a file ([Enforcement boundary](docs/concepts/enforcement-boundary.md)).
+The cage protects a fixed set of paths. Missions add a scope for each task, work approved before it starts, and evidence a reviewer can check in CI. A change in a forbidden zone fails `gantry verify`, the pull request check and `gantry runtime exec`. A change outside the allowed paths is at most a warning of verify; only the strict commit hook (`gantry hook install`) rejects it. Nothing stops an IDE agent from writing a file ([Enforcement boundary](docs/concepts/enforcement-boundary.md)). To fail every change outside an area, check a `verify.yaml` with `allowed_paths` (`gantry verify --contract --base <ref>`) or use the cage's `--allow-only`.
 
 ```mermaid
 flowchart LR
@@ -77,7 +77,8 @@ Node.js 24.15 or a later 24.x, or Node.js 26 or newer:
 
 ```bash
 npm install -g @jeger-ai/opengantry
-gantry init --tutorial      # set the repository up and walk through a first mission
+gantry init --tutorial                # set the repository up and walk through a first mission
+git config core.hooksPath .githooks   # activate the hooks
 ```
 
 Then [your first mission](docs/start/first-mission.md) and [wire your agent](docs/guides/agents.md): Cursor, Claude Code, Codex, OpenCode, Junie, Antigravity, Cline, Aider or OpenHands.
@@ -90,14 +91,14 @@ Then [your first mission](docs/start/first-mission.md) and [wire your agent](doc
 |------|----------|
 | Set up | `gantry init`, `gantry init --tutorial`, `gantry planner set "$(git config user.email)"`, `gantry doctor` |
 | Cage | `gantry cage check --base <ref>`, `gantry cage watch`, `gantry cage -- <cmd>`, `gantry cage suggest --write`, `gantry cage policy --agent claude-code`, `gantry-cage read-guard` |
-| Legislate | `gantry interrogate "<intent>" --skill-key <key> --gate-command "<cmd>"`, `gantry legislate "<intent>" --msn MSN-NNNN --skill-key <key> --gate-command "<cmd>" --interrogation-file <answers>`, `gantry legislate --from-intent "<intent>" --msn MSN-NNNN` |
+| Legislate | `gantry interrogate "<intent>" --skill-key <key> --gate-command "<cmd>"`, `gantry legislate "<intent>" --msn MSN-NNNN --skill-key <key> --gate-command "<cmd>" --interrogation-file <answers>`, `gantry legislate --from-intent "<intent>" --msn MSN-NNNN --skill-key <key>` |
 | Execute | `gantry mission pin <mission>`, `eval "$(gantry runtime env)"`, `gantry runtime exec --mission <file> -- <cmd>` |
 | Verify | `gantry verify --mission <file> --record`, `gantry verify --contract [file] --base <ref>`, `--json`, `--format sarif\|junit`, `gantry adapt --from lights-on <plan>` |
 | Inspect | `gantry doctor`, `gantry mission pin` |
 | Perimeters | `gantry arch check`, `gantry perimeter --ci` |
 | Organization | `gantry policy pull`, `gantry ledger verify`, `gantry deps check`, `gantry ledger list` |
 
-`GANTRY_PLANNER_EMAILS` (comma-separated Git author emails) lists who may approve missions; `gantry planner set` records yours. `gantry mcp serve` exposes the same workflow to MCP clients. Every command takes `--help`.
+`.gitagent/foreman/PLANNER.allowlist` (committed) lists who may approve missions, for the team and CI; `gantry planner set` writes your own list, which Git ignores ([Planner identity](docs/start/install.md#planner-identity)). `gantry mcp serve` exposes the same workflow to MCP clients. Every command takes `--help`.
 
 ## What OpenGantry is not
 

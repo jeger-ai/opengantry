@@ -2332,3 +2332,9 @@ MSN-0512 at ff7fa8bd. In a repository as `gantry init` made it the cage removed 
 MSN-0512, after the review of #532: a commit subject that starts with a space hides no mission; a merge that undoes upstream's change in a forbidden zone counts as the mission's; a mission with trace rows needs its log committed; the perimeter's message counts git's own merges apart from the signed commits; the CI guide says which checks name a merge edited by hand.
 
 MSN-0512, again after the review of #532: with several merge bases a local verify judges every change since the stamp, since git compares with one of them only.
+
+## MSN-0513 — Guides (issue #400, second review before 5.0.0, 5 of 5)
+
+MSN-0513 at d60aad54. Eight pages said that the scope is checked or enforced, while a change outside a mission's roots is a warning and `runtime exec` checks forbidden zones only; the warning for 4.x left out the losses without a scope and never reached cage-only users; the upgrade guide did not name open missions, a tracked mission pin, the agents' instructions left at 4.x and what turns a pull request red; no page said that the setup commit cannot pass its own checks, or that the git identity is a Planner until a file names one; four guides began with a script that is gone. All corrected. Two tests: the upgrade guide's commands on the 4.1.0 fixture with an open mission, and the scripts and --from-intent examples the guides name.
+
+MSN-0513, after the review of #533: `runtime exec` also scans the imports a contract bans, and its zone scan takes no globs and no symlinks; `allowed_paths` needs its own `gantry verify --contract`; the Planner fallback is the repository-local git email; the Cursor page names the mission it loads; the warnings for 4.x name the losses without a scope everywhere.

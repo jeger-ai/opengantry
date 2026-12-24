@@ -17,7 +17,7 @@ OpenGantry is tool-agnostic: any agent that can run shell commands can work insi
 4. Finish with `gantry verify --mission <path> --record` and commit the run record, before merge and before claiming the work is done.
 
 ```bash
-# Process boundary: the strongest scope trap, for subprocess executors
+# Process boundary for subprocess executors: fails a run that changed a forbidden zone
 gantry runtime exec --mission .gitagent/missions/MSN-0001.<slug>.yaml -- <agent command>
 
 # IDE terminal or a manual shell, any tool
@@ -57,7 +57,7 @@ Do not copy rules into each tool's prompt file. Point each tool at three files:
 
 Related tools without their own row: Gemini Code Assist is an IDE plugin that uses the same three canonical files and is distinct from the Antigravity IDE. The OpenAI Codex API (2021–2023) was a code-completion API and is not the Codex CLI agent.
 
-How strongly each setup holds the scope is on [Enforcement boundary](../concepts/enforcement-boundary.md): an IDE agent's own edits are advisory unless the tool runs inside `gantry runtime exec`.
+How strongly each setup holds the scope is on [Enforcement boundary](../concepts/enforcement-boundary.md): nothing traps an IDE agent's own edits while it works; hooks, `gantry verify` and `gantry runtime exec` judge the result.
 
 ## Checklist for any tool
 

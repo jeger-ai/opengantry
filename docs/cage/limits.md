@@ -59,4 +59,4 @@ Windows is not supported yet for the session cage. On Windows it lists no descen
 
 ## When you need more
 
-The cage protects a fixed set of paths. When you need every write checked against a declared scope, work approved before it starts, and evidence a reviewer can check in CI, that is what OpenGantry missions add.
+The cage protects a fixed set of paths, or with a scope everything outside one area. Missions add an area approved before work starts, forbidden zones that fail in CI, and evidence a reviewer can check. A change outside a mission's allowed paths is at most a warning. To fail it, keep `--allow-only`, or run `gantry verify --contract --base <ref>` with a `verify.yaml` that sets `allowed_paths` as a check of its own.

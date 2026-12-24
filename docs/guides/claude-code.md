@@ -13,10 +13,10 @@ Keep a minimal `CLAUDE.md` (or `.claude/CLAUDE.md`) that points at `AGENTS.md`, 
 
 ## Session bootstrap
 
-Claude Code does not run project hook directories, so use the shell wrapper:
+`gantry init` wires no Claude Code session hook, so use the shell wrapper:
 
 ```bash
-scripts/gxt-pin-mission.sh .gitagent/missions/MSN-0001.<slug>.yaml
+gantry mission pin .gitagent/missions/MSN-0001.<slug>.yaml
 scripts/gxt-shell-agent.sh claude .gitagent/missions/MSN-0001.<slug>.yaml
 ```
 

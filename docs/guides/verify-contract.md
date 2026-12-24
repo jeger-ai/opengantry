@@ -87,7 +87,7 @@ The run fails when, over all changed test files together:
 - trivially true assertions are added (`expect(true)`, `assert.ok(true)`; `assert True`);
 - empty catch blocks are added (`catch {}`, `.catch(() => {})`; `except …: pass`).
 
-Totals are compared, so splitting or moving a test file passes. Comments are ignored. The result lists the counts per file; SARIF reports `verify/test-assertions`, `verify/test-markers`, `verify/test-tautologies` and `verify/test-empty-catches` on the file. JS/TS and Python are read; others are listed as skipped. Custom assertion helpers (`assertThat`, `should`) are not counted, an assertion inside a string is: it raises the bar, it does not replace review.
+Totals are compared, so moving a test passes. Comments are ignored. The result has the counts per file; SARIF reports `verify/test-assertions`, `verify/test-markers`, `verify/test-tautologies` and `verify/test-empty-catches` on the file. JS/TS and Python are read; others are listed as skipped. Verify counts text: custom helpers (`assertThat`, `should`) and a skip reason in a variable are not seen, an assertion inside a string is. Review stays needed.
 
 ## From another framework's plan
 
