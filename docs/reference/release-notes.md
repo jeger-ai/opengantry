@@ -22,7 +22,7 @@ Missions, contracts, run records and signatures from 4.x stay valid.
 - **A pull request cannot change what judges it:** the approval seals what the Planner decided (scope, skill, gate, answers) and counts for one pull request, and the rules and the Planner's keys come from the base branch.
 - **The first mission works as documented:** `gantry legislate` prints the answers it needs, new missions are proven by a run record instead of copied log quotes, and `gantry init --tutorial` runs to the end. The guide's commands are tested with every release.
 - **Stopping gantry stops what it started:** Ctrl-C, SIGTERM and a closed terminal end the gate, the agent or the npm run, and temporary folders are removed.
-- **Safer upgrades:** `npx @jeger-ai/opengantry@5` works, an interrupted `gantry upgrade apply` can be run again, and it writes only what the Planner approved. The plan names your own files that differ from the new version.
+- **Safer upgrades:** `npx @jeger-ai/opengantry@5` works, an interrupted `gantry upgrade apply` can be run again, and it writes the managed files only as the Planner approved them. The plan names your own files that differ from the new version.
 - **Fewer dependencies:** the cage package has none at run time, the verify package two. `zod`, `commander` and `@clack/prompts` are no longer direct dependencies; the MCP SDK still brings `zod`.
 - **For factories:** `verifyFactoryCandidateEffect` reads structured test evidence and reports `gate_no_tests`, `test_count_drop` and `test_count_unknown`. A release branch into the default branch is judged merge by merge.
 

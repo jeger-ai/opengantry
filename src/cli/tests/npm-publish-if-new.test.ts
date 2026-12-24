@@ -169,6 +169,9 @@ test("npm-publish-if-new: a number that was published and withdrawn is refused, 
   const unread = runScript(makeFixture(), "missing_version", [], { STUB_HISTORY: "npm error code ETIMEDOUT", STUB_HISTORY_RC: "1" });
   assert.equal(unread.status, 1);
   assert.match(unread.stderr, /npm view @acme\/root time failed .*not publishing/);
+  const gone = runScript(makeFixture(), "missing_package", [], { STUB_HISTORY: "npm error code E404\nnpm error 404 Unpublished on 2026-11-19T20:52:46.143Z", STUB_HISTORY_RC: "1" });
+  assert.equal(gone.status, 1, "a package withdrawn as a whole");
+  assert.deepEqual(gone.calls.filter((c) => c.startsWith("publish")), []);
 });
 
 test("npm-publish-if-new: --dry-run runs npm publish --dry-run without provenance (MSN-0257 DoD 1)", POSIX_ONLY, () => {

@@ -92,7 +92,8 @@ if grep -qF "\"${version}\":" <<<"$history"; then
   echo "npm-publish-if-new: ${name}@${version} was published before and withdrawn (or went out moments ago); npm never takes a version number twice. Release under the next free number; not publishing" >&2
   exit 1
 fi
-if [[ $history_rc -ne 0 ]] && ! grep -q "E404" <<<"$history"; then
+# A package withdrawn as a whole answers E404 too, "Unpublished on <date>", and names no numbers.
+if [[ $history_rc -ne 0 ]] && { ! grep -q "E404" <<<"$history" || grep -qi "unpublished on" <<<"$history"; }; then
   echo "npm-publish-if-new: npm view ${name} time failed (exit ${history_rc}); not publishing:" >&2
   printf '%s\n' "$history" >&2
   exit 1
