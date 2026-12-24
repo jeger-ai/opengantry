@@ -38,7 +38,7 @@ gantry doctor
 
 **jeger-ai/opengantry** dogfoods through the **`gantry`** skill (`src/cli/`, `packages/`, `scripts/`, `templates/`, `test/`) and the Tier-3 skill **`repo-law`** (`TARGET_ARCHITECTURE.yaml`, `eslint.config.js`, `.github/workflows/`). The specimen [`.gitagent/foreman/MANIFEST.yaml`](../.gitagent/foreman/MANIFEST.yaml) intentionally **diverges** from [`templates/.gitagent/foreman/MANIFEST.yaml`](../templates/.gitagent/foreman/MANIFEST.yaml): adopters still receive `ui`/`logic` skills and example app paths after `gantry init`, but this CLI-only repo does not list fictional `src/components/` or `src/lib/` roots.
 
-MSN-enforced paths for commits and PR guards come from **fixed substrate paths** plus **every `tmvc_roots` entry in MANIFEST** (see `manifestMsnEnforcedPrefixes` in `packages/missions/src/trusted-automation.ts`; `gantry ci msn-range` applies it).
+MSN-enforced paths for commits and PR guards come from **fixed substrate paths** plus **every `tmvc_roots` and `forbidden_zones` entry in MANIFEST** and the org policy's zones (see `manifestMsnEnforcedLaw` in `packages/missions/src/trusted-automation.ts`; `gantry ci msn-range` applies it).
 
 **Planner allowlist:** committed [`.gitagent/foreman/PLANNER.allowlist`](../.gitagent/foreman/PLANNER.allowlist) (team emails for CI git-proof). Personal overrides: `.gitagent/foreman/PLANNER.allowlist.local` (gitignored). Run `gantry planner show` to confirm.
 
@@ -308,7 +308,7 @@ Pull requests run [`.github/workflows/gxt-validate.yml`](../.github/workflows/gx
 | `pr_governance` | PRs must target the integration branch (`main` here; `default_branch` in init template; override via repo variable `GXT_INTEGRATION_BRANCH`) — blocks stacked mission PRs |
 | `manifest` | unit tests, `gantry doctor`, `gantry perimeter --ci` on PRs |
 | `code_quality` | Changed-code gates (`check-changed-code.sh`) on PR diff |
-| `msn_commits` | `[MSN-NNNN]` on commits touching MSN-enforced paths (substrate + MANIFEST `tmvc_roots`); or valid `gxt-bypass` note; or repository `trusted_automation` policy (`gantry ci trusted-automation --commit <sha>`); runs as `gantry ci msn-range` |
+| `msn_commits` | `[MSN-NNNN]` on commits touching MSN-enforced paths (substrate + MANIFEST `tmvc_roots` and `forbidden_zones`); or valid `gxt-bypass` note; or repository `trusted_automation` policy (`gantry ci trusted-automation --commit <sha>`); runs as `gantry ci msn-range` |
 | `mission_verify` | Mission purity (one `[MSN-NNNN]` per `${base}..${head}`); full `gantry verify` on each mission file in triple-dot diff; fails if protected paths change without a mission file unless `trusted_automation` policy passes (`gantry ci trusted-automation --base … --head …`); runs as `gantry ci verify-missions`. Installs the iii integration example's dependencies first when `examples/iii-integration/package-lock.json` exists, as does `gxt-attest-ingest.yml`, so mission gates that run its offline validator work (MSN-0263) |
 
 Pull requests and pushes to `main` also run [`.github/workflows/cage-macos.yml`](../.github/workflows/cage-macos.yml): the job `cage (macos-latest)` runs every cage suite and the slim `@jeger-ai/opengantry-cage` tests on macOS, because the cage's users mostly run it there and every other job runs on Ubuntu (MSN-0265). It has no path filter so it reports on every PR; make it a required status check on `main`. It is repository-only and not shipped by `gantry init` or `upgrade`.

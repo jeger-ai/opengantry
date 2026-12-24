@@ -3,6 +3,7 @@ import { Cause, Effect, type Scope } from "effect";
 import type { Refusal } from "#core/refusal.js";
 import type { FsError, FsService, GitService, ProcService } from "#git/services.js";
 import path from "node:path";
+import { toPosixRel } from "#core/posix-path.js";
 import { errorMessage } from "#core/user-error.js";
 import { scanContractImports } from "./contract/contract-scan.js";
 import type { ContractImportViolation, EffectiveScope } from "#core/contract-types.js";
@@ -271,7 +272,8 @@ function judgeFlight(flight: RuntimeFlight, options: RuntimeExecOptions, exit: W
   return Effect.gen(function* () {
     if (exit.timedOut) yield* writer.logEvent({ type: "timeout_kill", timeout_ms: options.timeoutMs ?? null });
     yield* writer.logEvent({ type: "proc_exit", code: exit.code, signal: exit.signal, timed_out: exit.timedOut });
-    const violations = yield* detectForbiddenViolations(baseline, forbiddenZones);
+    // gantry itself writes the flight log, also where a zone such as `**/*.md` covers it.
+    const violations = (yield* detectForbiddenViolations(baseline, forbiddenZones)).filter((v) => v.path !== toPosixRel(repoRoot, executorLogPath));
     yield* writer.logEvent({ type: "forbidden_scan", violations, violation_count: violations.length });
     const contractViolations = yield* scanContractAfterWorker(repoRoot, resolved.scope, writer);
     const result = buildRuntimeExecResult({

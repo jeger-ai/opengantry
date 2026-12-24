@@ -1,5 +1,6 @@
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
+import { Effect } from "effect";
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -10,9 +11,11 @@ import { getRepoRoot } from "./test-git.js";
 import { writeBypassGitNote } from "#missions/break-glass.js";
 import { canonicalJson } from "#core/canonical-json.js";
 import { gitInitCommit, gitCommit } from "./test-fixtures.js";
+import { writeOrgPolicyRepo } from "./test-org-fixtures.js";
 import { PLANNER_EMAIL } from "./test-shared.js";
 import { loadManifestEffect } from "#missions/manifest.js";
-import { manifestMsnEnforcedPrefixes } from "#missions/trusted-automation.js";
+import { isMsnEnforcedPath } from "#core/trusted-automation.js";
+import { manifestMsnEnforcedLaw } from "#missions/trusted-automation.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
 
@@ -110,10 +113,39 @@ test("ci upgrade-tmp: passes on a clean repo", () => {
   assert.match(r.out, /upgrade-tmp OK/);
 });
 
-test("MSN-enforced prefixes: the specimen manifest lists src/cli and the fixed substrate paths", async () => {
-  const prefixes = manifestMsnEnforcedPrefixes(await runTest(loadManifestEffect(getRepoRoot()), PlatformLive));
+test("MSN-enforced paths: the specimen manifest covers src/cli and the fixed substrate paths", async () => {
+  const law = await runTest(Effect.flatMap(loadManifestEffect(getRepoRoot()), (m) => manifestMsnEnforcedLaw(getRepoRoot(), m)), PlatformLive);
   // MSN-0499: the code lives in packages/ since 4.0, and the files that judge it are law.
-  for (const p of ["src/cli/", "packages/", "scripts/", "templates/", "test/", "eslint.config.js", "TARGET_ARCHITECTURE.yaml", ".github/workflows/"]) assert.ok(prefixes.includes(p), p);
-  assert.ok(prefixes.includes(".gitagent/"));
-  assert.ok(prefixes.includes("EXECUTOR_LOG.md"));
+  for (const p of ["src/cli/a.ts", "packages/a.ts", "scripts/a.sh", "templates/a", "test/a.ts", "eslint.config.js", "TARGET_ARCHITECTURE.yaml", ".github/workflows/a.yml", ".gitagent/a", "EXECUTOR_LOG.md"]) assert.ok(isMsnEnforcedPath(p, law), p);
+  assert.equal(isMsnEnforcedPath("docs/a.md", law), false);
+});
+
+test("ci: a change in a forbidden zone needs a mission, whichever skill or policy forbids it (MSN-0515)", async (t) => {
+  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ci-zones-"));
+  writeOrgPolicyRepo(dest, getRepoRoot(), "manifest_constraints:\n  forbidden_zones_add: [infra/]\n");
+  const skill = (roots: string, zones: string) => `{ trust_threshold: Tier-2, tmvc_roots: [${roots}], forbidden_zones: [${zones}] }`;
+  fs.writeFileSync(path.join(dest, ".gitagent/foreman/MANIFEST.yaml"), `schema_version: "0.5.0"\nskills:\n  ui: ${skill("src/ui/", 'src/auth/, "**/conftest.py"')}\n  open: ${skill("src/lib/", "")}\npath_risks: {}\nrisk_keywords: []\n`);
+  gitInitCommit(dest, "init", PLANNER_EMAIL);
+  const range = (file: string, subject: string) => {
+    const base = head(dest);
+    fs.mkdirSync(path.dirname(path.join(dest, file)), { recursive: true });
+    fs.writeFileSync(path.join(dest, file), "x\n");
+    gitCommit(dest, subject, PLANNER_EMAIL);
+    const at = ["--base", base, "--head", head(dest)];
+    return { subjects: cli(dest, ["ci", "msn-range", ...at]), missions: cli(dest, ["ci", "verify-missions", ...at]) };
+  };
+  for (const file of ["src/auth/login.ts", "app/tests/conftest.py", "infra/main.tf"]) {
+    await t.test(file, () => {
+      const r = range(file, "no mission");
+      assert.equal(r.subjects.status, 1, r.subjects.out);
+      assert.match(r.subjects.out, /MSN check FAILED/);
+      assert.equal(r.missions.status, 1, r.missions.out);
+      assert.match(r.missions.out, /no mission file under \.gitagent\/missions/);
+    });
+  }
+  await t.test("control: a path no skill roots or forbids", () => {
+    const r = range("src/authors.ts", "no mission");
+    assert.equal(r.subjects.status, 0, r.subjects.out);
+    assert.equal(r.missions.status, 0, r.missions.out);
+  });
 });

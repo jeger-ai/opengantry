@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { type FileInfo, type FsError, FsService } from "#git/services.js";
 import path from "node:path";
 import crypto from "node:crypto";
+import { patternCoversPath } from "#core/path-glob.js";
 import { toPosixRel } from "#core/posix-path.js";
 
 interface ForbiddenFileState {
@@ -44,7 +45,8 @@ function fileState(repoRoot: string, absPath: string, info: FileInfo): Scan<Forb
   });
 }
 
-function scanRootRecursive(repoRoot: string, absRoot: string, acc: Record<string, ForbiddenFileState>): Scan<void> {
+/** Every file below `absRoot`; with `globs` only those one of them covers, and nothing in `.git` or `node_modules`. */
+function scanRootRecursive(repoRoot: string, absRoot: string, acc: Record<string, ForbiddenFileState>, globs?: readonly string[]): Scan<void> {
   return Effect.gen(function* () {
     const fsys = yield* FsService;
     const root = yield* fsys.info(absRoot, { follow: true });
@@ -60,13 +62,14 @@ function scanRootRecursive(repoRoot: string, absRoot: string, acc: Record<string
         // Gate logs and the feed of the last failed verify: gitignored, written by gantry itself also inside a flight.
         if (toRepoRelativePosix(repoRoot, dir) === ".gitagent/tmp") return;
         for (const name of yield* fsys.readDirectory(dir)) {
+          if (globs && (name === ".git" || name === "node_modules")) continue;
           const child = path.join(dir, name);
           const entry = yield* fsys.info(child);
           if (entry?.kind === "directory") {
             yield* walk(child);
             continue;
           }
-          if (entry?.kind !== "file") continue;
+          if (entry?.kind !== "file" || globs?.some((g) => patternCoversPath(g, toRepoRelativePosix(repoRoot, child))) === false) continue;
           const state = yield* fileState(repoRoot, child, entry);
           acc[state.repoRelPath] = state;
         }
@@ -78,7 +81,9 @@ function scanRootRecursive(repoRoot: string, absRoot: string, acc: Record<string
 function snapshotForbiddenFiles(repoRoot: string, forbiddenZones: readonly string[]): Scan<Record<string, ForbiddenFileState>> {
   return Effect.gen(function* () {
     const files: Record<string, ForbiddenFileState> = {};
-    for (const zone of forbiddenZones) yield* scanRootRecursive(repoRoot, path.resolve(zone), files);
+    const globs = forbiddenZones.map((zone) => toRepoRelativePosix(repoRoot, zone)).filter((zone) => /[*?]/.test(zone));
+    for (const zone of forbiddenZones) if (!globs.includes(toRepoRelativePosix(repoRoot, zone))) yield* scanRootRecursive(repoRoot, path.resolve(zone), files);
+    if (globs.length > 0) yield* scanRootRecursive(repoRoot, repoRoot, files, globs);
     return files;
   });
 }

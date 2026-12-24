@@ -19,7 +19,7 @@ An IDE agent's own edit tool is convenient but advisory. Compliance and security
 
 **Nothing traps an IDE agent's file edits while it works.** Rules and `AGENTS.md` shape what the agent tries; hooks, `gantry verify` and `runtime exec` decide what lands. IDE suggestions alone never count as approval.
 
-Regulated teams and headless orchestrators should run executors under the process boundary and gate merges with verify. Advisory-only setups are acceptable only when that is documented. A pull request without a mission is judged less: it needs one only when it touches the substrate or a skill's edit roots, so a change in a forbidden zone that no skill roots passes the mission checks. Run [`gantry cage check`](../cage/check.md) beside them; it covers every forbidden zone of the manifest.
+Regulated teams and headless orchestrators should run executors under the process boundary and gate merges with verify. Advisory-only setups are acceptable only when that is documented. A pull request needs a mission when it touches the substrate, a skill's edit roots or a forbidden zone of any skill or of the org policy; the mission checks do not judge other paths. [`gantry cage check`](../cage/check.md) beside them also covers CI configs, `.env` files and test-runner config.
 
 Teams that legislate missions but skip `runtime exec` and merge-time verify keep the audit artifacts but weaken the blast-radius guarantee.
 
@@ -29,7 +29,7 @@ Teams that legislate missions but skip `runtime exec` and merge-time verify keep
 gantry runtime exec --mission .gitagent/missions/MSN-0001.<slug>.yaml -- <agent command>
 ```
 
-`runtime exec` runs the command with the mission environment and, when it ends, scans for changes in forbidden zones and, when the mission has a contract, for imports it bans. The scan takes a zone as a path: it does not expand a glob such as `**/conftest.py`, and it does not look at symlinks. `gantry verify` judges those from the commits. A write outside the edit roots is no violation here; `gantry verify` warns about it ([Changed paths at verify](scope.md#changed-paths-at-verify)). On failure it prints a one-line summary on stdout and full JSON on stderr and in `.gitagent/history/.ignored-last-error.json`; orchestrators read the path from `GANTRY_LAST_ERROR_FILE` in `gantry runtime env`. Break-glass never disables its forbidden-zone enforcement.
+`runtime exec` runs the command with the mission environment and, when it ends, scans for changes in forbidden zones and, when the mission has a contract, for imports it bans. A zone with `*` or `?`, such as `**/conftest.py`, is a glob over the repository; `.git` and `node_modules` are left out of it. The scan does not look at symlinks, which `gantry verify` judges from the commits, nor at the flight log `EXECUTOR_LOG.md`. A write outside the edit roots is no violation here; `gantry verify` warns about it ([Changed paths at verify](scope.md#changed-paths-at-verify)). On failure it prints a one-line summary on stdout and full JSON on stderr and in `.gitagent/history/.ignored-last-error.json`; orchestrators read the path from `GANTRY_LAST_ERROR_FILE` in `gantry runtime env`. Break-glass never disables its forbidden-zone enforcement.
 
 ## Zero trust
 
