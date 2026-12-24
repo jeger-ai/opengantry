@@ -82,9 +82,9 @@ function countReasons(code: string): number {
   const open: { bracket: string; inTest: boolean }[] = [];
   let found = 0;
   for (const [token] of code.matchAll(SCAN)) {
-    if ([")(", "}{", "]["].includes(token[0]! + String(open.at(-1)?.bracket))) open.pop();
+    const closed = [")(", "}{", "]["].includes(token[0]! + String(open.at(-1)?.bracket)) && open.pop() !== undefined;
     const [bracket, inTest] = [token.at(-1)!, open.at(-1)?.inTest === true];
-    if (/^\w.*\($|^[=)].*\{$|^[({[]$/s.test(token)) open.push({ bracket, inTest: /^\w/.test(token) || (token.length === 1 && inTest) });
+    if (/^\w.*\($|^[=)].*\{$|^[({[]$/s.test(token)) open.push({ bracket, inTest: /^\w/.test(token) || ((token.length === 1 || (token[0] === ")" && !closed)) && inTest) });
     else if (/^\w/.test(token) && inTest) found += 1;
   }
   return found;

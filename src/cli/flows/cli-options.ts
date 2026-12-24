@@ -5,7 +5,7 @@ import { type CommandEffect, type CommandEnv, runCommandEffect, settled } from "
 import { EXIT_CODE } from "#core/exit-codes.js";
 import type { InterrogationRow } from "#core/interrogation.js";
 import { GXT_ERROR } from "#core/error-codes.js";
-import { isRefusal, refusal } from "#core/refusal.js";
+import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { errorMessage } from "#core/user-error.js";
 import { logError, readStdinIfEmpty, setExitCode } from "../output/cli-io.js";
 import { currentReporter } from "../output/reporter.js";
@@ -16,13 +16,24 @@ import type { VerifyOptions } from "./verify-options.js";
 /** Parsed legislate flags: --path is `path`; the intent text is a positional argument. */
 export type LegislateCliOptions = Omit<FromIntentOptions, "intent"> & { path?: string[]; interrogationFile?: string };
 
-export function mapLegislateCliOptions(options: LegislateCliOptions, intent: string): Effect.Effect<FromIntentOptions, FsError, FsService> {
+export function mapLegislateCliOptions(options: LegislateCliOptions, intent: string): Effect.Effect<FromIntentOptions, FsError | Refusal, FsService> {
   const file = options.interrogationFile?.trim();
   const mapped = { ...options, intent, paths: options.path ?? [], interrogation: undefined };
   if (!file) return Effect.succeed(mapped);
-  return Effect.map(
+  return Effect.flatMap(
     Effect.flatMap(Effect.service(FsService), (fs) => fs.readText(file)),
-    (text) => ({ ...mapped, interrogation: { source: "operator_file" as const, rows: JSON.parse(text) as InterrogationRow[] } }),
+    (text) => {
+      let rows: InterrogationRow[] | null = null;
+      try {
+        rows = JSON.parse(text) as InterrogationRow[];
+      } catch {
+        // the refusal below names the file
+      }
+      if (!Array.isArray(rows) || !rows.every((r) => typeof r?.finding_id === "string" && typeof r.operator_answer === "string")) {
+        return Effect.fail(refusal(GXT_ERROR.INVALID_ARGUMENT, `legislate: --interrogation-file ${file} must hold a JSON list of answers, each with finding_id and operator_answer`, { exitCode: EXIT_CODE.USAGE }));
+      }
+      return Effect.succeed({ ...mapped, interrogation: { source: "operator_file" as const, rows } });
+    },
   );
 }
 

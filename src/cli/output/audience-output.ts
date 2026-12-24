@@ -56,8 +56,8 @@ const DEFAULT_NEXT_STEPS: AudienceNextStep[] = [
   { audience: "planner", step: 'gantry legislate "<intent>" --msn MSN-0001 --skill-key <key>' },
   { audience: "planner", step: "Planner: git commit -m \"[MSN-0001] legislate …\" including mission file" },
   { audience: "executor", step: "eval \"$(gantry runtime env --mission .gitagent/missions/<file>.yaml)\"" },
-  { audience: "executor", step: "Append gate evidence to EXECUTOR_LOG.md" },
-  { audience: "verifier", step: "gantry verify --mission .gitagent/missions/<file>.yaml" },
+  { audience: "executor", step: 'git commit -m "[MSN-0001] …" with the work' },
+  { audience: "verifier", step: "gantry verify --mission .gitagent/missions/<file>.yaml --record, then commit .gitagent/runs/<MSN>.json" },
   { audience: "platform", step: "git config core.hooksPath .githooks && gantry doctor" },
 ];
 
@@ -71,8 +71,8 @@ export const INIT_TAGGED_NEXT_STEPS: AudienceNextStep[] = [
   { audience: "planner", step: 'gantry legislate "<intent>" --msn MSN-0001 --skill-key <manifest-key> --gate-command "npm test"' },
   { audience: "planner", step: 'Planner: git commit -m "[MSN-0001] legislate mission" including mission file' },
   { audience: "executor", step: "eval \"$(gantry runtime env --mission .gitagent/missions/<file>.yaml)\"" },
-  { audience: "executor", step: "Append gate evidence to EXECUTOR_LOG.md" },
-  { audience: "verifier", step: "gantry verify --mission .gitagent/missions/<file>.yaml" },
+  { audience: "executor", step: 'git commit -m "[MSN-0001] …" with the work' },
+  { audience: "verifier", step: "gantry verify --mission .gitagent/missions/<file>.yaml --record, then commit .gitagent/runs/<MSN>.json" },
   { audience: "platform", step: "source scripts/gxt-runtime-env.sh .gitagent/missions/<file>.yaml" },
   { audience: "platform", step: "gantry mission pin .gitagent/missions/<file>.yaml" },
   { audience: "platform", step: "gantry init --tutorial  # guided walkthrough (strict checks)" },

@@ -32,6 +32,9 @@ export function runRecordRelPath(msnId: string): string {
   return `${REL_RUNS_DIR}/${msnId}.json`;
 }
 
+/** What belongs to every mission besides its work (MSN-0512): its own file, sealed by the stamp, and its run record. */
+export const missionOwnPaths = (missionRel: string, msnId: string): string[] => [missionRel, runRecordRelPath(msnId)];
+
 /** The mission's committed run record, or null when it has none; an unreadable or unparseable record reads as an invalid one. */
 export function missionRunRecord(root: string, msnId: string | null): Effect.Effect<RunRecord | null, never, FsService> {
   return msnId === null ? Effect.succeed(null) : readRunRecord(root, runRecordRelPath(msnId));
@@ -288,7 +291,8 @@ export function evaluateRunRecordPhase(ctx: PhaseContext, msnId: string): Effect
 export function assertCleanTreeForRecord(root: string): Effect.Effect<string | null, MissionVerifyRefusal, GitService> {
   return Effect.gen(function* () {
     const status = yield* gitRun(root, ["status", "--porcelain"]);
-    const dirty = status.ok ? status.stdout.trim() : "(git status failed)";
+    // The checkout hook and `gantry runtime exec` write this log; untracked, it is not in the tree the record names.
+    const dirty = status.ok ? status.stdout.split("\n").filter((l) => l !== "?? EXECUTOR_LOG.md").join("\n").trim() : "(git status failed)";
     if (dirty.length === 0) return yield* revParse(root, "HEAD");
     const shown = dirty.split("\n").slice(0, 5).join("\n");
     return yield* Effect.fail(

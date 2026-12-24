@@ -28,6 +28,8 @@ interface StagedTmvcGuardOptions {
   skillKey: string | null;
   /** When true, no mission/skill context — caller should treat as skip. */
   noMission?: boolean;
+  /** The pinned mission's own file and run record: never drift. */
+  own?: readonly string[];
   /** Effective scope (contract-narrowed); when absent the manifest skill's law applies. */
   scope?: Pick<EffectiveScope, "law" | "tmvcRoots" | "forbiddenZones">;
 }
@@ -63,7 +65,7 @@ export function evaluateStagedTmvcGuard(options: StagedTmvcGuardOptions): Effect
   const law = options.scope?.law ?? skillScopeLaw(options.manifest, options.skillKey);
   return Effect.map(gitStagedNameOnly(options.repoRoot), (staged) => {
     const stagedPaths = staged.map(normalizeRepoRelativePath);
-    const violations = stagedPaths.map((p) => toViolation(p, classifyScopePath(law, p))).filter((v): v is StagedTmvcViolation => v !== null);
+    const violations = stagedPaths.filter((p) => !options.own?.includes(p)).map((p) => toViolation(p, classifyScopePath(law, p))).filter((v): v is StagedTmvcViolation => v !== null);
     return { ok: violations.length === 0, skipped: false, violations, stagedPaths, tmvcRoots, forbiddenZones };
   });
 }

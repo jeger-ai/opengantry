@@ -118,11 +118,11 @@ function closestBase(repoRoot: string, head: string, bases: readonly string[]): 
   });
 }
 
-/** Merge-bases with the upstream, `<remote>/HEAD|main|master`, then local main, master (a stale local main loses). */
+/** Merge-bases with the upstream, `<remote>/HEAD|main|master`, then local main, master (a stale local main loses, and the one being pushed is no base). */
 function remoteMergeBases(repoRoot: string, head: string, remote: string): Git<string[]> {
   const refs = ["@{upstream}", ...["HEAD", "main", "master"].map((b) => `refs/remotes/${remote}/${b}`), "main", "master"];
   return Effect.map(Effect.forEach(refs, (o) => gitRunOk(repoRoot, ["merge-base", head, o])), (found) =>
-    found.filter((r) => r.ok).map((r) => r.stdout.trim()).filter((b) => b.length > 0),
+    found.map((r) => (r.ok ? r.stdout.trim() : "")).filter((b, i) => b !== "" && !(b === head && i >= refs.length - 2)),
   );
 }
 

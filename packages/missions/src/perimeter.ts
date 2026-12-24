@@ -8,6 +8,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { toPosixRel } from "#core/posix-path.js";
 import { commitSubjectHasMsnPrefix, listMsnSubjectCommitsEffect, type MsnCommitRow } from "#git/msn-commits.js";
 import { listCommitChangedPaths } from "./git/git-proof.js";
+import { compareMerge } from "./release-range.js";
 import { resolvePlannerEmails } from "./planner-identity.js";
 import { plannerSignerArgs } from "./planner-signature.js";
 import type { Manifest } from "#core/manifest.js";
@@ -188,6 +189,7 @@ function checkProtectedPathCi(
     return;
   }
   for (const commit of range.commits) {
+    if ((yield* compareMerge(repoRoot, commit)).clean) continue; // git's own merge adds nothing; the commits it joins are judged
     const sig = yield* signatureStatus(repoRoot, commit, signers);
     if (!isGoodSignature(sig)) {
       violations.push({

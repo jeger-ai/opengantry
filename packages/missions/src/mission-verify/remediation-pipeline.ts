@@ -96,7 +96,7 @@ export function persistVerifyFailure(
     const prior = meta.msn_id ? yield* readRemediationSnapshot(root) : null;
     const ring = prior?.msn_id === meta.msn_id ? (prior?.digest_ring ?? []) : [];
     const digest = computeFindingsDigest(payload.findings);
-    const recurred = ring.includes(digest);
+    const recurred = payload.phase !== "run_record" && ring.includes(digest); // a missing record is a step to take, no repair loop
     const next: VerifyFailedPayload = recurred
       ? {
           ...payload,

@@ -19,7 +19,7 @@ import { readMissionAtCommit, resolvePlannerStampHash } from "./interrogation.js
 import { gitRun, revParse } from "../git-io.js";
 import { type MissionVerifyRefusal } from "./io.js";
 import type { PhaseContext } from "./phase-steps.js";
-import { missionRunRecord, runRecordRelPath } from "./run-record.js";
+import { missionRunRecord, missionOwnPaths } from "./run-record.js";
 
 type ContractPhaseOutcome = { kind: "ok"; skipped: boolean; warnings?: string[] } | { kind: "fail"; failure: CodedFailure<"contract"> };
 
@@ -111,7 +111,13 @@ function judgeChangedPaths(input: ContractPhaseInput, scope: EffectiveScope, sta
   return Effect.gen(function* () {
     const changed = yield* changedSinceStamp(input, stampHash);
     const { baseRef } = input.options;
-    if (!changed || !baseRef) return judged(input, scope, stampHash, changed);
+    if (!changed) return judged(input, scope, stampHash, null);
+    if (!baseRef) {
+      // Before CI: what a sync brought since the stamp and left as it is on the remote's default branch is not the mission's.
+      const main = yield* integrationDefault(input.root, stampHash);
+      const own = main === null ? null : yield* gitRun(input.root, ["diff", "--name-only", "-z", "--no-renames", `${main}...HEAD`]);
+      return judged(input, scope, stampHash, own?.ok ? changed.filter((p) => own.stdout.split("\0").includes(p)) : changed);
+    }
     // CI knows the range: a forbidden zone it changed before the stamp or after the record fails too. What a sync brings
     // from the default branch is not this mission's. A release range that passes was judged merge by merge.
     const known = yield* integrationDefault(input.root, baseRef);
@@ -122,13 +128,14 @@ function judgeChangedPaths(input: ContractPhaseInput, scope: EffectiveScope, sta
     const found = yield* discoverChangedMissions(input.root, { baseRef });
     if (found.kind === "ok" && found.release) return judged(input, scope, stampHash, changed);
     const mine = touched && new Set(touched.stdout.split("\0"));
-    return judged(input, scope, stampHash, [...new Set([...changed, ...range.stdout.split("\0").filter((p) => p !== "" && (mine?.has(p) ?? true))])]);
+    const since = new Set(changed); // a path the range leaves as the base has it came with a sync
+    return judged(input, scope, stampHash, range.stdout.split("\0").filter((p) => p !== "" && (since.has(p) || (mine?.has(p) ?? true))));
   });
 }
 
 function judged(input: ContractPhaseInput, scope: EffectiveScope, stampHash: string, changed: string[] | null): ContractPhaseOutcome {
   if (!changed) return contractFailure(input, GXT_ERROR.FORBIDDEN_ZONE, `cannot list the paths changed since Planner stamp ${stampHash} — ${SHALLOW_HISTORY_HINT}`);
-  const transport = new Set([input.missionRel, runRecordRelPath(input.proofMsnId), "EXECUTOR_LOG.md"]);
+  const transport = new Set([...missionOwnPaths(input.missionRel, input.proofMsnId), "EXECUTOR_LOG.md"]);
   const findings: VerifyFinding[] = [];
   const warnings: string[] = [];
   for (const p of changed.filter((l) => !transport.has(l))) {

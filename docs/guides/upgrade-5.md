@@ -66,6 +66,16 @@ path_risks:
 
 A key with `*` is a glob in 5; in 4.x every key was a path prefix.
 
+## Narrow the forbidden zones in your manifest
+
+The starter manifest of 4.x forbids all of `.gitagent/` for the `ui` and `logic` skills, the run record of a mission included. So `gantry cage` removes the record that `gantry verify --record` writes inside it, and `gantry cage check` fails every pull request with a mission. In the same Planner commit, replace `.gitagent/` in `forbidden_zones` by the files that belong to the Planner:
+
+```yaml
+forbidden_zones: [.gitagent/foreman/, .gitagent/planner/, .gitagent/out-of-scope/, .gitagent/config.yaml, src/auth/, src/core/, src/db/schema/]
+```
+
+The mission files stay safe: verify compares each with its approval.
+
 ## Commands and scripts
 
 | 4.x | 5 |

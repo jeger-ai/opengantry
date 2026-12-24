@@ -7,12 +7,12 @@ skills:
     desc: UI components and styles within declared roots.
     trust_threshold: Tier-1
     tmvc_roots: [src/components/, src/styles/]
-    forbidden_zones: [.gitagent/, src/auth/, src/core/, src/db/schema/]
+    forbidden_zones: [.gitagent/foreman/, .gitagent/planner/, .gitagent/out-of-scope/, .gitagent/config.yaml, src/auth/, src/core/, src/db/schema/]
   logic:
     desc: Application logic and utilities within declared roots.
     trust_threshold: Tier-2
     tmvc_roots: [src/lib/, src/utils/]
-    forbidden_zones: [.gitagent/, src/auth/, src/core/, src/db/schema/]
+    forbidden_zones: [.gitagent/foreman/, .gitagent/planner/, .gitagent/out-of-scope/, .gitagent/config.yaml, src/auth/, src/core/, src/db/schema/]
   gantry:
     desc: gantry CLI delivery, lib layers, and unit tests (OpenGantry specimen).
     trust_threshold: Tier-2

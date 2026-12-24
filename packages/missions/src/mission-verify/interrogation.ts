@@ -10,7 +10,7 @@ import { resolvePlannerEmails } from "../planner-identity.js";
 import { isStubOperatorAnswer } from "../interrogate/answers.js";
 import { interrogationSha256 } from "#core/interrogation.js";
 import { isLegislativeStub } from "../mission/formatter.js";
-import { missionRunRecord, runRecordRelPath } from "./run-record.js";
+import { missionRunRecord, missionOwnPaths } from "./run-record.js";
 import type { Manifest } from "#core/manifest.js";
 import type { ParsedMission } from "#core/mission-types.js";
 import { pathRiskTier } from "../tmvc-path.js";
@@ -138,7 +138,7 @@ function evaluatePathDrift(input: PathDriftInput): Effect.Effect<{ failures: str
     // Shallow clones may yield no MSN commits; drift passes vacuously (GXT_PERIMETER_SHALLOW_HISTORY posture).
     const changed = yield* changedByMsnCommits(root, msnId, scanDepth);
     // The mission's own file (its law is sealed by the stamp) and its run record belong to every mission (MSN-0508).
-    for (const own of [normalizeRepoRelativePath(missionRel), runRecordRelPath(msnId)]) changed.delete(own);
+    for (const own of missionOwnPaths(normalizeRepoRelativePath(missionRel), msnId)) changed.delete(own);
     return driftOf(manifest, mission, changed);
   });
 }

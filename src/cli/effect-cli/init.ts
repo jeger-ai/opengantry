@@ -41,7 +41,7 @@ const apply = Command.make(
   "apply",
   { json: json("Emit structured JSON"), mission: optionalString("mission", "Signed upgrade mission YAML (required unless pinned)") },
   (o) => run(o.json, async () => (await upgrade()).runUpgrade({ ...o, apply: true })),
-).pipe(Command.withDescription("Apply a Teacher-signed upgrade mission after hash verification"));
+).pipe(Command.withDescription("Apply a Planner-approved upgrade mission after hash verification"));
 
 export const upgradeCommand = Command.make("upgrade").pipe(
   Command.withDescription("Plan or apply substrate upgrades from the installed gantry package (Tier-3)"),

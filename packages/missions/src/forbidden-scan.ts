@@ -22,6 +22,8 @@ export interface ForbiddenViolation {
   path: string;
 }
 
+/** Gate logs and the feed of the last failed verify: gitignored, written by gantry itself also inside a flight. */
+const GANTRY_SCRATCH = ".gitagent/tmp";
 const MAX_HASH_BYTES = 10 * 1024 * 1024;
 
 function toRepoRelativePosix(repoRoot: string, absolutePath: string): string {
@@ -59,6 +61,7 @@ function scanRootRecursive(repoRoot: string, absRoot: string, acc: Record<string
       Effect.gen(function* () {
         for (const name of yield* fsys.readDirectory(dir)) {
           const child = path.join(dir, name);
+          if (toRepoRelativePosix(repoRoot, child) === GANTRY_SCRATCH) continue;
           const entry = yield* fsys.info(child);
           if (entry?.kind === "directory") {
             yield* walk(child);

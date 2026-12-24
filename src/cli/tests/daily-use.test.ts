@@ -1,0 +1,260 @@
+// MSN-0512: ordinary work with a mission, in a repository as gantry init makes it. Each case failed or misled before.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
+import { getRepoRoot } from "./test-git.js";
+
+const CLI = path.join(getRepoRoot(), "dist/cli/index.js");
+const PLANNER = "planner@example.org";
+const EXECUTOR = "executor@example.org";
+const NO_SSH = { skip: spawnSync("ssh-keygen", ["-?"]).error ? "ssh-keygen not available" : false };
+const mission = (n: number): string => `.gitagent/missions/MSN-000${String(n)}.work.yaml`;
+const record = (n: number): string => `.gitagent/runs/MSN-000${String(n)}.json`;
+
+interface Repo {
+  root: string;
+  git: (...args: string[]) => string;
+  gantry: (...args: string[]) => { code: number | null; out: string };
+  sh: (script: string) => { code: number | null; out: string };
+  write: (rel: string, body: string) => void;
+  commit: (author: string, subject: string) => void;
+  plan: (n: number) => void;
+}
+
+/** `gantry init` on main, with the hooks on; `gantry` is this build. */
+function repo(): Repo {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-daily-")));
+  const [root, bin] = [path.join(tmp, "app"), path.join(tmp, "bin")];
+  for (const d of [root, bin]) fs.mkdirSync(d);
+  fs.writeFileSync(path.join(bin, "gantry"), `#!/bin/sh\nexec "${process.execPath}" "${CLI}" "$@"\n`, { mode: 0o755 });
+  const kept = Object.entries(process.env).filter(([k]) => !/^(GIT_|GANTRY_|npm_|NODE_)/i.test(k));
+  const env = { ...Object.fromEntries(kept), PATH: [bin, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull, NO_COLOR: "1" };
+  const run = (cmd: string, args: string[]) => {
+    const r = spawnSync(cmd, args, { cwd: root, env, encoding: "utf8", timeout: 120_000 });
+    return { code: r.status, out: r.stdout + r.stderr };
+  };
+  const git = (...args: string[]): string => {
+    const r = run("git", args);
+    assert.equal(r.code, 0, `git ${args.join(" ")}: ${r.out}`);
+    return r.out.trim();
+  };
+  const write = (rel: string, body: string): void => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), body);
+  };
+  const commit = (author: string, subject: string): void => void (git("add", "-A"), git("commit", "-qm", subject, `--author=x <${author}>`));
+  const gantry = (...args: string[]) => run(path.join(bin, "gantry"), args);
+  const r: Repo = {
+    root, git, gantry, write, commit,
+    sh: (script) => run("sh", ["-c", script]),
+    plan: (n) => {
+      write(mission(n), `msn_id: MSN-000${String(n)}\nskill_key: logic\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows: []\n`);
+      commit(PLANNER, `[MSN-000${String(n)}] plan`);
+    },
+  };
+  git("init", "-qb", "main");
+  for (const [k, v] of [["user.email", PLANNER], ["user.name", "x"], ["commit.gpgsign", "false"]] as const) git("config", k, v);
+  assert.equal(gantry("init", "--yes", "--no-ci").code, 0);
+  write(".gitagent/foreman/PLANNER.allowlist", `${PLANNER}\n`);
+  commit(PLANNER, "init");
+  git("config", "core.hooksPath", ".githooks");
+  return r;
+}
+
+/** Plan and work of mission `n` on the current branch. */
+function work(r: Repo, n: number): void {
+  r.plan(n);
+  r.write(`src/lib/m${String(n)}.mjs`, `export const m = ${String(n)};\n`);
+  r.commit(EXECUTOR, `[MSN-000${String(n)}] work`);
+}
+const ok = (r: { code: number | null; out: string }): void => assert.equal(r.code, 0, r.out);
+
+test("a mission on a new branch: the record is written, committed under the strict hook, and passes the cage and a second plan", () => {
+  const r = repo();
+  r.git("checkout", "-qb", "task");
+  assert.ok(fs.existsSync(path.join(r.root, "EXECUTOR_LOG.md")), "the checkout hook made the log");
+  r.plan(1);
+  r.git("rm", "-q", "--cached", "--ignore-unmatch", "EXECUTOR_LOG.md");
+  r.git("commit", "-q", "--amend", "--no-edit");
+  r.write("src/lib/a.mjs", "export const a = 1;\n");
+  r.git("add", "src");
+  r.git("commit", "-qm", "[MSN-0001] work");
+  assert.equal(r.git("status", "--porcelain"), "?? EXECUTOR_LOG.md");
+  ok(r.gantry("mission", "pin", mission(1)));
+  ok(r.gantry("hook", "install"));
+  ok(r.gantry("cage", "--", "gantry", "verify", "--record"));
+  r.git("add", ".gitagent/runs");
+  r.git("commit", "-qm", "[MSN-0001] record"); // refused by the strict guard before
+  fs.appendFileSync(path.join(r.root, mission(1)), "# clarified\n");
+  r.git("add", mission(1));
+  r.git("commit", "-qm", "[MSN-0001] plan again");
+  ok(r.gantry("cage", "check", "--base", "main"));
+
+  r.write("src/auth/a.mjs", "export {};\n");
+  r.git("add", "src/auth");
+  const drift = r.sh("git commit -qm '[MSN-0001] auth'");
+  assert.notEqual(drift.code, 0, "control: the strict guard still refuses a forbidden zone");
+  assert.match(drift.out, /\[FORBIDDEN\] src\/auth\/a\.mjs/);
+  r.git("rm", "-qrf", "src/auth");
+
+  r.write("src/lib/b.mjs", "x\n");
+  const dirty = r.gantry("verify", "--record");
+  assert.deepEqual([dirty.code, /src\/lib\/b\.mjs/.test(dirty.out), /EXECUTOR_LOG/.test(dirty.out)], [2, true, false], dirty.out);
+});
+
+test("the starter zones hold the Planner's files, not the mission's", () => {
+  const r = repo();
+  r.git("checkout", "-qb", "task");
+  for (const rel of [".gitagent/foreman/MANIFEST.yaml", ".gitagent/planner/RULES.md", ".gitagent/config.yaml"]) {
+    fs.appendFileSync(path.join(r.root, rel), "# mine\n");
+    r.commit(EXECUTOR, `[MSN-0001] ${rel}`);
+    const c = r.gantry("cage", "check", "--base", "HEAD~1");
+    assert.deepEqual([c.code, c.out.includes(rel)], [3, true], c.out);
+  }
+});
+
+test("a failing verify inside runtime exec is no forbidden-zone violation, also where all of .gitagent/ is forbidden", () => {
+  const r = repo();
+  const manifest = ".gitagent/foreman/MANIFEST.yaml";
+  r.write(manifest, fs.readFileSync(path.join(r.root, manifest), "utf8").replaceAll(/\[\.gitagent\/foreman\/.*?config\.yaml, /g, "[.gitagent/, "));
+  r.commit(PLANNER, "as gantry 4 wrote it");
+  work(r, 1);
+  const exec = (script: string) => r.gantry("runtime", "exec", "--mission", mission(1), "--", "sh", "-c", script);
+  ok(exec(`gantry verify --mission ${mission(1)}; true`));
+  assert.ok(fs.existsSync(path.join(r.root, ".gitagent/tmp/NEXT_REMEDIATION.json")), "the verify in it failed and said so");
+  assert.equal(exec("echo x >> .gitagent/config.yaml").code, 3, "control");
+});
+
+test("a sync of main brings other missions' files; only this mission's own edits are judged, before CI and in it", () => {
+  const r = repo();
+  const manifest = ".gitagent/foreman/MANIFEST.yaml";
+  r.write(manifest, fs.readFileSync(path.join(r.root, manifest), "utf8").replaceAll(/\[\.gitagent\/foreman\/.*?config\.yaml, /g, "[.gitagent/, "));
+  r.commit(PLANNER, "as gantry 4 wrote it");
+  r.git("checkout", "-qb", "task");
+  work(r, 1);
+  r.git("checkout", "-q", "main");
+  work(r, 2);
+  r.write(record(2), "{}\n");
+  r.write("src/auth/main.mjs", "export {};\n");
+  r.commit(EXECUTOR, "[MSN-0002] record");
+  r.git("update-ref", "refs/remotes/origin/main", "main");
+  r.git("checkout", "-q", "task");
+  r.git("merge", "-q", "--no-edit", "main");
+  ok(r.gantry("verify", "--mission", mission(1), "--record"));
+  r.commit(EXECUTOR, "[MSN-0001] record");
+  ok(r.gantry("ci", "verify-missions", "--base", "main", "--head", "HEAD"));
+
+  r.write("src/auth/main.mjs", "export const open = true;\n");
+  r.commit(EXECUTOR, "[MSN-0001] auth");
+  for (const args of [["verify", "--mission", mission(1), "--record"], ["ci", "verify-missions", "--base", "main", "--head", "HEAD"]]) {
+    const v = r.gantry(...args);
+    assert.notEqual(v.code, 0, args.join(" "));
+    assert.match(v.out, /src\/auth\/main\.mjs is in forbidden zone/);
+    assert.doesNotMatch(v.out, /MSN-0002/);
+  }
+});
+
+test("a second verify without a record still says to record; a repeated gate failure is a loop", () => {
+  const r = repo();
+  work(r, 1);
+  for (let i = 0; i < 2; i += 1) assert.match(r.gantry("verify", "--mission", mission(1), "--json").out, /"error_code": "GXT_RUN_RECORD_MISSING"/);
+  r.write(mission(1), fs.readFileSync(path.join(r.root, mission(1)), "utf8").replace("echo OK", "echo no"));
+  r.commit(PLANNER, "[MSN-0001] plan again");
+  const twice = [0, 1].map(() => r.gantry("verify", "--mission", mission(1), "--json").out);
+  assert.doesNotMatch(twice[0]!, /GXT_FINDINGS_RECURRED/);
+  assert.match(twice[1]!, /GXT_FINDINGS_RECURRED/);
+});
+
+test("the pre-push hook judges a push of main itself", () => {
+  const r = repo();
+  r.git("update-ref", "refs/remotes/origin/main", "main");
+  const base = r.git("rev-parse", "HEAD");
+  r.write(mission(1), "msn_id: MSN-0001\nskill_key: logic\ngate_command: echo OK\ntrace_rows: []\n");
+  r.commit(EXECUTOR, "[MSN-0001] my own plan");
+  const push = () => r.sh(`echo "refs/heads/main $(git rev-parse HEAD) refs/heads/main ${base}" | gantry hook pre-push origin x`);
+  const own = push();
+  assert.notEqual(own.code, 0, own.out);
+  assert.match(own.out, /verify --mission \.gitagent\/missions\/MSN-0001\.work\.yaml/);
+  r.plan(1);
+  fs.appendFileSync(path.join(r.root, mission(1)), "# approved\n");
+  r.commit(PLANNER, "[MSN-0001] plan");
+  ok(push());
+});
+
+test("a revert keeps the id of its own mission; two missions are still two", () => {
+  const r = repo();
+  work(r, 1);
+  r.git("checkout", "-qb", "undo");
+  r.plan(2);
+  r.git("rm", "-q", "src/lib/m1.mjs");
+  r.commit(EXECUTOR, '[MSN-0002] Revert "[MSN-0001] work"');
+  ok(r.gantry("verify", "--mission", mission(2), "--record"));
+  r.commit(EXECUTOR, "[MSN-0002] record");
+  const ci = () => r.gantry("ci", "verify-missions", "--base", "main", "--head", "HEAD");
+  ok(ci());
+  r.write("src/lib/m3.mjs", "export {};\n");
+  r.commit(EXECUTOR, "[MSN-0003] more");
+  assert.match(ci().out, /mission contamination.*\[MSN-0002\], \[MSN-0003\]/);
+});
+
+test("work on a mission that landed before asks for a new approval, not for a new mission", () => {
+  const r = repo();
+  r.plan(1);
+  r.git("checkout", "-qb", "late");
+  r.write("src/lib/a.mjs", "export {};\n");
+  r.commit(EXECUTOR, "[MSN-0001] work");
+  const v = r.gantry("ci", "verify-missions", "--base", "main", "--head", "HEAD");
+  assert.notEqual(v.code, 0);
+  assert.match(v.out, /MSN-0001\.work\.yaml is on the base already.*have the Planner change it/);
+  assert.doesNotMatch(v.out, /gantry legislate/);
+});
+
+test("the perimeter takes git's own merge of two signed changes; one edited by hand needs a signature", NO_SSH, () => {
+  const r = repo();
+  const key = path.join(r.root, ".git", "key");
+  execFileSync("ssh-keygen", ["-qt", "ed25519", "-N", "", "-C", "planner", "-f", key]);
+  const rules = ".gitagent/planner/RULES.md";
+  const text = fs.readFileSync(path.join(r.root, rules), "utf8");
+  r.write(REL_PLANNER_SIGNING_PUB, `${PLANNER} ${fs.readFileSync(`${key}.pub`, "utf8").split(" ").slice(0, 2).join(" ")}\n`);
+  r.commit(PLANNER, "keys");
+  const signed = (body: string): void => {
+    r.write(rules, body);
+    r.git("add", "-A");
+    r.git("-c", "gpg.format=ssh", "-c", `user.signingkey=${key}`, "commit", "-q", "-S", "-m", "[MSN-0001] rules");
+  };
+  r.git("checkout", "-qb", "pr");
+  signed(`first line\n${text}`);
+  r.git("checkout", "-q", "main");
+  signed(`${text}\nlast line\n`);
+  r.git("checkout", "-q", "pr");
+  r.git("merge", "-q", "--no-edit", "main");
+  const perimeter = () => r.gantry("perimeter", "--ci", "--base-ref", "main");
+  ok(perimeter());
+  fs.appendFileSync(path.join(r.root, rules), "slipped in\n");
+  r.git("add", "-A");
+  r.git("commit", "-q", "--amend", "--no-edit");
+  const edited = perimeter();
+  assert.notEqual(edited.code, 0);
+  assert.match(edited.out, /RULES\.md modified in unsigned commit/);
+});
+
+test("the answers draft holds each question once, names both placeholders, and a file that is no list is named", () => {
+  const r = repo();
+  const legislate = (file?: string) => r.gantry("legislate", "work on stuff", "--msn", "MSN-0001", "--skill-key", "logic", "--gate-command", "npm test", ...(file ? ["--interrogation-file", file] : []));
+  const draft = (out: string) => JSON.parse(out.slice(out.indexOf("\n[") + 1, out.lastIndexOf("]") + 1)) as { finding_id: string; operator_answer: string; adr_refs?: string[] }[];
+  const first = legislate();
+  const rows = draft(first.out);
+  assert.equal(/and ADR-NNNN by the decision record/.test(first.out), rows[0]!.adr_refs !== undefined, first.out);
+  r.write(".gitagent/tmp/a.json", JSON.stringify([...rows, ...rows]));
+  const again = draft(legislate(".gitagent/tmp/a.json").out);
+  assert.equal(again.length, new Set(again.map((x) => x.finding_id)).size, "no question twice");
+  for (const body of ["", "{}", "[1]", '[{"finding_id":"x"}]']) {
+    r.write(".gitagent/tmp/b.json", body);
+    const bad = legislate(".gitagent/tmp/b.json");
+    assert.deepEqual([bad.code, /--interrogation-file \.gitagent\/tmp\/b\.json must hold a JSON list of answers/.test(bad.out)], [2, true], bad.out);
+  }
+});

@@ -35,4 +35,4 @@ export const verifyCommand = Command.make("verify", { ...missionFlags, contract:
     const [{ runVerify }, { verifyOptionsFromCli }] = await Promise.all([import("../commands/verify.js"), import("../flows/cli-options.js")]);
     return runVerify(verifyOptionsFromCli(opts));
   }),
-).pipe(Command.withDescription("Git-proof (Planner + MSN) + deterministic gate + hard-stop trace mapping vs EXECUTOR_LOG.md"));
+).pipe(Command.withDescription("Git-proof (Planner + MSN) + deterministic gate + the run record (or trace rows against EXECUTOR_LOG.md)"));
