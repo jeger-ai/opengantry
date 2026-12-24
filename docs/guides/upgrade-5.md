@@ -22,11 +22,11 @@ The git hooks of a 4.1 repository refuse gantry 5, and those of a 5.x repository
 npx -y @jeger-ai/opengantry@5 upgrade plan --stage
 
 # 2. Review .gitagent/.upgrade-tmp/, then approve: a Planner commit of the mission file only
-git add .gitagent/missions/MSN-9000.upgrade-v5.0.0.yaml
-git commit -m "[MSN-9000] approve substrate upgrade to v5.0.0"
+git add .gitagent/missions/MSN-9000.upgrade-v5.0.1.yaml
+git commit -m "[MSN-9000] approve substrate upgrade to v5.0.1"
 
 # 3. Write the files; the version pin moves last
-npx -y @jeger-ai/opengantry@5 upgrade apply --mission .gitagent/missions/MSN-9000.upgrade-v5.0.0.yaml
+npx -y @jeger-ai/opengantry@5 upgrade apply --mission .gitagent/missions/MSN-9000.upgrade-v5.0.1.yaml
 
 # 4. Install 5 before the next commit
 npm install -g @jeger-ai/opengantry@5
@@ -34,11 +34,11 @@ npm install -g @jeger-ai/opengantry@5
 # 5. Commit the upgrade; the mission pin is ignored from now on, so stop tracking one that 4.x committed
 git rm -q --cached --ignore-unmatch .gitagent/missions/.active-mission
 git add -A
-git commit -m "[MSN-9000] apply substrate upgrade to v5.0.0"
+git commit -m "[MSN-9000] apply substrate upgrade to v5.0.1"
 gantry doctor
 
 # 6. Record the check, before you open the pull request
-gantry verify --mission .gitagent/missions/MSN-9000.upgrade-v5.0.0.yaml --record
+gantry verify --mission .gitagent/missions/MSN-9000.upgrade-v5.0.1.yaml --record
 git add .gitagent/runs/MSN-9000.json
 git commit -m "[MSN-9000] Run record"
 ```

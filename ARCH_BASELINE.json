@@ -1,6 +1,6 @@
 {
   "schema": "opengantry.arch-baseline.v1",
-  "commit": "c3ea79173d5a10ae3bf57e3b247f2ceabe8fa43e",
+  "commit": "9bcfc970c1bf172256d9ce17e5f9ab4a832b9952",
   "file_ceiling_lines": 800,
   "layers": {
     "core": {
@@ -30,7 +30,7 @@
     },
     "missions": {
       "files": 125,
-      "lines": 17579,
+      "lines": 17576,
       "exports": 534
     },
     "command": {

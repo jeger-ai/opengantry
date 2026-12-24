@@ -1,0 +1,191 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0516]. Executor must not run until the [MSN-0516] legislation commit + pin.
+#
+# Legislated intent: release 5.0.1 (issue 400): the first release of version 5 takes the next free number, because npm
+# never takes 5.0.0 again, and the publish script refuses a number that was used before.
+#
+# Owner request (2026-12-24). No trace rows: the evidence is .gitagent/runs/MSN-0516.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0516
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/DEVELOPMENT.md, docs/guides/upgrade-5.md,
+      docs/reference/release-notes.md, EXECUTOR_LOG.md,
+      .gitagent/foreman/SUBSTRATE.version.json,
+      .gitagent/missions/MSN-0516.release-5-0-1.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0516.json, package.json, package-lock.json,
+      packages/cage/package.json, packages/core/package.json,
+      packages/git/package.json, packages/missions/package.json,
+      packages/opengantry-cage/package.json,
+      packages/opengantry-verify/package.json, packages/plane/package.json,
+      packages/verify/package.json, scripts/npm-publish-if-new.sh,
+      src/cli/tests/npm-publish-if-new.test.ts,
+      templates/.gitagent/foreman/SUBSTRATE.version.json,
+      templates/integrations/compatibility.json,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/upgrade-plan.adopter-4.1.0.json,
+      test/conformance/golden/upgrade-plan.fresh-init.json,
+      test/conformance/golden/verify.sarif.mission-pass.json. Changed: the
+      version in package.json, package-lock.json, packages/*/package.json, both
+      SUBSTRATE.version.json files and templates/integrations/compatibility.json
+      (5.0.0 to 5.0.1), scripts/npm-publish-if-new.sh (refuses a number in the
+      package's npm history) with src/cli/tests/npm-publish-if-new.test.ts,
+      docs/ (release notes, CHANGELOG, upgrade guide, DEVELOPMENT), ADR-0064,
+      the goldens upgrade-plan.fresh-init, upgrade-plan.adopter-4.1.0 and
+      verify.sarif.mission-pass with their ledger rows. Not changed: product
+      code, commands, workflows. No tag, no npm publish and no GitHub release:
+      the owner publishes by hand. Owner decisions (2026-12-24, approved in
+      chat): (1) last of three missions before version 5 is published by hand;
+      (2) the release is 5.0.1; (3) no tag, npm publish or GitHub release in
+      this mission, the owner publishes; (4) GANTRY_HOOK_LOCAL_BUILD=1 is
+      approved per command for MSN-0516 only; it is never exported; (5) pull
+      requests may merge without cage (macos-latest). ADR stamp (2026-12-24,
+      approved in chat): ADR-0064 accept and amend. No baseline raise. No trace
+      rows: the evidence is .gitagent/runs/MSN-0516.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: ffb82cf388b5
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      docs/DEVELOPMENT.md, docs/guides/upgrade-5.md,
+      docs/reference/release-notes.md, EXECUTOR_LOG.md,
+      .gitagent/foreman/SUBSTRATE.version.json,
+      .gitagent/missions/MSN-0516.release-5-0-1.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0516.json, package.json, package-lock.json,
+      packages/cage/package.json, packages/core/package.json,
+      packages/git/package.json, packages/missions/package.json,
+      packages/opengantry-cage/package.json,
+      packages/opengantry-verify/package.json, packages/plane/package.json,
+      packages/verify/package.json, scripts/npm-publish-if-new.sh,
+      src/cli/tests/npm-publish-if-new.test.ts,
+      templates/.gitagent/foreman/SUBSTRATE.version.json,
+      templates/integrations/compatibility.json,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/upgrade-plan.adopter-4.1.0.json,
+      test/conformance/golden/upgrade-plan.fresh-init.json,
+      test/conformance/golden/verify.sarif.mission-pass.json. Changed: the
+      version in package.json, package-lock.json, packages/*/package.json, both
+      SUBSTRATE.version.json files and templates/integrations/compatibility.json
+      (5.0.0 to 5.0.1), scripts/npm-publish-if-new.sh (refuses a number in the
+      package's npm history) with src/cli/tests/npm-publish-if-new.test.ts,
+      docs/ (release notes, CHANGELOG, upgrade guide, DEVELOPMENT), ADR-0064,
+      the goldens upgrade-plan.fresh-init, upgrade-plan.adopter-4.1.0 and
+      verify.sarif.mission-pass with their ledger rows. Not changed: product
+      code, commands, workflows. No tag, no npm publish and no GitHub release:
+      the owner publishes by hand."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 4ef3c0d28830e48a1aea11333df5ef380ca1eb690d03c38fa15936bbc7ed8bae
+declared_paths:
+  - .gitagent/foreman/SUBSTRATE.version.json
+  - .gitagent/missions/MSN-0516.release-5-0-1.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0516.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - docs/guides/upgrade-5.md
+  - docs/reference/release-notes.md
+  - package-lock.json
+  - package.json
+  - packages/cage/package.json
+  - packages/core/package.json
+  - packages/git/package.json
+  - packages/missions/package.json
+  - packages/opengantry-cage/package.json
+  - packages/opengantry-verify/package.json
+  - packages/plane/package.json
+  - packages/verify/package.json
+  - scripts/npm-publish-if-new.sh
+  - src/cli/tests/npm-publish-if-new.test.ts
+  - templates/.gitagent/foreman/SUBSTRATE.version.json
+  - templates/integrations/compatibility.json
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/upgrade-plan.adopter-4.1.0.json
+  - test/conformance/golden/upgrade-plan.fresh-init.json
+  - test/conformance/golden/verify.sarif.mission-pass.json
+contract:
+  tmvc_roots:
+    - .gitagent/foreman/SUBSTRATE.version.json
+    - .gitagent/missions/MSN-0516.release-5-0-1.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0516.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - docs/guides/upgrade-5.md
+    - docs/reference/release-notes.md
+    - package-lock.json
+    - package.json
+    - packages/cage/package.json
+    - packages/core/package.json
+    - packages/git/package.json
+    - packages/missions/package.json
+    - packages/opengantry-cage/package.json
+    - packages/opengantry-verify/package.json
+    - packages/plane/package.json
+    - packages/verify/package.json
+    - scripts/npm-publish-if-new.sh
+    - src/cli/tests/npm-publish-if-new.test.ts
+    - templates/.gitagent/foreman/SUBSTRATE.version.json
+    - templates/integrations/compatibility.json
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/upgrade-plan.adopter-4.1.0.json
+    - test/conformance/golden/upgrade-plan.fresh-init.json
+    - test/conformance/golden/verify.sarif.mission-pass.json
+  forbidden_zones:
+    - .gitagent/foreman/MANIFEST.yaml
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: dbd57aa88b089a3b6c1abf1880edfc8c7e56dfc6605acb20672685c7a62eaef7

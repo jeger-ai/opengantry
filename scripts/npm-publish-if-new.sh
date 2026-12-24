@@ -12,10 +12,12 @@
 #   prints <version>          -> already published: skip, exit 0
 #   E404, or empty with exit 0 -> not published: npm publish (older npm clients print nothing for a missing version)
 #   anything else              -> fail closed, exit 1, nothing published (network, auth or registry error)
+# A version that is not on npm but in the package's history (`npm view <name> time`) was withdrawn: npm never takes a
+# number twice, so it is refused here, before the first package goes out (MSN-0516; 5.0.0 was one).
 set -euo pipefail
 
 usage() {
-  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 workspace=""
@@ -79,6 +81,21 @@ fi
 if ! { [[ $view_rc -eq 0 && -z "$view_trimmed" ]] || grep -q "E404" <<<"$view_out"; }; then
   echo "npm-publish-if-new: npm view ${name}@${version} failed (exit ${view_rc}); not publishing:" >&2
   printf '%s\n' "$view_out" >&2
+  exit 1
+fi
+
+set +e
+history="$(npm view "$name" time --json 2>&1)"
+history_rc=$?
+set -e
+if grep -qF "\"${version}\":" <<<"$history"; then
+  echo "npm-publish-if-new: ${name}@${version} was published before and withdrawn (or went out moments ago); npm never takes a version number twice. Release under the next free number; not publishing" >&2
+  exit 1
+fi
+# A package withdrawn as a whole answers E404 too, "Unpublished on <date>", and names no numbers.
+if [[ $history_rc -ne 0 ]] && { ! grep -q "E404" <<<"$history" || grep -qi "unpublished on" <<<"$history"; }; then
+  echo "npm-publish-if-new: npm view ${name} time failed (exit ${history_rc}); not publishing:" >&2
+  printf '%s\n' "$history" >&2
   exit 1
 fi
 

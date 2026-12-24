@@ -2346,3 +2346,7 @@ MSN-0514 at 4e51c7b8. `upgrade apply` took the file list and the hashes from the
 ## MSN-0515 — Forbidden zones hold without a mission (issue #400, before 5.0 is published)
 
 MSN-0515 at c3ea7917. `gantry ci msn-range` and `verify-missions` asked for a mission on the substrate and on skills' edit roots only, so a pull request without one could change a zone that is forbidden and nobody's root; they now ask for one on every skill's `forbidden_zones` and on the org policy's. The scan of `runtime exec` took a zone such as `**/conftest.py` as a path and matched nothing; it is a glob over the repository now, without `.git` and `node_modules`, and the flight log gantry writes is not judged. The new tests fail without the change; their controls pass on both.
+
+## MSN-0516 — Release 5.0.1 (issue #400)
+
+MSN-0516 at 9bcfc970. The tag run for 5.0.0 failed with E400: the number was published on 2026-11-19 and withdrawn, npm never takes one twice, and `npm view <name>@<version>`, all the publish script asked, answers E404 for it. Version 5 starts with 5.0.1; every version site and the texts that name the release say so. `scripts/npm-publish-if-new.sh` also reads the package's history and refuses a used number, under `--dry-run` too. Checked against the registry: 5.0.0 is refused for all three packages, 5.0.1 passes.
