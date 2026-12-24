@@ -46,12 +46,12 @@ git commit -m "[MSN-9000] Run record"
 The mission takes the first free id from 9000 on; the plan prints its real name and the next command.
 
 - **A commit before step 4 is refused.** The hook names the version to install. If 5 is already your global version, `gantry upgrade plan` of 4.1 having told you to install it, go back with `npm install -g @jeger-ai/opengantry@4.1.1` and start at step 1.
-- **If you run the plan again,** delete the mission file of the earlier plan first, or the pull request carries two missions.
+- **`apply` writes what the Planner approved.** It refuses when the list of files in the mission, or a staged file, has changed since that commit. If you run the plan again, it uses the same mission file, and the Planner commits it once more.
 - **If `apply` is interrupted or fails, run it again.** The staged files stay until the pin is written.
 - **Your global install serves every repository.** After step 4 the hooks of repositories still on 4.x refuse until you upgrade those too ([Install](../start/install.md#upgrade-the-substrate)).
 - **CI:** the upgrade replaces `gxt-validate.yml`, and `gxt-attest-ingest.yml` if you have it, so that they install `@jeger-ai/opengantry@^5`. Local edits to these files are replaced as well. Change the version in workflows you wrote yourself. `gxt-attest-ingest.yml` runs verify with `--ci`, which asks every mission for answered questions. The upgrade mission has none, so that one check fails on the upgrade's pull request; `gxt-validate.yml` decides.
 - **Open missions:** merge the upgraded base branch into theirs. The approval stays valid, and `gantry verify --record` works with 5. A mission in which somebody changed the gate, the skill, the answers or the declared paths after the approval needs the Planner's commit again.
-- **Your agents' instructions stay at the 4.x text.** `gantry upgrade` does not touch `RULES.md`, `MISSION-ARCHITECT.md`, `.gitagent/missions/README.md`, `AGENTS.md` and `docs/INTEGRATIONS.md`, for you may have edited them. The first two still tell an agent to fill trace rows from `EXECUTOR_LOG.md`; missions of 5 have none. Compare them with the new text and take it over in a Planner commit:
+- **Your agents' instructions stay at the 4.x text.** `gantry upgrade` does not touch `RULES.md`, `MISSION-ARCHITECT.md`, `.gitagent/missions/README.md`, `AGENTS.md` and `docs/INTEGRATIONS.md`, for you may have edited them; the plan of step 1 lists every file of yours that differs from the new version. The first two still tell an agent to fill trace rows from `EXECUTOR_LOG.md`; missions of 5 have none. Compare them with the new text and take it over in a Planner commit:
 
   ```bash
   T="$(npm root -g)/@jeger-ai/opengantry/templates/.gitagent"

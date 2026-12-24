@@ -17,6 +17,7 @@ import {
   compareSemver,
   legacyVersionWarning,
   readInstalledSubstrateVersion,
+  REL_SUBSTRATE_VERSION,
   upgradeCommand,
 } from "../substrate-version.js";
 import {
@@ -81,7 +82,10 @@ export function runUpgradePlan(options: RunUpgradePlanOptions): Effect.Effect<Up
     if (versionGate) return versionGate;
 
     const profile = yield* inferInitProfileFromRepo(repoRoot, templatesRoot);
-    const assets = upgradeEligibleAssets([...(yield* resolveAssetsFromProfile(profile, compat, templatesRoot)), ...(yield* presentOptInAssets(repoRoot, templatesRoot))]);
+    const resolved = yield* resolveAssetsFromProfile(profile, compat, templatesRoot);
+    const assets = upgradeEligibleAssets([...resolved, ...(yield* presentOptInAssets(repoRoot, templatesRoot))]);
+    // The user's own files that differ from the new templates: the upgrade leaves them and names them.
+    const yours = (yield* planInitAssets(resolved.filter((a) => a.mode === "scaffold_only" && a.targetPath !== REL_SUBSTRATE_VERSION), templatesRoot, repoRoot, false)).skippedUserMutable;
     const plan = yield* planInitAssets(assets, templatesRoot, repoRoot, true);
     if (!plan.ok) {
       const missing = plan.missingTemplate ? ` (missing template for ${plan.missingTemplate.targetPath} at ${plan.missingTemplate.templateAbs})` : "";
@@ -97,12 +101,12 @@ export function runUpgradePlan(options: RunUpgradePlanOptions): Effect.Effect<Up
         to_version: bundled,
         message: `${CLI_NAME} upgrade: no managed_strict asset changes detected${staged === null ? "" : unfinished}`,
         unchanged: plan.unchanged,
-        skipped_scaffold_only: plan.skippedUserMutable,
+        skipped_scaffold_only: yours,
         legacy_warning: legacyWarning,
       } satisfies UpgradePlanResult;
     }
 
-    const msnId = yield* resolveUpgradeMsn(repoRoot, options.msn);
+    const msnId = yield* resolveUpgradeMsn(repoRoot, options.msn, bundled);
     const plannedWrites = plan.writes.map((w) => toPosixRel(repoRoot, w.absoluteTarget));
     const missionRel = `.gitagent/missions/${msnId}.upgrade-v${semverSlug(bundled)}.yaml`;
     const missionAbs = path.join(repoRoot, fromPosix(missionRel));
@@ -116,7 +120,7 @@ export function runUpgradePlan(options: RunUpgradePlanOptions): Effect.Effect<Up
       mission_rel: missionRel,
       suggested_human_action: suggestedHumanAction,
       planned_writes: plannedWrites,
-      skipped_scaffold_only: plan.skippedUserMutable,
+      skipped_scaffold_only: yours,
       unchanged: plan.unchanged,
       legacy_warning: legacyWarning,
       file_changes: fileChanges,
@@ -133,7 +137,7 @@ export function runUpgradePlan(options: RunUpgradePlanOptions): Effect.Effect<Up
       to_version: bundled,
       staged_root: REL_UPGRADE_TMP,
       planned_writes: plannedWrites,
-      skipped_scaffold_only: plan.skippedUserMutable,
+      skipped_scaffold_only: yours,
       staged_hashes: stagedHashes,
       created_at: new Date(yield* Clock.currentTimeMillis).toISOString(),
     };

@@ -54,7 +54,7 @@ export const runUpgrade = (options: UpgradeOptions = {}): CommandEffect =>
       if (options.json) {
         emitCliJson(yield* toStableUpgradePlanPayloadV1(result));
       } else if (result.status === "planned") {
-        printUpgradePlanSummary(result, options.dryRun === true);
+        printUpgradePlanSummary(result, options.dryRun === true, templatesRoot);
       }
 
       if (result.status === "downgrade_blocked") {
@@ -69,7 +69,7 @@ export const runUpgrade = (options: UpgradeOptions = {}): CommandEffect =>
   );
 
 /** The human report of a staged or dry-run plan. */
-function printUpgradePlanSummary(result: UpgradePlanResult, dryRun: boolean): void {
+function printUpgradePlanSummary(result: UpgradePlanResult, dryRun: boolean, templatesRoot: string): void {
   const plannedWrites = result.planned_writes ?? [];
   logInfo(`${CLI_NAME} upgrade: ${dryRun ? "dry-run — would stage" : "staged"} ${plannedWrites.length} file(s) under ${REL_UPGRADE_TMP}/`);
   for (const rel of plannedWrites) logInfo(`  - ${rel}`);
@@ -80,6 +80,8 @@ function printUpgradePlanSummary(result: UpgradePlanResult, dryRun: boolean): vo
       logInfo(`  [${c.action}] ${c.path} (${delta})`);
     }
   }
+  const yours = result.skipped_scaffold_only ?? [];
+  if (yours.length > 0) logInfo(`Not changed, because they are yours; compare them with ${templatesRoot}/:\n${yours.map((f) => `  - ${f}`).join("\n")}`);
   reportMerged(result.merged);
   if (result.legacy_warning) logWarn(result.legacy_warning);
   logInfo(`${dryRun ? "Would write" : "Wrote upgrade"} mission: ${result.mission_rel ?? ""}`);

@@ -30,7 +30,14 @@
       "scripts/gxt-shell-agent.sh",
       "scripts/mcp-launcher.sh"
     ],
-    "skipped_scaffold_only": [],
+    "skipped_scaffold_only": [
+      ".gitagent/foreman/MANIFEST.yaml",
+      ".gitagent/missions/README.md",
+      ".gitagent/planner/MISSION-ARCHITECT.md",
+      ".gitagent/planner/RULES.md",
+      "AGENTS.md",
+      "docs/ARCHITECTURE.md"
+    ],
     "unchanged": [
       ".cursor/hooks.json",
       ".cursor/mcp.json",

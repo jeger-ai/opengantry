@@ -56,6 +56,8 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `argv.no-arguments.bare-git` | MSN-0512 | as above | as above | the root help repeats the description |
 | `help.gantry-upgrade.bare-git` | MSN-0512 | `apply` names a Teacher-signed mission | a Planner-approved one | MSN-0512: the role is called Planner |
 | `init.bare-git` | MSN-0512 | the next steps append gate evidence to `EXECUTOR_LOG.md`, then verify | they commit the work, then `gantry verify --record` and commit the record | MSN-0512: as the first-mission guide |
+| `upgrade-plan.adopter-4.1.0` | MSN-0514 | exit 0, `skipped_scaffold_only` empty | exit 0, it lists six files of the user that differ from the templates, `RULES.md` among them | MSN-0514: the plan names what the upgrade leaves |
+| `upgrade-plan-stage.adopter-4.1.0` | MSN-0514 | exit 0, no word about them | exit 0, `Not changed, because they are yours` and the same six files | as above |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)
