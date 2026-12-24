@@ -10,12 +10,9 @@ import { CLI_NAME } from "#core/constants.js";
 import { errorMessage } from "#core/user-error.js";
 import { fromPosix, toPosixRel } from "#core/posix-path.js";
 import { promoteFileAtomic } from "../atomic-fs.js";
+import { loadInitAssetCatalog } from "../init/init-asset-catalog.js";
 import { assertPlannerMissionProof, findPlannerStamp } from "../git/git-proof.js";
-import {
-  mergeGitignoreFromTemplate,
-  mergePrettierignoreFromTemplate,
-  type MergedFragment,
-} from "../file-merge-gxt.js";
+import { mergeGitignoreFromTemplate, mergePrettierignoreFromTemplate, type MergedFragment } from "../file-merge-gxt.js";
 import { resolveMissionPathRequired } from "../mission/resolution.js";
 import { assertMissionSchemaValid } from "../mission/validator.js";
 import { assertMcpSubstrateUpgradeWritePaths, isMcpWriteDenied } from "../substrate-write-guard.js";
@@ -42,12 +39,13 @@ type Apply<A> = Effect.Effect<A, Refusal | FsError, FsService | GitService>;
 
 const exists = (abs: string): Apply<boolean> => Effect.flatMap(Effect.service(FsService), (fsys) => Effect.map(fsys.stat(abs, { follow: true }), (k) => k !== null));
 
-/** The staged files the approved payload names, each read once and checked against its hash. */
-function approvedFiles(repoRoot: string, payload: UpgradePayload): Apply<{ rel: string; bytes: Uint8Array; executable: boolean }[]> {
+/** The staged files the approved payload names, each read once and checked against its hash; the catalog, not the staged file, says which are executable. */
+function approvedFiles(repoRoot: string, templatesRoot: string, payload: UpgradePayload): Apply<{ rel: string; bytes: Uint8Array; executable: boolean }[]> {
   const fail = (code: "UPGRADE_STAGING_MISSING" | "UPGRADE_EMPTY_MANIFEST" | "UPGRADE_STAGING_DRIFT" | "UPGRADE_HASH_MISMATCH", message: string, hint?: string) =>
     Effect.fail(refusal(GXT_ERROR[code], `${CLI_NAME} upgrade apply: ${message}`, { ...(hint ? { hint } : {}), exitCode: EXIT_CODE.USAGE }));
   return Effect.gen(function* () {
     const fsys = yield* FsService;
+    const catalog = yield* loadInitAssetCatalog(templatesRoot);
     const tmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_TMP));
     if (!(yield* exists(tmpRoot))) return yield* fail("UPGRADE_STAGING_MISSING", `staging directory missing at ${REL_UPGRADE_TMP}/ — re-run gantry upgrade plan --stage`, "Run `gantry upgrade` to regenerate staged files before apply.");
     if (Object.keys(payload.staged_hashes).length === 0) return yield* fail("UPGRADE_EMPTY_MANIFEST", "upgrade_payload.staged_hashes is empty");
@@ -57,7 +55,7 @@ function approvedFiles(repoRoot: string, payload: UpgradePayload): Apply<{ rel: 
         if (!(yield* exists(staged))) return yield* fail("UPGRADE_STAGING_DRIFT", `missing staged file ${rel} under ${REL_UPGRADE_TMP}/`, "Re-run gantry upgrade to regenerate staging after mission was signed.");
         const bytes = yield* fsys.readBytes(staged);
         if (sha256Hex(bytes) !== payload.staged_hashes[rel]) return yield* fail("UPGRADE_HASH_MISMATCH", `staged file hash mismatch for ${rel}`, "Staging directory was modified after plan. Re-run gantry upgrade and re-sign the mission.");
-        return { rel, bytes, executable: (((yield* fsys.info(staged))?.mode ?? 0) & 0o111) !== 0 };
+        return { rel, bytes, executable: catalog.some((a) => a.targetPath === rel && a.executable === true) };
       }),
     );
   });
@@ -132,7 +130,7 @@ export function runUpgradeApply(options: RunUpgradeApplyOptions): Apply<UpgradeA
       throw e;
     }
 
-    const files = yield* approvedFiles(repoRoot, payload);
+    const files = yield* approvedFiles(repoRoot, templatesRoot, payload);
 
     const tmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_TMP));
     const applyTmpRoot = path.join(repoRoot, fromPosix(REL_UPGRADE_APPLY_TMP));

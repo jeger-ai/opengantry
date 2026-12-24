@@ -1,16 +1,13 @@
+import { canonicalJson } from "#core/canonical-json.js";
 import path from "node:path";
 import { Clock, Effect } from "effect";
 import type { Refusal } from "#core/refusal.js";
 import { type FsError, FsService, type GitService } from "#git/services.js";
-import { templatesMissing } from "../init/init-asset-catalog.js";
 import { CLI_NAME } from "#core/constants.js";
 import { fromPosix, toPosixRel } from "#core/posix-path.js";
-import {
-  mergeGitignoreFromTemplate,
-  mergePrettierignoreFromTemplate,
-} from "../file-merge-gxt.js";
+import { mergeGitignoreFromTemplate, mergePrettierignoreFromTemplate } from "../file-merge-gxt.js";
 import { loadIntegrationCompat } from "../integration-compat.js";
-import { resolveAssetsFromProfile } from "../init/init-asset-catalog.js";
+import { resolveAssetsFromProfile, templatesMissing } from "../init/init-asset-catalog.js";
 import { planInitAssets } from "../init/init-plan.js";
 import {
   alreadyCurrentMessage,
@@ -29,6 +26,7 @@ import {
 } from "./upgrade-plan-catalog.js";
 import {
   buildUpgradeMissionYaml,
+  parseUpgradePayloadFromMissionBody,
   resolveUpgradeMsn,
   semverSlug,
   writeStagedFiles,
@@ -85,12 +83,11 @@ export function runUpgradePlan(options: RunUpgradePlanOptions): Effect.Effect<Up
     const resolved = yield* resolveAssetsFromProfile(profile, compat, templatesRoot);
     const assets = upgradeEligibleAssets([...resolved, ...(yield* presentOptInAssets(repoRoot, templatesRoot))]);
     // The user's own files that differ from the new templates: the upgrade leaves them and names them.
-    const yours = (yield* planInitAssets(resolved.filter((a) => a.mode === "scaffold_only" && a.targetPath !== REL_SUBSTRATE_VERSION), templatesRoot, repoRoot, false)).skippedUserMutable;
+    const own = yield* planInitAssets(resolved.filter((a) => a.mode === "scaffold_only" && a.targetPath !== REL_SUBSTRATE_VERSION), templatesRoot, repoRoot, false);
+    const yours = own.skippedUserMutable;
     const plan = yield* planInitAssets(assets, templatesRoot, repoRoot, true);
-    if (!plan.ok) {
-      const missing = plan.missingTemplate ? ` (missing template for ${plan.missingTemplate.targetPath} at ${plan.missingTemplate.templateAbs})` : "";
-      return yield* templatesMissing(`${CLI_NAME} upgrade: asset planning failed${missing}`);
-    }
+    const missing = own.missingTemplate ?? plan.missingTemplate;
+    if (missing) return yield* templatesMissing(`${CLI_NAME} upgrade: asset planning failed (missing template for ${missing.targetPath} at ${missing.templateAbs})`);
 
     if (plan.writes.length === 0) {
       const staged = yield* Effect.flatMap(FsService, (fsys) => fsys.stat(path.join(repoRoot, fromPosix(REL_UPGRADE_TMP))));
@@ -141,9 +138,13 @@ export function runUpgradePlan(options: RunUpgradePlanOptions): Effect.Effect<Up
       staged_hashes: stagedHashes,
       created_at: new Date(yield* Clock.currentTimeMillis).toISOString(),
     };
-    const missionBody = buildUpgradeMissionYaml({ msnId, fromVersion: installed.version, toVersion: bundled, payload });
-    yield* fsys.makeDirectory(path.dirname(missionAbs));
-    yield* fsys.writeAtomic(missionAbs, missionBody);
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: no file, or one that is no upgrade mission, is written anew
+    const earlier = yield* Effect.exit(Effect.flatMap(fsys.readText(missionAbs), parseUpgradePayloadFromMissionBody));
+    // The same plan again keeps the file, with its approval and the Planner's notes.
+    if (earlier._tag === "Failure" || canonicalJson({ ...earlier.value, created_at: payload.created_at }) !== canonicalJson(payload)) {
+      yield* fsys.makeDirectory(path.dirname(missionAbs));
+      yield* fsys.writeAtomic(missionAbs, buildUpgradeMissionYaml({ msnId, fromVersion: installed.version, toVersion: bundled, payload }));
+    }
     return { ...shared, mission_path: missionAbs, merged };
   });
 }

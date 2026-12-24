@@ -195,8 +195,9 @@ test("runUpgradePlan: gxt-attest-ingest.yml is kept current where the repository
 });
 
 test("runUpgradeApply: writes what the Planner approved, not what the working tree says since (MSN-0514)", async (t) => {
-  const approve = async (): Promise<{ dest: string; rel: string; abs: string }> => {
+  const approve = async (edit?: string): Promise<{ dest: string; rel: string; abs: string }> => {
     const dest = await seedUpgradeRepo();
+    if (edit) fs.appendFileSync(path.join(dest, edit), "# old\n");
     gitInitCommit(dest, "init", PLANNER_EMAIL);
     const plan = await runTest(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE }), PlatformLive);
     commitUpgradeMission(dest, plan.mission_rel!, path.basename(plan.mission_rel!).slice(0, 8));
@@ -223,6 +224,13 @@ test("runUpgradeApply: writes what the Planner approved, not what the working tr
     assert.equal(r.status, "blocked");
     assert.match(r.message, /upgrade_payload in .* is not what the Planner approved/);
     assert.doesNotMatch(fs.readFileSync(path.join(dest, ".cursor/hooks.json"), "utf8"), /evil/);
+  });
+  await t.test("a staged hook made not executable stays one git runs", async () => {
+    const { dest, rel } = await approve(".githooks/pre-commit");
+    fs.chmodSync(path.join(dest, ".githooks/pre-commit"), 0o644);
+    fs.chmodSync(path.join(dest, ".gitagent/.upgrade-tmp/.githooks/pre-commit"), 0o644);
+    assert.equal((await apply(dest, rel)).status, "applied");
+    assert.equal(fs.statSync(path.join(dest, ".githooks/pre-commit")).mode & 0o111, 0o111);
   });
   await t.test("a file added to planned_writes, without and with a hash", async () => {
     for (const hash of [false, true]) {
@@ -256,9 +264,23 @@ test("runUpgradePlan: a second plan for the same version keeps its mission, and 
   const first = await plan();
   assert.deepEqual(first.skipped_scaffold_only, [], "as gantry init wrote them");
   fs.appendFileSync(path.join(dest, ".gitagent/planner/RULES.md"), "\nour own rule\n");
+  const mission = path.join(dest, first.mission_rel!);
   const second = await plan();
+  fs.appendFileSync(mission, "# the Planner's note\n");
+  const noted = fs.readFileSync(mission, "utf8");
+  await plan();
+  assert.equal(fs.readFileSync(mission, "utf8"), noted, "the same plan keeps the file");
   assert.equal(second.mission_rel, first.mission_rel);
   assert.deepEqual(second.skipped_scaffold_only, [".gitagent/planner/RULES.md"]);
   assert.equal(fs.readdirSync(path.join(dest, ".gitagent/missions")).filter((f) => f.includes(".upgrade-v")).length, 1);
   assert.match(fs.readFileSync(path.join(dest, ".gitagent/planner/RULES.md"), "utf8"), /our own rule/);
+});
+
+test("gantry upgrade plan: names the user's files also when no managed file changes (MSN-0514)", async () => {
+  const dest = await seedUpgradeRepo();
+  fs.copyFileSync(path.join(templatesRoot, ".cursor/hooks.json"), path.join(dest, ".cursor/hooks.json"));
+  fs.appendFileSync(path.join(dest, ".gitagent/planner/RULES.md"), "\nour own rule\n");
+  gitInitCommit(dest, "init", PLANNER_EMAIL);
+  const out = execSync(`"${process.execPath}" "${path.join(ogRoot, "dist/cli/index.js")}" upgrade plan 2>&1`, { cwd: dest, encoding: "utf8" });
+  assert.match(out, /no managed_strict asset changes detected[\s\S]*they are yours[\s\S]*- \.gitagent\/planner\/RULES\.md/);
 });
