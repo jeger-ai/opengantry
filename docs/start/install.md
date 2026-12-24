@@ -51,21 +51,33 @@ The manifest is written as `.gitagent/foreman/MANIFEST.yaml`. A repository set u
 
 ## Planner identity
 
-Only commits from an allowlisted Planner email count as mission approval. Verify fails with `PLANNER_IDENTITY_UNCONFIGURED` when the list is empty.
+Only commits from a Planner email count as mission approval. The two files add up; when neither names anyone, the first of the other rows that does decides:
 
 | Where | For |
 |-------|-----|
 | `.gitagent/foreman/PLANNER.allowlist` | **The team and CI.** One email per line, committed. Without it the pull request checks of a fresh clone know no Planner and fail |
-| `.gitagent/foreman/PLANNER.allowlist.local` | You, on this machine. `gantry planner set <email>` writes it, and Git ignores it |
-| `GANTRY_PLANNER_EMAILS` (comma-separated) | A shell or a CI job. Read only when neither file names anyone |
+| `.gitagent/foreman/PLANNER.allowlist.local` | You, on this machine. `gantry planner set <email>` writes it (it replaces the file), and Git ignores it |
+| `git config gantry.plannerEmails` | A list in your git configuration |
+| `GANTRY_PLANNER_EMAILS` (comma-separated) | A shell or a CI job |
+| `git config user.email` | The fallback: your own git identity is the one Planner |
 
-The two files add up. For CI, commit the team file together with the files `gantry init` wrote:
+Because of the fallback, any commit made on your machine, also an agent's, can approve a mission until a file names the Planners. In CI there is no such identity, and verify fails with `PLANNER_IDENTITY_UNCONFIGURED`. `gantry planner show` prints the list and where it comes from. For CI, commit the team file together with the files `gantry init` wrote:
 
 ```bash
 git config user.email >> .gitagent/foreman/PLANNER.allowlist
 ```
 
-Later changes to it are changes to the law: in a pull request they need a signed commit ([Perimeters](../concepts/perimeters.md)).
+Later changes to it are changes to the law: in a pull request `gantry perimeter --ci` wants them, like changes to the manifest, `RULES.md` and `.gitagent/config.yaml`, in a commit signed by a Planner. An SSH signature counts when the key is in `.gitagent/foreman/PLANNER.signing.pub` on the base branch, one line per key:
+
+```text
+you@example.com ssh-ed25519 AAAA…
+```
+
+`gantry init` does not write this file.
+
+## Land the setup first
+
+The commit that adds OpenGantry cannot pass the pull request checks it brings: it has no mission, and nobody has approved the rules it is judged by. Put `PLANNER.allowlist` and, if your Planners sign with SSH, `PLANNER.signing.pub` into the same commit. Push it to the default branch, or merge its pull request once with the red checks of `gxt-validate.yml`; then make the checks required. From there on every mission comes in a pull request and passes them. A key file that comes later lands the same way, before the first change that needs a signature.
 
 ## Hooks
 

@@ -16,7 +16,7 @@ Codex loads the root `AGENTS.md` that `gantry init` writes. An optional [`.codex
 Codex does not scan project hook folders, so use the shell wrapper:
 
 ```bash
-scripts/gxt-pin-mission.sh .gitagent/missions/MSN-0001.<slug>.yaml
+gantry mission pin .gitagent/missions/MSN-0001.<slug>.yaml
 scripts/gxt-shell-agent.sh codex .gitagent/missions/MSN-0001.<slug>.yaml
 ```
 

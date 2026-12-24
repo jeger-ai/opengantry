@@ -42,7 +42,7 @@ The governance rules every agent reads first live in `.gitagent/planner/RULES.md
 ```bash
 gantry interrogate "ui: fix login spinner" --skill-key ui --gate-command "npm test"   # the open questions, one per call
 gantry legislate "ui: fix login spinner" --msn MSN-0001 --skill-key ui --gate-command "npm test" --interrogation-file answers.json
-gantry legislate --from-intent "Fix login spinner" --msn MSN-0001   # propose the scope from the repository, then approve it
+gantry legislate --from-intent "Fix login spinner" --msn MSN-0001 --skill-key ui   # in a terminal: propose the scope, then approve it
 ```
 
 - `gantry interrogate` (MCP `gxt_interrogate`) runs the same gap analysis on its own, one finding per call, until it returns `clear`. `--interrogation-file` hands the collected answers to `legislate`: a JSON array with `finding_id`, `kind`, `question`, `hypothesis` and your `operator_answer` for each finding, and `adr_refs` (`["ADR-0001"]`) when the finding is Tier-3. When an answer is missing, `legislate` prints the array to complete ([an example](../start/first-mission.md#2-plan-the-mission)).

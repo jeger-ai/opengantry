@@ -38,7 +38,7 @@ Declaring scope is not the same as enforcing it. How strongly a scope holds depe
 
 | How the executor runs | What holds the scope |
 |-----------------------|----------------------|
-| Under `gantry runtime exec` | A process-boundary check of edit roots and forbidden zones for the subprocess |
+| Under `gantry runtime exec` | A scan for changes in forbidden zones when the subprocess ends. The edit roots are passed to it, not checked |
 | Committing through hooks | `gantry hook pre-commit` on staged files: a warning by default, a rejection after `gantry hook install` or with `GANTRY_TMVC_GUARD_STRICT=1` |
 | In an IDE agent's own edit tool | Advisory only: rules and `AGENTS.md` guide the agent, the kernel does not trap the write |
 

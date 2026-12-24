@@ -7,13 +7,15 @@ order: 16
 
 # Upgrade from 4.x to 5
 
-**Do not wait with this upgrade if you use the session cage or `cage watch` with a scope** (`--allow-only`, or `allow_only:` in `.cage.yaml`). In every 4.x version they can delete files of yours: when the agent removes a line from `.gitignore`, the cage takes the files that line had hidden, for example a local database, `data/` or `*.key`, for new ones and deletes them. Git has no copy of ignored files. Fixes ship for 5.x only. Until you upgrade, run 4.x without a scope, or keep a backup of ignored files.
+**Do not wait with this upgrade if you use the session cage or `cage watch` with a scope** (`--allow-only`, or `allow_only:` in `.cage.yaml`). In every 4.x version they can delete files of yours: when the agent removes a line from `.gitignore`, the cage takes the files that line had hidden, for example a local database, `data/` or `*.key`, for new ones and deletes them. Git has no copy of ignored files. Without a scope there is a rarer loss in 4.x: a protected file the cage could not read when it started, such as a `.env` without read permission, is deleted when it becomes readable during the run. After a killed session, the next run overwrites your later edits of protected files. Fixes ship for 5.x only. Until you upgrade, run 4.x without a scope and keep a backup of ignored and protected files.
+
+**If you use only the cage,** in a repository without `.gitagent/`, the repository needs no upgrade: run version 5 (`npx @jeger-ai/opengantry-cage@5 -- <cmd>`, or `npm install -g @jeger-ai/opengantry-cage@5`) and put `--` before the command.
 
 Missions, contracts, run records and signatures from 4.x stay valid. What changes is how you call the cage, a few removed flags, the exit code of usage errors, and the library API. Upgrade the repository first, then adapt your scripts.
 
 ## Upgrade the repository
 
-The git hooks of a 4.x repository refuse gantry 5, and those of a 5.x repository refuse gantry 4. Keep 4.x installed until step 4 and run the new version through `npx`:
+The git hooks of a 4.1 repository refuse gantry 5, and those of a 5.x repository refuse gantry 4 (the hooks of 4.0 run any version). Work on a new branch, keep 4.x installed until step 4 and run the new version through `npx`:
 
 ```bash
 # 1. Stage the new files and draft the upgrade mission
@@ -29,7 +31,8 @@ npx -y @jeger-ai/opengantry@5 upgrade apply --mission .gitagent/missions/MSN-900
 # 4. Install 5 before the next commit
 npm install -g @jeger-ai/opengantry@5
 
-# 5. Commit the upgrade
+# 5. Commit the upgrade; the mission pin is ignored from now on, so stop tracking one that 4.x committed
+git rm -q --cached --ignore-unmatch .gitagent/missions/.active-mission
 git add -A
 git commit -m "[MSN-9000] apply substrate upgrade to v5.0.0"
 gantry doctor
@@ -42,10 +45,18 @@ git commit -m "[MSN-9000] Run record"
 
 The mission takes the first free id from 9000 on; the plan prints its real name and the next command.
 
-- **A commit before step 4 is refused.** The hook names the version to install.
+- **A commit before step 4 is refused.** The hook names the version to install. If 5 is already your global version, `gantry upgrade plan` of 4.1 having told you to install it, go back with `npm install -g @jeger-ai/opengantry@4.1.1` and start at step 1.
+- **If you run the plan again,** delete the mission file of the earlier plan first, or the pull request carries two missions.
 - **If `apply` is interrupted or fails, run it again.** The staged files stay until the pin is written.
 - **Your global install serves every repository.** After step 4 the hooks of repositories still on 4.x refuse until you upgrade those too ([Install](../start/install.md#upgrade-the-substrate)).
 - **CI:** the upgrade replaces `gxt-validate.yml`, and `gxt-attest-ingest.yml` if you have it, so that they install `@jeger-ai/opengantry@^5`. Local edits to these files are replaced as well. Change the version in workflows you wrote yourself. `gxt-attest-ingest.yml` runs verify with `--ci`, which asks every mission for answered questions. The upgrade mission has none, so that one check fails on the upgrade's pull request; `gxt-validate.yml` decides.
+- **Open missions:** merge the upgraded base branch into theirs. The approval stays valid, and `gantry verify --record` works with 5. A mission in which somebody changed the gate, the skill, the answers or the declared paths after the approval needs the Planner's commit again.
+- **Your agents' instructions stay at the 4.x text.** `gantry upgrade` does not touch `RULES.md`, `MISSION-ARCHITECT.md`, `.gitagent/missions/README.md`, `AGENTS.md` and `docs/INTEGRATIONS.md`, for you may have edited them. The first two still tell an agent to fill trace rows from `EXECUTOR_LOG.md`; missions of 5 have none. Compare them with the new text and take it over in a Planner commit:
+
+  ```bash
+  T="$(npm root -g)/@jeger-ai/opengantry/templates/.gitagent"
+  for f in planner/RULES.md planner/MISSION-ARCHITECT.md missions/README.md; do diff -u ".gitagent/$f" "$T/$f"; done
+  ```
 
 ## Protect test-runner config in your manifest
 
@@ -94,8 +105,13 @@ The mission files stay safe: verify compares each with its approval.
 | `gantry runtime exec --cwd`, `--executor-log`, `--append` | Removed. The worker runs in the repository and its output goes to `EXECUTOR_LOG.md` |
 | `gantry init --docs-path`, `--arch-source`, `--arch-location` | Removed. The init wizard asks for them |
 
-Changes in behaviour:
+Changes in behaviour. The first two reach you on release day without an upgrade, if your CI calls `npx` without a version:
 
+- **`gantry cage check` fails more often.** Changes to test-runner config count: `pyproject.toml`, `conftest.py`, `pytest.ini`, `vitest.config.*`, `jest.config.*` and others. A Python project meets this with every dependency change. The check has no override: it tells the reviewer to look, and blocks a merge only where you made it a required status.
+- **`verify.yaml` sees more:** more forms of a skipped test and of an import, and lines that `.gitattributes` hides from a diff.
+- **An approval covers the whole mission.** After the Planner's commit, a change to the gate, the skill, the answers, the declared paths or the dependencies fails with `GXT_CONTRACT_TAMPERED`; 4.x sealed the contract block only.
+- **More pull requests need a mission or a signature.** Deleted and oddly named files count for `verify-missions`. `gantry perimeter --ci` always protects `.gitagent/config.*` and the Planner's files, and takes an SSH signature only from a key in `PLANNER.signing.pub` on the base branch ([Planner identity](../start/install.md#planner-identity)).
+- **Generate the settings of `gantry cage policy` again.** They deny more paths.
 - **An approval covers one pull request.** `gantry ci verify-missions` refuses a mission whose Planner commit is already on the base branch. If a mission spans several pull requests, the Planner commits its file again in each.
 - **Signals reach what gantry runs.** On SIGINT, SIGTERM or SIGHUP (a closed terminal), `gantry verify`, `gantry runtime exec` and `gantry npm ci` stop the command they started, then end by the signal. A command that ignores SIGTERM is killed after 3 seconds.
 - **A typo in `.gitagent/config.yaml` stops the check** with `GXT_PARSE_ERROR`, as does an unknown key. 4.x read `planner_signature: required` as `off`. `gantry doctor` names the problem.
@@ -130,6 +146,8 @@ Use the `Effect` from the package, not your own copy of `effect`: the package ca
 | `error instanceof GantryUserError` | `isRefusal(error)` of the same package. `gxtCode`, `message`, `hint` and `exitCode` are the same. A file that cannot be read fails with a tagged error (`_tag` `NotFound`, `TransientIo` or `FsFailed`) |
 | `verifyInput.parse(value)` (zod) | `Effect.runSync(decodeVerifyInputEffect(value))`: refuses unknown keys as before and returns a `VerifyInput` |
 | `COMMITLY_GATE_SCHEMA` | Removed. Use `GATE_SCHEMA`; contracts with the older name are still read |
+
+Search for every call of these functions. One that is made only for its exception, such as `parseVerifyContract(text, file)` in a `try`, needs `await Effect.runPromise(…)` like the others: an Effect that nobody runs checks nothing.
 
 `verifyResultSarif`, `verifyResultJUnit`, `verifyDependenciesProblem`, the schema constants and the result types are unchanged.
 

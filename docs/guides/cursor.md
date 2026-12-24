@@ -38,7 +38,7 @@ Legislation is two steps, so it stays safe even when Cursor auto-runs every tool
 ## Session bootstrap
 
 ```bash
-scripts/gxt-pin-mission.sh .gitagent/missions/MSN-0001.<slug>.yaml   # once per feature
+gantry mission pin .gitagent/missions/MSN-0001.<slug>.yaml   # once per feature
 source scripts/gxt-runtime-env.sh                                    # integrated terminal, uses the pinned mission
 ```
 

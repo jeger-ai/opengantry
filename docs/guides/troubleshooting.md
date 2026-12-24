@@ -13,9 +13,9 @@ Run the failing command with `--json` to get the `GXT_*` error code and its `fix
 
 | Symptom | Meaning | Fix |
 |---------|---------|-----|
-| `NO_MSN_COMMITS` on push | The mission changed but was never Planner-stamped | Commit with a subject starting `[MSN-NNNN]` that modifies the mission file, from an email in `GANTRY_PLANNER_EMAILS` |
-| `NO_PLANNER_MSN_COMMIT` | `[MSN-NNNN]` commits exist, but none is from an allowlisted Planner email | Add the author to the allowlist (`gantry planner set`, `GANTRY_PLANNER_EMAILS`) or have a Planner make the commit |
-| `PLANNER_IDENTITY_UNCONFIGURED` | The Planner allowlist is empty | `gantry planner set "$(git config user.email)"`, or `export GANTRY_PLANNER_EMAILS="$(git config user.email)"` |
+| `NO_MSN_COMMITS` on push | The mission changed but was never Planner-stamped | Commit with a subject starting `[MSN-NNNN]` that modifies the mission file, from a Planner email (`gantry planner show` lists them) |
+| `NO_PLANNER_MSN_COMMIT` | `[MSN-NNNN]` commits exist, but none is from an allowlisted Planner email | Add the author to `.gitagent/foreman/PLANNER.allowlist` (team) or run `gantry planner set` (you), or have a Planner make the commit. `GANTRY_PLANNER_EMAILS` counts only when no file names anyone |
+| `PLANNER_IDENTITY_UNCONFIGURED` | No file, setting or git identity names a Planner, as in CI | Commit `.gitagent/foreman/PLANNER.allowlist`; on your machine `gantry planner set "$(git config user.email)"` |
 | `MISSION_FILE_NOT_MODIFIED_BY_PLANNER` | The newest `[MSN-NNNN]` commit from a Planner email does not touch the mission file | Add a Planner commit with that id that modifies the mission, or legislate under a fresh id ([Missions](../concepts/missions.md#the-planner-commit)) |
 | Pre-push passes, full verify says `GXT_RUN_RECORD_MISSING` | The handoff worked; nobody has recorded a run yet | Commit the work, run `gantry verify --record`, commit the record |
 | `gantry verify --record` wants a clean tree | Something is not committed | `git status --short` names it. After an upgrade from 4.x, `gantry init` adds the mission pin to `.gitignore` |

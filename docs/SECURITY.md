@@ -53,7 +53,7 @@ We aim to acknowledge reports within **5 business days** and to coordinate discl
 
 ## Upgrading for security fixes
 
-1. Update gantry to the latest **5.x** (e.g. `npm install @jeger-ai/opengantry@latest` or rebuild from an updated clone of this repo). From 4.x, follow [Upgrade from 4.x to 5](guides/upgrade-5.md) instead of these steps.
+1. Update gantry to the latest **5.x** (`npm install -g @jeger-ai/opengantry@5`, or rebuild from an updated clone of this repo). From 4.x, follow [Upgrade from 4.x to 5](guides/upgrade-5.md) instead of these steps.
 2. Preview with `gantry upgrade plan`, stage the upgrade and review `.gitagent/.upgrade-tmp/`, Planner-commit the upgrade mission, then run `gantry upgrade apply --mission …` ([Install § Upgrade the substrate](start/install.md#upgrade-the-substrate)).
 3. Run `gantry doctor` and your usual `gantry verify` / CI checks.
 
@@ -79,7 +79,7 @@ OpenGantry does **not** certify legal compliance. It produces Git-native artifac
 | Artifact | What it records | What it deliberately omits |
 |----------|-----------------|----------------------------|
 | Mission YAML + `[MSN-XXXX]` commits | Declared scope, gate command, Planner legislation | Application secrets; free-form chat transcripts |
-| `EXECUTOR_LOG.md` quotes | Verbatim gate/trace evidence verifiers must cite | By default, full gate stream bodies (`hash_only`) |
+| `EXECUTOR_LOG.md` | Output of `gantry runtime exec`, context requests, and the quotes that missions with trace rows cite | By default, full gate stream bodies (`hash_only`) |
 | Hash-only flight telemetry | `chunk_sha256` + byte counts for gate streams | Raw prompt corpora, file bodies, `chunk_b64` stdout |
 | Run records | Mission identity, head and tree, gate exit and output digest, law digest | Source trees, gate output |
 
@@ -98,8 +98,8 @@ Oversight is structural, not a chat approval checkbox:
 |---------|------|
 | **Planner legislation** | A human (allowlisted email) commits mission YAML before execution |
 | **SOD** | Planner ≠ Executor ≠ Verifier |
-| **TMVC + forbidden zones + hooks** | Agents cannot silently edit substrate or leave declared roots |
-| **`gantry verify`** | Deterministic fail-closed gate + trace mapping before merge |
+| **TMVC + forbidden zones + hooks** | A change in a forbidden zone fails verify and CI. A change outside the declared roots is listed as a warning, and rejected at commit with the strict hook only |
+| **`gantry verify`** | Deterministic fail-closed gate, and a run record bound to the committed tree, before merge |
 | **`gantry policy diff`** | Offline digest drift check of the org bundle's `expected_digests` against MANIFEST / architecture / config |
 
 Start the mission graph now so the trail already exists when someone asks for evidence.
@@ -117,7 +117,7 @@ Use OpenGantry when you need **declared edit blast radius and citeable verify ev
 
 ## Break-glass (emergency verify bypass)
 
-When a production hotfix cannot wait for full git-proof + trace mapping:
+When a production hotfix cannot wait for the full check (Planner commit, gate, evidence):
 
 1. Provision `.gitagent/foreman/BYPASS.sha256` (SHA-256 of team secret; never commit plaintext) on the default branch. Verify reads it from the base commit, never from the working tree.
 2. Set `GANTRY_BYPASS_SECRET` in the execution environment, and git's SSH signing key (`gpg.format ssh`, `user.signingkey`, ed25519) to a key `.gitagent/foreman/PLANNER.signing.pub` lists for your `user.email` on the default branch. CI counts the note only with that signature; it holds no secret, and unsigned notes from earlier versions no longer count. The signature is attribution and an audit trail, not a boundary: branch protection plus review of workflow and verifier changes is ([Break-glass](reference/break-glass.md)).
