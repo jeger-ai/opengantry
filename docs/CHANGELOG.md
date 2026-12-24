@@ -127,7 +127,7 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
 - **Daily work with a mission is refused less often (ADR-0064, MSN-0512):**
   - `gantry init` forbids the Planner's files under `.gitagent/`, no longer the whole folder: the cage removed the run record a mission needs, and `cage check` failed every pull request with a mission. An existing manifest is not changed; the [upgrade guide](guides/upgrade-5.md) shows the line.
   - The strict pre-commit hook lets the pinned mission's own file and its run record pass.
-  - `gantry verify --record` ignores an untracked `EXECUTOR_LOG.md`, which the checkout hook creates on a new branch.
+  - `gantry verify --record` ignores an untracked `EXECUTOR_LOG.md`, which the checkout hook creates on a new branch, unless the mission has trace rows that quote it.
   - After a merge of the default branch into a mission's branch, verify judges only what the mission changed, not the files of other missions.
   - `gantry perimeter --ci` takes a merge that git made without a conflict, unsigned too; the commits it joins are still checked. A merge edited by hand needs a signature.
   - A second `gantry verify` without a run record still says to record, instead of `GXT_FINDINGS_RECURRED`.

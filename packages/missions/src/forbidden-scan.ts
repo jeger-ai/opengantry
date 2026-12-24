@@ -59,9 +59,9 @@ function scanRootRecursive(repoRoot: string, absRoot: string, acc: Record<string
     if (root.kind !== "directory") return;
     const walk = (dir: string): Scan<void> =>
       Effect.gen(function* () {
+        if (toRepoRelativePosix(repoRoot, dir) === GANTRY_SCRATCH) return;
         for (const name of yield* fsys.readDirectory(dir)) {
           const child = path.join(dir, name);
-          if (toRepoRelativePosix(repoRoot, child) === GANTRY_SCRATCH) continue;
           const entry = yield* fsys.info(child);
           if (entry?.kind === "directory") {
             yield* walk(child);

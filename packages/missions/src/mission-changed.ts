@@ -10,7 +10,7 @@ import { exists, gitOutput, gitRunOk, revParse } from "./git-io.js";
 import { releaseRange, type ReleaseRange } from "./release-range.js";
 
 /** The id a commit works under: the start of its subject, not one that a revert quotes. */
-const MSN_TAG_RE = /^\[(MSN-\d{4})\]/gm;
+const MSN_TAG_RE = /^\s*\[(MSN-\d{4})\]/gm;
 
 /** The changed-missions reads (MSN-0463): a failed git read refuses GXT_VERIFY_GIT_FAILED at exit 1, as the callers gave. */
 type Changed<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;

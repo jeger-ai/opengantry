@@ -19,7 +19,9 @@ interface Repo {
   root: string;
   git: (...args: string[]) => string;
   gantry: (...args: string[]) => { code: number | null; out: string };
-  sh: (script: string) => { code: number | null; out: string };
+  /** git that may fail, and gantry with a standard input. */
+  tryGit: (...args: string[]) => { code: number | null; out: string };
+  feed: (input: string, ...args: string[]) => { code: number | null; out: string };
   write: (rel: string, body: string) => void;
   commit: (author: string, subject: string) => void;
   plan: (n: number) => void;
@@ -33,8 +35,8 @@ function repo(): Repo {
   fs.writeFileSync(path.join(bin, "gantry"), `#!/bin/sh\nexec "${process.execPath}" "${CLI}" "$@"\n`, { mode: 0o755 });
   const kept = Object.entries(process.env).filter(([k]) => !/^(GIT_|GANTRY_|npm_|NODE_)/i.test(k));
   const env = { ...Object.fromEntries(kept), PATH: [bin, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull, NO_COLOR: "1" };
-  const run = (cmd: string, args: string[]) => {
-    const r = spawnSync(cmd, args, { cwd: root, env, encoding: "utf8", timeout: 120_000 });
+  const run = (cmd: string, args: string[], input = "") => {
+    const r = spawnSync(cmd, args, { cwd: root, env, input, encoding: "utf8", timeout: 120_000 });
     return { code: r.status, out: r.stdout + r.stderr };
   };
   const git = (...args: string[]): string => {
@@ -50,7 +52,8 @@ function repo(): Repo {
   const gantry = (...args: string[]) => run(path.join(bin, "gantry"), args);
   const r: Repo = {
     root, git, gantry, write, commit,
-    sh: (script) => run("sh", ["-c", script]),
+    tryGit: (...args) => run("git", args),
+    feed: (input, ...args) => run(path.join(bin, "gantry"), args, input),
     plan: (n) => {
       write(mission(n), `msn_id: MSN-000${String(n)}\nskill_key: logic\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows: []\n`);
       commit(PLANNER, `[MSN-000${String(n)}] plan`);
@@ -96,7 +99,7 @@ test("a mission on a new branch: the record is written, committed under the stri
 
   r.write("src/auth/a.mjs", "export {};\n");
   r.git("add", "src/auth");
-  const drift = r.sh("git commit -qm '[MSN-0001] auth'");
+  const drift = r.tryGit("commit", "-qm", "[MSN-0001] auth");
   assert.notEqual(drift.code, 0, "control: the strict guard still refuses a forbidden zone");
   assert.match(drift.out, /\[FORBIDDEN\] src\/auth\/a\.mjs/);
   r.git("rm", "-qrf", "src/auth");
@@ -127,6 +130,10 @@ test("a failing verify inside runtime exec is no forbidden-zone violation, also 
   ok(exec(`gantry verify --mission ${mission(1)}; true`));
   assert.ok(fs.existsSync(path.join(r.root, ".gitagent/tmp/NEXT_REMEDIATION.json")), "the verify in it failed and said so");
   assert.equal(exec("echo x >> .gitagent/config.yaml").code, 3, "control");
+  r.git("checkout", "-q", "--", ".gitagent/config.yaml");
+  r.write(manifest, fs.readFileSync(path.join(r.root, manifest), "utf8").replaceAll("[.gitagent/, ", "[.gitagent/tmp/, "));
+  r.commit(PLANNER, "the scratch folder itself");
+  ok(exec(`gantry verify --mission ${mission(1)}; true`));
 });
 
 test("a sync of main brings other missions' files; only this mission's own edits are judged, before CI and in it", () => {
@@ -158,6 +165,38 @@ test("a sync of main brings other missions' files; only this mission's own edits
   }
 });
 
+test("a merge that undoes what main changed in a forbidden zone is this mission's change, though no commit of its own touched the file", () => {
+  const r = repo();
+  r.write("src/auth/a.mjs", "export const open = true;\n");
+  r.commit(PLANNER, "v0");
+  r.git("branch", "side");
+  r.write("src/auth/a.mjs", "export const open = false;\n");
+  r.commit(PLANNER, "[MSN-0002] close");
+  r.git("update-ref", "refs/remotes/origin/main", "main");
+  r.git("checkout", "-qb", "task");
+  work(r, 1);
+  const verify = () => r.gantry("verify", "--mission", mission(1), "--record");
+  ok(verify());
+  r.git("clean", "-qfd", ".gitagent/runs");
+  r.git("merge", "-q", "--no-commit", "--no-ff", "-s", "ours", "side");
+  r.git("checkout", "side", "--", "src/auth/a.mjs");
+  r.git("commit", "-qm", "[MSN-0001] merge side");
+  assert.match(verify().out, /src\/auth\/a\.mjs is in forbidden zone/);
+  assert.match(r.gantry("ci", "verify-missions", "--base", "main", "--head", "HEAD").out, /src\/auth\/a\.mjs is in forbidden zone/);
+});
+
+test("a mission whose trace rows quote the log needs it committed", () => {
+  const r = repo();
+  r.write(mission(1), "msn_id: MSN-0001\nskill_key: logic\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows:\n  - {dod_id: '1', trace_quote: all good, anchor: '1', status: PASS}\n");
+  r.commit(PLANNER, "[MSN-0001] plan");
+  r.write("EXECUTOR_LOG.md", "all good\n");
+  const verify = () => r.gantry("verify", "--mission", mission(1), "--record", "--skip-stale-evidence");
+  const untracked = verify();
+  assert.deepEqual([untracked.code, /needs a clean, committed working tree[^]*EXECUTOR_LOG\.md/.test(untracked.out)], [2, true], untracked.out);
+  r.commit(EXECUTOR, "[MSN-0001] log");
+  ok(verify());
+});
+
 test("a second verify without a record still says to record; a repeated gate failure is a loop", () => {
   const r = repo();
   work(r, 1);
@@ -175,7 +214,7 @@ test("the pre-push hook judges a push of main itself", () => {
   const base = r.git("rev-parse", "HEAD");
   r.write(mission(1), "msn_id: MSN-0001\nskill_key: logic\ngate_command: echo OK\ntrace_rows: []\n");
   r.commit(EXECUTOR, "[MSN-0001] my own plan");
-  const push = () => r.sh(`echo "refs/heads/main $(git rev-parse HEAD) refs/heads/main ${base}" | gantry hook pre-push origin x`);
+  const push = () => r.feed(`refs/heads/main ${r.git("rev-parse", "HEAD")} refs/heads/main ${base}\n`, "hook", "pre-push", "origin", "x");
   const own = push();
   assert.notEqual(own.code, 0, own.out);
   assert.match(own.out, /verify --mission \.gitagent\/missions\/MSN-0001\.work\.yaml/);
@@ -199,6 +238,8 @@ test("a revert keeps the id of its own mission; two missions are still two", () 
   r.write("src/lib/m3.mjs", "export {};\n");
   r.commit(EXECUTOR, "[MSN-0003] more");
   assert.match(ci().out, /mission contamination.*\[MSN-0002\], \[MSN-0003\]/);
+  r.git("commit", "-q", "--amend", "--cleanup=verbatim", "-m", "  [MSN-0003] more");
+  assert.match(ci().out, /mission contamination.*\[MSN-0002\], \[MSN-0003\]/, "a space in front hides no mission");
 });
 
 test("work on a mission that landed before asks for a new approval, not for a new mission", () => {
@@ -233,7 +274,9 @@ test("the perimeter takes git's own merge of two signed changes; one edited by h
   r.git("checkout", "-q", "pr");
   r.git("merge", "-q", "--no-edit", "main");
   const perimeter = () => r.gantry("perimeter", "--ci", "--base-ref", "main");
-  ok(perimeter());
+  const clean = perimeter();
+  ok(clean);
+  assert.match(clean.out, /all 1 commit\(s\) in range are signed; 1 merge\(s\) that git made without a conflict need no signature/);
   fs.appendFileSync(path.join(r.root, rules), "slipped in\n");
   r.git("add", "-A");
   r.git("commit", "-q", "--amend", "--no-edit");

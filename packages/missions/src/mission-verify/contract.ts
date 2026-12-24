@@ -111,25 +111,22 @@ function judgeChangedPaths(input: ContractPhaseInput, scope: EffectiveScope, sta
   return Effect.gen(function* () {
     const changed = yield* changedSinceStamp(input, stampHash);
     const { baseRef } = input.options;
-    if (!changed) return judged(input, scope, stampHash, null);
-    if (!baseRef) {
-      // Before CI: what a sync brought since the stamp and left as it is on the remote's default branch is not the mission's.
-      const main = yield* integrationDefault(input.root, stampHash);
-      const own = main === null ? null : yield* gitRun(input.root, ["diff", "--name-only", "-z", "--no-renames", `${main}...HEAD`]);
-      return judged(input, scope, stampHash, own?.ok ? changed.filter((p) => own.stdout.split("\0").includes(p)) : changed);
-    }
-    // CI knows the range: a forbidden zone it changed before the stamp or after the record fails too. What a sync brings
-    // from the default branch is not this mission's. A release range that passes was judged merge by merge.
-    const known = yield* integrationDefault(input.root, baseRef);
-    const own = ownRange(baseRef, "HEAD", known);
-    const range = yield* gitRun(input.root, ["diff", "--name-only", "-z", "--no-renames", `${baseRef}...HEAD`]);
-    const touched = known === null ? null : yield* gitRun(input.root, ["log", "--format=", "--name-only", "-z", "--no-renames", "--cc", "--no-show-signature", ...own]);
-    if (!range.ok || touched?.ok === false) return judged(input, scope, stampHash, null);
+    const known = yield* integrationDefault(input.root, baseRef ?? stampHash);
+    const upstream = [baseRef, known].filter((r) => typeof r === "string");
+    const names = (args: string[]) => Effect.map(gitRun(input.root, args), (r) => (r.ok ? new Set(r.stdout.split("\0").filter(Boolean)) : null));
+    const touched = (from: string, without: string[]) => names(["log", "--format=", "--name-only", "-z", "--no-renames", "--cc", "--no-show-signature", ...ownRange(from, "HEAD", null), ...without.map((r) => `^${r}`)]);
+    const since = yield* touched(stampHash, upstream);
+    const ahead = yield* Effect.forEach(upstream, (r) => names(["diff", "--name-only", "-z", "--no-renames", `${r}...HEAD`]));
+    if (!changed || !since || ahead.includes(null)) return judged(input, scope, stampHash, baseRef ? null : changed);
+    // What a sync brought and left as it is upstream is not this mission's; a merge that undoes upstream's change is.
+    const mine = changed.filter((p) => since.has(p) || ahead.every((d) => d!.has(p)));
+    if (!baseRef) return judged(input, scope, stampHash, mine);
+    // CI knows the range: a forbidden zone it changed before the stamp or after the record fails too. A release range
+    // that passes was judged merge by merge.
+    const own = known === null ? ahead[0]! : yield* touched(baseRef, [known]);
     const found = yield* discoverChangedMissions(input.root, { baseRef });
-    if (found.kind === "ok" && found.release) return judged(input, scope, stampHash, changed);
-    const mine = touched && new Set(touched.stdout.split("\0"));
-    const since = new Set(changed); // a path the range leaves as the base has it came with a sync
-    return judged(input, scope, stampHash, range.stdout.split("\0").filter((p) => p !== "" && (since.has(p) || (mine?.has(p) ?? true))));
+    if (found.kind === "ok" && found.release) return judged(input, scope, stampHash, mine);
+    return judged(input, scope, stampHash, own && [...new Set([...mine, ...[...ahead[0]!].filter((p) => own.has(p))])]);
   });
 }
 
