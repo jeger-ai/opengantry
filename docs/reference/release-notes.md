@@ -9,25 +9,27 @@ order: 6
 
 Install the latest release with `npm install -g @jeger-ai/opengantry`, or pin a version listed here. Upgrade steps and behaviour changes for each version are in [`CHANGELOG.md`](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).
 
-## 5.0.0
+## 5.0.1
+
+The first release of version 5. There is no 5.0.0: that number was published and withdrawn in November 2026, and npm never gives a number out again.
 
 Install with `npm install -g @jeger-ai/opengantry`. A repository on 4.x is upgraded first: [Upgrade from 4.x to 5](../guides/upgrade-5.md).
 
 Missions, contracts, run records and signatures from 4.x stay valid.
 
-- **Fixes a data loss of 4.x:** with a scope (`--allow-only`, `allow_only:`) the session cage and `cage watch` could delete your ignored files, such as a local database or `*.key`, after an agent edited `.gitignore`. All 4.x versions have this. Without a scope, a protected file the cage could not read at the start was deleted when it became readable, and after a killed session the next run overwrote later edits. 5.0.0 removes a file only when it knows the file is new.
+- **Fixes a data loss of 4.x:** with a scope (`--allow-only`, `allow_only:`) the session cage and `cage watch` could delete your ignored files, such as a local database or `*.key`, after an agent edited `.gitignore`. All 4.x versions have this. Without a scope, a protected file the cage could not read at the start was deleted when it became readable, and after a killed session the next run overwrote later edits. 5.0.1 removes a file only when it knows the file is new.
 - **An agent cannot switch your tests off unseen:** the cage protects test-runner config such as `pytest.ini`, `conftest.py`, `vitest.config.*` and `jest.config.*`. `verify.yaml` sees lines hidden behind `.gitattributes`, more forms of skipped tests and more import forms.
 - **A pull request cannot change what judges it:** the approval seals what the Planner decided (scope, skill, gate, answers) and counts for one pull request, and the rules and the Planner's keys come from the base branch.
 - **The first mission works as documented:** `gantry legislate` prints the answers it needs, new missions are proven by a run record instead of copied log quotes, and `gantry init --tutorial` runs to the end. The guide's commands are tested with every release.
 - **Stopping gantry stops what it started:** Ctrl-C, SIGTERM and a closed terminal end the gate, the agent or the npm run, and temporary folders are removed.
-- **Safer upgrades:** `npx @jeger-ai/opengantry@5` works, and an interrupted `gantry upgrade apply` can be run again.
+- **Safer upgrades:** `npx @jeger-ai/opengantry@5` works, an interrupted `gantry upgrade apply` can be run again, and it writes only what the Planner approved. The plan names your own files that differ from the new version.
 - **Fewer dependencies:** the cage package has none at run time, the verify package two. `zod`, `commander` and `@clack/prompts` are no longer direct dependencies; the MCP SDK still brings `zod`.
 - **For factories:** `verifyFactoryCandidateEffect` reads structured test evidence and reports `gate_no_tests`, `test_count_drop` and `test_count_unknown`. A release branch into the default branch is judged merge by merge.
 
 Breaking changes:
 
 - **Command line:** `gantry cage` and `gantry-cage` need `--` before the command (`gantry cage -- npm test`). Every usage error exits 2. A few unused flags of `verify`, `runtime exec` and `init` are gone.
-- **Missions:** each pull request needs its own Planner commit. A typo or an unknown key in `.gitagent/config.yaml` stops the checks.
+- **Missions:** each pull request needs its own Planner commit, and a change in a forbidden zone needs a mission. A typo or an unknown key in `.gitagent/config.yaml` stops the checks.
 - **Libraries:** OpenGantry now runs on [Effect](https://effect.website). The functions of `@jeger-ai/opengantry-verify` that read files, run git or sign return Effects, as do those of `@jeger-ai/opengantry/kernel`, and have new names that end in `Effect` (`runVerifyContractEffect`, `verifyMissionEffect`): code written for 4.x stops at the import. `isRefusal(e)` replaces `e instanceof GantryUserError`, and `decodeVerifyInputEffect` replaces `verifyInput.parse`.
 - **Support:** security fixes ship for 5.x only, and so does the fix of the data loss.
 

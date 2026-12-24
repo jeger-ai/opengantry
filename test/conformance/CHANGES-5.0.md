@@ -58,6 +58,9 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `init.bare-git` | MSN-0512 | the next steps append gate evidence to `EXECUTOR_LOG.md`, then verify | they commit the work, then `gantry verify --record` and commit the record | MSN-0512: as the first-mission guide |
 | `upgrade-plan.adopter-4.1.0` | MSN-0514 | exit 0, `skipped_scaffold_only` empty | exit 0, it lists six files of the user that differ from the templates, `RULES.md` among them | MSN-0514: the plan names what the upgrade leaves |
 | `upgrade-plan-stage.adopter-4.1.0` | MSN-0514 | exit 0, no word about them | exit 0, `Not changed, because they are yours` and the same six files | as above |
+| `upgrade-plan.fresh-init` | 5.0.1 release | exit 0, `from_version` and `to_version` `5.0.0` | exit 0, both `5.0.1` | MSN-0516 sets the release version; nothing else changes |
+| `upgrade-plan.adopter-4.1.0` | 5.0.1 release | exit 0, `to_version` `5.0.0` | exit 0, `5.0.1` | as above |
+| `verify.sarif.mission-pass` | 5.0.1 release | exit 0, the SARIF tool `version` `5.0.0` | exit 0, `5.0.1` | as above |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

@@ -56,6 +56,12 @@ function makeFixture(): Fixture {
       "#!/usr/bin/env bash",
       `printf '%s\\n' "$*" >> ${JSON.stringify(calls)}`,
       'if [[ "$1" == "view" ]]; then',
+      // The package's history: `npm view <name> time --json` (MSN-0516).
+      '  if [[ "$3" == "time" ]]; then',
+      '    if [[ -n "${STUB_HISTORY:-}" ]]; then echo "$STUB_HISTORY"; exit "${STUB_HISTORY_RC:-0}"; fi',
+      '    if [[ "$STUB_VIEW_MODE" == "missing_package" ]]; then echo "npm error code E404" >&2; exit 1; fi',
+      `    echo '{ "created": "2026-01-01", "1.2.2": "2026-01-01" }'; exit 0`,
+      "  fi",
       '  ver="${2##*@}"',
       '  case "$STUB_VIEW_MODE" in',
       '    published) echo "$ver"; exit 0 ;;',
@@ -109,7 +115,7 @@ test("npm-publish-if-new: E404 for a missing version or a missing package publis
     const fx = makeFixture();
     const r = runScript(fx, mode);
     assert.equal(r.status, 0, `${mode}: ${r.stderr}`);
-    assert.deepEqual(r.calls, ["view @acme/root@1.2.3 version", "publish --provenance --access public"], mode);
+    assert.deepEqual(r.calls, ["view @acme/root@1.2.3 version", "view @acme/root time --json", "publish --provenance --access public"], mode);
     assert.match(r.stdout, /not on npm; publishing/, mode);
   }
 });
@@ -119,7 +125,7 @@ test("npm-publish-if-new: --workspace reads that workspace's package.json and pa
   fs.writeFileSync(path.join(fx.dir, "packages", "slim", "package.json"), JSON.stringify({ name: "@acme/slim", version: "2.0.0" }));
   const r = runScript(fx, "missing_package", ["--workspace", "@acme/slim"]);
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(r.calls, ["view @acme/slim@2.0.0 version", "publish --workspace @acme/slim --provenance --access public"]);
+  assert.deepEqual(r.calls, ["view @acme/slim@2.0.0 version", "view @acme/slim time --json", "publish --workspace @acme/slim --provenance --access public"]);
 
   const unknown = runScript(makeFixture(), "missing_package", ["--workspace", "@acme/nope"]);
   assert.equal(unknown.status, 2);
@@ -136,10 +142,10 @@ test("npm-publish-if-new: a prerelease publishes under the dist-tag next, a rele
   };
   const root = runScript(prerelease(), "missing_version");
   assert.equal(root.status, 0, root.stderr);
-  assert.deepEqual(root.calls, ["view @acme/root@5.0.0-next.1 version", "publish --tag next --provenance --access public"]);
+  assert.deepEqual(root.calls, ["view @acme/root@5.0.0-next.1 version", "view @acme/root time --json", "publish --tag next --provenance --access public"]);
   const slim = runScript(prerelease(), "missing_version", ["--workspace", "@acme/slim", "--dry-run"]);
   assert.equal(slim.status, 0, slim.stderr);
-  assert.deepEqual(slim.calls, ["view @acme/slim@5.0.0-next.1 version", "publish --workspace @acme/slim --tag next --dry-run --access public"]);
+  assert.deepEqual(slim.calls, ["view @acme/slim@5.0.0-next.1 version", "view @acme/slim time --json", "publish --workspace @acme/slim --tag next --dry-run --access public"]);
 });
 
 test("npm-publish-if-new: any other npm view error fails closed without publishing (MSN-0257 DoD 1, DoD 3)", POSIX_ONLY, () => {
@@ -151,11 +157,25 @@ test("npm-publish-if-new: any other npm view error fails closed without publishi
   assert.deepEqual(r.calls, ["view @acme/root@1.2.3 version"]);
 });
 
+test("npm-publish-if-new: a number that was published and withdrawn is refused, also by --dry-run (MSN-0516)", POSIX_ONLY, () => {
+  for (const args of [[], ["--dry-run"]]) {
+    const r = runScript(makeFixture(), "missing_version", args, { STUB_HISTORY: '{ "created": "2026-01-01", "1.2.3": "2026-11-19" }' });
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /@acme\/root@1\.2\.3 was published before and withdrawn/);
+    assert.deepEqual(r.calls, ["view @acme/root@1.2.3 version", "view @acme/root time --json"]);
+  }
+  // Controls: a longer number that starts alike is another number; a history that cannot be read stops the publish.
+  assert.equal(runScript(makeFixture(), "missing_version", [], { STUB_HISTORY: '{ "1.2.3-next.1": "2026-11-19", "1.2.30": "2026-11-19" }' }).status, 0);
+  const unread = runScript(makeFixture(), "missing_version", [], { STUB_HISTORY: "npm error code ETIMEDOUT", STUB_HISTORY_RC: "1" });
+  assert.equal(unread.status, 1);
+  assert.match(unread.stderr, /npm view @acme\/root time failed .*not publishing/);
+});
+
 test("npm-publish-if-new: --dry-run runs npm publish --dry-run without provenance (MSN-0257 DoD 1)", POSIX_ONLY, () => {
   const fx = makeFixture();
   const r = runScript(fx, "missing_package", ["--dry-run", "--workspace", "@acme/slim"]);
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(r.calls, ["view @acme/slim@1.2.3 version", "publish --workspace @acme/slim --dry-run --access public"]);
+  assert.deepEqual(r.calls, ["view @acme/slim@1.2.3 version", "view @acme/slim time --json", "publish --workspace @acme/slim --dry-run --access public"]);
   assert.equal(runScript(makeFixture(), "published", ["--bogus"]).status, 2, "unknown arguments are rejected");
 });
 

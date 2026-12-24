@@ -14,7 +14,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Current substrate notes
 
-- **Versions:** `MANIFEST.yaml` `schema_version` **0.5.0**; CLI **5.0.0** (see `package.json`).
+- **Versions:** `MANIFEST.yaml` `schema_version` **0.5.0**; CLI **5.0.1** (see `package.json`).
 - **Law files are YAML:** `MANIFEST.yaml`, `config.yaml`, `ARCHITECTURE.pointer.yaml` and `POLICY.pointer.yaml`.
   - A 3.x JSON file is still read when the YAML form is absent.
   - If both forms exist and differ, the CLI fails closed (`GXT_LAW_FILE_AMBIGUOUS`).
@@ -53,7 +53,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Upgrade notes
 
-### From v4.1.x (OpenGantry on Effect — v5.0.0)
+### From v4.1.x (OpenGantry on Effect — v5.0.1)
 
 ```bash
 npm install -g @jeger-ai/opengantry@5   # in a 4.x repository only as step 4 of the upgrade guide
@@ -65,7 +65,7 @@ OpenGantry 5 runs on [Effect](https://effect.website). Missions, contracts, run 
 
 Every single change is in the two prerelease sections below, `v5.0.0-next.3` and `v5.0.0-next.1`. New since `v5.0.0-next.3`:
 
-- **The workflow templates work (ADR-0064, MSN-0492):** they install `@jeger-ai/opengantry@^5`, which finds 5.0.0. No prerelease matched it.
+- **The workflow templates work (ADR-0064, MSN-0492):** they install `@jeger-ai/opengantry@^5`, which finds 5.0.1. No prerelease matched it.
 - **The cage no longer deletes files of yours (ADR-0064, MSN-0500):** it removes a file only when it knows the file is new.
   - After a killed 4.x session, the first run of the 5.0 prereleases deleted `pyproject.toml`, `conftest.py`, `vitest.config.*` and other test-runner config. Files the interrupted session did not cover now stay and are reported as `kept`.
   - Also in 4.x: a protected file that could not be read at the start was deleted once it became readable, and a session that failed to start made the next run overwrite your later edits.
@@ -141,6 +141,7 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
 - **`gantry upgrade plan` names your own files that differ from the new templates (ADR-0064, MSN-0514),** such as `RULES.md`, also as `skipped_scaffold_only` in `--json`, which was always empty. A second plan for the same version keeps its mission file instead of taking the next id.
 - **A change in a forbidden zone needs a mission (ADR-0064, MSN-0515):** `gantry ci msn-range` and `gantry ci verify-missions` asked for one only on the substrate and on a skill's edit roots, so an ordinary pull request could change `src/auth/`, which the starter manifest forbids. They now ask for one on every skill's `forbidden_zones` and on those of the org policy. The mission's skill must be one that does not forbid the path, such as `substrate`.
 - **`gantry runtime exec` reads a zone with `*` or `?` as a glob (ADR-0064, MSN-0515):** `**/conftest.py` was taken as a path and matched nothing. `.git` and `node_modules` are left out of globs, and the flight log is not judged.
+- **There is no 5.0.0 on npm (ADR-0064, MSN-0516):** the number was published and withdrawn in November 2026, and npm never gives one out again, so version 5 starts with 5.0.1. The publish script now refuses a number that was used before.
 - **The guides say what holds and what does not (ADR-0064, MSN-0513):** a change outside a mission's allowed paths is at most a warning; `gantry runtime exec` checks forbidden zones and the contract's imports, not the edit roots; where no file, setting or variable names the Planners, the repository's own git identity is one. The [upgrade guide](guides/upgrade-5.md) covers open missions, a pin that 4.x committed, the instructions of your agents and what can turn a pull request red; a test runs its commands on a 4.1 repository.
 - **The first mission works as documented (ADR-0064, MSN-0508):** none of the documented ways to a first mission ended in a passing verify, in 4.x either. A test now runs the commands of [the guide](start/first-mission.md) in a new repository.
   - `gantry legislate` and `gantry upgrade plan` write missions without trace rows: `gantry verify --record` writes the evidence. Missions with trace rows are verified as before. A mission approved without them cannot get them later without a new Planner commit, and nothing is recorded when `HEAD` moves while the checks run.
