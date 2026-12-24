@@ -91,22 +91,24 @@ interrogation:
       .gitagent/runs/MSN-0511.json, packages/core/src/config.ts,
       packages/core/tests/law-file.test.ts,
       packages/core/tests/shared-types.test.ts,
-      packages/missions/src/gxt-config.ts,
+      packages/missions/src/break-glass.ts, packages/missions/src/gxt-config.ts,
       packages/missions/src/ledger/ledger-append.ts,
       packages/opengantry-verify/README.md,
       packages/opengantry-verify/tests/bundle-net.test.mjs,
       packages/opengantry-verify/tests/verify-package.test.mjs,
-      packages/plane/src/policy-bundle.ts, packages/plane/src/policy-fetch.ts,
-      packages/plane/src/policy-resolve.ts, packages/verify/src/run.ts,
-      packages/verify/src/test-integrity.ts, scripts/effect-measure.mjs,
-      scripts/signed-budgets.mjs, src/cli/commands/ledger.ts,
+      packages/plane/src/ledger-export.ts, packages/plane/src/policy-bundle.ts,
+      packages/plane/src/policy-fetch.ts, packages/plane/src/policy-resolve.ts,
+      packages/verify/src/run.ts, packages/verify/src/test-integrity.ts,
+      scripts/effect-measure.mjs, scripts/signed-budgets.mjs,
+      src/cli/commands/ledger.ts, src/cli/commands/policy.ts,
       src/cli/commands/verify-contract.ts, src/cli/commands/verify.ts,
-      src/cli/doctor/doctor-core.ts, src/cli/kernel.ts,
-      src/cli/tests/api-surface.test.ts,
+      src/cli/doctor/doctor-core.ts, src/cli/flows/verify-run.ts,
+      src/cli/kernel.ts, src/cli/tests/api-surface.test.ts,
       src/cli/tests/cold-start-budget.test.ts,
       src/cli/tests/command-gaps.test.ts, src/cli/tests/kernel-exports.test.ts,
       src/cli/tests/no-silent-pass.test.ts,
       src/cli/tests/planner-signature.test.ts,
+      src/cli/tests/verify-break-glass.test.ts,
       src/cli/tests/verify-signal.test.ts, src/cli/verify-lib.ts. Changed:
       src/cli/verify-lib.ts and kernel.ts (new export names, the options type),
       packages/core/src/config.ts and packages/missions/src/gxt-config.ts
@@ -116,10 +118,14 @@ interrogation:
       policy-fetch.ts (a half-filled pointer is refused),
       src/cli/commands/verify.ts, verify-contract.ts and
       packages/verify/src/run.ts (options verify would ignore),
-      src/cli/commands/ledger.ts, src/cli/doctor/doctor-core.ts,
-      packages/verify/src/test-integrity.ts (a skip reason counts in the options
-      of a test only), scripts/effect-measure.mjs and signed-budgets.mjs; new
-      test no-silent-pass, updated tests, api-surface.5.0.txt, docs, ADR-0058,
+      src/cli/commands/ledger.ts and packages/plane/src/ledger-export.ts (one
+      report for the file and the verdict), src/cli/commands/policy.ts,
+      packages/missions/src/break-glass.ts and src/cli/flows/verify-run.ts (the
+      config is read before anything that owes the ledger an entry),
+      src/cli/doctor/doctor-core.ts, packages/verify/src/test-integrity.ts (a
+      skip reason counts in the options of a test only),
+      scripts/effect-measure.mjs and signed-budgets.mjs; new test
+      no-silent-pass, updated tests, api-surface.5.0.txt, docs, ADR-0058,
       ADR-0064; ARCH_BASELINE.json. Not changed: commands, flags, error codes,
       result formats."
     adr_refs:
@@ -143,22 +149,24 @@ interrogation:
       .gitagent/runs/MSN-0511.json, packages/core/src/config.ts,
       packages/core/tests/law-file.test.ts,
       packages/core/tests/shared-types.test.ts,
-      packages/missions/src/gxt-config.ts,
+      packages/missions/src/break-glass.ts, packages/missions/src/gxt-config.ts,
       packages/missions/src/ledger/ledger-append.ts,
       packages/opengantry-verify/README.md,
       packages/opengantry-verify/tests/bundle-net.test.mjs,
       packages/opengantry-verify/tests/verify-package.test.mjs,
-      packages/plane/src/policy-bundle.ts, packages/plane/src/policy-fetch.ts,
-      packages/plane/src/policy-resolve.ts, packages/verify/src/run.ts,
-      packages/verify/src/test-integrity.ts, scripts/effect-measure.mjs,
-      scripts/signed-budgets.mjs, src/cli/commands/ledger.ts,
+      packages/plane/src/ledger-export.ts, packages/plane/src/policy-bundle.ts,
+      packages/plane/src/policy-fetch.ts, packages/plane/src/policy-resolve.ts,
+      packages/verify/src/run.ts, packages/verify/src/test-integrity.ts,
+      scripts/effect-measure.mjs, scripts/signed-budgets.mjs,
+      src/cli/commands/ledger.ts, src/cli/commands/policy.ts,
       src/cli/commands/verify-contract.ts, src/cli/commands/verify.ts,
-      src/cli/doctor/doctor-core.ts, src/cli/kernel.ts,
-      src/cli/tests/api-surface.test.ts,
+      src/cli/doctor/doctor-core.ts, src/cli/flows/verify-run.ts,
+      src/cli/kernel.ts, src/cli/tests/api-surface.test.ts,
       src/cli/tests/cold-start-budget.test.ts,
       src/cli/tests/command-gaps.test.ts, src/cli/tests/kernel-exports.test.ts,
       src/cli/tests/no-silent-pass.test.ts,
       src/cli/tests/planner-signature.test.ts,
+      src/cli/tests/verify-break-glass.test.ts,
       src/cli/tests/verify-signal.test.ts, src/cli/verify-lib.ts. Changed:
       src/cli/verify-lib.ts and kernel.ts (new export names, the options type),
       packages/core/src/config.ts and packages/missions/src/gxt-config.ts
@@ -168,10 +176,14 @@ interrogation:
       policy-fetch.ts (a half-filled pointer is refused),
       src/cli/commands/verify.ts, verify-contract.ts and
       packages/verify/src/run.ts (options verify would ignore),
-      src/cli/commands/ledger.ts, src/cli/doctor/doctor-core.ts,
-      packages/verify/src/test-integrity.ts (a skip reason counts in the options
-      of a test only), scripts/effect-measure.mjs and signed-budgets.mjs; new
-      test no-silent-pass, updated tests, api-surface.5.0.txt, docs, ADR-0058,
+      src/cli/commands/ledger.ts and packages/plane/src/ledger-export.ts (one
+      report for the file and the verdict), src/cli/commands/policy.ts,
+      packages/missions/src/break-glass.ts and src/cli/flows/verify-run.ts (the
+      config is read before anything that owes the ledger an entry),
+      src/cli/doctor/doctor-core.ts, packages/verify/src/test-integrity.ts (a
+      skip reason counts in the options of a test only),
+      scripts/effect-measure.mjs and signed-budgets.mjs; new test
+      no-silent-pass, updated tests, api-surface.5.0.txt, docs, ADR-0058,
       ADR-0064; ARCH_BASELINE.json. Not changed: commands, flags, error codes,
       result formats. Owner decisions (2026-12-23, approved in chat): (1) third
       of five missions after the second review before the tag v5.0.0; (2) the
@@ -185,8 +197,12 @@ interrogation:
       ADR-0043 accept unchanged, ADR-0026 and ADR-0027 not applicable. Baseline
       raise approved: core to 6,785, plane to 1,044 lines and 72 exports, verify
       to 3,134, command to 3,088, lib to 3,184, delivery to 1,120 lines and 70
-      exports. No trace rows: the evidence is .gitagent/runs/MSN-0511.json
-      written by gantry verify --record (RULES §3)."
+      exports. Approved again (2026-12-24, in chat) after the review of #531:
+      policy pull and break-glass stop on a config that cannot be read; with a
+      mission, verify refuses every option of --contract; raises plane to 1,047,
+      verify to 3,149, missions to 17,565, command to 3,091 and lib to 3,185
+      lines. No trace rows: the evidence is .gitagent/runs/MSN-0511.json written
+      by gantry verify --record (RULES §3)."
     adr_refs:
       - ADR-0052
       - ADR-0049
@@ -213,7 +229,7 @@ interrogation:
     adr_refs:
       - ADR-0052
       - ADR-0039
-interrogation_sha256: bbe6561a7b58ed5b3fd69357f98875dbca8ae80bf1802391cb92a100e857cabd
+interrogation_sha256: 9534cfc8d5051c00188501d90ba7c90ee209831f5088b1216e5508fb17eacbc1
 declared_paths:
   - .gitagent/missions/MSN-0511.no-silent-pass.yaml
   - .gitagent/out-of-scope/ADR-0058-test-integrity.md
@@ -234,11 +250,13 @@ declared_paths:
   - packages/core/src/config.ts
   - packages/core/tests/law-file.test.ts
   - packages/core/tests/shared-types.test.ts
+  - packages/missions/src/break-glass.ts
   - packages/missions/src/gxt-config.ts
   - packages/missions/src/ledger/ledger-append.ts
   - packages/opengantry-verify/README.md
   - packages/opengantry-verify/tests/bundle-net.test.mjs
   - packages/opengantry-verify/tests/verify-package.test.mjs
+  - packages/plane/src/ledger-export.ts
   - packages/plane/src/policy-bundle.ts
   - packages/plane/src/policy-fetch.ts
   - packages/plane/src/policy-resolve.ts
@@ -247,9 +265,11 @@ declared_paths:
   - scripts/effect-measure.mjs
   - scripts/signed-budgets.mjs
   - src/cli/commands/ledger.ts
+  - src/cli/commands/policy.ts
   - src/cli/commands/verify-contract.ts
   - src/cli/commands/verify.ts
   - src/cli/doctor/doctor-core.ts
+  - src/cli/flows/verify-run.ts
   - src/cli/kernel.ts
   - src/cli/tests/api-surface.test.ts
   - src/cli/tests/cold-start-budget.test.ts
@@ -257,6 +277,7 @@ declared_paths:
   - src/cli/tests/kernel-exports.test.ts
   - src/cli/tests/no-silent-pass.test.ts
   - src/cli/tests/planner-signature.test.ts
+  - src/cli/tests/verify-break-glass.test.ts
   - src/cli/tests/verify-signal.test.ts
   - src/cli/verify-lib.ts
 contract:
@@ -280,11 +301,13 @@ contract:
     - packages/core/src/config.ts
     - packages/core/tests/law-file.test.ts
     - packages/core/tests/shared-types.test.ts
+    - packages/missions/src/break-glass.ts
     - packages/missions/src/gxt-config.ts
     - packages/missions/src/ledger/ledger-append.ts
     - packages/opengantry-verify/README.md
     - packages/opengantry-verify/tests/bundle-net.test.mjs
     - packages/opengantry-verify/tests/verify-package.test.mjs
+    - packages/plane/src/ledger-export.ts
     - packages/plane/src/policy-bundle.ts
     - packages/plane/src/policy-fetch.ts
     - packages/plane/src/policy-resolve.ts
@@ -293,9 +316,11 @@ contract:
     - scripts/effect-measure.mjs
     - scripts/signed-budgets.mjs
     - src/cli/commands/ledger.ts
+    - src/cli/commands/policy.ts
     - src/cli/commands/verify-contract.ts
     - src/cli/commands/verify.ts
     - src/cli/doctor/doctor-core.ts
+    - src/cli/flows/verify-run.ts
     - src/cli/kernel.ts
     - src/cli/tests/api-surface.test.ts
     - src/cli/tests/cold-start-budget.test.ts
@@ -303,6 +328,7 @@ contract:
     - src/cli/tests/kernel-exports.test.ts
     - src/cli/tests/no-silent-pass.test.ts
     - src/cli/tests/planner-signature.test.ts
+    - src/cli/tests/verify-break-glass.test.ts
     - src/cli/tests/verify-signal.test.ts
     - src/cli/verify-lib.ts
   forbidden_zones:
@@ -310,4 +336,4 @@ contract:
     - .github/workflows/
     - TARGET_ARCHITECTURE.yaml
   allow_dynamic_specifiers: true
-contract_sha256: 4580185ef96584a727d8e30186b0ac5ba423a64adb977a87e379fd29a9e64f26
+contract_sha256: a7c27ce132edd92ed5d8ad8c7327021408f6a93ccbca32e32ebfb7c0d946c666
