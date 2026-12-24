@@ -1,0 +1,149 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0515]. Executor must not run until the [MSN-0515] legislation commit + pin.
+#
+# Legislated intent: forbidden zones hold without a mission (issue 400, before 5.0 is published): a pull request that
+# changes a forbidden zone of any skill or of the org policy needs a mission, and runtime exec reads a zone with a
+# wildcard as a glob.
+#
+# Owner request (2026-12-24). No trace rows: the evidence is .gitagent/runs/MSN-0515.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0515
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 45d88c78a690
+    kind: adr_conflict
+    question: Intent may relate to ADR-0042. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0042 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The org policy's forbidden zones already
+      join every mission's scope; now a change there without a mission is
+      noticed too.
+    adr_refs:
+      - ADR-0052
+      - ADR-0042
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The mission requirement and the runtime scan
+      use the one path matcher.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/concepts/enforcement-boundary.md,
+      docs/concepts/operation-admission-coverage.md, docs/concepts/scope.md,
+      docs/DEVELOPMENT.md, docs/guides/ci.md, docs/guides/upgrade-5.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0515.forbidden-zones.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0515.json, packages/missions/src/ci-checks.ts,
+      packages/missions/src/forbidden-scan.ts,
+      packages/missions/src/runtime-exec.ts,
+      packages/missions/src/trusted-automation.ts,
+      src/cli/tests/ci-msn-range.test.ts, src/cli/tests/runtime.test.ts.
+      Changed: packages/missions/src/trusted-automation.ts and ci-checks.ts (the
+      paths that need a mission include every skill's forbidden_zones and the
+      org policy's), forbidden-scan.ts and runtime-exec.ts (a zone with * or ?
+      is a glob over the repository without .git and node_modules; the flight
+      log is not judged), src/cli/tests/ci-msn-range.test.ts,
+      src/cli/tests/runtime.test.ts, docs/ (scope, enforcement boundary,
+      admission coverage, CI, upgrade guide, DEVELOPMENT, CHANGELOG), ADR-0064,
+      ARCH_BASELINE.json. Not changed: commands, flags, error codes, templates,
+      goldens. Owner decisions (2026-12-24, approved in chat): (1) second of
+      three missions before version 5 is published by hand; (2) a change in a
+      forbidden zone needs a mission, not only a warning; (3) the baseline raise
+      of missions from 17,569 to 17,579 lines; (4) GANTRY_HOOK_LOCAL_BUILD=1 is
+      approved per command for MSN-0515 only; it is never exported; (5) pull
+      requests may merge without cage (macos-latest). ADR stamp (2026-12-24,
+      approved in chat): ADR-0064 accept and amend, ADR-0042 and ADR-0053 accept
+      unchanged. No trace rows: the evidence is .gitagent/runs/MSN-0515.json
+      written by gantry verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: e26bc2bc113940940defb3f541a03a3c30da8bfae9df6bec9568f0c314afac76
+declared_paths:
+  - .gitagent/missions/MSN-0515.forbidden-zones.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0515.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - docs/concepts/enforcement-boundary.md
+  - docs/concepts/operation-admission-coverage.md
+  - docs/concepts/scope.md
+  - docs/guides/ci.md
+  - docs/guides/upgrade-5.md
+  - packages/missions/src/ci-checks.ts
+  - packages/missions/src/forbidden-scan.ts
+  - packages/missions/src/runtime-exec.ts
+  - packages/missions/src/trusted-automation.ts
+  - src/cli/tests/ci-msn-range.test.ts
+  - src/cli/tests/runtime.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0515.forbidden-zones.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0515.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - docs/concepts/enforcement-boundary.md
+    - docs/concepts/operation-admission-coverage.md
+    - docs/concepts/scope.md
+    - docs/guides/ci.md
+    - docs/guides/upgrade-5.md
+    - packages/missions/src/ci-checks.ts
+    - packages/missions/src/forbidden-scan.ts
+    - packages/missions/src/runtime-exec.ts
+    - packages/missions/src/trusted-automation.ts
+    - src/cli/tests/ci-msn-range.test.ts
+    - src/cli/tests/runtime.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: d9f571c46c3e3783d9ebe628a2f0b8382255d4577f5d79fa11bb0c9f920572c0
