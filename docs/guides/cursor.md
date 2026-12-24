@@ -39,7 +39,7 @@ Legislation is two steps, so it stays safe even when Cursor auto-runs every tool
 
 ```bash
 gantry mission pin .gitagent/missions/MSN-0001.<slug>.yaml   # once per feature
-source scripts/gxt-runtime-env.sh                                    # integrated terminal, uses the pinned mission
+source scripts/gxt-runtime-env.sh .gitagent/missions/MSN-0001.<slug>.yaml   # integrated terminal; name the mission, or an earlier one stays loaded
 ```
 
 Headless runs go through the process boundary:

@@ -98,7 +98,7 @@ Oversight is structural, not a chat approval checkbox:
 |---------|------|
 | **Planner legislation** | A human (allowlisted email) commits mission YAML before execution |
 | **SOD** | Planner ≠ Executor ≠ Verifier |
-| **TMVC + forbidden zones + hooks** | A change in a forbidden zone fails verify and CI. A change outside the declared roots is listed as a warning, and rejected at commit with the strict hook only |
+| **TMVC + forbidden zones + hooks** | A change in a forbidden zone fails verify and CI. A change outside the declared roots is at most a warning, and rejected at commit with the strict hook only |
 | **`gantry verify`** | Deterministic fail-closed gate, and a run record bound to the committed tree, before merge |
 | **`gantry policy diff`** | Offline digest drift check of the org bundle's `expected_digests` against MANIFEST / architecture / config |
 

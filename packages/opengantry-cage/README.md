@@ -9,7 +9,7 @@ npx @jeger-ai/opengantry-cage -- claude
 
 The command is `gantry-cage`. Releases up to 3.8.2 of this package named it `opengantry-cage`; the full package `@jeger-ai/opengantry` still accepts that name as an alias.
 
-**Coming from 4.x:** put `--` before the command, and do not stay on 4.x with `--allow-only` or `allow_only:`. There the cage can delete your ignored files, such as a local database or `*.key`, after an agent edits `.gitignore`. Version 5 removes a file only when it knows the file is new.
+**Coming from 4.x:** put `--` before the command, and do not stay on 4.x with `--allow-only` or `allow_only:`. There the cage can delete your ignored files, such as a local database or `*.key`, after an agent edits `.gitignore`. Without a scope, 4.x can still delete a protected file it could not read at the start, and overwrite your later edits after a killed session. Version 5 removes a file only when it knows the file is new. Until you upgrade, keep a backup ([upgrade guide](https://github.com/jeger-ai/opengantry/blob/main/docs/guides/upgrade-5.md)).
 
 While the session runs, the cage checks about once a second and restores changes to CI configs, `.env` / `.env.*`, `.git/config`, `.git/hooks/`, test-runner config (`pyproject.toml`, `conftest.py`, `pytest.ini`, `vitest.config.*`, `jest.config.*` and others, files that can switch tests off; test scripts in `package.json` are not covered), your GXT manifest `forbidden_zones` and `.cage.yaml` `protect:` entries from an in-memory snapshot. Lockfile changes are listed but kept. A `git push` from inside the session is refused when the outgoing commits touch those paths. When you quit, the cage prints one report and exits `3` if anything was restored (otherwise the agent's own exit code).
 

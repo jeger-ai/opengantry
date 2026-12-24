@@ -73,7 +73,7 @@ An IDE agent with write access is an untrusted worker inside your management sys
 
 Compliance claims must match what your deployment actually enforces ([Enforcement boundary](../concepts/enforcement-boundary.md)):
 
-- `gantry runtime exec` fails a subprocess or headless run that changed a forbidden zone. A change outside the edit roots that is in no forbidden zone fails only at the strict pre-commit hook; verify and CI list it as a warning.
+- `gantry runtime exec` fails a subprocess or headless run that changed a forbidden zone. A change outside the edit roots that is in no forbidden zone fails only at the strict pre-commit hook; verify and CI warn about it when the mission has edit roots. The scan of `runtime exec` has [limits](../concepts/enforcement-boundary.md#the-process-boundary), so gate merges with verify.
 - Hooks and pre-push verify block unlegislated governance edits and check the Planner commit on handoff.
 - IDE rules, `AGENTS.md` and MCP context are guidance only, never enough for an "AI cannot touch X" claim.
 

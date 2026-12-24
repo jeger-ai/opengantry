@@ -59,4 +59,4 @@ Windows is not supported yet for the session cage. On Windows it lists no descen
 
 ## When you need more
 
-The cage protects a fixed set of paths, or with a scope everything outside one area. Missions add an area approved before work starts, forbidden zones that fail in CI, and evidence a reviewer can check. A mission lists changes outside its allowed paths as warnings; to fail them, keep `--allow-only` or a `verify.yaml` with `allowed_paths` beside it.
+The cage protects a fixed set of paths, or with a scope everything outside one area. Missions add an area approved before work starts, forbidden zones that fail in CI, and evidence a reviewer can check. A change outside a mission's allowed paths is at most a warning. To fail it, keep `--allow-only`, or run `gantry verify --contract --base <ref>` with a `verify.yaml` that sets `allowed_paths` as a check of its own.

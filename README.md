@@ -53,7 +53,7 @@ npx @jeger-ai/opengantry-cage -- claude -p "…"
 
 ## Then govern agent work with missions
 
-The cage protects a fixed set of paths. Missions add a scope for each task, work approved before it starts, and evidence a reviewer can check in CI. A change in a forbidden zone fails `gantry verify`, the pull request check and `gantry runtime exec`. A change outside the allowed paths is a warning there; only the strict commit hook (`gantry hook install`) rejects it. Nothing stops an IDE agent from writing a file ([Enforcement boundary](docs/concepts/enforcement-boundary.md)). To fail every change outside an area, use `allowed_paths` in a `verify.yaml` or the cage's `--allow-only`.
+The cage protects a fixed set of paths. Missions add a scope for each task, work approved before it starts, and evidence a reviewer can check in CI. A change in a forbidden zone fails `gantry verify`, the pull request check and `gantry runtime exec`. A change outside the allowed paths is at most a warning of verify; only the strict commit hook (`gantry hook install`) rejects it. Nothing stops an IDE agent from writing a file ([Enforcement boundary](docs/concepts/enforcement-boundary.md)). To fail every change outside an area, check a `verify.yaml` with `allowed_paths` (`gantry verify --contract --base <ref>`) or use the cage's `--allow-only`.
 
 ```mermaid
 flowchart LR

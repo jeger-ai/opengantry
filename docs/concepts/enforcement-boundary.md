@@ -13,7 +13,7 @@ An IDE agent's own edit tool is convenient but advisory. Compliance and security
 
 | Tier | Mechanism | What it actually traps |
 |------|-----------|------------------------|
-| **Process boundary** | `gantry runtime exec` | Changes in forbidden zones, found by a scan when the subprocess ends (exit 3). It gets the edit roots as `GANTRY_*` variables; they are not checked |
+| **Process boundary** | `gantry runtime exec` | Changes in forbidden zones, found by a scan when the subprocess ends, and imports the mission's contract bans (exit 3). It gets the edit roots as `GANTRY_*` variables; they are not checked |
 | **Deterministic hook** | Pre-commit TMVC guard (`gantry hook pre-commit`, strict once `gantry hook install` armed it), pre-push verify, tool hooks (today: Cursor `beforeShellExecution` on governance paths) | Commits outside the pinned mission, unlegislated handoffs, shell writes to `.gitagent/foreman/` and `RULES.md` |
 | **Advisory** | IDE rules, `AGENTS.md`, session-start context, MCP context | Nothing: the model is guided, not trapped |
 
@@ -29,7 +29,7 @@ Teams that legislate missions but skip `runtime exec` and merge-time verify keep
 gantry runtime exec --mission .gitagent/missions/MSN-0001.<slug>.yaml -- <agent command>
 ```
 
-`runtime exec` runs the command with the mission environment and, when it ends, scans for changes in forbidden zones. A write outside the edit roots is no violation here; `gantry verify` lists it as a warning. On failure it prints a one-line summary on stdout and full JSON on stderr and in `.gitagent/history/.ignored-last-error.json`; orchestrators read the path from `GANTRY_LAST_ERROR_FILE` in `gantry runtime env`. Break-glass never disables its forbidden-zone enforcement.
+`runtime exec` runs the command with the mission environment and, when it ends, scans for changes in forbidden zones and, when the mission has a contract, for imports it bans. The scan takes a zone as a path: it does not expand a glob such as `**/conftest.py`, and it does not look at symlinks. `gantry verify` judges those from the commits. A write outside the edit roots is no violation here; `gantry verify` warns about it ([Changed paths at verify](scope.md#changed-paths-at-verify)). On failure it prints a one-line summary on stdout and full JSON on stderr and in `.gitagent/history/.ignored-last-error.json`; orchestrators read the path from `GANTRY_LAST_ERROR_FILE` in `gantry runtime env`. Break-glass never disables its forbidden-zone enforcement.
 
 ## Zero trust
 

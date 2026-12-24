@@ -59,9 +59,9 @@ Only commits from a Planner email count as mission approval. The two files add u
 | `.gitagent/foreman/PLANNER.allowlist.local` | You, on this machine. `gantry planner set <email>` writes it (it replaces the file), and Git ignores it |
 | `git config gantry.plannerEmails` | A list in your git configuration |
 | `GANTRY_PLANNER_EMAILS` (comma-separated) | A shell or a CI job |
-| `git config user.email` | The fallback: your own git identity is the one Planner |
+| `git config --local user.email` | The fallback: the git identity set in this repository is the one Planner |
 
-Because of the fallback, any commit made on your machine, also an agent's, can approve a mission until a file names the Planners. In CI there is no such identity, and verify fails with `PLANNER_IDENTITY_UNCONFIGURED`. `gantry planner show` prints the list and where it comes from. For CI, commit the team file together with the files `gantry init` wrote:
+Because of the fallback, any commit made in such a clone, also an agent's, can approve a mission until one of the other sources names the Planners. A global identity does not count. In CI there is none, and verify fails with `PLANNER_IDENTITY_UNCONFIGURED`. `gantry planner show` prints the list and where it comes from. For CI, commit the team file together with the files `gantry init` wrote:
 
 ```bash
 git config user.email >> .gitagent/foreman/PLANNER.allowlist

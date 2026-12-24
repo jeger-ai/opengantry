@@ -71,7 +71,7 @@ You keep `npm test` and your CI. OpenGantry makes them usable when an agent runs
 |------------------|--------------------------|-----------------|
 | Tests and CI | Structured failure an agent can retry on | `findings[]` envelope |
 | Pull request CI | A declared edit blast radius | Scope and forbidden zones in the mission |
-| Code review | A record of what was approved and what was checked | A Planner commit and a run record in Git. Verify fails on a forbidden zone and lists changes outside the scope as warnings |
+| Code review | A record of what was approved and what was checked | A Planner commit and a run record in Git. Verify fails on a forbidden zone and warns about changes outside the mission's edit roots |
 
 ## Two steps, any domain
 
