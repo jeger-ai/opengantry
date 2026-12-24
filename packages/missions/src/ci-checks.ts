@@ -128,7 +128,7 @@ export function missionsForRange(root: string, manifest: Manifest, baseSha: stri
 function releaseSummary(r: ReleaseRange): string {
   const syncs = r.merges - r.carried;
   const summary = `${r.branch}: ${r.merges} merges, ${r.carried} with one stamped mission and its passing run record${syncs > 0 ? `, ${syncs} without a mission` : ""}; the newest mission is verified in full`;
-  const edited = r.edited.length === 0 ? [] : ["  not merged by git alone, so review them; no run record covers them:", ...r.edited];
+  const edited = r.edited.length === 0 ? [] : ["  not merged by git alone, so review them; a run record covers at most their result, not how they were merged:", ...r.edited];
   return [summary, ...edited, ...r.warnings.map((w) => `  ${w}`)].join("\n");
 }
 
@@ -160,6 +160,9 @@ function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha
     if (!needsMission) return { kind: "none", message: `no changed mission files (${baseSha}...${headSha})` } satisfies RangeVerdict;
     const verdict = yield* evaluateTrustedAutomationRange(root, manifest, baseSha, headSha);
     if (verdict.eligible) return { kind: "trusted", message: `${verdict.reason}\ntrusted automation policy satisfied — mission file not required` } satisfies RangeVerdict;
+    const landed = changed.purityMsn ? yield* lines(root, ["ls-tree", "--name-only", headSha, "--", ".gitagent/missions/"]) : [];
+    const plan = landed.find((f) => f.startsWith(`.gitagent/missions/${changed.purityMsn ?? ""}.`));
+    if (plan) return { kind: "fail", message: `${plan} is on the base already, and an approval covers one pull request: have the Planner change it (a comment line is enough) and commit it in this one` } satisfies RangeVerdict;
     return {
       kind: "fail",
       message: [

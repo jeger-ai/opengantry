@@ -7,6 +7,7 @@ import {
   evaluateStagedTmvcGuard,
   formatStagedTmvcAdvisory,
 } from "#missions/staged-tmvc-guard.js";
+import { missionOwnPaths } from "#missions/mission-verify/run-record.js";
 import { loadWorkspaceEffect } from "#missions/workspace.js";
 
 /** The pre-commit TMVC guard on the staged index: advisory, blocking when strict (or GANTRY_TMVC_GUARD_STRICT=1). */
@@ -21,6 +22,7 @@ export const runTmvcGuard = (options: { mission: string; strict?: boolean }): Co
         manifest: workspace.manifest,
         skillKey: resolved.skill_key,
         scope: resolved.scope,
+        own: missionOwnPaths(resolved.mission_file, resolved.msn_id),
       });
       for (const line of formatStagedTmvcAdvisory(result)) logWarn(line);
       const strict = options.strict === true || process.env.GANTRY_TMVC_GUARD_STRICT === "1";

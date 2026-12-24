@@ -32,6 +32,9 @@ export function runRecordRelPath(msnId: string): string {
   return `${REL_RUNS_DIR}/${msnId}.json`;
 }
 
+/** What belongs to every mission besides its work (MSN-0512): its own file, sealed by the stamp, and its run record. */
+export const missionOwnPaths = (missionRel: string, msnId: string): string[] => [missionRel, runRecordRelPath(msnId)];
+
 /** The mission's committed run record, or null when it has none; an unreadable or unparseable record reads as an invalid one. */
 export function missionRunRecord(root: string, msnId: string | null): Effect.Effect<RunRecord | null, never, FsService> {
   return msnId === null ? Effect.succeed(null) : readRunRecord(root, runRecordRelPath(msnId));
@@ -285,10 +288,11 @@ export function evaluateRunRecordPhase(ctx: PhaseContext, msnId: string): Effect
 }
 
 /** `--record` needs a clean, committed tree so the record's head names the tree the checks ran on: that HEAD, before them. */
-export function assertCleanTreeForRecord(root: string): Effect.Effect<string | null, MissionVerifyRefusal, GitService> {
+export function assertCleanTreeForRecord(root: string, quotesLog = false): Effect.Effect<string | null, MissionVerifyRefusal, GitService> {
   return Effect.gen(function* () {
     const status = yield* gitRun(root, ["status", "--porcelain"]);
-    const dirty = status.ok ? status.stdout.trim() : "(git status failed)";
+    // The checkout hook and `gantry runtime exec` write this log. Only a mission with trace rows quotes it.
+    const dirty = status.ok ? status.stdout.split("\n").filter((l) => quotesLog || l !== "?? EXECUTOR_LOG.md").join("\n").trim() : "(git status failed)";
     if (dirty.length === 0) return yield* revParse(root, "HEAD");
     const shown = dirty.split("\n").slice(0, 5).join("\n");
     return yield* Effect.fail(
@@ -307,7 +311,7 @@ interface RunRecordGateResult {
 /** Write `.gitagent/runs/<MSN>.json` for `checked`, the HEAD the checks started on. The caller commits it. */
 export function writeRunRecord(ctx: PhaseContext, msnId: string, gate: RunRecordGateResult, checked: string | null): Effect.Effect<string, MissionVerifyRefusal, MissionVerifyEnv> {
   return Effect.gen(function* () {
-    const head = yield* assertCleanTreeForRecord(ctx.root);
+    const head = yield* assertCleanTreeForRecord(ctx.root, ctx.mission.traceRows.length > 0);
     if (head !== checked) return yield* Effect.fail(refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry verify --record: HEAD moved while the checks ran, so nothing is recorded; run it again", { exitCode: EXIT_CODE.USAGE }));
     const tree = yield* gitRun(ctx.root, ["rev-parse", "HEAD^{tree}"]);
     if (!head || !tree.ok) return yield* Effect.fail(refusal(GXT_ERROR.INVALID_ARGUMENT, "gantry verify --record needs a commit at HEAD", { exitCode: EXIT_CODE.USAGE }));

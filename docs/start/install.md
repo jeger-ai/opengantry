@@ -81,7 +81,7 @@ git config core.hooksPath .githooks
 
 The hooks run the `gantry` installed on your `PATH` outside the repository, never a build or package inside it (`dist/`, `node_modules/.bin`), because an agent can write those. That `gantry` must have the same major version as the one `.gitagent/foreman/SUBSTRATE.version.json` pins, which `gantry init` and `gantry upgrade apply` write, and be at least that version; otherwise the hook refuses before running it and names the version to install. One global install therefore serves every repository that pins its major. The Cursor MCP launcher (`scripts/mcp-launcher.sh`), the Cursor `sessionStart` hook and `scripts/gxt-runtime-env.sh` choose `gantry` by the same rule (their opt-in for a local build is `GANTRY_MCP_LOCAL_BUILD`, which the git hooks ignore). Source `scripts/gxt-runtime-env.sh` from bash only.
 
-`gantry hook install` arms the tracked pre-commit hook in strict mode, so a commit with staged paths outside the pinned mission is rejected. `gantry hook uninstall` reverses it. The bypass is `git commit --no-verify`.
+`gantry hook install` arms the tracked pre-commit hook in strict mode, so a commit with staged paths outside the pinned mission is rejected. The mission's own file and its run record always pass. `gantry hook uninstall` reverses it. The bypass is `git commit --no-verify`.
 
 ## Upgrade the substrate
 

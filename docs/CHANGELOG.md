@@ -124,6 +124,17 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
 - **Verify refuses options it would ignore (ADR-0064, MSN-0511):** an empty `--allowed-signers`, `--certificate-identity` or `--certificate-oidc-issuer` (an unset CI variable) skipped the signature check of `--contract`. With a mission, `--base`, `--check-result`, `--allowed-signers` and the other options of `--contract` did nothing.
 - **`gantry ledger list` and `ledger export` exit 1 when the chain is broken (ADR-0064, MSN-0511)** and name the errors. The files are still written.
 - **A test about "skip" is not a skipped test (ADR-0064, MSN-0511):** the test check counted any `skip: "…"` or `only: "…"` in a test file as a marker. A reason counts in the arguments of a test call only, not in the body of the test.
+- **Daily work with a mission is refused less often (ADR-0064, MSN-0512):**
+  - `gantry init` forbids the Planner's files under `.gitagent/`, no longer the whole folder: the cage removed the run record a mission needs, and `cage check` failed every pull request with a mission. An existing manifest is not changed; the [upgrade guide](guides/upgrade-5.md) shows the line.
+  - The strict pre-commit hook lets the pinned mission's own file and its run record pass.
+  - `gantry verify --record` ignores an untracked `EXECUTOR_LOG.md`, which the checkout hook creates on a new branch, unless the mission has trace rows that quote it.
+  - After a merge of the default branch into a mission's branch, verify judges only what the mission changed, not the files of other missions.
+  - `gantry perimeter --ci` takes a merge that git made without a conflict, unsigned too; the commits it joins are still checked. A merge edited by hand needs a signature.
+  - A second `gantry verify` without a run record still says to record, instead of `GXT_FINDINGS_RECURRED`.
+  - `gantry verify` inside `gantry runtime exec` is no forbidden-zone violation: the scan leaves out `.gitagent/tmp/`.
+  - `[MSN-0002] Revert "[MSN-0001] …"` counts as a commit of `MSN-0002` only.
+  - The pre-push hook checks a push of `main` or `master` itself; it said there was nothing to verify.
+  - `legislate` prints each open question once, and names an answers file it cannot use. `ci verify-missions` says so when a mission needs a new approval.
 - **The first mission works as documented (ADR-0064, MSN-0508):** none of the documented ways to a first mission ended in a passing verify, in 4.x either. A test now runs the commands of [the guide](start/first-mission.md) in a new repository.
   - `gantry legislate` and `gantry upgrade plan` write missions without trace rows: `gantry verify --record` writes the evidence. Missions with trace rows are verified as before. A mission approved without them cannot get them later without a new Planner commit, and nothing is recorded when `HEAD` moves while the checks run.
   - When an answer is missing, `legislate` prints the answers file to complete, and it no longer writes a mission that its own schema refuses.

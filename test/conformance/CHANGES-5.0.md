@@ -52,6 +52,10 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `upgrade-plan.adopter-4.1.0` | MSN-0508 | exit 0, 11 planned writes | exit 0, 14 planned writes: `AGENT-SETUP.md` new, the Cursor rule and `EXECUTOR_LOG.template.md` updated | MSN-0508: the templates point only at files that exist |
 | `upgrade-plan-stage.adopter-4.1.0` | MSN-0508 | exit 0, 11 staged files | exit 0, 14 staged files, the same three | as above |
 | `cage-policy.contract-standalone` | MSN-0509 | exit 0, the secret list ends with the SSH keys | exit 0, `permissions.deny` and `sandbox.filesystem.denyRead` also name `**/gantry-cage-journal-kept` | MSN-0509: recovery keeps copies of what it replaced, `.env` files among them |
+| `help.gantry.bare-git` | MSN-0512 | `verify` is described by trace mapping vs `EXECUTOR_LOG.md` | by the run record, or trace rows against `EXECUTOR_LOG.md` | MSN-0512: the run record is the evidence of a new mission |
+| `argv.no-arguments.bare-git` | MSN-0512 | as above | as above | the root help repeats the description |
+| `help.gantry-upgrade.bare-git` | MSN-0512 | `apply` names a Teacher-signed mission | a Planner-approved one | MSN-0512: the role is called Planner |
+| `init.bare-git` | MSN-0512 | the next steps append gate evidence to `EXECUTOR_LOG.md`, then verify | they commit the work, then `gantry verify --record` and commit the record | MSN-0512: as the first-mission guide |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

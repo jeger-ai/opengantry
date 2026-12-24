@@ -8,6 +8,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { toPosixRel } from "#core/posix-path.js";
 import { commitSubjectHasMsnPrefix, listMsnSubjectCommitsEffect, type MsnCommitRow } from "#git/msn-commits.js";
 import { listCommitChangedPaths } from "./git/git-proof.js";
+import { compareMerge } from "./release-range.js";
 import { resolvePlannerEmails } from "./planner-identity.js";
 import { plannerSignerArgs } from "./planner-signature.js";
 import type { Manifest } from "#core/manifest.js";
@@ -187,7 +188,10 @@ function checkProtectedPathCi(
     });
     return;
   }
-  for (const commit of range.commits) {
+  // A merge that git made itself adds nothing; the commits it joins are judged.
+  const toSign = yield* Effect.filter(range.commits, (c) => Effect.map(compareMerge(repoRoot, c), (m) => !m.clean));
+  const merges = range.commits.length - toSign.length;
+  for (const commit of toSign) {
     const sig = yield* signatureStatus(repoRoot, commit, signers);
     if (!isGoodSignature(sig)) {
       violations.push({
@@ -201,7 +205,7 @@ function checkProtectedPathCi(
   const unsignedForPath = violations.filter((v) => v.path === filePath && !v.advisoryOnly);
   if (unsignedForPath.length === 0) {
     advisories.push(
-      `perimeter: ${filePath} — all ${String(range.commits.length)} commit(s) in range are signed`,
+      `perimeter: ${filePath} — all ${String(toSign.length)} commit(s) in range are signed${merges > 0 ? `; ${String(merges)} merge(s) that git made without a conflict need no signature` : ""}`,
     );
   }
   });

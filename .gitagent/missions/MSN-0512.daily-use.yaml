@@ -1,0 +1,208 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0512]. Executor must not run until the [MSN-0512] legislation commit + pin.
+#
+# Legislated intent: daily use (issue 400, second review before the 5.0.0 tag, mission 4 of 5): the starter zones, the
+# strict hook, verify --record, a merge of main, the perimeter, the pre-push hook and legislate no longer get in the way
+# of an ordinary mission.
+#
+# Owner request (2026-12-24). No trace rows: the evidence is .gitagent/runs/MSN-0512.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0512
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 4ebd9f67f396
+    kind: adr_conflict
+    question: Intent may relate to ADR-0050. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0050 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The diff check still unions every skill's
+      forbidden zones; only the starter manifest's zones are narrower.
+    adr_refs:
+      - ADR-0052
+      - ADR-0050
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Reject applicability. The export formats do not change; the
+      match is by wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/guides/ci.md, docs/guides/upgrade-5.md,
+      docs/start/install.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0512.daily-use.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0512.json, packages/missions/src/ci-checks.ts,
+      packages/missions/src/forbidden-scan.ts,
+      packages/missions/src/git/git-hooks.ts,
+      packages/missions/src/mission-changed.ts,
+      packages/missions/src/mission-verify/contract.ts,
+      packages/missions/src/mission-verify/interrogation.ts,
+      packages/missions/src/mission-verify/remediation-pipeline.ts,
+      packages/missions/src/mission-verify/run-record.ts,
+      packages/missions/src/perimeter.ts,
+      packages/missions/src/staged-tmvc-guard.ts,
+      packages/verify/src/test-integrity.ts, src/cli/commands/tmvc-guard.ts,
+      src/cli/effect-cli/init.ts, src/cli/effect-cli/verify.ts,
+      src/cli/flows/cli-options.ts, src/cli/flows/legislate.ts,
+      src/cli/output/audience-output.ts, src/cli/tests/daily-use.test.ts,
+      src/cli/tests/no-silent-pass.test.ts,
+      templates/.gitagent/foreman/MANIFEST.yaml,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/argv.no-arguments.bare-git.json,
+      test/conformance/golden/help.gantry.bare-git.json,
+      test/conformance/golden/help.gantry-upgrade.bare-git.json,
+      test/conformance/golden/init.bare-git.json. Changed:
+      templates/.gitagent/foreman/MANIFEST.yaml (the starter zones name the
+      Planner's files), in packages/missions/src: mission-verify/run-record.ts
+      (missionOwnPaths; an untracked EXECUTOR_LOG.md is no dirt), contract.ts
+      and interrogation.ts (one list of a mission's own files; what a sync
+      brought is not judged), remediation-pipeline.ts (no loop breaker for a
+      missing record), staged-tmvc-guard.ts, mission-changed.ts (the id at the
+      start of a subject), perimeter.ts (git's own merge needs no signature),
+      git/git-hooks.ts (a push of main itself), ci-checks.ts (messages),
+      forbidden-scan.ts (.gitagent/tmp/ is left out); src/cli:
+      commands/tmvc-guard.ts, flows/cli-options.ts and legislate.ts (answers
+      draft and file), effect-cli and output texts;
+      packages/verify/src/test-integrity.ts (a function body needs a closed
+      parenthesis). New test daily-use, one case in no-silent-pass, four goldens
+      with their rows in test/conformance/CHANGES-5.0.md, docs, ADR-0064,
+      ARCH_BASELINE.json. Not changed: commands, flags, error codes, result
+      formats. Owner decisions (2026-12-24, approved in chat): (1) fourth of
+      five missions after the second review before the tag v5.0.0; (2) the
+      starter manifest forbids the Planner's files under .gitagent/, no longer
+      the whole folder; existing manifests are not changed; (3) gantry perimeter
+      --ci takes a merge that git made without a conflict without a signature,
+      the commits it joins are still checked; (4) a mission-less change of a
+      forbidden zone that no skill roots is left for 5.0.x; (5)
+      GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for MSN-0509 to
+      MSN-0513; it is never exported; (6) pull requests may merge without cage
+      (macos-latest). ADR stamp (2026-12-24, approved in chat): ADR-0050 accept
+      unchanged, ADR-0027 not applicable; ADR-0064 gains a note. Baseline raise
+      approved: missions to 17,578 lines and 534 exports, command to 3,093, lib
+      to 3,196 lines. No trace rows: the evidence is
+      .gitagent/runs/MSN-0512.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: c37036437e0449aafe8d700ecd66012ab20fc3bf0c42333a4f429872a477d93f
+declared_paths:
+  - .gitagent/missions/MSN-0512.daily-use.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0512.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/guides/ci.md
+  - docs/guides/upgrade-5.md
+  - docs/start/install.md
+  - packages/missions/src/ci-checks.ts
+  - packages/missions/src/forbidden-scan.ts
+  - packages/missions/src/git/git-hooks.ts
+  - packages/missions/src/mission-changed.ts
+  - packages/missions/src/mission-verify/contract.ts
+  - packages/missions/src/mission-verify/interrogation.ts
+  - packages/missions/src/mission-verify/remediation-pipeline.ts
+  - packages/missions/src/mission-verify/run-record.ts
+  - packages/missions/src/perimeter.ts
+  - packages/missions/src/staged-tmvc-guard.ts
+  - packages/verify/src/test-integrity.ts
+  - src/cli/commands/tmvc-guard.ts
+  - src/cli/effect-cli/init.ts
+  - src/cli/effect-cli/verify.ts
+  - src/cli/flows/cli-options.ts
+  - src/cli/flows/legislate.ts
+  - src/cli/output/audience-output.ts
+  - src/cli/tests/daily-use.test.ts
+  - src/cli/tests/no-silent-pass.test.ts
+  - templates/.gitagent/foreman/MANIFEST.yaml
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/argv.no-arguments.bare-git.json
+  - test/conformance/golden/help.gantry-upgrade.bare-git.json
+  - test/conformance/golden/help.gantry.bare-git.json
+  - test/conformance/golden/init.bare-git.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0512.daily-use.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0512.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/guides/ci.md
+    - docs/guides/upgrade-5.md
+    - docs/start/install.md
+    - packages/missions/src/ci-checks.ts
+    - packages/missions/src/forbidden-scan.ts
+    - packages/missions/src/git/git-hooks.ts
+    - packages/missions/src/mission-changed.ts
+    - packages/missions/src/mission-verify/contract.ts
+    - packages/missions/src/mission-verify/interrogation.ts
+    - packages/missions/src/mission-verify/remediation-pipeline.ts
+    - packages/missions/src/mission-verify/run-record.ts
+    - packages/missions/src/perimeter.ts
+    - packages/missions/src/staged-tmvc-guard.ts
+    - packages/verify/src/test-integrity.ts
+    - src/cli/commands/tmvc-guard.ts
+    - src/cli/effect-cli/init.ts
+    - src/cli/effect-cli/verify.ts
+    - src/cli/flows/cli-options.ts
+    - src/cli/flows/legislate.ts
+    - src/cli/output/audience-output.ts
+    - src/cli/tests/daily-use.test.ts
+    - src/cli/tests/no-silent-pass.test.ts
+    - templates/.gitagent/foreman/MANIFEST.yaml
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/argv.no-arguments.bare-git.json
+    - test/conformance/golden/help.gantry-upgrade.bare-git.json
+    - test/conformance/golden/help.gantry.bare-git.json
+    - test/conformance/golden/init.bare-git.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: ffb6282b91139e025b22db83e4b62f74b3dccfe31acc63cd18944e5acface1aa

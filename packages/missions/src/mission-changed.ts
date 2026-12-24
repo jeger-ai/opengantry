@@ -9,7 +9,8 @@ import { isVerifiableMissionPath } from "./dirty-missions.js";
 import { exists, gitOutput, gitRunOk, revParse } from "./git-io.js";
 import { releaseRange, type ReleaseRange } from "./release-range.js";
 
-const MSN_TAG_RE = /\[(MSN-\d{4})\]/g;
+/** The id a commit works under: the start of its subject, not one that a revert quotes. */
+const MSN_TAG_RE = /^\s*\[(MSN-\d{4})\]/gm;
 
 /** The changed-missions reads (MSN-0463): a failed git read refuses GXT_VERIFY_GIT_FAILED at exit 1, as the callers gave. */
 type Changed<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
@@ -83,16 +84,7 @@ export function ownRange(baseSha: string, headSha: string, defaultSha: string | 
 function listUniqueMsnIds(repoRoot: string, baseSha: string, headSha: string, defaultSha: string | null): Changed<string[]> {
   // A failed or cut-short read refuses: "no missions changed" would skip their verification (MSN-0389).
   return Effect.map(gitOutput(repoRoot, ["log", "--no-merges", "--format=%s", ...ownRange(baseSha, headSha, defaultSha)]), (out) => {
-    const ids = new Set<string>();
-    for (const line of out.split("\n")) {
-      MSN_TAG_RE.lastIndex = 0;
-      let match: RegExpExecArray | null = MSN_TAG_RE.exec(line);
-      while (match !== null) {
-        ids.add(match[1]!);
-        match = MSN_TAG_RE.exec(line);
-      }
-    }
-    return [...ids].sort();
+    return [...new Set([...out.matchAll(MSN_TAG_RE)].map((m) => m[1]!))].sort();
   });
 }
 

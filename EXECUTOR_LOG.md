@@ -2324,3 +2324,11 @@ MSN-0511 at 8304ca91. Under their 4.x names the library functions returned an Ef
 MSN-0511 again at 27733da1, after the review of #531: a config that cannot be read stops policy pull and break-glass before they change anything (the first version warned and reported success without the ledger entry); a skip reason counts directly in the options object of a test, whatever its name looks like; ledger export takes its verdict from the report it wrote; with a mission, verify refuses every option of --contract.
 
 MSN-0511, after the second review of #531: the count of skip reasons errs towards counting (a regex, a multi-line template or a spread in the options of a test hides none), a dotted key such as `ledger.mode:` at the top of the config is refused, and the upgrade guide names the empty `source.url` and options passed in a variable.
+
+## MSN-0512 — Daily use (issue #400, second review before 5.0.0, 4 of 5)
+
+MSN-0512 at ff7fa8bd. In a repository as `gantry init` made it the cage removed the run record a mission needs and `cage check` failed every mission's pull request; the strict hook refused the record's commit; `verify --record` stopped at an `EXECUTOR_LOG.md` the checkout hook had made; after a merge of main verify blamed a mission for other missions' files, and the perimeter asked for a signature on git's own merge; a second verify without a record told agents to stop; the pre-push hook checked nothing on a push of main; a revert counted for two missions; `legislate` printed a question twice. All corrected; nine of the ten new cases fail on the code before this change, the tenth guards the Planner's files.
+
+MSN-0512, after the review of #532: a commit subject that starts with a space hides no mission; a merge that undoes upstream's change in a forbidden zone counts as the mission's; a mission with trace rows needs its log committed; the perimeter's message counts git's own merges apart from the signed commits; the CI guide says which checks name a merge edited by hand.
+
+MSN-0512, again after the review of #532: with several merge bases a local verify judges every change since the stamp, since git compares with one of them only.

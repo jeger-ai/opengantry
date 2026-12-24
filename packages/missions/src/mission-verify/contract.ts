@@ -19,7 +19,7 @@ import { readMissionAtCommit, resolvePlannerStampHash } from "./interrogation.js
 import { gitRun, revParse } from "../git-io.js";
 import { type MissionVerifyRefusal } from "./io.js";
 import type { PhaseContext } from "./phase-steps.js";
-import { missionRunRecord, runRecordRelPath } from "./run-record.js";
+import { missionRunRecord, missionOwnPaths } from "./run-record.js";
 
 type ContractPhaseOutcome = { kind: "ok"; skipped: boolean; warnings?: string[] } | { kind: "fail"; failure: CodedFailure<"contract"> };
 
@@ -111,24 +111,30 @@ function judgeChangedPaths(input: ContractPhaseInput, scope: EffectiveScope, sta
   return Effect.gen(function* () {
     const changed = yield* changedSinceStamp(input, stampHash);
     const { baseRef } = input.options;
-    if (!changed || !baseRef) return judged(input, scope, stampHash, changed);
-    // CI knows the range: a forbidden zone it changed before the stamp or after the record fails too. What a sync brings
-    // from the default branch is not this mission's. A release range that passes was judged merge by merge.
-    const known = yield* integrationDefault(input.root, baseRef);
-    const own = ownRange(baseRef, "HEAD", known);
-    const range = yield* gitRun(input.root, ["diff", "--name-only", "-z", "--no-renames", `${baseRef}...HEAD`]);
-    const touched = known === null ? null : yield* gitRun(input.root, ["log", "--format=", "--name-only", "-z", "--no-renames", "--cc", "--no-show-signature", ...own]);
-    if (!range.ok || touched?.ok === false) return judged(input, scope, stampHash, null);
+    const known = yield* integrationDefault(input.root, baseRef ?? stampHash);
+    const upstream = [baseRef, known].filter((r) => typeof r === "string");
+    const names = (args: string[]) => Effect.map(gitRun(input.root, args), (r) => (r.ok ? new Set(r.stdout.split("\0").filter(Boolean)) : null));
+    const touched = (from: string, without: string[]) => names(["log", "--format=", "--name-only", "-z", "--no-renames", "--cc", "--no-show-signature", ...ownRange(from, "HEAD", null), ...without.map((r) => `^${r}`)]);
+    const since = yield* touched(stampHash, upstream);
+    const ahead = yield* Effect.forEach(upstream, (r) => names(["diff", "--name-only", "-z", "--no-renames", `${r}...HEAD`]));
+    if (!changed || !since || ahead.includes(null)) return judged(input, scope, stampHash, baseRef ? null : changed);
+    // What a sync brought and left as it is upstream is not this mission's; a merge that undoes upstream's change is. With
+    // several merge bases git compares with one of them only, so everything is judged.
+    const several = (yield* Effect.forEach(upstream, (r) => gitRun(input.root, ["merge-base", "--all", r, "HEAD"]))).some((r) => r.stdout.trim().includes("\n"));
+    const mine = changed.filter((p) => several || since.has(p) || ahead.every((d) => d!.has(p)));
+    if (!baseRef) return judged(input, scope, stampHash, mine);
+    // CI knows the range: a forbidden zone it changed before the stamp or after the record fails too. A release range
+    // that passes was judged merge by merge.
+    const own = known === null ? ahead[0]! : yield* touched(baseRef, [known]);
     const found = yield* discoverChangedMissions(input.root, { baseRef });
-    if (found.kind === "ok" && found.release) return judged(input, scope, stampHash, changed);
-    const mine = touched && new Set(touched.stdout.split("\0"));
-    return judged(input, scope, stampHash, [...new Set([...changed, ...range.stdout.split("\0").filter((p) => p !== "" && (mine?.has(p) ?? true))])]);
+    if (found.kind === "ok" && found.release) return judged(input, scope, stampHash, mine);
+    return judged(input, scope, stampHash, own && [...new Set([...mine, ...[...ahead[0]!].filter((p) => own.has(p))])]);
   });
 }
 
 function judged(input: ContractPhaseInput, scope: EffectiveScope, stampHash: string, changed: string[] | null): ContractPhaseOutcome {
   if (!changed) return contractFailure(input, GXT_ERROR.FORBIDDEN_ZONE, `cannot list the paths changed since Planner stamp ${stampHash} — ${SHALLOW_HISTORY_HINT}`);
-  const transport = new Set([input.missionRel, runRecordRelPath(input.proofMsnId), "EXECUTOR_LOG.md"]);
+  const transport = new Set([...missionOwnPaths(input.missionRel, input.proofMsnId), "EXECUTOR_LOG.md"]);
   const findings: VerifyFinding[] = [];
   const warnings: string[] = [];
   for (const p of changed.filter((l) => !transport.has(l))) {
