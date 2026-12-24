@@ -1,4 +1,4 @@
-import { runTest } from "#core/testing/run-test.js";
+import { expectRefusal, runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +8,6 @@ import os from "node:os";
 import { assertPlannerMissionProof } from "#missions/git/git-proof.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { isGoodGitSignatureStatus } from "#missions/planner-signature.js";
-import { resolvePlannerSignatureTier } from "#core/config.js";
 import { loadGxtConfigEffect } from "#missions/gxt-config.js";
 import { isRefusal } from "#core/refusal.js";
 import { writeMiniGantryRepo, gitInitCommit } from "./test-fixtures.js";
@@ -21,7 +20,7 @@ test("planner-signature: G and U are good", () => {
   assert.equal(isGoodGitSignatureStatus("N"), false);
 });
 
-test("gxt-config: invalid planner_signature tier defaults to off", async () => {
+test("gxt-config: an unknown planner_signature tier is refused, never off (MSN-0511)", async () => {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-gxt-config-"));
   fs.mkdirSync(path.join(dest, ".gitagent"), { recursive: true });
   fs.writeFileSync(
@@ -29,7 +28,7 @@ test("gxt-config: invalid planner_signature tier defaults to off", async () => {
     JSON.stringify({ planner_signature: "bogus" }),
     "utf8",
   );
-  assert.equal(resolvePlannerSignatureTier(await runTest(loadGxtConfigEffect(dest), PlatformLive)), "off");
+  await expectRefusal(loadGxtConfigEffect(dest), GXT_ERROR.PARSE_ERROR, PlatformLive);
 });
 
 test("git-proof: planner_signature off passes unsigned stamp", async () => {

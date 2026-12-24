@@ -19,27 +19,27 @@ test("kernel exports: package subpaths resolve after build", () => {
   const kernelPath = path.join(ROOT, "dist/cli/kernel.js");
   assert.ok(fs.existsSync(kernelPath), "dist/cli/kernel.js must exist — run npm run build");
   const loaded = createRequire(import.meta.url)(kernelPath) as Record<string, unknown>;
-  for (const name of ["evaluateScope", "verifyMission", "loadGovernanceBundle", "buildVerifyResultPayload", "isRefusal"]) assert.equal(typeof loaded[name], "function", name);
+  for (const name of ["evaluateScope", "verifyMissionEffect", "loadGovernanceBundleEffect", "buildVerifyResultPayloadEffect", "isRefusal"]) assert.equal(typeof loaded[name], "function", name);
 });
 
-test("kernel: verifyMission and loadGovernanceBundle are Effects over KernelLive; a missing manifest is a refusal (#400 S6.2)", async () => {
+test("kernel: verifyMissionEffect and loadGovernanceBundleEffect are Effects over KernelLive; a missing manifest is a refusal (#400 S6.2)", async () => {
   const { Effect, KernelLive } = kernel;
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-kernel-"));
   writeMiniGantryRepo(dest, ROOT);
   gitInitCommit(dest, "[MSN-0999] legislate mission", PLANNER_EMAIL);
   const missionRelPath = ".gitagent/missions/m.yaml";
 
-  const bundle = await Effect.runPromise(kernel.loadGovernanceBundle(dest, missionRelPath).pipe(Effect.provide(KernelLive)));
+  const bundle = await Effect.runPromise(kernel.loadGovernanceBundleEffect(dest, missionRelPath).pipe(Effect.provide(KernelLive)));
   assert.equal(bundle.mission.msnId, "MSN-0999");
   assert.equal(evaluateScope({ ...bundle, repoRelPath: ".gitagent/foreman/x" }).ok, false);
 
   const payload = await withPlannerEnv(() =>
-    Effect.runPromise(kernel.verifyMission({ repoRoot: dest, missionRelPath, options: { executorLog: "EXECUTOR_LOG.md" } }).pipe(Effect.provide(KernelLive))),
+    Effect.runPromise(kernel.verifyMissionEffect({ repoRoot: dest, missionRelPath, options: { executorLog: "EXECUTOR_LOG.md" } }).pipe(Effect.provide(KernelLive))),
   );
   assert.equal(payload.status, "passed", JSON.stringify(payload));
 
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), "og-kernel-empty-"));
-  const failed = await Effect.runPromise(Effect.flip(kernel.verifyMission({ repoRoot: empty, missionRelPath })).pipe(Effect.provide(KernelLive)));
+  const failed = await Effect.runPromise(Effect.flip(kernel.verifyMissionEffect({ repoRoot: empty, missionRelPath })).pipe(Effect.provide(KernelLive)));
   assert.ok(kernel.isRefusal(failed));
   assert.deepEqual([failed.gxtCode, failed.exitCode], ["GXT_MANIFEST_MISSING", 2]);
 });

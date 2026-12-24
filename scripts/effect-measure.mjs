@@ -168,7 +168,7 @@ function timingRows(built, runs) {
     const importArgv = (k) => [
       "--input-type=module",
       "-e",
-      "import * as lib from " + JSON.stringify(pathToFileURL(path.join(built[`verify:${k}`].outDir, "index.js")).href) + ";\nif (typeof lib.runVerifyContract !== 'function') process.exit(9);\n",
+      "import * as lib from " + JSON.stringify(pathToFileURL(path.join(built[`verify:${k}`].outDir, "index.js")).href) + ";\nif (typeof (lib.runVerifyContractEffect ?? lib.runVerifyContract) !== 'function') process.exit(9);\n",
     ];
     add("verify library import (`index.js`)", timePair({ argv: importArgv("before"), opts: { env } }, { argv: importArgv("after"), opts: { env } }, runs));
     return rows;

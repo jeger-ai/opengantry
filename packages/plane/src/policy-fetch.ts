@@ -10,7 +10,7 @@ import { REL_POLICY_POINTER_YAML } from "#core/constants.js";
 import { readLawFileAtEffect, repoAbs } from "#git/repo-text.js";
 import { type FsError, FsService, GitService } from "#git/services.js";
 import { sha256File } from "./digests.js";
-import { cachedBundlePath, parseOrgPolicyBundle } from "./policy-bundle.js";
+import { cachedBundlePath, FULL_COMMIT, parseOrgPolicyBundle } from "./policy-bundle.js";
 import { policyPointerState } from "./policy-resolve.js";
 import type { PolicyPointer } from "./policy-types.js";
 
@@ -46,7 +46,7 @@ export function pullOrgPolicy(root: string, workRoot?: string): Effect.Effect<Po
       const init = yield* run(["init"]);
       if (!init.ok) return yield* unpinned(`gantry policy pull: git init failed: ${init.stderr}`);
       const pin = pointer.pinned_commit.trim();
-      if (pin && !/^[0-9a-f]{40,64}$/i.test(pin)) return yield* unpinned(`${file.rel} pinned_commit ${JSON.stringify(pin)} is not a full commit id; empty it to pin what source.ref names`);
+      if (pin && !FULL_COMMIT.test(pin)) return yield* unpinned(`${file.rel} pinned_commit ${JSON.stringify(pin)} is not a full commit id; empty it to pin what source.ref names`);
       const fetched = yield* run(["fetch", "--depth", "1", "--", pointer.source.url, pin || pointer.source.ref]);
       if (!fetched.ok) return yield* unpinned(`gantry policy pull: git fetch failed: ${fetched.stderr}`);
       const head = yield* run(["rev-parse", "FETCH_HEAD"]);

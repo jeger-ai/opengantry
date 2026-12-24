@@ -3,6 +3,7 @@ import { type CommandEnv, reportedBy } from "../output/command-boundary.js";
 import type { Refusal } from "#core/refusal.js";
 import type { FsError, FsService, GitService } from "#git/services.js";
 import { CLI_NAME, REL_MANIFEST_YAML } from "#core/constants.js";
+import { errorMessage } from "#core/user-error.js";
 import { manifestExistsEffect } from "#missions/manifest.js";
 import { runLawFileFormDoctorChecks } from "./law-file-doctor.js";
 import { ENV_PLANNER_EMAILS } from "#missions/config-namespace.js";
@@ -37,10 +38,11 @@ const appendPlannerAllowlistChecks = (root: string, lines: DoctorLine[], nextSte
     return pickNextStep(nextStep, `${CLI_NAME} planner set "$(git config user.email)"`);
   });
 
-/** `receipt_signature` went with the receipt in 4.0 (ADR-0061): a config that still sets it is told, then ignored. */
-const appendRemovedConfigChecks = (root: string, lines: DoctorLine[]): Effect.Effect<void, FsError | Refusal, FsService> =>
+/** The config must load. `receipt_signature` went with the receipt in 4.0 (ADR-0061): a config that still sets it is told, then ignored. */
+const appendConfigChecks = (root: string, lines: DoctorLine[]): Effect.Effect<void, never, FsService> =>
   Effect.gen(function* () {
-    if ((yield* loadGxtConfigEffect(root)).receipt_signature === undefined) return;
+    const config = yield* reportedBy(loadGxtConfigEffect(root), (e) => void lines.push({ level: "fail", message: errorMessage(e) }));
+    if (config?.receipt_signature === undefined) return;
     lines.push({ level: "warn", message: "config receipt_signature was removed in 4.0 (ADR-0061) and is ignored; delete it (the committed run record is the receipt)" });
   });
 
@@ -71,7 +73,7 @@ export const collectDoctorReport = (root: string, manifest: Manifest, templatesR
     }
 
     nextStep = yield* appendPlannerAllowlistChecks(root, lines, nextStep);
-    yield* appendRemovedConfigChecks(root, lines);
+    yield* appendConfigChecks(root, lines);
     yield* appendHooksCheck(root, lines);
 
     if (!(yield* manifestExistsEffect(root))) {

@@ -82,7 +82,8 @@ const appendVerifyOutcomeLedger = (ctx: VerifyPresentContext, result: VerifyPhas
   Effect.gen(function* () {
     const msnId = msnIdOrDefault(ctx.mission);
     if (!result.ok) {
-      warnOnLedgerFailure(ctx, yield* appendLedgerIfEnabled(ctx.root, "verify_findings", msnId, { failed_gate: result.phase, message: result.message }));
+      const appended = yield* settled(appendLedgerIfEnabled(ctx.root, "verify_findings", msnId, { failed_gate: result.phase, message: result.message }));
+      if (appended.ok) warnOnLedgerFailure(ctx, appended.value); // else the config is broken: the failed verify keeps its own report
       return;
     }
     const record = yield* passRunRecord(ctx, result);

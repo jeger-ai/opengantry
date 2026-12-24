@@ -29,6 +29,9 @@ function reportVerifyBoundaryError(e: unknown, options: VerifyOptions, reporter:
   });
 }
 
+/** Flags of `--contract` that a mission's verify would ignore. */
+const CONTRACT_ONLY = ["base", "worktree", "quick", "baseline", "baselineFile", "checkResult", "out", "criticalityRecord", "allowedSigners", "certificateIdentity", "certificateOidcIssuer"];
+
 function incompatibleOptions(options: VerifyOptions): string | null {
   const exporting = Boolean(options.exportPath?.trim());
   if (options.fix === true && structuredVerifyOutput(options)) {
@@ -40,6 +43,8 @@ function incompatibleOptions(options: VerifyOptions): string | null {
     return "gantry verify --mission: --sign takes no value and signs the --export envelope (keyless is --contract only).";
   }
   if (options.changedMissions === true && options.mission) return "Use either --mission or --changed-missions, not both.";
+  const foreign = CONTRACT_ONLY.find((o) => (options as Record<string, unknown>)[o] !== undefined);
+  if (foreign) return `gantry verify: --${foreign.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)} goes with --contract${foreign === "base" ? "; for a mission name the base with --base-ref" : ""}.`;
   return null;
 }
 

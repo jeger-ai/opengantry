@@ -32,14 +32,14 @@ export type LedgerAppendOutcome<K extends LedgerEntryKind> =
   | { kind: "disabled" }
   | { kind: "failed"; code: string; message: string };
 
+/** A config that cannot be read fails: whether an entry is due is then unknown. Only the append itself is best effort. */
 export function appendLedgerIfEnabled<K extends LedgerEntryKind>(
   root: string,
   kind: K,
   msnId: string,
   payload: LedgerPayloadFor<K>,
-): Effect.Effect<LedgerAppendOutcome<K>, never, GitService | FsService> {
-  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an unreadable config stays the defect it was before the append
-  return Effect.flatMap(Effect.orDie(loadGxtConfigEffect(root)), (config) => {
+): Effect.Effect<LedgerAppendOutcome<K>, FsError | Refusal, GitService | FsService> {
+  return Effect.flatMap(loadGxtConfigEffect(root), (config) => {
     if (resolveLedgerMode(config) !== "local") return Effect.succeed({ kind: "disabled" } as const);
     return appendLedgerEntry(root, { kind, msn_id: msnId, payload }).pipe(
       Effect.map((entry): LedgerAppendOutcome<K> => ({ kind: "appended", entry })),

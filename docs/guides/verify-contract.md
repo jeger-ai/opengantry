@@ -143,7 +143,7 @@ gantry verify --contract --base origin/main      # verify.yaml at the repository
 gantry verify --contract path/to/gate.json --base main
 ```
 
-Without the full CLI, the slim `@jeger-ai/opengantry-verify` package runs the same verify with the contract as its argument, and exports it as a library (`runVerifyContract`, `verifyResultSarif`, …, with type declarations):
+Without the full CLI, the slim `@jeger-ai/opengantry-verify` package runs the same verify with the contract as its argument, and exports it as a library (`runVerifyContractEffect`, `verifyResultSarif`, …, with type declarations):
 
 ```bash
 npx @jeger-ai/opengantry-verify --base origin/main

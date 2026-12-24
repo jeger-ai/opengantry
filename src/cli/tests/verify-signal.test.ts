@@ -71,8 +71,9 @@ for (const mode of ["--mission", "--contract", "gantry-verify"] as const) {
         }
         child.kill("SIGTERM");
         assert.equal(await ended, "SIGTERM");
+        assert.equal(fs.existsSync(path.join(out, "saved")), kind === "graceful", "verify ended only after it had time to save its work");
+        for (let i = 0; i < 40 && running(pid); i += 1) await new Promise((r) => setTimeout(r, 50)); // a killed process is listed until it is reaped
         assert.equal(running(pid), false, "the check is stopped");
-        assert.equal(fs.existsSync(path.join(out, "saved")), kind === "graceful", "it had time to save its work");
       } finally {
         child.kill("SIGKILL");
         if (pid > 0 && running(pid)) process.kill(pid, "SIGKILL");

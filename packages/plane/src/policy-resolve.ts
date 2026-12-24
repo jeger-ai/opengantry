@@ -99,9 +99,8 @@ export function configFloorViolations(floor: PolicyConfigFloor, local: PolicyCon
   return out;
 }
 
-function isPinnedPointer(pointer: PolicyPointer): boolean {
-  return pointer.source.url.trim().length > 0 && /^[0-9a-f]{40,64}$/i.test(pointer.pinned_commit.trim());
-}
+/** The pointer as gantry init writes it: no url and no pin. Anything half filled counts as pinned, and loadCachedBundle refuses it. */
+const isScaffold = (p: PolicyPointer): boolean => `${p.source.url}${p.pinned_commit}${p.bundle_sha256}`.trim() === "";
 
 type Drift = RefusalOf<typeof GXT_ERROR.POLICY_DRIFT>;
 const drift = (message: string, hint?: string): Drift => refusal(GXT_ERROR.POLICY_DRIFT, message, hint === undefined ? {} : { hint });
@@ -128,14 +127,14 @@ export function parsePolicyPointerDocument(rel: string, parsed: unknown): Effect
   });
 }
 
-/** The state a pointer file describes: pinned when its url and commit are set, else scaffold. */
+/** The state a pointer file describes: scaffold when its url and both pins are empty, else pinned. */
 export function policyPointerState(file: LawFileSource): Effect.Effect<Exclude<PolicyPointerState, { kind: "absent" }>, Drift> {
   return Effect.try({
     try: () => parseLawFileDocument(file),
     catch: () => drift(`${file.rel} is not valid ${file.kind.toUpperCase()}`, "fix the policy pointer or remove it"),
   }).pipe(
     Effect.flatMap((parsed) => parsePolicyPointerDocument(file.rel, parsed)),
-    Effect.map((pointer) => (isPinnedPointer(pointer) ? { kind: "pinned" as const, pointer } : { kind: "scaffold" as const, pointer })),
+    Effect.map((pointer) => ({ kind: isScaffold(pointer) ? ("scaffold" as const) : ("pinned" as const), pointer })),
   );
 }
 

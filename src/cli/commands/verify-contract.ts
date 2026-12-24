@@ -60,6 +60,8 @@ function incompatible(o: VerifyContractCliOptions): Refusal | null {
 function signingProblem(o: VerifyContractCliOptions): Refusal | null {
   if (o.sign !== undefined && o.sign !== true && o.sign !== "keyless") return usage(`--sign takes no value or keyless (got ${String(o.sign)})`);
   if (o.sign && (!o.out || o.baseline || o.checkResult)) return usage("--sign signs the result written by --out");
+  const empty = Object.entries({ "--allowed-signers": o.allowedSigners, "--certificate-identity": o.certificateIdentity, "--certificate-oidc-issuer": o.certificateOidcIssuer }).find(([, v]) => v?.trim() === "");
+  if (empty) return usage(`${empty[0]} is empty: the signature would not be checked`); // an unset CI variable
   if (o.allowedSigners && !o.checkResult) return usage("--allowed-signers is for --check-result");
   if (o.certificateIdentity && !o.checkResult) return usage("--certificate-identity is for --check-result");
   if (o.certificateOidcIssuer && !o.certificateIdentity) return usage("--certificate-oidc-issuer goes with --certificate-identity");
