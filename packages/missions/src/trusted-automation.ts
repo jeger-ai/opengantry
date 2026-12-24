@@ -26,7 +26,7 @@ import { EXIT_CODE } from "#core/exit-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import { type FsError, type FsService, GitService } from "#git/services.js";
 import type { PathLaw } from "#core/path-law.js";
-import { loadPolicyBundleQuiet } from "./contract/effective-scope.js";
+import { resolveOrgPolicyOrThrow } from "#plane/policy-resolve.js";
 import { perimeterLawFor } from "./perimeter.js";
 import { LAW_FILES, parseLawFileDocument, selectLawFileSource } from "#core/law-file.js";
 import { gitOutput, gitRunOk } from "./git-io.js";
@@ -51,11 +51,12 @@ export function loadTrustedAutomationRules(root: string, rev: string): Trust<Tru
   });
 }
 
-/** What a change needs a mission for: the fixed substrate prefixes, every skill's tmvc_roots and forbidden_zones, and the zones of the org floor (MSN-0515). */
-export function manifestMsnEnforcedLaw(root: string, manifest: Manifest): Effect.Effect<PathLaw, never, FsService> {
-  return Effect.map(loadPolicyBundleQuiet(root), (policy) =>
-    msnEnforcedLaw(msnEnforcedPrefixes([...Object.values(manifest.skills).flatMap((s) => [s.tmvc_roots, s.forbidden_zones]), policy?.manifest_constraints?.forbidden_zones_add ?? []])),
-  );
+/** What a change needs a mission for: the fixed substrate prefixes, every skill's tmvc_roots and forbidden_zones, and the zones of the org floor (MSN-0515); a floor that cannot be read refuses. */
+export function manifestMsnEnforcedLaw(root: string, manifest: Manifest): Effect.Effect<PathLaw, Refusal, FsService> {
+  return Effect.map(resolveOrgPolicyOrThrow(root), ({ bundle }) => {
+    const zones = [...Object.values(manifest.skills).flatMap((s) => s.forbidden_zones), ...(bundle?.manifest_constraints?.forbidden_zones_add ?? [])];
+    return msnEnforcedLaw(msnEnforcedPrefixes([...Object.values(manifest.skills).map((s) => s.tmvc_roots), zones.map((z) => (/^(\.\/)+$/.test(z) ? "." : z))]));
+  });
 }
 
 /** Git reads here decide eligibility: a failed or cut-short read throws, never "no files" or "0 lines" (MSN-0389). */

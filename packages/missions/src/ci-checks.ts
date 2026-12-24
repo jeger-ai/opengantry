@@ -27,7 +27,7 @@ type Ci<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
 
 /** A git listing the check relies on; a failed or cut-short read refuses, never "no commits" (MSN-0389). */
 function lines(root: string, args: string[]): Ci<string[]> {
-  return Effect.map(gitOutput(root, args), (out) => out.split(args.includes("-z") ? "\0" : "\n").map((l) => l.trim()).filter(Boolean));
+  return Effect.map(gitOutput(root, args), (out) => (args.includes("-z") ? out.split("\0") : out.split("\n").map((l) => l.trim())).filter(Boolean));
 }
 
 /** The commit's gxt-bypass note judged against the base commit's Planner keys (MSN-0385); null when it has none. */

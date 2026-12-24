@@ -124,7 +124,7 @@ test("ci: a change in a forbidden zone needs a mission, whichever skill or polic
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-ci-zones-"));
   writeOrgPolicyRepo(dest, getRepoRoot(), "manifest_constraints:\n  forbidden_zones_add: [infra/]\n");
   const skill = (roots: string, zones: string) => `{ trust_threshold: Tier-2, tmvc_roots: [${roots}], forbidden_zones: [${zones}] }`;
-  fs.writeFileSync(path.join(dest, ".gitagent/foreman/MANIFEST.yaml"), `schema_version: "0.5.0"\nskills:\n  ui: ${skill("src/ui/", 'src/auth/, "**/conftest.py"')}\n  open: ${skill("src/lib/", "")}\npath_risks: {}\nrisk_keywords: []\n`);
+  fs.writeFileSync(path.join(dest, ".gitagent/foreman/MANIFEST.yaml"), `schema_version: "0.5.0"\nskills:\n  ui: ${skill("src/ui/", 'src/auth/, "**/conftest.py", "secrets/*.key?"')}\n  open: ${skill("src/lib/", "")}\npath_risks: {}\nrisk_keywords: []\n`);
   gitInitCommit(dest, "init", PLANNER_EMAIL);
   const range = (file: string, subject: string) => {
     const base = head(dest);
@@ -134,7 +134,7 @@ test("ci: a change in a forbidden zone needs a mission, whichever skill or polic
     const at = ["--base", base, "--head", head(dest)];
     return { subjects: cli(dest, ["ci", "msn-range", ...at]), missions: cli(dest, ["ci", "verify-missions", ...at]) };
   };
-  for (const file of ["src/auth/login.ts", "app/tests/conftest.py", "infra/main.tf"]) {
+  for (const file of ["src/auth/login.ts", "app/tests/conftest.py", "infra/main.tf", "secrets/a.key "]) {
     await t.test(file, () => {
       const r = range(file, "no mission");
       assert.equal(r.subjects.status, 1, r.subjects.out);
@@ -148,4 +148,20 @@ test("ci: a change in a forbidden zone needs a mission, whichever skill or polic
     assert.equal(r.subjects.status, 0, r.subjects.out);
     assert.equal(r.missions.status, 0, r.missions.out);
   });
+  await t.test("the policy cannot be read: neither check passes", () => {
+    fs.renameSync(path.join(dest, ".gitagent/history/policy"), path.join(dest, ".gitagent/history/gone"));
+    const r = range("src/authors2.ts", "no mission");
+    for (const c of [r.subjects, r.missions]) {
+      assert.notEqual(c.status, 0, c.out);
+      assert.match(c.out, /GXT_POLICY_/);
+    }
+  });
+});
+
+test("MSN-enforced paths: the zone ./ is the whole repository, like . (MSN-0515)", async () => {
+  for (const zone of ["./", "."]) {
+    const manifest = { skills: { ui: { tmvc_roots: [], forbidden_zones: [zone] } } } as never;
+    const law = await runTest(manifestMsnEnforcedLaw(fs.mkdtempSync(path.join(os.tmpdir(), "og-ci-root-")), manifest), PlatformLive);
+    assert.ok(isMsnEnforcedPath("docs/a.md", law), zone);
+  }
 });

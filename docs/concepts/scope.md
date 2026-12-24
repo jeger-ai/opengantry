@@ -21,7 +21,7 @@ The **TMVC** (target mission verification context) is the set of paths an execut
 
 `forbidden_zones` are paths no executor may touch, whatever the roots say, such as `.gitagent/foreman/` and `.gitagent/planner/RULES.md`. Effective forbidden zones are the union of the skill's, the contract's and the org policy's. Expansion into a forbidden zone must not proceed: escalate to the Planner or fail closed.
 
-A zone that one skill forbids is not closed to all. A change there needs a mission, and the mission's skill must be one that does not forbid it: in the manifest `gantry init` writes, `substrate` for `src/auth/`, with the paths in `contract.tmvc_roots`. An ordinary pull request that touches the zone fails `gantry ci msn-range` and `gantry ci verify-missions`. No mission can open a zone of the org policy.
+A zone that one skill forbids is not closed to all. A change there needs a mission, and the mission's skill must be one that does not forbid it: in the manifest `gantry init` writes, `substrate` for `src/auth/`, with the paths in `contract.tmvc_roots`. An ordinary pull request that touches the zone fails `gantry ci msn-range` and `gantry ci verify-missions`. No mission can open a zone of the org policy. Where a policy is pinned and cannot be read, both checks fail (`GXT_POLICY_*`), so every CI job that runs them needs the cache of `gantry policy pull`.
 
 The manifest also marks `path_risks` (a tier per path prefix, or per glob when the key contains `*`; the manifest `gantry init` writes puts test-runner config such as `**/conftest.py` at Tier-3), `risk_keywords` that escalate triage, and `perimeter_protected` files.
 
