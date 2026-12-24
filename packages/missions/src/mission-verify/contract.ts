@@ -118,8 +118,10 @@ function judgeChangedPaths(input: ContractPhaseInput, scope: EffectiveScope, sta
     const since = yield* touched(stampHash, upstream);
     const ahead = yield* Effect.forEach(upstream, (r) => names(["diff", "--name-only", "-z", "--no-renames", `${r}...HEAD`]));
     if (!changed || !since || ahead.includes(null)) return judged(input, scope, stampHash, baseRef ? null : changed);
-    // What a sync brought and left as it is upstream is not this mission's; a merge that undoes upstream's change is.
-    const mine = changed.filter((p) => since.has(p) || ahead.every((d) => d!.has(p)));
+    // What a sync brought and left as it is upstream is not this mission's; a merge that undoes upstream's change is. With
+    // several merge bases git compares with one of them only, so everything is judged.
+    const several = (yield* Effect.forEach(upstream, (r) => gitRun(input.root, ["merge-base", "--all", r, "HEAD"]))).some((r) => r.stdout.trim().includes("\n"));
+    const mine = changed.filter((p) => several || since.has(p) || ahead.every((d) => d!.has(p)));
     if (!baseRef) return judged(input, scope, stampHash, mine);
     // CI knows the range: a forbidden zone it changed before the stamp or after the record fails too. A release range
     // that passes was judged merge by merge.

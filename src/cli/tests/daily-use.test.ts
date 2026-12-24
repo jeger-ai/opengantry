@@ -185,6 +185,36 @@ test("a merge that undoes what main changed in a forbidden zone is this mission'
   assert.match(r.gantry("ci", "verify-missions", "--base", "main", "--head", "HEAD").out, /src\/auth\/a\.mjs is in forbidden zone/);
 });
 
+test("with several merge bases a local verify judges every change since the stamp", () => {
+  const r = repo();
+  const auth = (v: string): void => r.write("src/auth/a.mjs", `export const v = "${v}";\n`);
+  auth("B");
+  r.commit(PLANNER, "B");
+  r.git("branch", "other");
+  r.git("checkout", "-qb", "task");
+  r.plan(1);
+  r.git("checkout", "-q", "other");
+  r.write("notes.txt", "x\n");
+  r.commit(PLANNER, "right");
+  const right = r.git("rev-parse", "HEAD");
+  spawnSync("sleep", ["1.1"]); // git compares with the newest merge base: A
+  r.git("checkout", "-q", "main");
+  auth("A");
+  r.commit(PLANNER, "A");
+  const left = r.git("rev-parse", "HEAD");
+  // main takes both sides and goes on to C; the mission's branch takes both and keeps A.
+  r.git("merge", "-q", "--no-edit", right);
+  auth("C");
+  r.commit(PLANNER, "C");
+  r.git("update-ref", "refs/remotes/origin/main", "main");
+  r.git("checkout", "-q", "task");
+  r.git("merge", "-q", "--no-edit", right);
+  r.git("merge", "-q", "--no-edit", left);
+  assert.equal(r.git("merge-base", "--all", "main", "HEAD").split("\n").length, 2);
+  assert.doesNotMatch(r.git("diff", "--name-only", "main...HEAD"), /src\/auth/, "git alone does not show it");
+  assert.match(r.gantry("verify", "--mission", mission(1), "--record").out, /src\/auth\/a\.mjs is in forbidden zone/);
+});
+
 test("a mission whose trace rows quote the log needs it committed", () => {
   const r = repo();
   r.write(mission(1), "msn_id: MSN-0001\nskill_key: logic\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows:\n  - {dod_id: '1', trace_quote: all good, anchor: '1', status: PASS}\n");
