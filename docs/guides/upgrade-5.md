@@ -89,7 +89,7 @@ Changes in behaviour:
 - **An approval covers one pull request.** `gantry ci verify-missions` refuses a mission whose Planner commit is already on the base branch. If a mission spans several pull requests, the Planner commits its file again in each.
 - **Signals reach what gantry runs.** On SIGINT, SIGTERM or SIGHUP (a closed terminal), `gantry verify`, `gantry runtime exec` and `gantry npm ci` stop the command they started, then end by the signal. A command that ignores SIGTERM is killed after 3 seconds.
 - **A typo in `.gitagent/config.yaml` stops the check** with `GXT_PARSE_ERROR`, as does an unknown key. 4.x read `planner_signature: required` as `off`. `gantry doctor` names the problem.
-- **A half-filled `POLICY.pointer.yaml` stops the check** with `GXT_POLICY_UNPINNED`. 4.x went on without the policy when `pinned_commit` was a branch or a short commit id. Write the full commit id, or put the branch into `source.ref` and empty `pinned_commit` and `bundle_sha256`; then run `gantry policy pull`.
+- **A half-filled `POLICY.pointer.yaml` stops the check** with `GXT_POLICY_UNPINNED`. 4.x went on without the policy when `pinned_commit` was a branch or a short commit id. Fill in `source.url`; write the full commit id, or put the branch into `source.ref` and empty `pinned_commit` and `bundle_sha256`; then run `gantry policy pull`.
 - **The cage stops when it cannot read the manifest's directory.** In 4.x it ran without the manifest's forbidden zones.
 
 Output of `--json`, SARIF and JUnit, the `GXT_*` codes and the other exit codes of checks stay the same. Schema error messages have new wording.
@@ -116,7 +116,7 @@ Use the `Effect` from the package, not your own copy of `effect`: the package ca
 | `signVerifyResultKeyless`, `checkKeylessSignature` return a Promise | `signVerifyResultKeylessEffect`, `checkKeylessSignatureEffect`; `VerifyLive` includes the Sigstore client |
 | `await verifyMission(input)` from the kernel | `await Effect.runPromise(verifyMissionEffect(input).pipe(Effect.provide(KernelLive)))` |
 | `loadGovernanceBundle`, `buildVerifyResultPayload` | `loadGovernanceBundleEffect`, `buildVerifyResultPayloadEffect`; `evaluateScope` stays a plain function |
-| `options` of `verifyMission` accept `json`, `sign`, `exportPath` and other flags of the command, and ignore them | Only what a verify evaluates; TypeScript refuses the rest |
+| `options` of `verifyMission` accept `json`, `sign`, `exportPath` and other flags of the command, and ignore them | Only what a verify evaluates. Remove the rest: TypeScript names them in an object literal, not in a variable you pass |
 | `error instanceof GantryUserError` | `isRefusal(error)` of the same package. `gxtCode`, `message`, `hint` and `exitCode` are the same. A file that cannot be read fails with a tagged error (`_tag` `NotFound`, `TransientIo` or `FsFailed`) |
 | `verifyInput.parse(value)` (zod) | `Effect.runSync(decodeVerifyInputEffect(value))`: refuses unknown keys as before and returns a `VerifyInput` |
 | `COMMITLY_GATE_SCHEMA` | Removed. Use `GATE_SCHEMA`; contracts with the older name are still read |

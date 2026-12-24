@@ -50,7 +50,7 @@ function configProblem(doc: object, prefix = ""): string | null {
   for (const [name, value] of Object.entries(doc)) {
     const key = prefix + name;
     if (/^[_$]/.test(name)) continue; // a comment or $schema in a JSON config
-    if (!KEYS.has(key)) return `unknown key ${key}`;
+    if (name.includes(".") || !KEYS.has(key)) return `unknown key ${key}`;
     if (value === null) continue;
     const allowed = VALUES[key];
     if (allowed && !allowed.includes(value as string)) return `${key} must be ${allowed.join(", ")} (got ${JSON.stringify(value)})`;

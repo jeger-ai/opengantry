@@ -55,6 +55,7 @@ test("the config is strict: a broken file, an unknown key and an unknown value a
   for (const value of ["required", "Require", "true", "on"]) refused(`planner_signature: ${value}\n`, /planner_signature must be off, warn, require/);
   refused("planer_signature: require\n", /unknown key planer_signature/);
   refused("ledger:\n  signatures: require\n", /unknown key ledger\.signatures/);
+  refused("ledger.mode: local\n", /unknown key ledger\.mode/); // a dotted key is not the nested one
   refused("ledger:\n  mode: on\n", /ledger\.mode must be off, local/);
   refused("ledger: local\n", /ledger must be a mapping/);
   refused("flight_telemetry:\n  body_mode: hash-only\n", /flight_telemetry\.body_mode must be/);

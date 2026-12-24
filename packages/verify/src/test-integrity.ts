@@ -72,17 +72,20 @@ function languageOf(file: string): "js" | "py" | null {
   return JS_EXT.some((ext) => file.endsWith(ext)) ? "js" : null;
 }
 
-const SCAN = /(["'`])(?:(?!\1)[^\\\n]|\\.)*\1|\\.|\b(?:test|it|describe|suite|context|t)(?:\.\w+)*\s*\(|\b(?:skip|todo)\s*:\s*(?=["'`])|[(){}[\]]/g;
+const SCAN = /(["'`])(?:(?!\1)[^\\\n]|\\.)*\1|\\.|\b(?:test|it|describe|suite|context|t)(?:\.\w+)*\s*\(|\b(?:skip|todo)\s*:\s*(?=["'`])|=>\s*\{|\)\s*\{|[(){}[\]]/g;
 
-/** Skip or todo reasons (`skip: "later"`) directly in the options object of a test: one pass, with the open brackets. */
+/**
+ * Skip or todo reasons (`skip: "later"`) in the arguments of a test call, but not in a function body there. One pass; a
+ * bracket closes only its own kind, so a regex or a template that confuses the pass counts too much rather than too little.
+ */
 function countReasons(code: string): number {
-  const open: string[] = [];
+  const open: { bracket: string; inTest: boolean }[] = [];
   let found = 0;
   for (const [token] of code.matchAll(SCAN)) {
-    if (/^[)}\]]$/.test(token)) open.pop();
-    else if (/^[({[]$/.test(token)) open.push(token);
-    else if (/^\w.*\($/s.test(token)) open.push("test(");
-    else if (/^\w/.test(token) && open.at(-1) === "{" && open.at(-2) === "test(") found += 1;
+    if ([")(", "}{", "]["].includes(token[0]! + String(open.at(-1)?.bracket))) open.pop();
+    const [bracket, inTest] = [token.at(-1)!, open.at(-1)?.inTest === true];
+    if (/^\w.*\($|^[=)].*\{$|^[({[]$/s.test(token)) open.push({ bracket, inTest: /^\w/.test(token) || (token.length === 1 && inTest) });
+    else if (/^\w/.test(token) && inTest) found += 1;
   }
   return found;
 }
@@ -91,11 +94,8 @@ function countReasons(code: string): number {
 export function countTestSignals(text: string, lang: "js" | "py"): Record<TestMetric, number> {
   const code = lang === "js" ? blankComments(text) : blankPython(text);
   const table = lang === "js" ? JS : PY;
-  const out = { ...ZERO };
-  for (const metric of METRICS) {
-    for (const re of table[metric]) out[metric] += code.match(re)?.length ?? 0;
-  }
-  if (lang === "js") out.markers += countReasons(code);
+  const out = { ...ZERO, markers: lang === "js" ? countReasons(code) : 0 };
+  for (const metric of METRICS) for (const re of table[metric]) out[metric] += code.match(re)?.length ?? 0;
   return out;
 }
 
