@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import crypto from "node:crypto";
 import { execSync } from "node:child_process";
+import YAML from "yaml";
 import { getRepoRoot } from "./test-git.js";
 import { runInit } from "../commands/init.js";
 import { runUpgradePlan } from "#missions/upgrade/upgrade-plan.js";
@@ -190,4 +192,95 @@ test("runUpgradePlan: gxt-attest-ingest.yml is kept current where the repository
   assert.ok((await plan()).includes(attest), "an outdated copy is replaced");
   fs.copyFileSync(path.join(templatesRoot, attest), path.join(dest, attest));
   assert.ok(!(await plan()).includes(attest), "a current one stays");
+});
+
+test("runUpgradeApply: writes what the Planner approved, not what the working tree says since (MSN-0514)", async (t) => {
+  const approve = async (edit?: string): Promise<{ dest: string; rel: string; abs: string }> => {
+    const dest = await seedUpgradeRepo();
+    if (edit) fs.appendFileSync(path.join(dest, edit), "# old\n");
+    gitInitCommit(dest, "init", PLANNER_EMAIL);
+    const plan = await runTest(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE }), PlatformLive);
+    commitUpgradeMission(dest, plan.mission_rel!, path.basename(plan.mission_rel!).slice(0, 8));
+    return { dest, rel: plan.mission_rel!, abs: path.join(dest, plan.mission_rel!) };
+  };
+  const apply = (dest: string, rel: string) => withPlannerEnv(async () => runTest(runUpgradeApply({ repoRoot: dest, mission: rel, templatesRoot }), PlatformLive));
+  const sha = (body: string): string => crypto.createHash("sha256").update(body).digest("hex");
+  const evil = '{"evil":true}\n';
+
+  await t.test("control: a comment added since changes nothing", async () => {
+    const { dest, rel, abs } = await approve();
+    fs.appendFileSync(abs, "# looked at it\n");
+    assert.equal((await apply(dest, rel)).status, "applied");
+  });
+  await t.test("a staged file changed together with its hash in the mission", async () => {
+    const { dest, rel, abs } = await approve();
+    const staged = path.join(dest, ".gitagent/.upgrade-tmp/.cursor/hooks.json");
+    const mission = fs.readFileSync(abs, "utf8");
+    const changed = mission.replace(sha(fs.readFileSync(staged, "utf8")), sha(evil));
+    assert.notEqual(changed, mission);
+    fs.writeFileSync(abs, changed);
+    fs.writeFileSync(staged, evil);
+    const r = await apply(dest, rel);
+    assert.equal(r.status, "blocked");
+    assert.match(r.message, /upgrade_payload in .* is not what the Planner approved/);
+    assert.doesNotMatch(fs.readFileSync(path.join(dest, ".cursor/hooks.json"), "utf8"), /evil/);
+  });
+  await t.test("a staged hook made not executable stays one git runs", async () => {
+    const { dest, rel } = await approve(".githooks/pre-commit");
+    fs.chmodSync(path.join(dest, ".githooks/pre-commit"), 0o644);
+    fs.chmodSync(path.join(dest, ".gitagent/.upgrade-tmp/.githooks/pre-commit"), 0o644);
+    assert.equal((await apply(dest, rel)).status, "applied");
+    assert.equal(fs.statSync(path.join(dest, ".githooks/pre-commit")).mode & 0o111, 0o111);
+  });
+  await t.test("a file added to planned_writes, without and with a hash", async () => {
+    for (const hash of [false, true]) {
+      const { dest, rel, abs } = await approve();
+      const doc = YAML.parse(fs.readFileSync(abs, "utf8")) as { upgrade_payload: { planned_writes: string[]; staged_hashes: Record<string, string> } };
+      doc.upgrade_payload.planned_writes.push("skills/extra.md");
+      if (hash) doc.upgrade_payload.staged_hashes["skills/extra.md"] = sha(evil);
+      fs.writeFileSync(abs, YAML.stringify(doc));
+      fs.mkdirSync(path.join(dest, ".gitagent/.upgrade-tmp/skills"), { recursive: true });
+      fs.writeFileSync(path.join(dest, ".gitagent/.upgrade-tmp/skills/extra.md"), evil);
+      assert.equal((await apply(dest, rel)).status, "blocked");
+      assert.equal(fs.existsSync(path.join(dest, "skills/extra.md")), false);
+    }
+  });
+  await t.test("an approved file without a hash is refused", async () => {
+    const { dest, rel, abs } = await approve();
+    const doc = YAML.parse(fs.readFileSync(abs, "utf8")) as { upgrade_payload: { planned_writes: string[] } };
+    doc.upgrade_payload.planned_writes.push("skills/extra.md");
+    fs.mkdirSync(path.join(dest, ".gitagent/.upgrade-tmp/skills"), { recursive: true });
+    fs.writeFileSync(path.join(dest, ".gitagent/.upgrade-tmp/skills/extra.md"), evil);
+    fs.writeFileSync(abs, YAML.stringify(doc));
+    commitUpgradeMission(dest, rel, path.basename(rel).slice(0, 8));
+    await assert.rejects(() => apply(dest, rel), /hash mismatch for skills\/extra\.md/);
+  });
+});
+
+test("runUpgradePlan: a second plan for the same version keeps its mission, and the user's files are named (MSN-0514)", async () => {
+  const dest = await seedUpgradeRepo();
+  gitInitCommit(dest, "init", PLANNER_EMAIL);
+  const plan = () => runTest(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE }), PlatformLive);
+  const first = await plan();
+  assert.deepEqual(first.skipped_scaffold_only, [], "as gantry init wrote them");
+  fs.appendFileSync(path.join(dest, ".gitagent/planner/RULES.md"), "\nour own rule\n");
+  const mission = path.join(dest, first.mission_rel!);
+  const second = await plan();
+  fs.appendFileSync(mission, "# the Planner's note\n");
+  const noted = fs.readFileSync(mission, "utf8");
+  await plan();
+  assert.equal(fs.readFileSync(mission, "utf8"), noted, "the same plan keeps the file");
+  assert.equal(second.mission_rel, first.mission_rel);
+  assert.deepEqual(second.skipped_scaffold_only, [".gitagent/planner/RULES.md"]);
+  assert.equal(fs.readdirSync(path.join(dest, ".gitagent/missions")).filter((f) => f.includes(".upgrade-v")).length, 1);
+  assert.match(fs.readFileSync(path.join(dest, ".gitagent/planner/RULES.md"), "utf8"), /our own rule/);
+});
+
+test("gantry upgrade plan: names the user's files also when no managed file changes (MSN-0514)", async () => {
+  const dest = await seedUpgradeRepo();
+  fs.copyFileSync(path.join(templatesRoot, ".cursor/hooks.json"), path.join(dest, ".cursor/hooks.json"));
+  fs.appendFileSync(path.join(dest, ".gitagent/planner/RULES.md"), "\nour own rule\n");
+  gitInitCommit(dest, "init", PLANNER_EMAIL);
+  const out = execSync(`"${process.execPath}" "${path.join(ogRoot, "dist/cli/index.js")}" upgrade plan 2>&1`, { cwd: dest, encoding: "utf8" });
+  assert.match(out, /no managed_strict asset changes detected[\s\S]*they are yours[\s\S]*- \.gitagent\/planner\/RULES\.md/);
 });

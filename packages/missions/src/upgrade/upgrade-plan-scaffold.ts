@@ -10,6 +10,7 @@ import { CLI_NAME } from "#core/constants.js";
 import { fromPosix, toPosixRel } from "#core/posix-path.js";
 import { allocateMsn } from "../msn-allocate.js";
 import { buildMissionYamlScaffold, isValidMsnId } from "../mission/parser.js";
+import { listMissionFiles } from "../mission/resolution.js";
 import type { PlannedWrite } from "../init/init-plan.js";
 import { REL_UPGRADE_TMP, type UpgradePayload } from "./upgrade-plan-types.js";
 
@@ -17,14 +18,17 @@ function semverSlug(version: string): string {
   return version.replace(/[^a-zA-Z0-9._-]+/g, "-");
 }
 
-/** The upgrade mission's MSN: `explicit` when valid (else GXT_INVALID_ARGUMENT, exit 2; MSN-0459), or the next free one. */
-export function resolveUpgradeMsn(repoRoot: string, explicit?: string): Effect.Effect<string, Refusal | FsError, FsService | GitService> {
+/** The upgrade mission's MSN: `explicit` when valid (else GXT_INVALID_ARGUMENT, exit 2; MSN-0459), that of an earlier plan for the same version, or the next free one. */
+export function resolveUpgradeMsn(repoRoot: string, explicit: string | undefined, toVersion: string): Effect.Effect<string, Refusal | FsError, FsService | GitService> {
   const msn = explicit?.trim();
   if (msn) {
     if (!isValidMsnId(msn)) return Effect.fail(refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} upgrade: invalid --msn (expected MSN-NNNN)`, { exitCode: EXIT_CODE.USAGE }));
     return Effect.succeed(msn);
   }
-  return allocateMsn(repoRoot, { band: "upgrade" });
+  return Effect.flatMap(listMissionFiles(repoRoot), (files) => {
+    const earlier = files.map((f) => path.basename(f)).find((f) => isValidMsnId(f.slice(0, 8)) && f.slice(8) === `.upgrade-v${semverSlug(toVersion)}.yaml`);
+    return earlier ? Effect.succeed(earlier.slice(0, 8)) : allocateMsn(repoRoot, { band: "upgrade" });
+  });
 }
 
 function upgradeTmpAbs(repoRoot: string): string {

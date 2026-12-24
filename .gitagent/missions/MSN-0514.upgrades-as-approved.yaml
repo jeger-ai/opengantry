@@ -1,0 +1,141 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0514]. Executor must not run until the [MSN-0514] legislation commit + pin.
+#
+# Legislated intent: upgrades as approved (issue 400, before 5.0 is published): apply writes exactly what the Planner
+# approved, plan names the files it leaves to the user, and a second plan keeps its mission.
+#
+# Owner request (2026-12-24). No trace rows: the evidence is .gitagent/runs/MSN-0514.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0514
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The Planner's stamp is found as before; it
+      now also decides what an upgrade writes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0023
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/guides/upgrade-5.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0514.upgrades-as-approved.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0514.json,
+      packages/missions/src/upgrade/upgrade-apply.ts,
+      packages/missions/src/upgrade/upgrade-plan-scaffold.ts,
+      packages/missions/src/upgrade/upgrade-plan.ts,
+      src/cli/commands/upgrade.ts, src/cli/tests/upgrade.test.ts,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/upgrade-plan.adopter-4.1.0.json,
+      test/conformance/golden/upgrade-plan-stage.adopter-4.1.0.json. Changed:
+      packages/missions/src/upgrade/ (apply compares upgrade_payload with the
+      Planner's commit and writes the bytes it checked; plan names the user's
+      own files that differ and keeps the mission of an earlier plan for the
+      same version), src/cli/commands/upgrade.ts (prints those files),
+      src/cli/tests/upgrade.test.ts, docs/guides/upgrade-5.md,
+      docs/CHANGELOG.md, ADR-0064, the goldens upgrade-plan.adopter-4.1.0 and
+      upgrade-plan-stage.adopter-4.1.0 with their ledger rows,
+      ARCH_BASELINE.json. Not changed: commands, flags, error codes, templates.
+      Owner decisions (2026-12-24, approved in chat): (1) first of three
+      missions before version 5 is published by hand; (2) the baseline raise of
+      command from 3,093 to 3,095 lines; (3) GANTRY_HOOK_LOCAL_BUILD=1 is
+      approved per command for MSN-0514 only; it is never exported; (4) pull
+      requests may merge without cage (macos-latest). ADR stamp (2026-12-24,
+      approved in chat): ADR-0064 accept and amend, ADR-0023 accept unchanged,
+      ADR-0059 not applicable. No trace rows: the evidence is
+      .gitagent/runs/MSN-0514.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plan adapter changes; the match is by wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 3c1588834e8491108f0a9e7b6eab7c0e58aa83efb6d6047cbbd2e302b050f659
+declared_paths:
+  - .gitagent/missions/MSN-0514.upgrades-as-approved.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0514.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/guides/upgrade-5.md
+  - packages/missions/src/upgrade/upgrade-apply.ts
+  - packages/missions/src/upgrade/upgrade-plan-scaffold.ts
+  - packages/missions/src/upgrade/upgrade-plan.ts
+  - src/cli/commands/upgrade.ts
+  - src/cli/tests/upgrade.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/upgrade-plan-stage.adopter-4.1.0.json
+  - test/conformance/golden/upgrade-plan.adopter-4.1.0.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0514.upgrades-as-approved.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0514.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/guides/upgrade-5.md
+    - packages/missions/src/upgrade/upgrade-apply.ts
+    - packages/missions/src/upgrade/upgrade-plan-scaffold.ts
+    - packages/missions/src/upgrade/upgrade-plan.ts
+    - src/cli/commands/upgrade.ts
+    - src/cli/tests/upgrade.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/upgrade-plan-stage.adopter-4.1.0.json
+    - test/conformance/golden/upgrade-plan.adopter-4.1.0.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 2e115265959365fb92eee14291d4f3744f1a234b79b3dbc9a4f78907e833e513

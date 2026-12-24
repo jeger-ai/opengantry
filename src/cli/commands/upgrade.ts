@@ -43,33 +43,30 @@ export const runUpgrade = (options: UpgradeOptions = {}): CommandEffect =>
         return;
       }
 
-      const result = yield* runUpgradePlan({
-        repoRoot,
-        templatesRoot,
-        packageName: NPM_PACKAGE_NAME,
-        msn: options.msn,
-        dryRun: options.dryRun,
-      });
+      const result = yield* runUpgradePlan({ repoRoot, templatesRoot, packageName: NPM_PACKAGE_NAME, msn: options.msn, dryRun: options.dryRun });
 
       if (options.json) {
         emitCliJson(yield* toStableUpgradePlanPayloadV1(result));
       } else if (result.status === "planned") {
-        printUpgradePlanSummary(result, options.dryRun === true);
+        printUpgradePlanSummary(result, options.dryRun === true, templatesRoot);
       }
 
       if (result.status === "downgrade_blocked") {
         logError(result.message ?? "downgrade blocked");
         setExitCode(EXIT_CODE.USAGE);
-      } else if (result.status === "already_current") {
-        logInfo(result.message ?? "already current");
-      } else if (result.status === "no_changes") {
-        logInfo(result.message ?? "no changes");
+      } else if (result.status !== "planned") {
+        logInfo(result.message ?? result.status);
+        if (!options.json) printYours(result, templatesRoot);
       }
     }),
   );
 
+function printYours({ skipped_scaffold_only: yours = [] }: UpgradePlanResult, templatesRoot: string): void {
+  if (yours.length > 0) logInfo(`Not changed, because they are yours; compare them with ${templatesRoot}/:\n${yours.map((f) => `  - ${f}`).join("\n")}`);
+}
+
 /** The human report of a staged or dry-run plan. */
-function printUpgradePlanSummary(result: UpgradePlanResult, dryRun: boolean): void {
+function printUpgradePlanSummary(result: UpgradePlanResult, dryRun: boolean, templatesRoot: string): void {
   const plannedWrites = result.planned_writes ?? [];
   logInfo(`${CLI_NAME} upgrade: ${dryRun ? "dry-run — would stage" : "staged"} ${plannedWrites.length} file(s) under ${REL_UPGRADE_TMP}/`);
   for (const rel of plannedWrites) logInfo(`  - ${rel}`);
@@ -80,6 +77,7 @@ function printUpgradePlanSummary(result: UpgradePlanResult, dryRun: boolean): vo
       logInfo(`  [${c.action}] ${c.path} (${delta})`);
     }
   }
+  printYours(result, templatesRoot);
   reportMerged(result.merged);
   if (result.legacy_warning) logWarn(result.legacy_warning);
   logInfo(`${dryRun ? "Would write" : "Wrote upgrade"} mission: ${result.mission_rel ?? ""}`);
