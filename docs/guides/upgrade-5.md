@@ -74,7 +74,7 @@ A key with `*` is a glob in 5; in 4.x every key was a path prefix.
 | Exit 1 for a wrong command line | Exit 2 for an unknown command or option, a missing value or argument, and a wrong `--format` of `gantry verify`. Exit 1 still means that a check failed |
 | Exit 1 when `.gitagent/foreman/MANIFEST.yaml` is missing | Exit 2 with `GXT_MANIFEST_MISSING` |
 | Exit 0 from `gantry ledger verify`, `list`, `export`, `push` and `fetch` when they fail | Exit 1 |
-| `gantry verify --mission <file> --base <ref>` ignores `--base` | Exit 2: `--base` goes with `--contract`, `--base-ref` with a mission |
+| `gantry verify --mission <file>` ignores options of `--contract`, such as `--base` or `--check-result` | Exit 2. The base of a mission is `--base-ref` |
 | `--check-result` with an empty `--allowed-signers` or `--certificate-identity` checks no signature | Exit 2 |
 | `gantry legislate` writes a `PENDING` trace row, which you replace by a quote from `EXECUTOR_LOG.md` | It writes none: `gantry verify --record` writes the evidence. Missions with trace rows are verified as before |
 | `gantry -V` | `gantry --version` or `gantry -v` |
@@ -89,7 +89,7 @@ Changes in behaviour:
 - **An approval covers one pull request.** `gantry ci verify-missions` refuses a mission whose Planner commit is already on the base branch. If a mission spans several pull requests, the Planner commits its file again in each.
 - **Signals reach what gantry runs.** On SIGINT, SIGTERM or SIGHUP (a closed terminal), `gantry verify`, `gantry runtime exec` and `gantry npm ci` stop the command they started, then end by the signal. A command that ignores SIGTERM is killed after 3 seconds.
 - **A typo in `.gitagent/config.yaml` stops the check** with `GXT_PARSE_ERROR`, as does an unknown key. 4.x read `planner_signature: required` as `off`. `gantry doctor` names the problem.
-- **A half-filled `POLICY.pointer.yaml` stops the check** with `GXT_POLICY_UNPINNED`. 4.x went on without the policy when `pinned_commit` was a branch or a short commit id. Run `gantry policy pull`.
+- **A half-filled `POLICY.pointer.yaml` stops the check** with `GXT_POLICY_UNPINNED`. 4.x went on without the policy when `pinned_commit` was a branch or a short commit id. Write the full commit id, or put the branch into `source.ref` and empty `pinned_commit` and `bundle_sha256`; then run `gantry policy pull`.
 - **The cage stops when it cannot read the manifest's directory.** In 4.x it ran without the manifest's forbidden zones.
 
 Output of `--json`, SARIF and JUnit, the `GXT_*` codes and the other exit codes of checks stay the same. Schema error messages have new wording.

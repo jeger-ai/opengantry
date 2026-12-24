@@ -142,14 +142,17 @@ test("runVerify: break-glass with secret skips gates", async () => {
   process.env[ENV_BYPASS_SECRET] = secret;
   try {
     process.chdir(dest);
-    process.exitCode = undefined;
-    await runCommand(runVerify({
-      mission: ".gitagent/missions/m.yaml",
-      executorLog: "EXECUTOR_LOG.md",
-      breakGlass: true,
-      breakGlassReason: "production outage requires hotfix",
-    }));
-    assert.equal(process.exitCode, undefined);
+    const bypass = async (): Promise<typeof process.exitCode> => {
+      process.exitCode = undefined;
+      await runCommand(runVerify({ mission: ".gitagent/missions/m.yaml", executorLog: "EXECUTOR_LOG.md", breakGlass: true, breakGlassReason: "production outage requires hotfix" }));
+      return process.exitCode;
+    };
+    // A config nobody can read may ask for a ledger entry: refused before the note is written (MSN-0511).
+    fs.writeFileSync(path.join(dest, ".gitagent/config.yaml"), "ledger:\n  mode: On\n");
+    assert.ok(await bypass(), "a non-zero exit");
+    assert.throws(() => execSync("git notes --ref=refs/notes/gxt-bypass show HEAD", { cwd: dest, stdio: "pipe" }));
+    fs.rmSync(path.join(dest, ".gitagent/config.yaml"));
+    assert.equal(await bypass(), undefined);
     const head = execSync("git rev-parse HEAD", { cwd: dest, encoding: "utf8" }).trim();
     const note = JSON.parse(execSync(`git notes --ref=refs/notes/gxt-bypass show ${head}`, { cwd: dest, encoding: "utf8" })) as { reason: string };
     assert.equal(note.reason, "production outage requires hotfix");

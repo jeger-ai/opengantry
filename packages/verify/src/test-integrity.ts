@@ -48,7 +48,6 @@ const JS: Record<TestMetric, RegExp[]> = {
     /\b(?:describe|it|test|context|suite|t)\s*\.\s*(?:only|skip|todo|skipIf|runIf|fails|fixme)\s*[.(`]/g,
     /\b(?:xit|xdescribe|xtest|fit|fdescribe)\s*\(/g,
     /\b(?:skip|only|todo)\s*:\s*true\b/g,
-    /\b(?:test|it|describe|suite)(?:\.\w+)*\s*\(\s*(?:(["'`])(?:(?!\1)[^\\\n]|\\.)*\1|[\w$.[\]]+)\s*,\s*\{[^}]*\b(?:skip|todo)\s*:\s*["'`]/g, // a reason, in the options of a test
   ],
   tautologies: [/\b(?:expect|assert(?:\s*\.\s*ok)?)\s*\(\s*(?:true|1)\s*\)/g],
   empty_catches: [/\bcatch\b(?:\s*\([^)]*\))?\s*\{\s*\}/g, /\.catch\s*\(\s*\(\s*\w*\s*\)\s*=>\s*\{\s*\}\s*\)/g],
@@ -73,6 +72,21 @@ function languageOf(file: string): "js" | "py" | null {
   return JS_EXT.some((ext) => file.endsWith(ext)) ? "js" : null;
 }
 
+const SCAN = /(["'`])(?:(?!\1)[^\\\n]|\\.)*\1|\\.|\b(?:test|it|describe|suite|context|t)(?:\.\w+)*\s*\(|\b(?:skip|todo)\s*:\s*(?=["'`])|[(){}[\]]/g;
+
+/** Skip or todo reasons (`skip: "later"`) directly in the options object of a test: one pass, with the open brackets. */
+function countReasons(code: string): number {
+  const open: string[] = [];
+  let found = 0;
+  for (const [token] of code.matchAll(SCAN)) {
+    if (/^[)}\]]$/.test(token)) open.pop();
+    else if (/^[({[]$/.test(token)) open.push(token);
+    else if (/^\w.*\($/s.test(token)) open.push("test(");
+    else if (/^\w/.test(token) && open.at(-1) === "{" && open.at(-2) === "test(") found += 1;
+  }
+  return found;
+}
+
 /** The four counts of one test file's text. */
 export function countTestSignals(text: string, lang: "js" | "py"): Record<TestMetric, number> {
   const code = lang === "js" ? blankComments(text) : blankPython(text);
@@ -81,6 +95,7 @@ export function countTestSignals(text: string, lang: "js" | "py"): Record<TestMe
   for (const metric of METRICS) {
     for (const re of table[metric]) out[metric] += code.match(re)?.length ?? 0;
   }
+  if (lang === "js") out.markers += countReasons(code);
   return out;
 }
 

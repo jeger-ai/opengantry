@@ -32,25 +32,27 @@ export type LedgerAppendOutcome<K extends LedgerEntryKind> =
   | { kind: "disabled" }
   | { kind: "failed"; code: string; message: string };
 
+/** A config that cannot be read fails: whether an entry is due is then unknown. Only the append itself is best effort. */
 export function appendLedgerIfEnabled<K extends LedgerEntryKind>(
   root: string,
   kind: K,
   msnId: string,
   payload: LedgerPayloadFor<K>,
-): Effect.Effect<LedgerAppendOutcome<K>, never, GitService | FsService> {
-  return Effect.flatMap(loadGxtConfigEffect(root), (config): Effect.Effect<LedgerAppendOutcome<K>, FsError | Refusal, GitService | FsService> => {
-    if (resolveLedgerMode(config) !== "local") return Effect.succeed({ kind: "disabled" });
-    return Effect.map(appendLedgerEntry(root, { kind, msn_id: msnId, payload }), (entry) => ({ kind: "appended", entry }));
-  }).pipe(
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: any failure, a config that cannot be read too, is the failed outcome the caller reports
-    Effect.catchCause((cause) =>
-      Effect.sync((): LedgerAppendOutcome<K> => {
-        const e = Cause.squash(cause);
-        const code = isRefusal(e) ? e.gxtCode : GXT_ERROR.LEDGER_CHAIN_BROKEN;
-        return { kind: "failed", code, message: errorMessage(e) };
-      }),
-    ),
-  );
+): Effect.Effect<LedgerAppendOutcome<K>, FsError | Refusal, GitService | FsService> {
+  return Effect.flatMap(loadGxtConfigEffect(root), (config) => {
+    if (resolveLedgerMode(config) !== "local") return Effect.succeed({ kind: "disabled" } as const);
+    return appendLedgerEntry(root, { kind, msn_id: msnId, payload }).pipe(
+      Effect.map((entry): LedgerAppendOutcome<K> => ({ kind: "appended", entry })),
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: any failure is the failed outcome the caller reports, as the catch was
+      Effect.catchCause((cause) =>
+        Effect.sync((): LedgerAppendOutcome<K> => {
+          const e = Cause.squash(cause);
+          const code = isRefusal(e) ? e.gxtCode : GXT_ERROR.LEDGER_CHAIN_BROKEN;
+          return { kind: "failed", code, message: errorMessage(e) };
+        }),
+      ),
+    );
+  });
 }
 
 /** The warning line for a failed append; null otherwise. */

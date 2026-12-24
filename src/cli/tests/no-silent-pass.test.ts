@@ -5,9 +5,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runTest } from "#core/testing/run-test.js";
+import { expectRefusal, runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
-import { appendLedgerIfEnabled, ledgerFailureLine } from "#missions/ledger/ledger-append.js";
+import { GXT_ERROR } from "#core/error-codes.js";
+import { appendLedgerIfEnabled } from "#missions/ledger/ledger-append.js";
 import { LEDGER_REF, REL_POLICY_POINTER_JSON } from "#core/constants.js";
 import { resolveOrgPolicy } from "#plane/policy-resolve.js";
 import { countTestSignals } from "#verify/test-integrity.js";
@@ -15,7 +16,7 @@ import { VerifyLive } from "#verify/live.js";
 import { checkVerifyResult, runVerifyContract } from "#verify/run.js";
 import { gitInitCommit, writeMiniGantryRepo } from "./test-fixtures.js";
 import { getRepoRoot } from "./test-git.js";
-import { writeOrgPolicyRepo } from "./test-org-fixtures.js";
+import { sampleOrgPolicyYaml, writeOrgPolicyRepo } from "./test-org-fixtures.js";
 import { PLANNER_EMAIL } from "./test-shared.js";
 
 const CLI = path.join(getRepoRoot(), "dist/cli/index.js");
@@ -55,10 +56,22 @@ test("a config typo stops verify, and doctor names it", async (t) => {
       assert.match(doctor.out, why);
     });
   }
-  await t.test("the ledger append reports it instead of crashing", async () => {
+  await t.test("nothing that owes the ledger an entry goes on: not the append, not policy pull, not break-glass", async () => {
     const root = missionRepo("config-ledger", "ledger:\n  mode: On\n");
-    const outcome = await runTest(appendLedgerIfEnabled(root, "receipt", "MSN-0999", { verify_status: "passed" }), PlatformLive);
-    assert.match(ledgerFailureLine(outcome) ?? "", /GXT_PARSE_ERROR.*ledger\.mode must be off, local/);
+    await expectRefusal(appendLedgerIfEnabled(root, "receipt", "MSN-0999", { verify_status: "passed" }), GXT_ERROR.PARSE_ERROR, PlatformLive);
+    const policy = tmp("policy-source");
+    fs.writeFileSync(path.join(policy, "ORG-POLICY.yaml"), sampleOrgPolicyYaml());
+    gitInitCommit(policy, "chore: policy", PLANNER_EMAIL);
+    const pointer = path.join(root, REL_POLICY_POINTER_JSON);
+    const scaffold = JSON.stringify({ schema_version: "1.0.0", source: { kind: "git", url: policy, ref: "HEAD" }, bundle_path: "ORG-POLICY.yaml", pinned_commit: "", bundle_sha256: "" });
+    fs.writeFileSync(pointer, scaffold);
+    const pull = cli(root, "policy", "pull");
+    assert.deepEqual([pull.code === 0, /ledger\.mode must be off, local/.test(pull.out)], [false, true], pull.out);
+    assert.equal(fs.readFileSync(pointer, "utf8"), scaffold, "the pin did not change");
+    fs.writeFileSync(path.join(root, ".gitagent/config.yaml"), "ledger:\n  mode: local\n");
+    const good = cli(root, "policy", "pull");
+    assert.equal(good.code, 0, good.out);
+    assert.match(cli(root, "ledger", "list").out, /policy_pin/, "control: a good config records the pin");
   });
 });
 
@@ -86,7 +99,11 @@ test("verify refuses options it would ignore: --base with a mission, an empty si
   const root = missionRepo("options", "planner_signature: off\n");
   const based = cli(root, "verify", "--mission", MISSION, "--base", "HEAD");
   assert.deepEqual([based.code, /--base goes with --contract.*--base-ref/.test(based.out)], [2, true], based.out);
-  assert.doesNotMatch(cli(root, "verify", "--mission", MISSION, "--base-ref", "HEAD").out, /--base goes with/);
+  assert.doesNotMatch(cli(root, "verify", "--mission", MISSION, "--base-ref", "HEAD").out, /goes with --contract/);
+  for (const flags of [["--allowed-signers="], ["--check-result", "r.json"], ["--certificate-identity", "x"], ["--quick"], ["--out", "r.json"], ["--baseline-file", "b.json"]]) {
+    const r = cli(root, "verify", "--mission", MISSION, ...flags);
+    assert.deepEqual([r.code, r.out.includes(`${flags[0]!.replace("=", "")} goes with --contract`)], [2, true], r.out);
+  }
 
   fs.writeFileSync(path.join(root, "verify.yaml"), "schema: opengantry.verify.v1\nchecks: [{ name: ok, run: 'true', expect: exit0 }]\n");
   gitInitCommit(root, "contract", PLANNER_EMAIL);
@@ -116,6 +133,12 @@ test("ledger list and export exit 1 and name the error when the chain is broken"
 
 test("a reason counts as a skip marker in the options of a test only", () => {
   const markers = (text: string): number => countTestSignals(text, "js").markers;
-  for (const text of ['const opts = { skip: "a" };', 'assert.deepEqual(parse("--only x"), { only: "x" });', 'run({ todo: `later` });', 'row("skip", { skip: "why" });', 'test("a", () => { f("b", { skip: "x" }); });']) assert.equal(markers(text), 0, text);
-  for (const text of ['test("a", { skip: "later" }, () => {});', "it('a', { timeout: 5, todo: 'x' }, f);", "describe(`a`, { skip: `x` }, f);", 'test(name, { skip: "x" }, f);', 'test("a, \\"b\\"",\n  {\n    timeout: 5,\n    skip: "x",\n  }, f);', 't.test("a", { skip: "x" }, f);', 'const opts = { skip: true };', 'test("a", { only: true }, f);', 'test.skip("a", f);']) assert.equal(markers(text), 1, text);
+  for (const text of ['const opts = { skip: "a" };', 'assert.deepEqual(parse("--only x"), { only: "x" });', 'run({ todo: `later` });', 'row("skip", { skip: "why" });', 'test("a", () => { f("b", { skip: "x" }); });', 'test("a", { metadata: { skip: "x" } }, f);', 'test("a", () => { const o = { skip: "x" }; });']) assert.equal(markers(text), 0, text);
+  for (const text of ['test("a", { skip: "later" }, () => {});', "it('a', { timeout: 5, todo: 'x' }, f);", "describe(`a`, { skip: `x` }, f);", 'test(name, { skip: "x" }, f);', 'test("a, \\"b\\"",\n  {\n    timeout: 5,\n    skip: "x",\n  }, f);', 't.test("a", { skip: "x" }, f);', 'test("case " + suffix, { skip: "x" }, f);', 'test("a", { metadata: {}, skip: "x" }, f);', 'test(`a ${b(1)}`, { skip: "x" }, f);', 'const re = /\\(/; test("a", { skip: "x" }, f);', 'const opts = { skip: true };', 'test("a", { only: true }, f);', 'test.skip("a", f);']) assert.equal(markers(text), 1, text);
+});
+
+test("counting reasons stays linear on a file that never closes its brackets", () => {
+  const started = performance.now();
+  assert.equal(countTestSignals('test("a", {\n'.repeat(40_000), "js").markers, 0);
+  assert.ok(performance.now() - started < 5_000);
 });

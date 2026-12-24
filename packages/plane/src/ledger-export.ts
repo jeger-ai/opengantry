@@ -9,7 +9,7 @@ import { type RefusalOf, refusal } from "#core/refusal.js";
 import { RUN_RECORD_SCHEMA, type RunRecord } from "#core/run-record.js";
 import { canonicalReceiptUtf8, signReceiptMessageEffect, type ReceiptSignature } from "#git/receipt-signing.js";
 import { type FsError, FsService, type GitService, type ProcService } from "#git/services.js";
-import { verifyLedgerChain } from "./ledger-chain.js";
+import { type LedgerChainReport, verifyLedgerChain } from "./ledger-chain.js";
 
 type BadInput = RefusalOf<typeof GXT_ERROR.INVALID_ARGUMENT>;
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
@@ -23,22 +23,25 @@ export const SOC2_CONTROL_MAP = [
   { framework: "SOC 2", control: "CC8", mapping: "Planner git-proof + run records + receipt / verify_findings entries" },
 ] as const;
 
-export function exportLedgerJson(root: string, outDir: string): Effect.Effect<string, FsError | BadInput, FsService | GitService> {
+/** Where the export lies, and the chain report in it: the caller judges what it wrote. */
+type Exported = { out: string; report: LedgerChainReport };
+
+export function exportLedgerJson(root: string, outDir: string): Effect.Effect<Exported, FsError | BadInput, FsService | GitService> {
   return Effect.gen(function* () {
     const report = yield* verifyLedgerChain(root);
     const fs = yield* FsService;
     yield* fs.makeDirectory(outDir);
     const dest = path.join(outDir, "ledger.json");
     yield* fs.writeAtomic(dest, json(report));
-    return dest;
+    return { out: dest, report };
   });
 }
 
-export function exportSoc2Pack(root: string, outDir: string): Effect.Effect<string, FsError | BadInput, FsService | GitService> {
+export function exportSoc2Pack(root: string, outDir: string): Effect.Effect<Exported, FsError | BadInput, FsService | GitService> {
   return Effect.gen(function* () {
     const fs = yield* FsService;
     yield* fs.makeDirectory(outDir);
-    yield* exportLedgerJson(root, outDir);
+    const { report } = yield* exportLedgerJson(root, outDir);
     yield* fs.writeAtomic(path.join(outDir, "control-map.json"), json({ schema_version: "1.0.0", controls: SOC2_CONTROL_MAP }));
     const runsDir = path.join(root, REL_RUNS_DIR);
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: NotFound is a service failure, not a refusal; no runs directory copied nothing in 4.x
@@ -49,7 +52,7 @@ export function exportSoc2Pack(root: string, outDir: string): Effect.Effect<stri
         yield* fs.writeAtomic(path.join(outDir, "runs", name), yield* fs.readBytes(path.join(runsDir, name)));
       }
     }
-    return outDir;
+    return { out: outDir, report };
   });
 }
 

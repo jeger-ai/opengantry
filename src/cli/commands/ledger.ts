@@ -7,7 +7,7 @@ import { appendLedgerEntry } from "#missions/ledger/ledger-append.js";
 import type { ReceiptLedgerPayload } from "#plane/ledger-entry.js";
 import { exportLedgerJson, exportSoc2Pack, readExportEnvelope } from "#plane/ledger-export.js";
 import { runRecordDigest } from "#core/run-record.js";
-import { verifyLedgerChain } from "#plane/ledger-chain.js";
+import { type LedgerChainReport, verifyLedgerChain } from "#plane/ledger-chain.js";
 import { parseMissionFile } from "#missions/mission/parser.js";
 import { resolveMissionArgEffect } from "../flows/mission-arg.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
@@ -61,24 +61,23 @@ export const runLedgerVerify = (opts: { json?: boolean; requireSignatures?: bool
     }),
   );
 
-/** The chain's entries; a broken chain says so and exits 1, for it lists and exports less than it held. */
-const chainOf = (root: string) =>
-  Effect.map(verifyLedgerChain(root), ({ ok, errors, entries }) => {
-    if (ok) return { status: "ok", entries };
-    setExitCode(EXIT_CODE.FAILURE);
-    for (const e of errors) logError(`gantry ledger: ${e}`);
-    return { status: "fail", errors, entries };
-  });
+/** The status of a listed or exported chain; a broken one says so and exits 1, for it holds less than it should. */
+function chainStatus({ ok, errors }: LedgerChainReport): { status: string; errors?: string[] } {
+  if (ok) return { status: "ok" };
+  setExitCode(EXIT_CODE.FAILURE);
+  for (const e of errors) logError(`gantry ledger: ${e}`);
+  return { status: "fail", errors };
+}
 
 export const runLedgerList = (opts: { json?: boolean }): CommandEffect =>
   runCommandEffect(
     { json: opts.json },
     Effect.gen(function* () {
       const { root } = yield* loadWorkspaceEffect();
-      const { entries, ...broken } = yield* chainOf(root);
+      const report = yield* verifyLedgerChain(root);
       return {
-        json: { ...broken, entries },
-        human: entries.map((e) => `${e.issued_at} ${e.entry_kind} ${e.msn_id}`),
+        json: { ...chainStatus(report), entries: report.entries },
+        human: report.entries.map((e) => `${e.issued_at} ${e.entry_kind} ${e.msn_id}`),
       };
     }),
   );
@@ -89,9 +88,8 @@ export const runLedgerExport = (opts: { format?: string; out?: string; json?: bo
     Effect.gen(function* () {
       const { root } = yield* loadWorkspaceEffect();
       const out = opts.out?.trim() || ".gitagent/history/ledger-export";
-      const dest = yield* opts.format === "soc2-pack" ? exportSoc2Pack(root, out) : exportLedgerJson(root, out);
-      const { entries: _entries, ...status } = yield* chainOf(root);
-      return { json: { ...status, out: dest }, human: `gantry ledger export: ${dest}` };
+      const exported = yield* opts.format === "soc2-pack" ? exportSoc2Pack(root, out) : exportLedgerJson(root, out);
+      return { json: { ...chainStatus(exported.report), out: exported.out }, human: `gantry ledger export: ${exported.out}` };
     }),
   );
 

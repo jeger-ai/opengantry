@@ -3,7 +3,7 @@ import { reportLedger } from "../output/cli-io.js";
 import { loadWorkspaceEffect } from "#missions/workspace.js";
 import { pullOrgPolicy } from "#plane/policy-fetch.js";
 import { configFloorViolations, orgPolicySnapshot, resolveOrgPolicyOrThrow } from "#plane/policy-resolve.js";
-import { localConfigFloorEffect } from "#missions/gxt-config.js";
+import { loadGxtConfigEffect, localConfigFloorEffect } from "#missions/gxt-config.js";
 import { appendLedgerIfEnabled } from "#missions/ledger/ledger-append.js";
 import { msnIdOrDefault } from "#core/mission-types.js";
 import { type CommandEffect, runCommandEffect } from "../output/command-boundary.js";
@@ -16,6 +16,7 @@ export const runPolicyPull = (opts: { json?: boolean }): CommandEffect =>
     { json: opts.json },
     Effect.gen(function* () {
       const { root } = yield* loadWorkspaceEffect();
+      yield* loadGxtConfigEffect(root); // before the pin changes: it says whether the ledger must record it
       const result = yield* pullOrgPolicy(root);
       reportLedger(yield* appendLedgerIfEnabled(root, "policy_pin", msnIdOrDefault(undefined), {
         policy_id: result.pointer.bundle_sha256,

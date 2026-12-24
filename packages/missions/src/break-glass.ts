@@ -11,6 +11,7 @@ import { sshSignWithGitKey } from "#git/receipt-signing.js";
 import { type FsService, GitService, type ProcService } from "#git/services.js";
 import { msnIdOrDefault, type ParsedMission } from "#core/mission-types.js";
 import type { VerifyEvaluation } from "./mission-verify/options.js";
+import { loadGxtConfigEffect } from "./gxt-config.js";
 import { appendLedgerIfEnabled, ledgerFailureLine } from "./ledger/ledger-append.js";
 import { gitRun, revParse, trimmedOrNull } from "./git-io.js";
 
@@ -223,6 +224,7 @@ export function runBreakGlassAuditFlow(root: string, mission: ParsedMission, opt
   const flow = Effect.gen(function* () {
     const reason = yield* validateBreakGlassReason(options.breakGlassReason);
     yield* assertBypassSecretAuthorized(root);
+    yield* loadGxtConfigEffect(root); // before the note: it says whether the ledger must record the bypass
     const missionRel = toPosixRel(root, mission.rawPath);
     const { commitSha, warning: noteWarning } = yield* runBreakGlassAudit(root, {
       reason,
