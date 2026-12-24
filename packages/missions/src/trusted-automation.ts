@@ -25,6 +25,8 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import { type FsError, type FsService, GitService } from "#git/services.js";
+import type { PathLaw } from "#core/path-law.js";
+import { resolveOrgPolicyOrThrow } from "#plane/policy-resolve.js";
 import { perimeterLawFor } from "./perimeter.js";
 import { LAW_FILES, parseLawFileDocument, selectLawFileSource } from "#core/law-file.js";
 import { gitOutput, gitRunOk } from "./git-io.js";
@@ -49,9 +51,12 @@ export function loadTrustedAutomationRules(root: string, rev: string): Trust<Tru
   });
 }
 
-/** Every skill's tmvc_roots plus the fixed substrate prefixes. */
-export function manifestMsnEnforcedPrefixes(manifest: Manifest): string[] {
-  return msnEnforcedPrefixes(Object.values(manifest.skills).map((s) => s.tmvc_roots));
+/** What a change needs a mission for: the fixed substrate prefixes, every skill's tmvc_roots and forbidden_zones, and the zones of the org floor (MSN-0515); a floor that cannot be read refuses. */
+export function manifestMsnEnforcedLaw(root: string, manifest: Manifest): Effect.Effect<PathLaw, Refusal, FsService> {
+  return Effect.map(resolveOrgPolicyOrThrow(root), ({ bundle }) => {
+    const zones = [...Object.values(manifest.skills).flatMap((s) => s.forbidden_zones), ...(bundle?.manifest_constraints?.forbidden_zones_add ?? [])];
+    return msnEnforcedLaw(msnEnforcedPrefixes([...Object.values(manifest.skills).map((s) => s.tmvc_roots), zones.map((z) => (/^(\.\/)+$/.test(z) ? "." : z))]));
+  });
 }
 
 /** Git reads here decide eligibility: a failed or cut-short read throws, never "no files" or "0 lines" (MSN-0389). */
@@ -224,7 +229,7 @@ export function evaluateTrustedAutomationCommit(root: string, manifest: Manifest
     if ((yield* gitOutput(root, ["rev-list", "--parents", "-n1", sha])).trim().split(/\s+/).length === 1) return { eligible: false, reason: yield* noParentReason(root, sha) } satisfies TrustedAutomationVerdict;
     const rules = yield* loadTrustedAutomationRules(root, baseSha);
     if (rules.length === 0) return { eligible: false, reason: "no trusted_automation policy configured" } satisfies TrustedAutomationVerdict;
-    const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
+    const enforced = yield* manifestMsnEnforcedLaw(root, manifest);
     const files = (yield* commitChangedFiles(root, sha)).filter((f) => isMsnEnforcedPath(f, enforced));
     if (files.length === 0) return { eligible: false, reason: "commit does not touch MSN-enforced paths" } satisfies TrustedAutomationVerdict;
     const actorEmail = yield* commitAuthorEmail(root, sha);
@@ -241,7 +246,7 @@ export function evaluateTrustedAutomationRange(root: string, manifest: Manifest,
   return Effect.gen(function* () {
     const rules = yield* loadTrustedAutomationRules(root, baseSha);
     if (rules.length === 0) return { eligible: false, reason: "no trusted_automation policy configured" } satisfies TrustedAutomationVerdict;
-    const enforcedLaw = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
+    const enforcedLaw = yield* manifestMsnEnforcedLaw(root, manifest);
     const enforced = (yield* lines(root, ["diff", "--name-only", "-z", "--no-renames", `${baseSha}...${headSha}`])).filter((f) => isMsnEnforcedPath(f, enforcedLaw));
     if (enforced.length === 0) return { eligible: false, reason: "range does not touch MSN-enforced paths" } satisfies TrustedAutomationVerdict;
     const commits = yield* lines(root, ["rev-list", "--no-merges", `${baseSha}..${headSha}`]);

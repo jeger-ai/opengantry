@@ -2342,3 +2342,7 @@ MSN-0513, after the review of #533: `runtime exec` also scans the imports a cont
 ## MSN-0514 — Upgrades as approved (issue #400, before 5.0 is published)
 
 MSN-0514 at 4e51c7b8. `upgrade apply` took the file list and the hashes from the working tree, so a staged file changed together with its hash after the approval was written; it now compares `upgrade_payload` with the Planner's commit, refuses a planned write without a hash, and writes the bytes it checked. `upgrade plan` names the user's own files that differ from the new templates (`skipped_scaffold_only` was always empty) and keeps the mission of an earlier plan for the same version. The new tests fail on ceb5f926; the control passes there.
+
+## MSN-0515 — Forbidden zones hold without a mission (issue #400, before 5.0 is published)
+
+MSN-0515 at c3ea7917. `gantry ci msn-range` and `verify-missions` asked for a mission on the substrate and on skills' edit roots only, so a pull request without one could change a zone that is forbidden and nobody's root; they now ask for one on every skill's `forbidden_zones` and on the org policy's. The scan of `runtime exec` took a zone such as `**/conftest.py` as a path and matched nothing; it is a glob over the repository now, without `.git` and `node_modules`, and the flight log gantry writes is not judged. The new tests fail without the change; their controls pass on both.

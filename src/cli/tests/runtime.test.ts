@@ -188,6 +188,27 @@ test("runtime exec: forbidden-zone write returns violation code", async () => {
 });
 
 
+test("runtime exec: a zone with `*` is a glob over the repository (MSN-0515)", async () => {
+  const flight = async (zones: string[], js: string) => {
+    const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-runtime-exec-glob-"));
+    for (const dir of ["app/tests", "node_modules/x", "vendor/[a]"]) fs.mkdirSync(path.join(dest, dir), { recursive: true });
+    fs.writeFileSync(path.join(dest, "app/tests/conftest.py"), "a\n");
+    fs.writeFileSync(path.join(dest, "app/old.tf"), "a\n");
+    writeRuntimeExecRepo(dest, getRepoRoot(), zones);
+    const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+    const r = await runTest(runRuntimeExec({ root: dest, manifest }, { mission: ".gitagent/missions/runtime.yaml", workerCommand: ["node", "-e", `const fs = require('node:fs'); ${js}`], streamOutput: false }), PlatformLive);
+    return { status: r.status, violations: r.violations.map((v) => `${v.kind} ${v.path}`) };
+  };
+  const write = (f: string): string => `fs.writeFileSync('${f}', 'changed');`;
+  assert.deepEqual(await flight(["**/conftest.py", "app/*.tf", "vendor/[a]/"], `${write("app/tests/conftest.py")} ${write("conftest.py")} fs.rmSync('app/old.tf'); ${write("vendor/[a]/x")}`), {
+    status: "forbidden_zone_violation",
+    violations: ["deleted app/old.tf", "modified app/tests/conftest.py", "added conftest.py", "added vendor/[a]/x"],
+  });
+  assert.deepEqual(await flight(["app/te*/"], write("app/tests/new.py")), { status: "forbidden_zone_violation", violations: ["added app/tests/new.py"] }, "a glob for a folder covers what is in it");
+  // Controls: other files, installed packages, and the flight log gantry itself writes.
+  assert.deepEqual(await flight(["**/conftest.py", "**/*.md"], `${write("app/tests/test_a.py")} ${write("node_modules/x/conftest.py")}`), { status: "success", violations: [] });
+});
+
 test("hashProcessChunk is stable SHA-256 hex", () => {
   assert.equal(
     hashProcessChunk(Buffer.from("x", "utf8")),

@@ -3,7 +3,7 @@
  * `[MSN]` commit subjects with gxt-bypass notes and trusted automation, the mission requirement over a PR range, and
  * the upgrade staging guard. `gantry ci` presents them; CI and the dev gate call `gantry ci`.
  */
-import { bypassNoteVerdict, isMsnEnforcedPath, msnEnforcedLaw } from "#core/trusted-automation.js";
+import { bypassNoteVerdict, isMsnEnforcedPath } from "#core/trusted-automation.js";
 import { REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
 import { GXT_BYPASS_NOTES_REF } from "./break-glass.js";
 import { Effect } from "effect";
@@ -12,7 +12,7 @@ import type { FsError, FsService, GitService } from "#git/services.js";
 import { gitOutput, gitRunOk } from "./git-io.js";
 import { discoverChangedMissions, integrationDefault, ownRange, releaseProblems } from "./mission-changed.js";
 import { compareMerge, type ReleaseRange } from "./release-range.js";
-import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange, manifestMsnEnforcedPrefixes } from "./trusted-automation.js";
+import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange, manifestMsnEnforcedLaw } from "./trusted-automation.js";
 import type { Manifest } from "#core/manifest.js";
 
 export interface CiCheckResult {
@@ -27,7 +27,7 @@ type Ci<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
 
 /** A git listing the check relies on; a failed or cut-short read refuses, never "no commits" (MSN-0389). */
 function lines(root: string, args: string[]): Ci<string[]> {
-  return Effect.map(gitOutput(root, args), (out) => out.split(args.includes("-z") ? "\0" : "\n").map((l) => l.trim()).filter(Boolean));
+  return Effect.map(gitOutput(root, args), (out) => (args.includes("-z") ? out.split("\0") : out.split("\n").map((l) => l.trim())).filter(Boolean));
 }
 
 /** The commit's gxt-bypass note judged against the base commit's Planner keys (MSN-0385); null when it has none. */
@@ -40,7 +40,7 @@ const MSN_SUBJECT_RE = /^\[MSN-\d{4}\]/;
 /** Every non-merge commit in base..head that touches an MSN-enforced path needs an [MSN] subject, a bypass note or a trusted-automation verdict. */
 export function checkMsnRange(root: string, manifest: Manifest, baseSha: string, headSha: string): Ci<CiCheckResult> {
   return Effect.gen(function* () {
-    const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
+    const enforced = yield* manifestMsnEnforcedLaw(root, manifest);
     const out: string[] = [];
     // The Planner keys a bypass note must be signed with come from the base, never from the range under check.
     const signers = yield* gitRunOk(root, ["cat-file", "blob", `${baseSha}:${REL_PLANNER_SIGNING_PUB}`]);
@@ -67,7 +67,7 @@ export function checkMsnRange(root: string, manifest: Manifest, baseSha: string,
       ].join("\n");
       return { ok: false, lines: [...out, failure], failures: [failure] };
     }
-    out.push("MSN commit subjects OK (path-scoped: substrate + MANIFEST tmvc_roots)");
+    out.push("MSN commit subjects OK (path-scoped: substrate + MANIFEST tmvc_roots and forbidden_zones)");
     return { ok: true, lines: out, failures: [] };
   });
 }
@@ -136,7 +136,7 @@ function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha
   return Effect.gen(function* () {
     const forks = (yield* gitRunOk(root, ["merge-base", "--all", baseSha, headSha])).stdout.split("\n").filter(Boolean).length;
     if (forks > 1) return { kind: "fail", message: `the base and the head have ${String(forks)} merge bases, so the change cannot be told apart; merge the base branch into this branch first` } satisfies RangeVerdict;
-    const enforced = msnEnforcedLaw(manifestMsnEnforcedPrefixes(manifest));
+    const enforced = yield* manifestMsnEnforcedLaw(root, manifest);
     const diff = yield* lines(root, ["diff", "--name-only", "-z", "--no-renames", `${baseSha}...${headSha}`]);
     const needsMission = diff.some((f) => isMsnEnforcedPath(f, enforced));
     const changed = yield* discoverChangedMissions(root, { baseRef: baseSha, headRef: headSha });
@@ -168,7 +168,7 @@ function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha
       message: [
         "diff touches MSN-enforced paths but no mission file under .gitagent/missions/",
         `  trusted automation: ${verdict.reason}`,
-        '  Fix: gantry legislate "<intent>" --msn MSN-NNNN --skill-key gantry && include mission YAML in this PR',
+        '  Fix: gantry legislate "<intent>" --msn MSN-NNNN --skill-key <a skill that may change them> && include mission YAML in this PR',
         "  Or: declare eligible automation in .gitagent/config.yaml trusted_automation (fail-closed by default)",
       ].join("\n"),
     } satisfies RangeVerdict;
