@@ -13,12 +13,12 @@ import { spawn, spawnSync } from "node:child_process";
 import { runTest } from "#core/testing/run-test.js";
 import { CagePlatformLive, PlatformLive } from "#git/platform.js";
 import { gitChildEnv } from "#git/git-env.js";
-import { recoverCageJournalEffect, resolveCageJournalDirEffect } from "#cage/cage-journal.js";
+import { recoverCageJournalEffect, resolveCageJournalDirEffect, writeCageJournalEffect } from "#cage/cage-journal.js";
 import { startCageWatch } from "#cage/cage-watch.js";
 import { runCageWatchEffect } from "#cage/cage-watch-run.js";
 import { buildCagePlanEffect } from "#cage/cage-rules.js";
 import { takeCageSnapshotEffect } from "#cage/cage-snapshot.js";
-import { FsFailed } from "#git/services.js";
+import { FsFailed, FsService } from "#git/services.js";
 import { Effect } from "effect";
 import { judgeSecretPath } from "#core/secret-paths.js";
 import { getRepoRoot } from "./test-git.js";
@@ -430,4 +430,36 @@ test("a trusted host's scope restores the whole mode it recorded (MSN-0518)", { 
   const r = cage(root, ["--", "sh", "-c", "echo new > a.txt; chmod 600 a.txt"], { GANTRY_CAGE_HOST_STATE: stateDir });
   assert.equal(r.status, 3, r.stderr);
   assert.deepEqual([read(root, "a.txt"), fs.statSync(path.join(root, "a.txt")).mode & 0o777], ["old\n", 0o664]);
+});
+
+test("a kill between the two writes of a journal file leaves a journal that recovers (MSN-0520)", POSIX_ONLY, async () => {
+  // How many writes of a refresh reach the disk: one refresh, then a retry after one whose second write failed.
+  for (const refreshes of [[0], [1], [2], [1, 1], [1, 1, 1], [1, 0]]) {
+    const dest = repo("og-journal-pair-", { ".env": "K=1\n" });
+    const dir = await runTest(resolveCageJournalDirEffect(dest), PlatformLive);
+    const sleepers = [0, ...refreshes].map(() => spawn("sleep", ["60"], { stdio: "ignore" }));
+    let left = Infinity;
+    const session = Effect.gen(function* () {
+      const fsys = yield* FsService;
+      const killed = Effect.fail(new FsFailed({ path: dir, message: "killed" }));
+      const mortal = { ...fsys, writeAtomic: (...args: Parameters<typeof fsys.writeAtomic>) => (left-- > 0 ? fsys.writeAtomic(...args) : killed) };
+      const plan = yield* buildCagePlanEffect(dest);
+      const steps = Effect.gen(function* () {
+        const journal = yield* writeCageJournalEffect(dir, dest, yield* takeCageSnapshotEffect(plan, SNAP), plan);
+        yield* journal.refreshPids(sleepers[0]!.pid!);
+        for (const [i, writes] of refreshes.entries()) {
+          left = writes;
+          yield* journal.refreshPids(sleepers[i + 1]!.pid!);
+        }
+      });
+      yield* steps.pipe(Effect.provideService(FsService, mortal));
+    });
+    await runTest(session, PlatformLive);
+    rewrite(dir, (m) => void (m.wrapper = { pid: sleepers[0]!.pid!, start: "another process" }));
+    fs.writeFileSync(path.join(dest, ".env"), "K=tampered\n");
+    const r = cage(dest, ["--", process.execPath, "-e", ""]);
+    for (const p of sleepers) p.kill("SIGKILL");
+    assert.equal(r.status, 0, `after ${refreshes.join(", ")} write(s): ${r.stderr}`);
+    assert.equal(read(dest, ".env"), "K=1\n");
+  }
 });

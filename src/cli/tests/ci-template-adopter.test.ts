@@ -160,7 +160,7 @@ test("ci template: release branches are a base, the default branch is named, a p
     assert.deepEqual([pull(empty).status, pull(empty).stdout], [0, ""], "no pointer");
     const scaffold = commit("POLICY.pointer.yaml", read("../../.gitagent/foreman/POLICY.pointer.yaml"));
     assert.deepEqual([pull(scaffold).status, pull(scaffold).stdout], [0, ""], "the pointer gantry init writes");
-    for (const [file, was, now] of [["POLICY.pointer.yaml", yaml(a), yaml(b)], ["POLICY.pointer.yaml", yaml(a, undefined, "'"), yaml(a, undefined, "'")], ["POLICY.pointer.json", json(a), json(b)]] as const) {
+    for (const [file, was, now] of [["POLICY.pointer.yaml", yaml(a), yaml(b)], ["POLICY.pointer.yaml", yaml(a, undefined, "'"), yaml(b, undefined, "'")], ["POLICY.pointer.json", json(a), json(b)]] as const) {
       const base = commit(file, was);
       commit(file, now);
       for (const at of [base, ""]) {
@@ -171,7 +171,7 @@ test("ci template: release branches are a base, the default branch is named, a p
     }
     const base = commit("POLICY.pointer.yaml", yaml(a));
     const evil = "https://evil.example/x.git";
-    for (const [file, body] of [["POLICY.pointer.yaml", yaml(b, evil)], ["POLICY.pointer.yaml", yaml(a).replace("  url:", `  "ur\\x6c": ${evil}\n  # url:`)], ["POLICY.pointer.json", json(a, evil)]] as const) {
+    for (const [file, body] of [["POLICY.pointer.yaml", yaml(b, evil)], ["POLICY.pointer.yaml", yaml(a).replace("  url:", `  "ur\\x6c": ${evil}\n  # url:`)], ["POLICY.pointer.yaml", yaml(a).replace("policy.git\n", "policy.git\n    pinned_commit:abc\n")], ["POLICY.pointer.json", json(a, evil)]] as const) {
       commit(file, body);
       const r = pull(base);
       assert.deepEqual([r.status, /pulled/.test(r.stdout), /changes where the org policy comes from/.test(r.stdout)], [1, false, true], body);

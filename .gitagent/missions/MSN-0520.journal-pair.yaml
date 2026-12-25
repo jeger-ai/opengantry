@@ -1,0 +1,121 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0520]. Executor must not run until the [MSN-0520] legislation commit + pin.
+#
+# Legislated intent: a cage killed while it writes its journal is recovered (issue 400, before 5.0.1 is published): the
+# hash beside a journal file is written first and holds the new hash and the one before. With the small corrections from
+# the review of MSN-0519.
+#
+# Owner request (2026-12-25). No trace rows: the evidence is .gitagent/runs/MSN-0520.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0520
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The journal protects a killed session as
+      decided; only the order of its writes changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/guides/ci.md, docs/guides/troubleshooting.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0520.journal-pair.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0520.json, packages/cage/src/cage-journal.ts,
+      src/cli/tests/cage-recovery.test.ts,
+      src/cli/tests/ci-template-adopter.test.ts,
+      templates/.github/workflows/gxt-validate.yml. Changed:
+      packages/cage/src/cage-journal.ts (the hash file of journal.json and
+      pids.json is written first and holds two hashes),
+      templates/.github/workflows/gxt-validate.yml (a pin in single quotes may
+      move), src/cli/tests/cage-recovery.test.ts and
+      ci-template-adopter.test.ts, docs (guides/ci, guides/troubleshooting,
+      CHANGELOG), ADR-0064, ARCH_BASELINE.json. Not changed: what the cage
+      protects, commands and options, error codes, output formats, the workflows
+      of this repository. Owner decisions (2026-12-25, approved in chat): (1)
+      the fix goes into 5.0.1, before version 5 is published by hand; (2) the
+      baseline raise of cage from 5,979 to 5,983 lines, within the net limit of
+      3,740 lines; (3) GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for
+      MSN-0520 only; it is never exported; (4) pull requests may merge without
+      cage (macos-latest). ADR stamp (2026-12-25, approved in chat): ADR-0064
+      accept and amend, ADR-0048 accept unchanged. No trace rows: the evidence
+      is .gitagent/runs/MSN-0520.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 4a03d480f3a0cfa20f8270beaec4353c05a3b7cb3acd3b9a9a41f35de9638b25
+declared_paths:
+  - .gitagent/missions/MSN-0520.journal-pair.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0520.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/guides/ci.md
+  - docs/guides/troubleshooting.md
+  - packages/cage/src/cage-journal.ts
+  - src/cli/tests/cage-recovery.test.ts
+  - src/cli/tests/ci-template-adopter.test.ts
+  - templates/.github/workflows/gxt-validate.yml
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0520.journal-pair.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0520.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/guides/ci.md
+    - docs/guides/troubleshooting.md
+    - packages/cage/src/cage-journal.ts
+    - src/cli/tests/cage-recovery.test.ts
+    - src/cli/tests/ci-template-adopter.test.ts
+    - templates/.github/workflows/gxt-validate.yml
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 1a86e6341c705b1e9fc802b107a38ff6fe8efd544f9c42c43700d515228170fe
