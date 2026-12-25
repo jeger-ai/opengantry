@@ -2380,3 +2380,5 @@ Review of #540: the hash file keeps the hash of the file on disk, not of the las
 ## MSN-0521 — Open points before 5.0.1 (issue #400)
 
 MSN-0521 at 8ef99f18. What the third review left for later and the owner wants in 5.0.1. The push guard judges what a forced push takes off the remote; a contract behind a link in the repository is refused; a higher exit code than at the base is not covered by a baseline; the newest mission of a release range is not stale because the default branch was merged in; and no hint tells somebody who is not on the Planner list to put themselves there. An error a baseline's pattern misses at the same exit code still passes and stays a documented limit. The new tests fail on the old code.
+
+Review of #541 (owner decision in chat, 2026-12-25): in a release range only the newest mission is exempt, and only for files a sync left as they are on the default branch; a link outside the repository that leads to one inside is followed and refused. The owner approved the net line limit of 3,780 and the raises of verify to 3,178 and missions to 17,607 lines.

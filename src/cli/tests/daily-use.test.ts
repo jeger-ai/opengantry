@@ -489,6 +489,22 @@ test("a release passes after main was synced into it under the newest mission's 
   r.git("add", "-N", "src/lib/dirty.mjs");
   assert.match(ci().out, /GXT_RUN_RECORD_STALE/, "the checkout must be the commit");
   r.git("rm", "-qf", "src/lib/dirty.mjs");
+  assert.match(r.gantry("verify", "--mission", mission(1), "--base-ref", "main").out, /GXT_RUN_RECORD_STALE/, "only the newest mission");
+  // A sync somebody edited: the edit is not what the default branch has.
+  const before = r.git("rev-parse", "HEAD");
+  r.git("checkout", "-q", "main");
+  r.write("notes.txt", "x\n");
+  r.commit(PLANNER, "notes");
+  r.git("checkout", "-q", "release/1.0");
+  r.git("merge", "-q", "--no-ff", "--no-commit", "main");
+  r.write("src/lib/hotfix.mjs", "export const sneaked = 1;\n");
+  r.git("add", "-A");
+  r.git("commit", "-qm", "Sync main again");
+  refs();
+  const edited = ci();
+  assert.notEqual(edited.code, 0, edited.out);
+  assert.match(edited.out, /GXT_RUN_RECORD_STALE[^]*src\/lib\/hotfix\.mjs/);
+  r.git("reset", "-q", "--hard", before);
   r.write("src/lib/direct.mjs", "export {};\n");
   r.commit(EXECUTOR, "[MSN-0002] straight onto the release");
   refs();

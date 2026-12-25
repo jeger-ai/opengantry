@@ -28,7 +28,7 @@ Every form of the cage prints its limits in its report. Read them before you rel
 
 - A change to a protected file can be committed or used in the gap before the next check, about one second by default. The halt ends a session after the fact; it does not prevent the write.
 - **Do not pull, merge, rebase or switch branches inside a session.** The cage takes the new version of a protected file for an edit and puts the old one back, so the next `git commit -a` would undo the change that came in. Update the branch first, then start the cage. If it happened, look at `git diff HEAD` before you commit. The session cage reminds you of it when `HEAD` moved; `cage watch` and a host-managed session do not.
-- The push guard judges the commits a push brings, and what a forced push takes away from the remote's version as you last fetched it. It only covers `git push` run inside the session, and `git push --no-verify` skips it.
+- The push guard judges the commits a push brings, and what a forced push takes away from the commit the remote has. When that commit is not in your clone, it sees only the commits you have not pushed yet: fetch first. It only covers `git push` run inside the session, and `git push --no-verify` skips it.
 - The session cage restores the working tree, not commits or a remote. A refused or committed change stays in local history; `cage check` in CI is what catches it there.
 - With `--no-watch`, writes are detected only after the command exits, and background processes that outlive the command can still write after that check.
 - A background process that outlives the command can still write after the last check, also with the watch on.

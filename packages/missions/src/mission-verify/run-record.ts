@@ -84,13 +84,17 @@ function changedSinceHead(ctx: PhaseContext, head: string, recordRel: string): E
   return Effect.gen(function* () {
     const scope = yield* resolveEffectiveScopeForMission(ctx.root, ctx.manifest, ctx.mission);
     const roots = scope.tmvcRoots.map((r) => r.trim()).filter((r) => r.length > 0);
-    // The newest mission of a release range that passes: its record was judged against its own merge, and what a sync
-    // brought since was verified on the default branch. The gate still ran on the whole tree.
-    const range = ctx.options.baseRef === undefined ? null : yield* discoverChangedMissions(ctx.root, { baseRef: ctx.options.baseRef });
-    const since = range?.kind === "ok" && range.release ? "HEAD" : head;
-    const diff = yield* gitRun(ctx.root, ["diff", "--name-only", "-z", since, "--", ...roots]);
+    const { baseRef } = ctx.options;
+    const names = (...from: string[]) => gitRun(ctx.root, ["diff", "--name-only", "-z", ...from, "--", ...roots]);
+    const diff = yield* names(head);
     if (!diff.ok) return [`(git diff failed: ${diff.stderr.trim() || "git diff failed"})`];
-    return diff.stdout.split("\0").filter((p) => p.length > 0 && p !== recordRel);
+    const changed = diff.stdout.split("\0").filter((p) => p.length > 0 && p !== recordRel);
+    if (changed.length === 0 || baseRef === undefined) return changed;
+    // The newest mission of a release range that passes: what a sync brought and left as it is on the default branch was
+    // verified there, and the gate ran on the whole tree. An edit made in the sync, or since, still counts.
+    const range = yield* discoverChangedMissions(ctx.root, { baseRef });
+    const own = range.kind === "ok" && range.release && range.missions.includes(formatRepoRelative(ctx.root, ctx.mission.rawPath)) ? yield* names("--merge-base", baseRef) : null;
+    return own?.ok ? changed.filter((p) => own.stdout.split("\0").includes(p)) : changed;
   });
 }
 

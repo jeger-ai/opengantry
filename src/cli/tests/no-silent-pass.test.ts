@@ -180,9 +180,11 @@ test("a contract behind a link in the repository is refused: a change could turn
   fs.rmSync(path.join(root, "ci/strict"), { recursive: true });
   fs.symlinkSync("loose", path.join(root, "ci/strict"));
   gitInitCommit(root, "a link to the looser contract", PLANNER_EMAIL);
-  for (const file of ["ci/strict/verify.yaml", path.join(root, "ci/strict/verify.yaml"), path.join(outer, "ci/strict/verify.yaml")]) {
+  const alias = `${root}-alias`;
+  fs.symlinkSync(path.join(outer, "ci/strict"), alias); // outside, by way of another one, to the link inside
+  for (const file of [path.join(alias, "verify.yaml"), "ci/strict/verify.yaml", path.join(root, "ci/strict/verify.yaml"), path.join(outer, "ci/strict/verify.yaml")]) {
     const r = verify(root, file);
-    assert.deepEqual([r.code, /lies behind the link strict/.test(r.out)], [2, true], r.out);
+    assert.deepEqual([r.code, /lies behind the link ci\/strict/.test(r.out)], [2, true], r.out);
   }
 });
 

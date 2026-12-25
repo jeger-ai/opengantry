@@ -181,7 +181,7 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - `gantry doctor` names the full upgrade command, and a machine without git gets that message instead of "not inside a git repository".
 - **Upgrade evidence (ADR-0064, MSN-0508):** `gantry upgrade apply` names the `verify --record` step that the pull request check asks for.
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
-- **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,760 lines over 4.1.0, the limit the owner signed.
+- **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,780 lines over 4.1.0, the limit the owner signed.
 
 ### From v5.0.0-next.1 (the CLI on Effect, breaking changes, prerelease — v5.0.0-next.3)
 
