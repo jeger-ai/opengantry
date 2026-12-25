@@ -32,7 +32,7 @@ export const CAGE_WATCH_LIMITS_SUMMARY =
 
 /** Printed once under a violation report: the path from cage to project-specific missions. */
 export const CAGE_UPGRADE_FOOTER =
-  "Need project-specific boundaries or task contracts? Run: npx -p @jeger-ai/opengantry gantry init";
+  "Need project-specific boundaries or task contracts? Run: npx -p @jeger-ai/opengantry@5 gantry init";
 
 /** `halted`: a protected path was rewritten past the contest limit and the command was terminated. */
 export type CageStatus = "ok" | "violations_reverted" | "violations_unresolved" | "runtime_error" | "halted";

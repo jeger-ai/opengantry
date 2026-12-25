@@ -21,6 +21,7 @@ import { FsService, type GitService } from "#git/services.js";
 import { resolveEffectiveScopeForMission } from "../contract/effective-scope.js";
 import { formatRepoRelative } from "#core/posix-path.js";
 import { gitRun, revParse } from "../git-io.js";
+import { discoverChangedMissions } from "../mission-changed.js";
 import { errnoOf, type MissionVerifyEnv, type MissionVerifyRefusal, present } from "./io.js";
 import type { RunRecordFailure } from "./failure.js";
 import type { PhaseContext } from "./phase-steps.js";
@@ -83,7 +84,11 @@ function changedSinceHead(ctx: PhaseContext, head: string, recordRel: string): E
   return Effect.gen(function* () {
     const scope = yield* resolveEffectiveScopeForMission(ctx.root, ctx.manifest, ctx.mission);
     const roots = scope.tmvcRoots.map((r) => r.trim()).filter((r) => r.length > 0);
-    const diff = yield* gitRun(ctx.root, ["diff", "--name-only", "-z", head, "--", ...roots]);
+    // The newest mission of a release range that passes: its record was judged against its own merge, and what a sync
+    // brought since was verified on the default branch. The gate still ran on the whole tree.
+    const range = ctx.options.baseRef === undefined ? null : yield* discoverChangedMissions(ctx.root, { baseRef: ctx.options.baseRef });
+    const since = range?.kind === "ok" && range.release ? "HEAD" : head;
+    const diff = yield* gitRun(ctx.root, ["diff", "--name-only", "-z", since, "--", ...roots]);
     if (!diff.ok) return [`(git diff failed: ${diff.stderr.trim() || "git diff failed"})`];
     return diff.stdout.split("\0").filter((p) => p.length > 0 && p !== recordRel);
   });

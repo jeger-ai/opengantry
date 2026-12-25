@@ -2376,3 +2376,7 @@ Review of #539 (owner decision in chat, 2026-12-25): the shipped workflow fetche
 MSN-0520 at 1665ab83. Recording MSN-0519 failed once in the recovery test for a folder outside git: about 1 of 100 runs. The cage wrote `pids.json` and then its hash; killed in between, the next run called the journal corrupt and restored nothing, in 4.x too. The hash file goes first now and holds the new hash and the one before. The new test fails on the old code, and the failing test passed 320 times in a row. With it come the small corrections from the second review of #539: a pin in single quotes, and three passages in the guides.
 
 Review of #540: the hash file keeps the hash of the file on disk, not of the last attempt, so a failed write followed by an interrupted one still leaves a pair that matches; the policy step takes only a real pin line for a pin.
+
+## MSN-0521 — Open points before 5.0.1 (issue #400)
+
+MSN-0521 at 8ef99f18. What the third review left for later and the owner wants in 5.0.1. The push guard judges what a forced push takes off the remote; a contract behind a link in the repository is refused; a higher exit code than at the base is not covered by a baseline; the newest mission of a release range is not stale because the default branch was merged in; and no hint tells somebody who is not on the Planner list to put themselves there. An error a baseline's pattern misses at the same exit code still passes and stays a documented limit. The new tests fail on the old code.

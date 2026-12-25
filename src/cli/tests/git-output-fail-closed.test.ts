@@ -311,7 +311,7 @@ test("ledger chain: a failed commit listing is reported, not read as an empty va
 test("verify check: a run killed by a signal is never judged against the baseline (MSN-0389 review)", async () => {
   const dest = tmp("og-trunc-signal-");
   const check = { name: "unit", run: "echo 'FAIL known-flake'; kill -9 $$", expect: "exit0" as const, heavy: false, quickRun: null, failures: "^FAIL (\\S+)" };
-  const r = await runTest(runVerifyCheck(dest, check, "full", { unit: ["known-flake"] }), platform());
+  const r = await runTest(runVerifyCheck(dest, check, "full", { unit: { failures: ["known-flake"], exit: 1 } }), platform());
   assert.equal(r.result.ok, false, r.result.reason);
   assert.match(r.result.reason, /killed by SIGKILL/);
 });

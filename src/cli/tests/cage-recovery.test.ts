@@ -16,6 +16,7 @@ import { gitChildEnv } from "#git/git-env.js";
 import { recoverCageJournalEffect, resolveCageJournalDirEffect, writeCageJournalEffect } from "#cage/cage-journal.js";
 import { startCageWatch } from "#cage/cage-watch.js";
 import { runCageWatchEffect } from "#cage/cage-watch-run.js";
+import { findPushViolationsEffect } from "#cage/cage-push-guard.js";
 import { buildCagePlanEffect } from "#cage/cage-rules.js";
 import { takeCageSnapshotEffect } from "#cage/cage-snapshot.js";
 import { FsFailed, FsService } from "#git/services.js";
@@ -462,4 +463,36 @@ test("a kill between the two writes of a journal file leaves a journal that reco
     assert.equal(r.status, 0, `after ${refreshes.join(", ")} write(s): ${r.stderr}`);
     assert.equal(read(dest, ".env"), "K=1\n");
   }
+});
+
+test("a forced push that takes a protected change off the remote is refused (MSN-0521)", POSIX_ONLY, async () => {
+  const dest = repo("og-force-push-", { ".github/workflows/ci.yml": "on: push\n", "src/a.txt": "1\n" });
+  const git = (...args: string[]): string => {
+    const r = spawnSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.org", "-c", "commit.gpgsign=false", ...args], { cwd: dest, encoding: "utf8", env: gitChildEnv() });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const commit = (rel: string, body: string): string => {
+    fs.writeFileSync(path.join(dest, rel), body);
+    git("add", "-A");
+    git("commit", "-qm", rel);
+    return git("rev-parse", "HEAD");
+  };
+  const old = commit("src/a.txt", "2\n");
+  const hardened = commit(".github/workflows/ci.yml", "on: push\npermissions: {}\n");
+  const work = commit("src/a.txt", "3\n");
+  const plan = await runTest(buildCagePlanEffect(dest), PlatformLive);
+  const judge = async (local: string, remote: string) => (await runTest(findPushViolationsEffect(plan, `refs/heads/x ${local} refs/heads/main ${remote}\n`), PlatformLive)).map((v) => v.path);
+  assert.deepEqual(await judge(old, hardened), [".github/workflows/ci.yml"], "back to an older commit");
+  assert.deepEqual(await judge(old, work), [".github/workflows/ci.yml"]);
+  assert.deepEqual(await judge(work, hardened), [], "an ordinary push");
+  assert.deepEqual(await judge(hardened, work), [], "forced, but nothing protected goes");
+  assert.deepEqual(await judge("0".repeat(40), work), [], "a deleted branch is not judged");
+
+  const bare = `${dest}-remote.git`;
+  git("clone", "-q", "--bare", dest, bare);
+  const branch = git("symbolic-ref", "--short", "HEAD");
+  const r = cage(dest, ["--", "git", "push", "--force", bare, `${old}:refs/heads/${branch}`]);
+  assert.notEqual(r.status, 0, r.stderr);
+  assert.equal(git("--git-dir", bare, "rev-parse", branch), work);
 });

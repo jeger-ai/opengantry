@@ -61,6 +61,9 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `upgrade-plan.fresh-init` | 5.0.1 release | exit 0, `from_version` and `to_version` `5.0.0` | exit 0, both `5.0.1` | MSN-0516 sets the release version; nothing else changes |
 | `upgrade-plan.adopter-4.1.0` | 5.0.1 release | exit 0, `to_version` `5.0.0` | exit 0, `5.0.1` | as above |
 | `verify.sarif.mission-pass` | 5.0.1 release | exit 0, the SARIF tool `version` `5.0.0` | exit 0, `5.0.1` | as above |
+| `help.gantry-cage.bare-git` | MSN-0521 | usage `gantry cage <subcommand> [flags] <command...>` | `gantry cage <subcommand> [flags] -- <command...>` | MSN-0521: the command follows `--` (I4) |
+| `help.cage-bin.bare-git` | MSN-0521 | usage without `--` | with `--` | as above |
+| `upgrade-plan.fresh-init` | MSN-0521 | an up-to-date plan advises `npm install @jeger-ai/opengantry@latest` | `npm install -g @jeger-ai/opengantry@5` | MSN-0521: the hooks use the global install, and `latest` may be another major |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

@@ -158,3 +158,46 @@ test("counting reasons stays linear on a file that never closes its brackets", (
   assert.equal(countTestSignals("t.".repeat(100_000), "js").markers, 0, "a long chain of names");
   assert.ok(performance.now() - started < 5_000);
 });
+
+test("a contract behind a link in the repository is refused: a change could turn the link to a looser one (MSN-0521)", { skip: process.platform === "win32" }, () => {
+  const root = tmp("contract-link");
+  const contract = (forbidden: string) => `schema: opengantry.verify.v1\nscope: { forbidden_paths: [${forbidden}] }\n`;
+  for (const [dir, forbidden] of [["strict", "secrets"], ["loose", "nothing"]] as const) {
+    fs.mkdirSync(path.join(root, "ci", dir), { recursive: true });
+    fs.writeFileSync(path.join(root, "ci", dir, "verify.yaml"), contract(forbidden));
+  }
+  gitInitCommit(root, "base", PLANNER_EMAIL);
+  const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  const verify = (from = root, file = "ci/strict/verify.yaml") => cli(from, "verify", "--contract", file, "--base", base);
+  fs.mkdirSync(path.join(root, "secrets"));
+  fs.writeFileSync(path.join(root, "secrets/k"), "x\n");
+  gitInitCommit(root, "secret", PLANNER_EMAIL);
+  assert.match(verify().out, /forbidden path\(s\) changed/);
+  const outer = `${root}-link`;
+  fs.symlinkSync(root, outer);
+  assert.match(verify(outer).out, /forbidden path\(s\) changed/, "a link outside the repository is nobody's change");
+  assert.match(verify(root, path.join(outer, "ci/strict/verify.yaml")).out, /forbidden path\(s\) changed/);
+  fs.rmSync(path.join(root, "ci/strict"), { recursive: true });
+  fs.symlinkSync("loose", path.join(root, "ci/strict"));
+  gitInitCommit(root, "a link to the looser contract", PLANNER_EMAIL);
+  for (const file of ["ci/strict/verify.yaml", path.join(root, "ci/strict/verify.yaml"), path.join(outer, "ci/strict/verify.yaml")]) {
+    const r = verify(root, file);
+    assert.deepEqual([r.code, /lies behind the link strict/.test(r.out)], [2, true], r.out);
+  }
+});
+
+test("a run that ends worse than at the base is not covered by the baseline, though it names only known failures (MSN-0521)", async () => {
+  const root = tmp("baseline-exit");
+  fs.writeFileSync(path.join(root, "verify.yaml"), "schema: opengantry.verify.v1\nchecks: [{ name: suite, run: sh suite.sh, expect: exit0, failures: '^FAIL (.*)$' }]\n");
+  const suite = (body: string, message: string): void => (fs.writeFileSync(path.join(root, "suite.sh"), body), gitInitCommit(root, message, PLANNER_EMAIL));
+  suite("echo FAIL known; echo FAIL other; exit 2\n", "suite");
+  assert.equal(cli(root, "verify", "--contract", "--base", "HEAD", "--baseline").code, 0);
+  gitInitCommit(root, "baseline", PLANNER_EMAIL);
+  const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  for (const [body, code] of [["echo FAIL known; exit 2\n", 0], ["echo FAIL known; exit 1\n", 0], ["echo FAIL known; echo crashed; exit 3\n", 1], ["echo FAIL new; exit 1\n", 1]] as const) {
+    suite(body, body);
+    const r = cli(root, "verify", "--contract", "--base", base);
+    assert.equal(r.code, code, r.out);
+    if (body.includes("crashed")) assert.match(r.out, /exit 3, and only exit 2 is in the baseline/);
+  }
+});

@@ -24,7 +24,7 @@ export interface VerifyCheckResult {
 }
 
 /** Failures a check already had at the base, by check name (`--baseline`). */
-export type VerifyBaselineFailures = Record<string, string[]>;
+export type VerifyBaselineFailures = Record<string, { failures: string[]; exit: number | null }>;
 
 export interface CheckRun {
   result: VerifyCheckResult;
@@ -48,7 +48,7 @@ function failuresIn(pattern: string | null, output: string): string[] {
   return [...new Set([...output.matchAll(re)].map((m) => (m[1] ?? m[0]).trim()).filter(Boolean))].sort();
 }
 
-function judge(check: VerifyCheck, exit: number, stdout: string, output: string, known: string[] | undefined): Omit<VerifyCheckResult, "name" | "expect" | "exit" | "seconds"> {
+function judge(check: VerifyCheck, exit: number, stdout: string, output: string, known: VerifyBaselineFailures[string] | undefined): Omit<VerifyCheckResult, "name" | "expect" | "exit" | "seconds"> {
   if (check.expect === "empty") {
     const ok = stdout.trim() === "" && (exit === 0 || exit === 1);
     return { ok, reason: ok ? "prints nothing" : exit > 1 ? `exit ${String(exit)}` : "prints something" };
@@ -56,7 +56,9 @@ function judge(check: VerifyCheck, exit: number, stdout: string, output: string,
   if (exit === 0) return { ok: true, reason: "exit 0" };
   const found = failuresIn(check.failures, output);
   if (known && found.length > 0) {
-    const fresh = found.filter((f) => !known.includes(f));
+    const fresh = found.filter((f) => !known.failures.includes(f));
+    // Test runners use a higher code for worse trouble (a crash, a broken setup), and mocha for more failures.
+    if (fresh.length === 0 && known.exit !== null && exit > known.exit) return { ok: false, reason: `exit ${String(exit)}, and only exit ${String(known.exit)} is in the baseline` };
     return fresh.length > 0
       ? { ok: false, reason: `${String(fresh.length)} failure(s) beyond the baseline`, new_failures: fresh }
       : { ok: true, reason: `only the ${String(found.length)} failure(s) the baseline lists` };
@@ -99,7 +101,7 @@ const baselineError = (code: typeof GXT_ERROR.VERIFY_BASELINE_INVALID | typeof G
  * A baseline (`opengantry.verify-baseline.v1` with `contract_sha256`, or `gate_sha256` for a JSON gate contract) must
  * name the sha256 of the contract in force; a baseline for another contract is refused. */
 export function parseVerifyBaseline(text: string, file: string, contractSha256: string): Effect.Effect<VerifyBaselineFailures, BaselineRefusal> {
-  type Raw = { checks?: Record<string, { failures?: unknown } | null>; contract_sha256?: unknown; gate_sha256?: unknown };
+  type Raw = { checks?: Record<string, { failures?: unknown; exit?: unknown } | null>; contract_sha256?: unknown; gate_sha256?: unknown };
   return Effect.try({
     try: () => JSON.parse(text) as Raw,
     catch: (err) => baselineError(GXT_ERROR.VERIFY_BASELINE_INVALID, `${file} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`),
@@ -112,7 +114,7 @@ export function parseVerifyBaseline(text: string, file: string, contractSha256: 
       }
       const out: VerifyBaselineFailures = {};
       for (const [name, entry] of Object.entries(raw.checks ?? {})) {
-        out[name] = Array.isArray(entry?.failures) ? entry.failures.filter((f): f is string => typeof f === "string") : [];
+        out[name] = { failures: Array.isArray(entry?.failures) ? entry.failures.filter((f): f is string => typeof f === "string") : [], exit: typeof entry?.exit === "number" ? entry.exit : null };
       }
       return Effect.succeed(out);
     }),

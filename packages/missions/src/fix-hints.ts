@@ -64,15 +64,15 @@ export function hintGitProof(code: string, ctx: GitProofHintContext): string {
       const msn = ctx.msnId ?? "MSN-NNNN";
       return [
         `git add ${mission} && git commit -m "[${msn}] legislate mission"`,
-        `gantry planner set "$(git config user.email)"`,
+        "the author must be on the Planner list (gantry planner show)",
         verifyCmd,
       ].join("; ");
     }
     case "NO_PLANNER_MSN_COMMIT": {
       const email = ctx.latestAuthorEmail ?? "$(git log -1 --format=%ae)";
       return [
-        `gantry planner set "${email}"`,
-        "add each Planner email allowed to legislate in this repo",
+        "have a Planner read and commit the mission file (gantry planner show lists them)",
+        `or, if ${email} may approve missions, a person adds it to .gitagent/foreman/PLANNER.allowlist`,
         verifyCmd,
       ].join("; ");
     }

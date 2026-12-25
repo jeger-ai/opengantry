@@ -480,7 +480,13 @@ export function loadVerifyContract<E, R>(
     // `root` is a real path; resolve the contract's directory the same way, so a path through a symlinked directory
     // (macOS /tmp, a CI mount) is still recognised as inside the repository. The file name itself is kept: following
     // a symlinked contract file would let a branch point verify.yaml at an untracked file.
-    const abs = path.join(yield* Effect.flatMap(Effect.service(FsService), (fs) => fs.realPath(path.dirname(given))), path.basename(given));
+    const fs = yield* FsService;
+    const abs = path.join(yield* fs.realPath(path.dirname(given)), path.basename(given));
+    // A link inside the repository belongs to the change under review, which could point the path at a looser contract.
+    for (let dir = path.dirname(given); dir !== path.dirname(dir); dir = path.dirname(dir)) {
+      if ((yield* fs.stat(dir)) !== "symlink" || !`${yield* fs.realPath(path.dirname(dir))}/`.startsWith(`${root}/`)) continue;
+      return yield* Effect.fail(contractError(`${file} lies behind the link ${path.basename(dir)}, which a change can turn to another contract`, "Name the real path of the contract."));
+    }
     const disk = yield* parseVerifyContract(diskText, abs);
     const rel = yield* trackedRel(root, abs);
     const base = yield* resolveBase(rel ? null : disk.base, rel !== null);

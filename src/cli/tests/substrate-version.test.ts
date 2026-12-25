@@ -61,7 +61,7 @@ test("readInstalledSubstrateVersion: legacy default 0.0.0", async () => {
 
 test("alreadyCurrentMessage: includes npm install guidance", () => {
   const msg = alreadyCurrentMessage("0.8.1", "0.8.1", "@jeger-ai/opengantry");
-  assert.match(msg, /npm install @jeger-ai\/opengantry@latest/);
+  assert.match(msg, /npm install -g @jeger-ai\/opengantry@\d+, then again: gantry upgrade plan/);
   assert.match(msg, /gantry upgrade/);
 });
 

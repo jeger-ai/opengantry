@@ -255,7 +255,7 @@ test("cage report: violations end with the upgrade footer; ok runs and --json ca
   const badLines = formatCageReport(bad);
   assert.equal(bad.exit_code, 3);
   assert.equal(badLines.at(-1), `cage: ${CAGE_UPGRADE_FOOTER}`);
-  assert.match(CAGE_UPGRADE_FOOTER, /npx -p @jeger-ai\/opengantry gantry init/);
+  assert.match(CAGE_UPGRADE_FOOTER, /npx -p @jeger-ai\/opengantry@5 gantry init/);
   assert.ok(!JSON.stringify(bad).includes(CAGE_UPGRADE_FOOTER), "footer is human output only");
 
   const ok = await runTest(runCageEffect({ cwd: makeRepo("og-cage-footer-ok-", false), command: nodeScript("") }), CagePlatformLive);
