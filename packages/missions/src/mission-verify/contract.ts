@@ -185,9 +185,8 @@ export function evaluateContractPhase(input: ContractPhaseInput): Effect.Effect<
   return Effect.gen(function* () {
     const stampHash = yield* resolvePlannerStampHash(input.root, input.proofMsnId, input.options.scanDepth, input.missionRel);
     const { baseRef } = input.options;
-    // A squash or rebase merge leaves the stamp commit off the base, but not the file it approved.
-    const landed = stampHash && baseRef ? yield* readMissionAtCommit(input.root, baseRef, input.missionRel) : null;
-    const reused = landed !== null && landed === (yield* readMissionAtCommit(input.root, stampHash!, input.missionRel));
+    // A squash or rebase merge leaves the stamp commit off the base, but the base's history once held the file it approved.
+    const reused = stampHash && baseRef ? (yield* gitRun(input.root, ["log", "-1", "--format=%H", "--full-history", `--find-object=${stampHash}:${input.missionRel}`, baseRef, "--", input.missionRel])).stdout.trim() !== "" : false;
     if (stampHash && baseRef && (reused || (yield* gitRun(input.root, ["merge-base", "--is-ancestor", stampHash, baseRef])).ok)) {
       return contractFailure(input, GXT_ERROR.MISSION_UNSTAMPED, `the Planner stamp ${stampHash} is older than this pull request; an approval covers one pull request, so have the Planner change the mission file (a comment line is enough) and commit it again`);
     }

@@ -10,6 +10,7 @@ import path from "node:path";
 import { formatRepoRelative, toPosixRel } from "#core/posix-path.js";
 import { CLI_NAME } from "#core/constants.js";
 import { type FsService, GitService } from "#git/services.js";
+import { loadGxtConfigEffect } from "../gxt-config.js";
 import { REL_MISSIONS_PREFIX } from "../git/git-proof.js";
 import { isLegislativeStub } from "../mission/formatter.js";
 import { defaultExecutorLogPath } from "../trace-quote.js";
@@ -152,10 +153,11 @@ export function evaluateVerifyPhases(
     const executorLogPath = resolveExecutorLogPath(root, options);
     const phaseCtx: PhaseContext = { root, manifest, mission, options, executorLogPath };
 
+    yield* loadGxtConfigEffect(root); // a config that cannot be read is no failed git proof
     const proof = yield* evaluateGitProof(root, mission, options, executorLogPath);
     if (proof.kind === "fail") return proof.failure;
     const { proofMsnId, warnings: proofWarnings } = proof;
-    const checked = options.record === true ? yield* assertCleanTreeForRecord(root) : null;
+    const checked = options.record === true ? yield* assertCleanTreeForRecord(root, mission.traceRows.length > 0) : null;
 
     const missionRel = formatRepoRelative(root, mission.rawPath);
     const contract = yield* evaluateContractPhase({ ...phaseCtx, proofMsnId, missionRel });

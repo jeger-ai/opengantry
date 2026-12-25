@@ -103,6 +103,8 @@ export const runCiVerifyMissions = (options: CiRangeOptions): CommandEffect =>
           setExitCode(EXIT_CODE.FAILURE);
           return;
         case "verify": {
+          // The gate runs in this checkout and the record is read from it: they say nothing about another commit.
+          if ((yield* revParse(root, "HEAD")) !== headSha) return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, `${CLI_NAME} ci verify-missions: --head ${headSha.slice(0, 12)} is not checked out`, { hint: `git checkout ${headSha}`, exitCode: 2 });
           if (outcome.release) logInfo(`${CLI_NAME} ci verify-missions: ${outcome.release}`);
           for (const mission of outcome.missions) {
             logInfo(`${CLI_NAME} ci verify-missions: ${CLI_NAME} verify --mission ${mission}`);

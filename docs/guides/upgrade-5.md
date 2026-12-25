@@ -96,7 +96,10 @@ The mission files stay safe: verify compares each with its approval.
 | Exit 1 when `.gitagent/foreman/MANIFEST.yaml` is missing | Exit 2 with `GXT_MANIFEST_MISSING` |
 | Exit 0 from `gantry ledger verify`, `list`, `export`, `push` and `fetch` when they fail | Exit 1 |
 | `gantry verify --mission <file>` ignores options of `--contract`, such as `--base` or `--check-result` | Exit 2. The base of a mission is `--base-ref` |
+| `gantry verify --contract` ignores options of a mission, such as `--record` or `--ci` | Exit 2 |
 | `--check-result` with an empty `--allowed-signers` or `--certificate-identity` checks no signature | Exit 2 |
+| `--check-result` with an empty file name runs the checks instead | Exit 2 |
+| `gantry ci verify-missions --head <commit>` judges the checkout, whatever it names | Exit 2 unless it is checked out. The run record must be committed |
 | `gantry legislate` writes a `PENDING` trace row, which you replace by a quote from `EXECUTOR_LOG.md` | It writes none: `gantry verify --record` writes the evidence. Missions with trace rows are verified as before |
 | `gantry -V` | `gantry --version` or `gantry -v` |
 | `gantry verify --json-out <file>` | `gantry verify --json > <file>` |
@@ -105,7 +108,7 @@ The mission files stay safe: verify compares each with its approval.
 | `gantry runtime exec --cwd`, `--executor-log`, `--append` | Removed. The worker runs in the repository and its output goes to `EXECUTOR_LOG.md` |
 | `gantry init --docs-path`, `--arch-source`, `--arch-location` | Removed. The init wizard asks for them |
 
-Changes in behaviour. The first two reach you on release day without an upgrade, if your CI calls `npx` without a version:
+Changes in behaviour. If your CI calls `npx` without a version, the first two reach you on release day:
 
 - **`gantry cage check` fails more often.** Changes to test-runner config count: `pyproject.toml`, `conftest.py`, `pytest.ini`, `vitest.config.*`, `jest.config.*` and others. A Python project meets this with every dependency change. The check has no override: it tells the reviewer to look, and blocks a merge only where you made it a required status.
 - **`verify.yaml` sees more:** more forms of a skipped test and of an import, and lines that `.gitattributes` hides from a diff.
@@ -114,8 +117,9 @@ Changes in behaviour. The first two reach you on release day without an upgrade,
 - **Generate the settings of `gantry cage policy` again.** They deny more paths.
 - **An approval covers one pull request.** `gantry ci verify-missions` refuses a mission whose Planner commit is already on the base branch. If a mission spans several pull requests, the Planner commits its file again in each.
 - **`gantry runtime exec` reads a zone with `*` or `?` as a glob,** as verify does. 4.x took it as a path, so it matched nothing.
-- **Signals reach what gantry runs.** On SIGINT, SIGTERM or SIGHUP (a closed terminal), `gantry verify`, `gantry runtime exec` and `gantry npm ci` stop the command they started, then end by the signal. A command that ignores SIGTERM is killed after 3 seconds.
-- **A typo in `.gitagent/config.yaml` stops the check** with `GXT_PARSE_ERROR`, as does an unknown key. 4.x read `planner_signature: required` as `off`. `gantry doctor` names the problem.
+- **Signals reach what gantry runs.** On SIGINT, SIGTERM or SIGHUP, `gantry verify`, `gantry runtime exec` and `gantry npm ci` stop their command, then end by the signal. A command that ignores SIGTERM is killed after 3 seconds.
+- **A typo or an unknown key in `.gitagent/config.yaml` stops the check** with `GXT_PARSE_ERROR`. 4.x read `planner_signature: required` as `off`.
+- **A zone or edit root such as `/infra/` is refused:** it covered no path. Write `infra/`.
 - **A half-filled `POLICY.pointer.yaml` stops the check** with `GXT_POLICY_UNPINNED`. 4.x went on without the policy when `pinned_commit` was a branch or a short commit id. Fill in `source.url`; write the full commit id, or put the branch into `source.ref` and empty `pinned_commit` and `bundle_sha256`; then run `gantry policy pull`.
 - **The cage stops when it cannot read the manifest's directory.** In 4.x it ran without the manifest's forbidden zones.
 

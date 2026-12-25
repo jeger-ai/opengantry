@@ -45,8 +45,8 @@ const JS_EXT = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];
 const JS: Record<TestMetric, RegExp[]> = {
   assertions: [/\bexpect\s*\(/g, /\bassert\s*(?:\.\s*[A-Za-z_$][\w$]*\s*)?\(/g],
   markers: [
-    /\b(?:describe|it|test|context|suite|t)\s*\.\s*(?:only|skip|todo|skipIf|runIf|fails|fixme)\s*[.(`]/g,
-    /\b(?:xit|xdescribe|xtest|fit|fdescribe)\s*\(/g,
+    /\b(?:describe|it|test|context|suite|t)(?:\s*\.\s*\w+){0,8}?\s*\.\s*(?:only|skip|todo|if|skipIf|todoIf|runIf|fails|failing|fixme)\s*[.(`]/g,
+    /\b(?:xit|xdescribe|xtest|xcontext|xspecify|fit|fdescribe)\s*\(/g,
     /\b(?:skip|only|todo)\s*:\s*true\b/g,
   ],
   tautologies: [/\b(?:expect|assert(?:\s*\.\s*ok)?)\s*\(\s*(?:true|1)\s*\)/g],
@@ -72,18 +72,21 @@ function languageOf(file: string): "js" | "py" | null {
   return JS_EXT.some((ext) => file.endsWith(ext)) ? "js" : null;
 }
 
-const SCAN = /(["'`])(?:(?!\1)[^\\\n]|\\.)*\1|\\.|\b(?:test|it|describe|suite|context|t)(?:\.\w+)*\s*\(|\b(?:skip|todo)\s*:\s*(?=["'`])|=>\s*\{|\)\s*\{|[(){}[\]]/g;
+const SCAN = /(["'`])(?:(?!\1)[^\\\n]|\\.)*\1|\\.|\b(?:test|it|describe|suite|context|t)(?:\.\w+){0,8}\s*\(|\b(?:skip|todo)\s*:\s*(?=["'`])|=>\s*\{?|\)\s*\{|[(){}[\],]/g;
 
 /**
- * Skip or todo reasons (`skip: "later"`) in the arguments of a test call, but not in a function body there. One pass; a
+ * Skip or todo reasons (`skip: "later"`) in the arguments of a test call, but not in a function there, whose
+ * body without braces ends at the next comma. One pass; a
  * bracket closes only its own kind, so a regex or a template that confuses the pass counts too much rather than too little.
  */
 function countReasons(code: string): number {
-  const open: { bracket: string; inTest: boolean }[] = [];
+  const open: { bracket: string; inTest: boolean; body?: boolean }[] = [];
   let found = 0;
   for (const [token] of code.matchAll(SCAN)) {
     const closed = [")(", "}{", "]["].includes(token[0]! + String(open.at(-1)?.bracket)) && open.pop() !== undefined;
-    const [bracket, inTest] = [token.at(-1)!, open.at(-1)?.inTest === true];
+    const top = open.at(-1);
+    const [bracket, inTest] = [token.at(-1)!, top?.inTest === true && !top.body];
+    if (top && (token === "," || /^=>\s*$/.test(token))) top.body = token !== ",";
     if (/^\w.*\($|^[=)].*\{$|^[({[]$/s.test(token)) open.push({ bracket, inTest: /^\w/.test(token) || ((token.length === 1 || (token[0] === ")" && !closed)) && inTest) });
     else if (/^\w/.test(token) && inTest) found += 1;
   }

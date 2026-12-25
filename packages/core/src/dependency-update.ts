@@ -23,8 +23,8 @@ export function dependencyFileKind(path: string): DependencyFileKind | null {
   return null;
 }
 
-/** A version range or tag, or an `npm:` alias of one; a URL, git, file or owner/repo spec is none. */
-const REGISTRY_SPEC = /^(?:npm:(?:@[\w.-]+\/)?[\w.-]+(?:@[\w.+*^~<>=| -]*)?|[\w.+*^~<>=| -]*)$/;
+/** A version range or tag, or an `npm:` alias of one; a URL, git, file (`..`, `x.tgz`) or owner/repo spec is none. */
+const REGISTRY_SPEC = /^(?!\s*\.|.*\.(?:[tT][gG][zZ]|[tT][aA][rR]|[tT][aA][rR]\.[gG][zZ])\s*$)(?:npm:(?:@[\w.-]+\/)?[\w.-]+(?:@[\w.+*^~<>=| -]*)?|[\w.+*^~<>=| -]*)$/;
 const aliasOf = (spec: unknown): string => (typeof spec === "string" ? (/^npm:((?:@[^@/]+\/)?[^@]+)/.exec(spec)?.[1] ?? "") : "");
 /** The package an entry installs: its `name`, in the legacy tree its `npm:` version, else its own key. */
 const packageOf = (entry: Record<string, Json>, key: string): string => (typeof entry.name === "string" ? entry.name : aliasOf(entry.version) || key);
@@ -87,10 +87,14 @@ function entryProblem(where: string, name: string, before: Json, entry: Json, re
   if (entry.inBundle === true && entry.resolved === undefined) return edgeProblem(where, before, entry); // npm installs the tarball an entry names, bundled or not
   const resolved = entry.resolved;
   if (typeof resolved !== "string") return `${where}: no resolved URL`;
-  const url = URL.canParse(resolved) ? new URL(resolved).href : "";
+  const at = URL.canParse(resolved) ? new URL(resolved) : null;
+  if (at) at.pathname = at.pathname.replaceAll(/%2f/gi, "/").replaceAll("%40", "@"); // as the registry reads it, `..` resolved
+  // A query, a fragment or another escape can only hide which package the address names.
+  const url = at && !/[?#%]/.test(at.href) ? at.href : "";
   if (!registries.some((r) => URL.canParse(r) && url.startsWith(new URL(r).href))) return `${where}: resolves outside the allowed registries (${resolved})`;
   // npm's own layout is <registry>/<package>/-/<file>; a registry with another one names no package to compare.
-  if (url.includes("/-/") && !url.replaceAll(/%2f/gi, "/").replaceAll("%40", "@").includes(`/${packageOf(entry, name)}/-/`)) return `${where}: resolves to another package (${resolved})`;
+  const cut = url.lastIndexOf("/-/");
+  if (cut >= 0 && /\/((?:@[^/]+\/)?[^/]+)$/.exec(url.slice(0, cut))?.[1] !== packageOf(entry, name)) return `${where}: resolves to another package (${resolved})`;
   if (typeof entry.integrity !== "string" || entry.integrity.length === 0) return `${where}: no integrity hash`;
   return edgeProblem(where, before, entry);
 }

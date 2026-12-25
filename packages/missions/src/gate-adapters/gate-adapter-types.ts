@@ -14,6 +14,7 @@ export interface GateExecContext {
   successSubstring: string | null;
 }
 
+/** The gate passes only with exit code 0, no findings and, when the mission names one, its success text in the log (MSN-0517). */
 export interface GateExecutionResult {
   exitCode: number | null;
   adapter_id: GateAdapterId | string;

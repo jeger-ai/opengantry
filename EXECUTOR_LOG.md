@@ -2350,3 +2350,7 @@ MSN-0515 at c3ea7917. `gantry ci msn-range` and `verify-missions` asked for a mi
 ## MSN-0516 — Release 5.0.1 (issue #400)
 
 MSN-0516 at 9bcfc970. The tag run for 5.0.0 failed with E400: the number was published on 2026-11-19 and withdrawn, npm never takes one twice, and `npm view <name>@<version>`, all the publish script asked, answers E404 for it. Version 5 starts with 5.0.1; every version site and the texts that name the release say so. `scripts/npm-publish-if-new.sh` also reads the package's history and refuses a used number, under `--dry-run` too. Checked against the registry: 5.0.0 is refused for all three packages, 5.0.1 passes.
+
+## MSN-0517 — Fewer wrong verdicts (issue #400)
+
+MSN-0517 at 01117bed, first of three missions from the third review before 5.0.1 is published. The verify engine decides now: a gate passes with exit code 0, no findings and its success text, `ci` asks for the answers in the library too, and a run record whose gate did not exit 0 is refused. `ci verify-missions` refuses a head that is not checked out, and the record must be committed. An approval stays used up when the Planner withdraws, renames or changes the mission after a squash merge. A lockfile address cannot hide another package, more skip forms count, and options verify would ignore are refused. The new tests fail on the old code.

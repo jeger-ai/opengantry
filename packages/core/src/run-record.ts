@@ -69,11 +69,16 @@ export interface RunRecordExpectation {
   admissionJournalProblem?: string | null;
 }
 
+/** Every check the record names exited 0, and it names one; a record says PASS and its exit codes must agree. */
+export const checksPassed = (record: { checks?: unknown }): boolean =>
+  Array.isArray(record.checks) && record.checks.length > 0 && record.checks.every((c: { exit?: unknown } | null) => c?.exit === 0);
+
 /** Judge a record against what the current verify expects. One finding at most, the first that applies. */
 export function evaluateRunRecord(record: RunRecord | null, expect: RunRecordExpectation): RunRecordFinding | null {
   if (!record) return { kind: "missing", reason: `no run record for ${expect.msnId}` };
   if (record.schema !== RUN_RECORD_SCHEMA) return { kind: "mismatch", reason: `run record schema ${String(record.schema)} is not ${RUN_RECORD_SCHEMA}` };
   if (record.status !== "PASS") return { kind: "mismatch", reason: `run record status ${String(record.status)} is not PASS` };
+  if (!checksPassed(record)) return { kind: "mismatch", reason: "the run record names no check, or one that did not exit 0" };
   if (record.msn_id !== expect.msnId) return { kind: "mismatch", reason: `run record is for ${record.msn_id}, not ${expect.msnId}` };
   if (record.mission_path !== expect.missionPath) return { kind: "mismatch", reason: `run record names mission ${record.mission_path}, not ${expect.missionPath}` };
   if (record.law_sha256 !== expect.lawSha256) return { kind: "mismatch", reason: "the mission law changed since the record (roots, forbidden zones, gate or contract)" };

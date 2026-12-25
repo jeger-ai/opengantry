@@ -53,7 +53,7 @@ function pullRequest(dir: string, msn: string, pr: PullRequest = {}): void {
   if (pr.also) write(dir, pr.also, "mine\n");
   const head = commit(dir, `[${msn}] work`, pr.author);
   if (pr.record !== null) {
-    const record = { schema: "opengantry.run-record.v1", kind: "verify", msn_id: msn, mission_path: missionRel(msn), head, tree: git(dir, "rev-parse", `${head}^{tree}`), status: "PASS" };
+    const record = { schema: "opengantry.run-record.v1", kind: "verify", msn_id: msn, mission_path: missionRel(msn), head, tree: git(dir, "rev-parse", `${head}^{tree}`), checks: [{ name: "gate", exit: 0 }], status: "PASS" };
     write(dir, `.gitagent/runs/${msn}.json`, `${JSON.stringify((pr.record ?? ((r) => r))(record), null, 2)}\n`);
     commit(dir, `[${msn}] Run record.`);
   }
@@ -82,7 +82,7 @@ function followUp(dir: string, author: string, rename = false): void {
   if (rename) git(dir, "mv", missionRel("MSN-0001"), rel);
   fs.appendFileSync(path.join(dir, rel), "# more\n");
   const head = commit(dir, "[MSN-0001] more", author);
-  write(dir, ".gitagent/runs/MSN-0001.json", JSON.stringify({ schema: "opengantry.run-record.v1", kind: "verify", msn_id: "MSN-0001", mission_path: rel, head, tree: git(dir, "rev-parse", `${head}^{tree}`), status: "PASS" }));
+  write(dir, ".gitagent/runs/MSN-0001.json", JSON.stringify({ schema: "opengantry.run-record.v1", kind: "verify", msn_id: "MSN-0001", mission_path: rel, head, tree: git(dir, "rev-parse", `${head}^{tree}`), checks: [{ name: "gate", exit: 0 }], status: "PASS" }));
   commit(dir, "[MSN-0001] Run record.");
   git(dir, "checkout", "-q", "release/9.0");
   git(dir, "merge", "-q", "--no-ff", "-m", "Merge pull request from pr-follow-up", "pr-follow-up");
@@ -137,6 +137,7 @@ const BAD: [name: string, build: (dir: string) => void, problem: RegExp][] = [
   ["a commit without a mission in a merge", (d) => pullRequest(d, "MSN-0002", { after: (r) => (write(r, "notes.txt", "x\n"), void commit(r, "notes")) }), /carries commits of no mission, \[MSN-0002\]/],
   ["no run record", (d) => pullRequest(d, "MSN-0002", { record: null }), /\[MSN-0002\] has no run record/],
   ["a failed run record", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, status: "FAIL" }) }), /\[MSN-0002\] has no passing run record/],
+  ["a record whose check failed", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, checks: [{ name: "gate", exit: 1 }] }) }), /\[MSN-0002\] has no passing run record/],
   ["another mission's record", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, msn_id: "MSN-0001" }) }), /\[MSN-0002\] has no passing run record/],
   ["a record of a commit outside the merge", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, head: git(d, "rev-parse", "main") }) }), /names a commit outside its pull request/],
   ["a record of another tree", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, tree: git(d, "rev-parse", "main^{tree}") }) }), /names another tree than its commit/],
@@ -266,7 +267,7 @@ test("release range: a hand-edited merge inside a mission's pull request is name
       git(d, "merge", "-q", "--no-ff", ...(undo ? ["-s", "ours"] : []), "-m", "Merge main", "main");
       write(d, missionRel("MSN-0002"), "msn_id: MSN-0002\nskill_key: app\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows: []\n");
       const head = commit(d, "[MSN-0002] work");
-      write(d, ".gitagent/runs/MSN-0002.json", JSON.stringify({ schema: "opengantry.run-record.v1", kind: "verify", msn_id: "MSN-0002", mission_path: missionRel("MSN-0002"), head, tree: git(d, "rev-parse", `${head}^{tree}`), status: "PASS" }));
+      write(d, ".gitagent/runs/MSN-0002.json", JSON.stringify({ schema: "opengantry.run-record.v1", kind: "verify", msn_id: "MSN-0002", mission_path: missionRel("MSN-0002"), head, tree: git(d, "rev-parse", `${head}^{tree}`), checks: [{ name: "gate", exit: 0 }], status: "PASS" }));
       commit(d, "[MSN-0002] Run record.");
       git(d, "checkout", "-q", "release/9.0");
       git(d, "merge", "-q", "--no-ff", "-m", "Merge pull request from with-main", "with-main");
@@ -277,4 +278,25 @@ test("release range: a hand-edited merge inside a mission's pull request is name
   };
   assert.match(await release(true), /not merged by git alone[^]*differs from git's automatic merge in: docs\.txt/);
   assert.doesNotMatch(await release(false), /not merged by git alone/);
+});
+
+test("release range: the base merged into the pull request after its record, and a subject with a leading space (MSN-0517)", async () => {
+  const update = (then?: (r: string) => void) => (d: string): void => {
+    git(d, "branch", "early");
+    pullRequest(d, "MSN-0002");
+    const now = git(d, "rev-parse", "release/9.0");
+    git(d, "checkout", "-q", "-B", "release/9.0", "early");
+    pullRequest(d, "MSN-0003", { after: (r) => (git(r, "merge", "-q", "--no-edit", now), then?.(r)) });
+    // The release branch as the host has it: MSN-0002's merge first, then MSN-0003's.
+    const merge = git(d, "commit-tree", `${git(d, "rev-parse", "pr-MSN-0003")}^{tree}`, "-p", now, "-p", "pr-MSN-0003", "-m", "Merge pull request from pr-MSN-0003");
+    git(d, "reset", "-q", "--hard", merge);
+  };
+  const synced = await releaseRepo(update()).judge();
+  assert.equal(synced.kind, "verify", JSON.stringify(synced));
+  const edited = await releaseRepo(update((r) => (write(r, "src/late.txt", "x\n"), void commit(r, "[MSN-0003] late")))).judge();
+  assert.equal(edited.kind, "fail");
+  assert.match(edited.message ?? "", /\[MSN-0003\] changed after its run record: src\/late\.txt/);
+  const spaced = await releaseRepo((d) => (pullRequest(d, "MSN-0001"), pullRequest(d, "MSN-0002", { after: (r) => (write(r, "src/b.txt", "x\n"), git(r, "add", "-A"), void git(r, "commit", "-q", "--cleanup=verbatim", "-m", " [MSN-0002] spaced")) }))).judge();
+  assert.doesNotMatch(spaced.message ?? "", /no mission/);
+  assert.match(spaced.message ?? "", /changed after its run record: src\/b\.txt/);
 });

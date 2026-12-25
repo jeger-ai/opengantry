@@ -13,6 +13,9 @@ import { normalizeContract, normalizeContractPath } from "./contract-hash.js";
 import type { EffectiveScope, MissionContract } from "#core/contract-types.js";
 import { missionScopeLaw } from "../scope-law.js";
 
+/** `./` is the whole repository, like `.`; normalizeContractPath leaves nothing of it. */
+const zone = (z: string): string => normalizeContractPath(z) || "./";
+
 interface ResolveEffectiveScopeInput {
   manifest: Manifest;
   skillKey: string;
@@ -56,11 +59,11 @@ export function resolveEffectiveScope(input: ResolveEffectiveScopeInput): Effect
   const skillKey = input.skillKey;
   const skill = input.manifest.skills[skillKey];
   const skillRoots = (skill?.tmvc_roots ?? []).map(normalizeContractPath);
-  const skillForbidden = (skill?.forbidden_zones ?? []).map(normalizeContractPath);
+  const skillForbidden = (skill?.forbidden_zones ?? []).map(zone);
   const contract = input.contract ? normalizeContract(input.contract) : {};
   const policy = input.policy ?? null;
 
-  const policyForbidden = (policy?.manifest_constraints?.forbidden_zones_add ?? []).map(normalizeContractPath);
+  const policyForbidden = (policy?.manifest_constraints?.forbidden_zones_add ?? []).map(zone);
   const policyBanned = (policy?.banned_imports ?? []).map((b) => b.specifier.trim());
 
   // Level 1 (skill), the org floor (policy zones and banned imports), then level 0 (contract). The contract's roots

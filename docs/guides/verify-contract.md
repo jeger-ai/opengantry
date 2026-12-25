@@ -83,11 +83,11 @@ tests:
 The run fails when, over all changed test files together:
 
 - the number of assertions goes down (`expect(…)`, `assert(…)`, `assert.equal(…)`; Python `assert`, `self.assert…(…)`, `pytest.raises(…)`), apart from files under `allow_reduction`;
-- skip or focus markers are added (`.skip`, `.only`, `.todo`, `.skipIf`, `.runIf`, `.fails`, `.fixme`, `t.skip()`, `xit`, `fdescribe`, `{ only: true }`, `{ skip: "reason" }`; `pytest.mark.skip`, `skipif` and `xfail` as a decorator or `pytestmark`, `@unittest.skip`, `pytest.skip(…)`, `importorskip`, `skipTest`, `raise SkipTest`, `__test__ = False`);
+- skip or focus markers are added (`.skip`, `.only`, `.todo`, `.skipIf`, `.runIf`, `.if`, `.todoIf`, `.fails`, `.failing`, `.fixme`, `test.concurrent.skip`, `t.skip()`, `xit`, `xcontext`, `fdescribe`, `{ only: true }`, `{ skip: "reason" }`; `pytest.mark.skip`, `skipif` and `xfail` as a decorator or `pytestmark`, `@unittest.skip`, `pytest.skip(…)`, `importorskip`, `skipTest`, `raise SkipTest`, `__test__ = False`);
 - trivially true assertions are added (`expect(true)`, `assert.ok(true)`; `assert True`);
 - empty catch blocks are added (`catch {}`, `.catch(() => {})`; `except …: pass`).
 
-Totals are compared, so moving a test passes. Comments are ignored. The result has the counts per file; SARIF reports `verify/test-assertions`, `verify/test-markers`, `verify/test-tautologies` and `verify/test-empty-catches` on the file. JS/TS and Python are read; others are listed as skipped. Verify counts text: custom helpers (`assertThat`, `should`) and a skip reason in a variable are not seen, an assertion inside a string is. Review stays needed.
+Totals are compared, so moving a test passes. Comments are ignored. The result has the counts per file; SARIF reports `verify/test-assertions`, `verify/test-markers`, `verify/test-tautologies` and `verify/test-empty-catches` on the file. JS/TS and Python are read; others are listed as skipped. Verify counts text: custom helpers (`assertThat`, `should`), a skip reason in a variable, `this.skip()` and `from unittest import skip` are not seen, an assertion inside a string is. Review stays needed.
 
 ## From another framework's plan
 

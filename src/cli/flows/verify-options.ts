@@ -1,8 +1,11 @@
 import type { VerifyEvaluation } from "#missions/mission-verify/options.js";
+import type { BreakGlassOptions } from "#missions/break-glass.js";
 import type { OutputAudience } from "#missions/mission-verify/hints.js";
 
 /** The verify command's options: the evaluation the domain runs, plus how the CLI presents and records it. */
-export interface VerifyOptions extends VerifyEvaluation {
+export interface VerifyOptions extends VerifyEvaluation, BreakGlassOptions {
+  mission?: string;
+  breakGlass?: boolean;
   /** Interactive remediation menu on failure. */
   fix?: boolean;
   /** Print structured fix hints without prompts (used with --fix). */

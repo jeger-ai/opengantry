@@ -31,7 +31,7 @@ const missionFlags = {
 export const verifyCommand = Command.make("verify", { ...missionFlags, contract: contractFlag, ...contractFlags(false) }, (o) =>
   run({ json: o.json, format: o.format }, async () => {
     const opts = defined(o);
-    if (o.contract !== undefined) return (await import("../commands/verify-contract.js")).runVerifyContractCommand({ ...opts, contract: o.contract });
+    if (o.contract !== undefined) return (await import("../commands/verify-contract.js")).runVerifyContractCommand({ ...opts, contract: o.contract, missionFlag: Object.keys(missionFlags).find((k) => k !== "json" && k !== "format" && k in opts) });
     const [{ runVerify }, { verifyOptionsFromCli }] = await Promise.all([import("../commands/verify.js"), import("../flows/cli-options.js")]);
     return runVerify(verifyOptionsFromCli(opts));
   }),

@@ -126,6 +126,16 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
 - **Verify refuses options it would ignore (ADR-0064, MSN-0511):** an empty `--allowed-signers`, `--certificate-identity` or `--certificate-oidc-issuer` (an unset CI variable) skipped the signature check of `--contract`. With a mission, `--base`, `--check-result`, `--allowed-signers` and the other options of `--contract` did nothing.
 - **`gantry ledger list` and `ledger export` exit 1 when the chain is broken (ADR-0064, MSN-0511)** and name the errors. The files are still written.
 - **A test about "skip" is not a skipped test (ADR-0064, MSN-0511):** the test check counted any `skip: "…"` or `only: "…"` in a test file as a marker. A reason counts in the arguments of a test call only, not in the body of the test.
+- **Fewer wrong verdicts (ADR-0064, MSN-0517):** most of these were in 4.x too.
+  - Library: `ci: true` in `verifyMissionEffect` now asks for the interrogation answers, as `gantry verify --ci` does. A gate adapter of your own that reports exit code 1 without findings no longer passes, and a run record whose gate did not exit 0 is refused. The options no longer take `mission`, `breakGlass` and `auditCommit`, which did nothing there.
+  - An empty `--check-result` (an unset CI variable) ran the checks of the contract and could pass. It is refused, as are options of a mission together with `--contract`.
+  - `gantry ci verify-missions --head <commit>` read the run record and the gate's files from the checkout, whatever commit it named. It now refuses a commit that is not checked out. There, with `gantry verify --ci` and with `--base-ref`, the run record must be committed.
+  - After a squash or rebase merge, an old approval worked again once the Planner had withdrawn, renamed or changed the mission on the base branch.
+  - In a dependency update by a bot, a lockfile address could hide another package behind `#`, `?`, an escaped character or another scope, and `package.json` could name a file such as `x.tgz` as a version.
+  - The test check counts `test.concurrent.skip`, `test.failing`, `test.if`, `xcontext` and similar forms, and no longer takes `test("a", () => f({ skip: "x" }))` for a skipped test.
+  - An edit root or forbidden zone of a skill that starts with `/` or a space is refused: it covered no path. The zone `./` also holds in `gantry runtime exec`.
+  - `gantry verify --record` with an uncommitted log that trace rows quote stops before the gate, and a typo in `.gitagent/config.yaml` no longer comes with the advice to set a Planner.
+  - A release accepts a pull request that merged the release branch again after its run record.
 - **Daily work with a mission is refused less often (ADR-0064, MSN-0512):**
   - `gantry init` forbids the Planner's files under `.gitagent/`, no longer the whole folder: the cage removed the run record a mission needs, and `cage check` failed every pull request with a mission. An existing manifest is not changed; the [upgrade guide](guides/upgrade-5.md) shows the line.
   - The strict pre-commit hook lets the pinned mission's own file and its run record pass.

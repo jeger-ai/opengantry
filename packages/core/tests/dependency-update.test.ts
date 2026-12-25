@@ -144,3 +144,14 @@ test("trusted automation: when no rule allows a change, every rule's reason is r
   assert.equal(verdict.eligible, false);
   assert.equal(verdict.reason, "rule deps: no; path package.json outside rule pins allowed_paths");
 });
+
+test("dependency update: an address names its package once, however it is written; a file is no version (MSN-0517)", () => {
+  const packages = { "": { name: "app", version: "1.0.0", dependencies: { "is-odd": "^1.0.0" } }, "node_modules/is-odd": reg("is-odd", "1.0.0") };
+  const entry = (key: string, url: string) => lockfileUpdateProblem(lock(packages), lock({ ...packages, [`node_modules/${key}`]: { version: "1.0.1", resolved: `https://registry.npmjs.org/${url}`, integrity: "sha512-x" } }), NPM);
+  for (const [key, url] of [["is-odd", "is-odd/-/is-odd-1.0.1.tgz"], ["@s/p", "@s/p/-/p-1.0.1.tgz"], ["@s/p", "@s%2Fp/-/p-1.0.1.tgz"], ["@s/p", "%40s%2fp/-/p-1.0.1.tgz"]] as const) assert.equal(entry(key, url), null, url);
+  const evil = "evil/-/evil-1.0.0.tgz";
+  for (const url of [evil, `${evil}#/is-odd/-/`, `${evil}?x=/is-odd/-/`, "evil/%2D/evil-1.0.0.tgz", "evil/%2d/evil-1.0.0.tgz", "is-odd/-/..%2f..%2fevil/-/evil-1.0.0.tgz", `is-odd/-/../../${evil}`, "is-odd/-/%2e%2e/%2e%2e/evil/-/evil-1.0.0.tgz", `is-odd/-/${evil}`, "@evil/is-odd/-/is-odd-1.0.0.tgz"]) assert.match(entry("is-odd", url) ?? "", /resolves (?:to another package|outside)/, url);
+  const spec = (to: string) => manifestUpdateProblem({ dependencies: { a: "^1.0.0" } }, { dependencies: { a: to } });
+  for (const to of ["^1.2.0", "1.x", ">=1.0.0 <2", "latest", "", "1.0.0-rc.1", "1.0.0+build.tar1"]) assert.equal(spec(to), null, to);
+  for (const to of ["..", ".", ".hidden", " ..", "evil.tgz", "evil.TGZ", "evil.tar", "evil.tar.gz "]) assert.match(spec(to) ?? "", /names a source/, to);
+});

@@ -142,7 +142,7 @@ test("run record: a journal problem is a mismatch finding (GXT_RUN_RECORD_MISMAT
     head: "a".repeat(40),
     tree: "b".repeat(40),
     law_sha256: "c".repeat(64),
-    checks: [],
+    checks: [{ name: "gate", command: "echo OK", exit: 0, duration_ms: 1, output_sha256: "0".repeat(64) }],
     status: "PASS",
     issued_at: "2026-11-16T00:00:00.000Z",
     admission_journal: { path: ADMISSION_JOURNAL_REL, count: 3, head_digest: "d".repeat(64) },
@@ -304,7 +304,7 @@ function phaseRepo() {
   const ctx = async () => ({ root: dest, manifest: await runTest(loadManifestEffect(dest), PlatformLive), mission: await runTest(parseMissionFile(dest, missionRel), PlatformLive), options: {}, executorLogPath: path.join(dest, "EXECUTOR_LOG.md") });
   const recordFile = path.join(dest, ".gitagent", "runs", `${msn}.json`);
   const record = async (): Promise<void> => {
-    await runTest(writeRunRecord(await ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" }, await runTest(assertCleanTreeForRecord(dest), PlatformLive)), PlatformLive);
+    await runTest(writeRunRecord(await ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" }, await runTest(assertCleanTreeForRecord(dest, false), PlatformLive)), PlatformLive);
     gitCommit(dest, `[${msn}] Run record`, planner);
   };
   return { msn, planner, dest, ctx, recordFile, record };
@@ -370,7 +370,7 @@ test("anchor removed: a run record without admission_journal fails where the loc
   await withEnv(freshHomeAndState(), async () => {
     const { journal } = await runTest(AdmissionJournalFile.open((await runTest(admissionJournalPath(dest), PlatformLive))!), PlatformLive);
     await runTest(journal.append(receipt(0)), PlatformLive);
-    await runTest(writeRunRecord(await ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" }, await runTest(assertCleanTreeForRecord(dest), PlatformLive)), PlatformLive);
+    await runTest(writeRunRecord(await ctx(), msn, { command: "echo OK", exit: 0, durationMs: 1, logText: "OK\n" }, await runTest(assertCleanTreeForRecord(dest, false), PlatformLive)), PlatformLive);
     const rec = JSON.parse(fs.readFileSync(recordFile, "utf8")) as RunRecord;
     assert.equal(rec.admission_journal?.count, 1);
     delete rec.admission_journal;

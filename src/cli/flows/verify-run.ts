@@ -131,7 +131,7 @@ export function verifyResultPayloadFromOptions(options: VerifyOptions): Effect.E
     const resolved = yield* resolveMissionArgEffect(root, options.mission);
     const mission = yield* parseMissionFile(root, resolved.missionRel);
     yield* assertMissionGatePresent(mission);
-    const payload = yield* buildVerifyResultPayload(root, manifest, mission, { ...options, mission: resolved.missionRel });
+    const payload = yield* buildVerifyResultPayload(root, manifest, mission, options);
     return { ...payload, mission_file_path: resolved.missionRel, mission_source: resolved.source };
   });
   return Effect.map(settled(body), (r) => (r.ok ? r.value : initFailurePayload(r.error)));
