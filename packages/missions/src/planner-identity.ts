@@ -138,6 +138,7 @@ export function ensurePlannerAllowlistOnInit(repoRoot: string): Identity<boolean
 
 export function plannerIdentitySetupHint(_repoRoot: string): string {
   return [
+    `for the team and CI: add the Planner's email to ${REL_PLANNER_ALLOWLIST} and commit it; on this machine:`,
     `echo "$(git config user.email)" >> ${REL_PLANNER_ALLOWLIST_LOCAL}`,
     `or: git config ${GIT_CONFIG_PLANNER_EMAILS} "$(git config user.email)"`,
     `or: ${CLI_NAME} planner set "$(git config user.email)"`,

@@ -3,7 +3,7 @@
 Decide whether a change may land, from one contract, in any git repository. No `.gitagent/` directory, no missions: a `verify.yaml` (or a JSON gate contract, `gate.json`) says where the change may write, how large it may be, which added lines, imports and layer edges are forbidden, that the tests may not be weakened, and which commands must pass.
 
 ```bash
-npx @jeger-ai/opengantry-verify --base origin/main
+npx @jeger-ai/opengantry-verify@5 --base origin/main
 # installed (npm install -g @jeger-ai/opengantry-verify): gantry-verify --base origin/main
 ```
 

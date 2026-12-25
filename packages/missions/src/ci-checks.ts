@@ -12,7 +12,7 @@ import type { FsError, FsService, GitService } from "#git/services.js";
 import { gitOutput, gitRunOk } from "./git-io.js";
 import { discoverChangedMissions, integrationDefault, ownRange, releaseProblems } from "./mission-changed.js";
 import { compareMerge, type ReleaseRange } from "./release-range.js";
-import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange, manifestMsnEnforcedLaw } from "./trusted-automation.js";
+import { evaluateTrustedAutomationCommit, evaluateTrustedAutomationRange, manifestMsnEnforcedLaw, zoneNotes } from "./trusted-automation.js";
 import type { Manifest } from "#core/manifest.js";
 
 export interface CiCheckResult {
@@ -59,6 +59,7 @@ export function checkMsnRange(root: string, manifest: Manifest, baseSha: string,
       const failure = [
         `MSN check FAILED: commit ${commit} touches MSN-enforced paths but subject does not start with [MSN-NNNN] and has no valid gxt-bypass git note`,
         `  subject: ${subject}`,
+        ...zoneNotes(manifest, touched),
         ...(note ? [`  gxt-bypass note: ${note.why}`] : []),
         `  trusted automation: ${verdict.reason}`,
         `  hint: run gantry verify --break-glass --reason "..." with GANTRY_BYPASS_SECRET and a Planner SSH signing key, push refs/notes/gxt-bypass`,
@@ -167,6 +168,7 @@ function rangeVerdict(root: string, manifest: Manifest, baseSha: string, headSha
       kind: "fail",
       message: [
         "diff touches MSN-enforced paths but no mission file under .gitagent/missions/",
+        ...zoneNotes(manifest, diff),
         `  trusted automation: ${verdict.reason}`,
         '  Fix: gantry legislate "<intent>" --msn MSN-NNNN --skill-key <a skill that may change them> && include mission YAML in this PR',
         "  Or: declare eligible automation in .gitagent/config.yaml trusted_automation (fail-closed by default)",

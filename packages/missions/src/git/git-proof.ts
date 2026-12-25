@@ -149,7 +149,7 @@ export function assertPlannerMissionProof(root: string, missionAbsolutePath: str
 
     const rows = yield* listMsnSubjectCommitsEffect(root, msnId, resolveMsnScanDepth(options?.scanDepth));
     if (rows.length === 0) {
-      return yield* gitProofRefusal("NO_MSN_COMMITS", `No commits found starting with [${msnId}]. Did you commit the mission?`, { root, missionPath, msnId, repoRelMission });
+      return yield* gitProofRefusal("NO_MSN_COMMITS", `No commits found starting with [${msnId}]. Did you commit the mission? The newest ${resolveMsnScanDepth(options?.scanDepth)} commits were searched: after a large merge raise --scan-depth or GANTRY_MSN_SCAN_DEPTH.`, { root, missionPath, msnId, repoRelMission });
     }
 
     const plannerRows = rows.filter((r) => isPlannerEmail(r.authorEmail, plannerEmails));

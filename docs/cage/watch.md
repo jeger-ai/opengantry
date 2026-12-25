@@ -10,7 +10,7 @@ order: 3
 [`cage check`](check.md) sees commits. The files agents most often tamper with locally never reach a commit: a gitignored `.env`, `.git/config`, `.git/hooks`. `cage watch` watches those files on disk while you work, whichever process writes them, and asks you about every change.
 
 ```bash
-npx -p @jeger-ai/opengantry gantry cage watch
+npx -p @jeger-ai/opengantry@5 gantry cage watch
 # cage watch: .env changed (secrets, modified, sha256 3467a14afa0c). Keep it? [a]ccept / [r]eject; rejected in 20s
 ```
 

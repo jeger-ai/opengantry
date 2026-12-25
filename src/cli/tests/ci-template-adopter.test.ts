@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -96,7 +97,7 @@ test("ci template: every gantry invocation is a command in .gitagent/registry/co
   }
   assert.deepEqual(
     [...seen].sort(),
-    ["ci msn-range", "ci verify-missions", "deps fetch", "doctor", "ledger append", "mission changed", "perimeter", "verify"],
+    ["ci msn-range", "ci verify-missions", "deps fetch", "doctor", "ledger append", "mission changed", "perimeter", "policy pull", "verify"],
   );
 });
 
@@ -117,4 +118,37 @@ test("pack check: a package.json without yaml among its runtime dependencies is 
   assert.equal(moved.status, 1);
   assert.match(moved.stderr, /not a runtime dependency .*: yaml/);
   assert.match(fs.readFileSync(path.join(REPO_ROOT, "scripts", "npm-pack-check.sh"), "utf8"), /package\/package\.json \| node scripts\/lib\/runtime-deps\.mjs yaml/, "npm-pack-check runs it on the tarball");
+});
+
+test("ci template: release branches are a base, the default branch is named, a pinned policy is fetched (MSN-0519)", () => {
+  const all = jobs("gxt-validate.yml");
+  const script = (job: string, name: RegExp): string => all[job]!.steps.find((s) => name.test(s.name ?? ""))?.run ?? "";
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "og-ci-template-"));
+  const sh = (run: string, env: NodeJS.ProcessEnv = {}) => spawnSync("bash", ["-eo", "pipefail", "-c", run], { cwd, encoding: "utf8", env: { ...process.env, ...env } });
+  const governance = script("pr_governance", /base branch/);
+  for (const [base, code] of [["main", 0], ["release/5.0", 0], ["feature", 1], ["my/release/5.0", 1], ["release", 1]] as const) {
+    assert.equal(sh(governance, { BASE_REF: base, EXPECTED: "main" }).status, code, base);
+  }
+  assert.match(script("mission_verify", /default branch/), /git remote set-head origin "\$DEFAULT_BRANCH"/);
+
+  const bin = path.join(cwd, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "gantry"), "#!/bin/sh\necho \"pulled $*\"\necho changed > .gitagent/foreman/POLICY.pointer.yaml\n", { mode: 0o755 });
+  const env = { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` };
+  const pointer = path.join(cwd, ".gitagent/foreman/POLICY.pointer.yaml");
+  fs.mkdirSync(path.dirname(pointer), { recursive: true });
+  assert.equal(sh("git init -q").status, 0);
+  for (const job of ["manifest", "msn_commits", "mission_verify"]) {
+    const pull = script(job, /org policy/);
+    fs.rmSync(pointer, { force: true });
+    assert.deepEqual([sh(pull, env).status, sh(pull, env).stdout], [0, ""], "no pointer");
+    fs.copyFileSync(path.join(REPO_ROOT, "templates/.gitagent/foreman/POLICY.pointer.yaml"), pointer);
+    assert.deepEqual([sh(pull, env).status, sh(pull, env).stdout], [0, ""], "the pointer gantry init writes");
+    const pinned = `pinned_commit: "${"a".repeat(40)}"\n`;
+    fs.writeFileSync(pointer, pinned);
+    assert.equal(sh("git add -A").status, 0);
+    const r = sh(pull, env);
+    assert.deepEqual([r.status, r.stdout], [0, "pulled policy pull\n"], r.stderr);
+    assert.equal(fs.readFileSync(pointer, "utf8"), pinned, "the pin stays as committed");
+  }
 });

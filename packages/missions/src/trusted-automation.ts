@@ -19,7 +19,8 @@ import {
 } from "#core/trusted-automation.js";
 import { dependencyFileKind, lockfileUpdateProblem, manifestUpdateProblem } from "#core/dependency-update.js";
 import type { Manifest } from "#core/manifest.js";
-import { CLI_NAME } from "#core/constants.js";
+import { CLI_NAME, REL_MANIFEST_YAML } from "#core/constants.js";
+import { patternCoversPath } from "#core/path-glob.js";
 import { Effect } from "effect";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
@@ -57,6 +58,14 @@ export function manifestMsnEnforcedLaw(root: string, manifest: Manifest): Effect
     const zones = [...Object.values(manifest.skills).flatMap((s) => s.forbidden_zones), ...(bundle?.manifest_constraints?.forbidden_zones_add ?? [])];
     return msnEnforcedLaw(msnEnforcedPrefixes([...Object.values(manifest.skills).map((s) => s.tmvc_roots), zones.map((z) => (/^(\.\/)+$/.test(z) ? "." : z))]));
   });
+}
+
+/** Why a path needs a mission although no skill has its edit roots there: the zones of the manifest that cover it. */
+export function zoneNotes(manifest: Manifest, files: readonly string[]): string[] {
+  const elsewhere = msnEnforcedLaw(msnEnforcedPrefixes(Object.values(manifest.skills).map((s) => s.tmvc_roots)));
+  const only = files.filter((f) => !isMsnEnforcedPath(f, elsewhere));
+  const zones = new Set(Object.values(manifest.skills).flatMap((s) => s.forbidden_zones).filter((z) => only.some((f) => patternCoversPath(z, f))));
+  return [...zones].map((z) => `  ${z} is a forbidden zone in ${REL_MANIFEST_YAML}: a change there needs a mission under a skill that does not forbid it, such as substrate`);
 }
 
 /** Git reads here decide eligibility: a failed or cut-short read throws, never "no files" or "0 lines" (MSN-0389). */

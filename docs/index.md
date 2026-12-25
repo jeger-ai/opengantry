@@ -27,7 +27,7 @@ No setup and no config. The cage protects CI configs, `.env` files, git hooks an
 Declare scope before an agent starts, approve it in Git, and let `gantry verify` decide with structured findings an agent can retry on.
 
 - [How OpenGantry works](start/how-it-works.md), then [Install](start/install.md) and [Your first mission](start/first-mission.md)
-- Coming from 4.x: [Upgrade to 5](guides/upgrade-5.md)
+- Coming from 4.x: [Upgrade to 5](guides/upgrade-5.md), and [library code](guides/upgrade-5-libraries.md)
 - [Wire your agent](guides/agents.md): Cursor, Claude Code, Codex and others
 - Concepts: [missions](concepts/missions.md), [scope](concepts/scope.md), [perimeters](concepts/perimeters.md), [verify](concepts/verify.md), [trace evidence](concepts/trace-evidence.md), [enforcement boundary](concepts/enforcement-boundary.md)
 - For teams: [CI](guides/ci.md), [regulated teams](guides/regulated-teams.md), [org control plane](guides/org-control-plane.md)

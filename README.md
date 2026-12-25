@@ -10,12 +10,14 @@ OpenGantry keeps AI coding agents inside boundaries you declare and checks their
 
 > **Not [Gantry.io](https://gantry.io).** OpenGantry enforces in your repository and your CI; it is not a hosted observability dashboard. Docs: [opengantry.ai/docs](https://opengantry.ai/docs/).
 
+> **Coming from 4.x:** version 5 has breaking changes. In a repository with `.gitagent/`, follow [Upgrade from 4.x to 5](https://github.com/jeger-ai/opengantry/blob/main/docs/guides/upgrade-5.md) before you install it globally. Do not stay on 4.x with a scope (`--allow-only`, `allow_only:`): there `gantry cage` and `gantry cage watch` can delete your ignored files.
+
 ## Start with the cage
 
 No setup and no config. Check what any agent committed, whatever started it (a terminal agent, an IDE agent, or a cloud agent that opens pull requests):
 
 ```bash
-npx -p @jeger-ai/opengantry gantry cage check --base origin/main
+npx -p @jeger-ai/opengantry@5 gantry cage check --base origin/main
 ```
 
 `cage check` fails with exit `3` when a commit in `base..HEAD` changes CI configs, `.env` files, test-runner config (`pyproject.toml`, `conftest.py`, `vitest.config.*` and others), hook files under an in-repository `core.hooksPath` (such as `.githooks/`), your manifest `forbidden_zones` or your `.cage.yaml` entries. Lockfile changes are listed without failing it. The rules come from the base commit, so a branch cannot loosen them, and every commit counts, so a secret committed and removed again still fails. Put it where every agent's work lands, the pull request:
@@ -31,13 +33,13 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: npx -y -p @jeger-ai/opengantry gantry cage check --base ${{ github.event.pull_request.base.sha }}
+      - run: npx -y -p @jeger-ai/opengantry@5 gantry cage check --base ${{ github.event.pull_request.base.sha }}
 ```
 
 While you work, **`gantry cage watch`** covers what never reaches a commit: a gitignored `.env`, `.git/config`, `.git/hooks`. Start it in its own terminal before the agent, and every change to a protected file becomes your decision:
 
 ```bash
-npx -p @jeger-ai/opengantry gantry cage watch
+npx -p @jeger-ai/opengantry@5 gantry cage watch
 # cage watch: .env changed (secrets, modified, sha256 3467a14afa0c). Keep it? [a]ccept / [r]eject; rejected in 20s
 ```
 
@@ -46,7 +48,7 @@ npx -p @jeger-ai/opengantry gantry cage watch
 For agents your scripts start non-interactively, the **session cage** restores protected files while they run and refuses `git push` of them from inside the session:
 
 ```bash
-npx @jeger-ai/opengantry-cage -- claude -p "…"
+npx @jeger-ai/opengantry-cage@5 -- claude -p "…"
 ```
 
 `gantry cage suggest --write` proposes `.cage.yaml` rules for migrations, infrastructure and key files; the file can only add protection. The check sees committed history only, the watch sees files on disk while it runs, and the session cage restores rather than blocks. Read [the cage docs](docs/cage/index.md) and [its limits](docs/cage/limits.md).
@@ -114,7 +116,7 @@ Then [your first mission](docs/start/first-mission.md) and [wire your agent](doc
 | [Read guard](docs/cage/read-guard.md) | Keep `.env`, git credentials, SSH keys and cloud credentials out of Claude Code's and Cursor's context |
 | [Get started](docs/start/how-it-works.md) | How it works, install, first mission |
 | [Guides](docs/guides/agents.md) | Agents, CI, content, regulated teams, org control plane, troubleshooting |
-| [Verify without missions](docs/guides/verify-contract.md) | `gantry verify --contract` or `npx @jeger-ai/opengantry-verify`: one `verify.yaml` decides whether a change may land |
+| [Verify without missions](docs/guides/verify-contract.md) | `gantry verify --contract` or `npx @jeger-ai/opengantry-verify@5`: one `verify.yaml` decides whether a change may land |
 | [Concepts](docs/concepts/missions.md) | Missions, scope, perimeters, verify, trace evidence, enforcement boundary |
 | [Reference](docs/reference/mcp-tools.md) | MCP tools, session variables, metrics, break-glass, [release notes](docs/reference/release-notes.md) |
 | [Manifesto](docs/MANIFESTO.md) | Why: the post-PR software factory, who owns which law, and the ladder from cage to verify to the org plane |

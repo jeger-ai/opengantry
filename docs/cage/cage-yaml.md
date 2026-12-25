@@ -37,7 +37,7 @@ protect:
 `gantry cage suggest` is a setup step you run yourself, outside a cage session. It is in the full package:
 
 ```bash
-npx -p @jeger-ai/opengantry gantry cage suggest --write
+npx -p @jeger-ai/opengantry@5 gantry cage suggest --write
 ```
 
 It scans the repository and proposes `protect:` entries, each with a category and a reason. It looks for migration directories, Terraform, Kubernetes and Helm, Docker and compose files, package registry config (`.npmrc`, `.pypirc`, …), `CODEOWNERS`, other CI systems (Jenkins, Buildkite, Bitbucket, Drone, Travis, Woodpecker, Cloud Build, `.github/actions`), committed git hook config (`.githooks/`, `.husky/`, `.pre-commit-config.yaml`, Lefthook) and key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`).

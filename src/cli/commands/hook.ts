@@ -80,7 +80,7 @@ export const runHookPreCommit: CommandEffect = runCommandEffect(
     const strict = yield* strictGuardArmed(root);
     logInfo(
       strict
-        ? "pre-commit: TMVC guard, strict (commit blocked on TMVC drift; bypass: git commit --no-verify)"
+        ? `pre-commit: TMVC guard for ${mission}, strict (commit blocked on TMVC drift; bypass: git commit --no-verify)`
         : `pre-commit: TMVC guard for ${mission} (advisory default)`,
     );
     yield* runTmvcGuard({ mission, strict });

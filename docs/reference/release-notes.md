@@ -17,7 +17,7 @@ Install with `npm install -g @jeger-ai/opengantry`. A repository on 4.x is upgra
 
 Missions, contracts, run records and signatures from 4.x stay valid.
 
-- **Fixes a data loss of 4.x:** with a scope (`--allow-only`, `allow_only:`) the session cage and `cage watch` could delete your ignored files, such as a local database or `*.key`, after an agent edited `.gitignore`. All 4.x versions have this. Without a scope, a protected file the cage could not read at the start was deleted when it became readable, and after a killed session the next run overwrote later edits. 5.0.1 removes a file only when it knows the file is new.
+- **Fixes a data loss of 4.x:** with a scope (`--allow-only`, `allow_only:`) the session cage and `cage watch` could delete your ignored files, such as a local database or `*.key`, after an agent edited `.gitignore`. All 4.x versions have this. Without a scope, a protected file the cage could not read at the start was deleted when it became readable, and after a killed session the next run overwrote later edits. 5.0.1 removes a file only when it knows the file is new, and keeps a copy of every file recovery replaces.
 - **An agent cannot switch your tests off unseen:** the cage protects test-runner config such as `pytest.ini`, `conftest.py`, `vitest.config.*` and `jest.config.*`. `verify.yaml` sees lines hidden behind `.gitattributes`, more forms of skipped tests and more import forms.
 - **A pull request cannot change what judges it:** the approval seals what the Planner decided (scope, skill, gate, answers) and counts for one pull request, and the rules and the Planner's keys come from the base branch.
 - **The first mission works as documented:** `gantry legislate` prints the answers it needs, new missions are proven by a run record instead of copied log quotes, and `gantry init --tutorial` runs to the end. The guide's commands are tested with every release.
@@ -28,7 +28,7 @@ Missions, contracts, run records and signatures from 4.x stay valid.
 
 Breaking changes:
 
-- **Command line:** `gantry cage` and `gantry-cage` need `--` before the command (`gantry cage -- npm test`). Every usage error exits 2. A few unused flags of `verify`, `runtime exec` and `init` are gone.
+- **Command line:** `gantry cage` and `gantry-cage` need `--` before the command (`gantry cage -- npm test`). Every usage error exits 2. A few unused flags of `verify`, `runtime exec` and `init` are gone. `gantry cage check` fails on changes to test-runner config (`pyproject.toml`, `vitest.config.*`); a workflow whose `npx` names no version gets this at release.
 - **Missions:** each pull request needs its own Planner commit, and a change in a forbidden zone needs a mission. A typo or an unknown key in `.gitagent/config.yaml` stops the checks.
 - **Libraries:** OpenGantry now runs on [Effect](https://effect.website). The functions of `@jeger-ai/opengantry-verify` that read files, run git or sign return Effects, as do those of `@jeger-ai/opengantry/kernel`, and have new names that end in `Effect` (`runVerifyContractEffect`, `verifyMissionEffect`): code written for 4.x stops at the import. `isRefusal(e)` replaces `e instanceof GantryUserError`, and `decodeVerifyInputEffect` replaces `verifyInput.parse`.
 - **Support:** security fixes ship for 5.x only, and so does the fix of the data loss.

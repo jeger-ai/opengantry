@@ -134,7 +134,7 @@ test("staged-tmvc-guard: advisory formatting", () => {
   });
   assert.match(lines.join("\n"), /OUTSIDE_TMVC/);
   assert.match(lines.join("\n"), /Effective TMVC roots: src\/cli\//);
-  assert.match(lines.join("\n"), /Unstage or revert those paths/);
+  assert.match(lines.join("\n"), /Unstage those paths, or pin the mission/);
 });
 
 test("runTmvcGuard: advisory exits 0 with stderr warnings", async () => {

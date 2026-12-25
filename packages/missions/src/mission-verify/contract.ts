@@ -133,14 +133,14 @@ function judgeChangedPaths(input: ContractPhaseInput, scope: EffectiveScope, sta
 }
 
 function judged(input: ContractPhaseInput, scope: EffectiveScope, stampHash: string, changed: string[] | null): ContractPhaseOutcome {
-  if (!changed) return contractFailure(input, GXT_ERROR.FORBIDDEN_ZONE, `cannot list the paths changed since Planner stamp ${stampHash} — ${SHALLOW_HISTORY_HINT}`);
+  if (!changed) return contractFailure(input, GXT_ERROR.FORBIDDEN_ZONE, `cannot list the paths changed since Planner stamp ${stampHash}. If a rebase or an amend replaced the commit the run record names, record again (gantry verify --record). Otherwise: ${SHALLOW_HISTORY_HINT}`);
   const transport = new Set([...missionOwnPaths(input.missionRel, input.proofMsnId), "EXECUTOR_LOG.md"]);
   const findings: VerifyFinding[] = [];
   const warnings: string[] = [];
   for (const p of changed.filter((l) => !transport.has(l))) {
     const judged = judgePath(scope.law, p);
     if (judged?.rule === "forbidden_zone") {
-      const hint = `${p} is in forbidden zone ${judged.pattern ?? ""} (${judged.source}); revert it or have the Planner re-legislate`;
+      const hint = `${p} is in forbidden zone ${judged.pattern ?? ""} (${judged.source}); take the change out of the branch, or have the Planner legislate it under a skill that may change it`;
       findings.push(verifyFinding("contract", hint, { offending_file: p, rule_id: GXT_ERROR.FORBIDDEN_ZONE }));
     } else if (judged?.rule === "outside_roots" && scope.tmvcRoots.length > 0 && !p.startsWith(".gitagent/")) {
       warnings.push(`path outside the mission's TMVC roots changed since the Planner stamp: ${p}`);

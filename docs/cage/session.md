@@ -10,7 +10,7 @@ order: 4
 The session cage wraps one command, typically an agent that a script or CI job starts non-interactively, and protects the repository while that command runs. Its place is runs where wrapping costs nothing. For every agent, including the ones you cannot wrap, [check commits](check.md) and [watch files](watch.md) instead.
 
 ```bash
-npx @jeger-ai/opengantry-cage -- claude -p "…"
+npx @jeger-ai/opengantry-cage@5 -- claude -p "…"
 ```
 
 Anything after `--` is the command the cage runs. It needs Node.js 24.15 or a later 24.x, or Node.js 26 or newer, and runs on Linux and macOS.
@@ -21,7 +21,7 @@ To keep an agent inside one area of the repository, add `--allow-only <glob>`: e
 
 | How | Command |
 |-----|---------|
-| One-off, slim package | `npx @jeger-ai/opengantry-cage -- <cmd>` |
+| One-off, slim package | `npx @jeger-ai/opengantry-cage@5 -- <cmd>` |
 | Installed slim package | `npm install -g @jeger-ai/opengantry-cage`, then `gantry-cage -- <cmd>` |
 | Full OpenGantry package | `gantry cage -- <cmd>`, or `gantry-cage -- <cmd>` |
 

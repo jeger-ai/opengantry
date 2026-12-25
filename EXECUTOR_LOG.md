@@ -2364,3 +2364,7 @@ MSN-0518 at 51979a1e, second of three missions from the third review before 5.0.
 Review of #538: `cage watch` keeps the journal only when a protected file still differs at the end, not for a failure that was put right; a file held by a rule gets back its whole mode; the pages say where the old content is and what the mode rule promises.
 
 Second review of #538: a trusted host records the whole file mode, so its scope restores it whole; the mask is for git blobs only.
+
+## MSN-0519 — First steps, CI template and hints (issue #400)
+
+MSN-0519 at 5294fe3e, last of three missions from the third review before 5.0.1 is published. Both CI checks name the forbidden zone and the manifest behind a refusal, and `gantry init` names a starter zone the repository has. The shipped `gxt-validate.yml` takes pull requests into `release/*`, sets the default branch and fetches a pinned org policy. Hints that led nowhere name the way out. The README warns people who come from 4.x, `npx` examples carry `@5`, and what library code has to change is a page of its own.
