@@ -123,17 +123,17 @@ export const keptNotice = (r: CageRecovery): string =>
 
 type Journaled<A> = Effect.Effect<A, Refusal | FsError, FsService | ProcService | GitService>;
 
-/**
- * Write `<name>` and its `<name minus .json>.sha256` sidecar (each a temp file, then a rename; mode 0600). The sidecar
- * goes first and holds the new hash and the one before: a kill between the two writes leaves a pair that still matches.
- */
+// Write `<name>` and its `<name minus .json>.sha256` sidecar (each a temp file, then a rename; mode 0600). The sidecar goes
+// first, with the new hash and that of the body on disk: a kill between the writes, or a failed one, leaves a matching pair.
 function writeHashed(dir: string, name: string, value: unknown): Effect.Effect<void, FsError, FsService> {
   const body = Buffer.from(JSON.stringify(value), "utf8");
   const sidecar = path.join(dir, name.replace(/\.json$/, ".sha256"));
   return Effect.gen(function* () {
     const fsys = yield* FsService;
-    const before = Buffer.from((yield* bytesIfPresent(sidecar)) ?? []).toString("utf8").split("\n")[0]!;
-    yield* fsys.writeAtomic(sidecar, `${sha256Hex(body)}\n${before}\n`, { mode: 0o600 });
+    const [hashes, now] = [yield* bytesIfPresent(sidecar), yield* bytesIfPresent(path.join(dir, name))];
+    // Only a hash the sidecar holds already: a body that somebody else wrote does not become valid here.
+    const onDisk = Buffer.from(hashes ?? []).toString("utf8").split("\n").find((h) => now !== null && h === sha256Hex(now)) ?? "";
+    yield* fsys.writeAtomic(sidecar, `${sha256Hex(body)}\n${onDisk}\n`, { mode: 0o600 });
     yield* fsys.writeAtomic(path.join(dir, name), body, { mode: 0o600 });
   });
 }

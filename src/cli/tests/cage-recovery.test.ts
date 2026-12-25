@@ -433,10 +433,11 @@ test("a trusted host's scope restores the whole mode it recorded (MSN-0518)", { 
 });
 
 test("a kill between the two writes of a journal file leaves a journal that recovers (MSN-0520)", POSIX_ONLY, async () => {
-  for (const survives of [0, 1, 2]) {
+  // How many writes of a refresh reach the disk: one refresh, then a retry after one whose second write failed.
+  for (const refreshes of [[0], [1], [2], [1, 1], [1, 1, 1], [1, 0]]) {
     const dest = repo("og-journal-pair-", { ".env": "K=1\n" });
     const dir = await runTest(resolveCageJournalDirEffect(dest), PlatformLive);
-    const [first, second] = [0, 1].map(() => spawn("sleep", ["60"], { stdio: "ignore" }));
+    const sleepers = [0, ...refreshes].map(() => spawn("sleep", ["60"], { stdio: "ignore" }));
     let left = Infinity;
     const session = Effect.gen(function* () {
       const fsys = yield* FsService;
@@ -445,18 +446,20 @@ test("a kill between the two writes of a journal file leaves a journal that reco
       const plan = yield* buildCagePlanEffect(dest);
       const steps = Effect.gen(function* () {
         const journal = yield* writeCageJournalEffect(dir, dest, yield* takeCageSnapshotEffect(plan, SNAP), plan);
-        yield* journal.refreshPids(first!.pid!);
-        left = survives;
-        yield* journal.refreshPids(second!.pid!);
+        yield* journal.refreshPids(sleepers[0]!.pid!);
+        for (const [i, writes] of refreshes.entries()) {
+          left = writes;
+          yield* journal.refreshPids(sleepers[i + 1]!.pid!);
+        }
       });
       yield* steps.pipe(Effect.provideService(FsService, mortal));
     });
     await runTest(session, PlatformLive);
-    rewrite(dir, (m) => void (m.wrapper = { pid: first!.pid!, start: "another process" }));
+    rewrite(dir, (m) => void (m.wrapper = { pid: sleepers[0]!.pid!, start: "another process" }));
     fs.writeFileSync(path.join(dest, ".env"), "K=tampered\n");
     const r = cage(dest, ["--", process.execPath, "-e", ""]);
-    for (const p of [first, second]) p!.kill("SIGKILL");
-    assert.equal(r.status, 0, `after ${String(survives)} write(s): ${r.stderr}`);
+    for (const p of sleepers) p.kill("SIGKILL");
+    assert.equal(r.status, 0, `after ${refreshes.join(", ")} write(s): ${r.stderr}`);
     assert.equal(read(dest, ".env"), "K=1\n");
   }
 });

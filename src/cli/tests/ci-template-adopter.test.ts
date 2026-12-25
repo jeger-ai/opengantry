@@ -171,7 +171,7 @@ test("ci template: release branches are a base, the default branch is named, a p
     }
     const base = commit("POLICY.pointer.yaml", yaml(a));
     const evil = "https://evil.example/x.git";
-    for (const [file, body] of [["POLICY.pointer.yaml", yaml(b, evil)], ["POLICY.pointer.yaml", yaml(a).replace("  url:", `  "ur\\x6c": ${evil}\n  # url:`)], ["POLICY.pointer.json", json(a, evil)]] as const) {
+    for (const [file, body] of [["POLICY.pointer.yaml", yaml(b, evil)], ["POLICY.pointer.yaml", yaml(a).replace("  url:", `  "ur\\x6c": ${evil}\n  # url:`)], ["POLICY.pointer.yaml", yaml(a).replace("policy.git\n", "policy.git\n    pinned_commit:abc\n")], ["POLICY.pointer.json", json(a, evil)]] as const) {
       commit(file, body);
       const r = pull(base);
       assert.deepEqual([r.status, /pulled/.test(r.stdout), /changes where the org policy comes from/.test(r.stdout)], [1, false, true], body);
