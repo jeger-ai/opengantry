@@ -127,6 +127,7 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
 - **`gantry ledger list` and `ledger export` exit 1 when the chain is broken (ADR-0064, MSN-0511)** and name the errors. The files are still written.
 - **A test about "skip" is not a skipped test (ADR-0064, MSN-0511):** the test check counted any `skip: "…"` or `only: "…"` in a test file as a marker. A reason counts in the arguments of a test call only, not in the body of the test.
 - **The cage loses no old content (ADR-0064, MSN-0518):** most of these were in 4.x too.
+  - A cage killed while it wrote its journal is recovered (MSN-0520). In rare cases the next run called the journal corrupt and restored nothing.
   - Of cages started at the same moment one runs. Before, all did, and the first to end removed the journal of the others, the copy a crashed session is recovered from.
   - When a restore fails, the journal stays, for it can hold the only copy of the old content. The next run tries again and does not start its command before the file is back or you remove the journal.
   - With a scope, `git replace` no longer makes the cage report a file as restored that still has the new content, and a private file (`0600`) no longer comes back readable for others.

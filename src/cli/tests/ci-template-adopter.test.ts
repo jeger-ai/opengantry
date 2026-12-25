@@ -160,7 +160,7 @@ test("ci template: release branches are a base, the default branch is named, a p
     assert.deepEqual([pull(empty).status, pull(empty).stdout], [0, ""], "no pointer");
     const scaffold = commit("POLICY.pointer.yaml", read("../../.gitagent/foreman/POLICY.pointer.yaml"));
     assert.deepEqual([pull(scaffold).status, pull(scaffold).stdout], [0, ""], "the pointer gantry init writes");
-    for (const [file, was, now] of [["POLICY.pointer.yaml", yaml(a), yaml(b)], ["POLICY.pointer.yaml", yaml(a, undefined, "'"), yaml(a, undefined, "'")], ["POLICY.pointer.json", json(a), json(b)]] as const) {
+    for (const [file, was, now] of [["POLICY.pointer.yaml", yaml(a), yaml(b)], ["POLICY.pointer.yaml", yaml(a, undefined, "'"), yaml(b, undefined, "'")], ["POLICY.pointer.json", json(a), json(b)]] as const) {
       const base = commit(file, was);
       commit(file, now);
       for (const at of [base, ""]) {

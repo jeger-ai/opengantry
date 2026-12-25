@@ -29,7 +29,7 @@ import {
  * to the hash-verified baseline bytes and clears the journal before it spawns anything (MSN-0253).
  *
  * Layout (all writes are tmp + rename):
- *   journal.json    baseline entries, wrapper pid + start time, overrides, lock_deps   journal.sha256  sha256 of journal.json
+ *   journal.json    baseline entries, wrapper pid + start time, overrides, lock_deps   journal.sha256  sha256 of journal.json, and of the one before
  *   pids.json       wrapper child + descendants, refreshed while it runs      pids.sha256     sha256 of pids.json
  *   blobs/<sha256>  baseline bytes of revert-mode files that fit the snapshot caps
  * With a cage scope, out-of-scope files are not listed one by one: the journal records the scope tree (already in
@@ -123,15 +123,19 @@ export const keptNotice = (r: CageRecovery): string =>
 
 type Journaled<A> = Effect.Effect<A, Refusal | FsError, FsService | ProcService | GitService>;
 
-/** Write `<name>` and its `<name minus .json>.sha256` sidecar (each a temp file, then a rename; mode 0600). */
+/**
+ * Write `<name>` and its `<name minus .json>.sha256` sidecar (each a temp file, then a rename; mode 0600). The sidecar
+ * goes first and holds the new hash and the one before: a kill between the two writes leaves a pair that still matches.
+ */
 function writeHashed(dir: string, name: string, value: unknown): Effect.Effect<void, FsError, FsService> {
   const body = Buffer.from(JSON.stringify(value), "utf8");
-  return Effect.flatMap(Effect.service(FsService), (fsys) =>
-    Effect.andThen(
-      fsys.writeAtomic(path.join(dir, name), body, { mode: 0o600 }),
-      fsys.writeAtomic(path.join(dir, name.replace(/\.json$/, ".sha256")), `${sha256Hex(body)}\n`, { mode: 0o600 }),
-    ),
-  );
+  const sidecar = path.join(dir, name.replace(/\.json$/, ".sha256"));
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const before = Buffer.from((yield* bytesIfPresent(sidecar)) ?? []).toString("utf8").split("\n")[0]!;
+    yield* fsys.writeAtomic(sidecar, `${sha256Hex(body)}\n${before}\n`, { mode: 0o600 });
+    yield* fsys.writeAtomic(path.join(dir, name), body, { mode: 0o600 });
+  });
 }
 
 function corrupt(dir: string, detail: string): Refusal {
@@ -157,7 +161,7 @@ function readHashed<T>(dir: string, name: string): Effect.Effect<T | null, Refus
     if (body === null) return null;
     const sidecar = yield* bytesIfPresent(path.join(dir, name.replace(/\.json$/, ".sha256")));
     if (sidecar === null) return yield* Effect.fail(corrupt(dir, `${name} has no hash sidecar`));
-    if (Buffer.from(sidecar).toString("utf8").trim() !== sha256Hex(body)) return yield* Effect.fail(corrupt(dir, `${name} does not match its sha256`));
+    if (!Buffer.from(sidecar).toString("utf8").split("\n").includes(sha256Hex(body))) return yield* Effect.fail(corrupt(dir, `${name} does not match its sha256`));
     try {
       return JSON.parse(Buffer.from(body).toString("utf8")) as T;
     } catch {
