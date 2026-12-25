@@ -1,7 +1,7 @@
 import { Effect, Exit, type Scope } from "effect";
 import type { Refusal } from "#core/refusal.js";
 import { type FsError, type FsService, GitService, type ProcService } from "#git/services.js";
-import { hostCageLock, trustedCageGit } from "./cage-host-git.js";
+import { cageGit, hostCageLock, trustedCageGit } from "./cage-host-git.js";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -12,6 +12,8 @@ import {
   type CageJournal,
   type CageRecovery,
   journalLeft,
+  keptNotice,
+  startCageAlone,
 } from "./cage-journal.js";
 import { buildCageReport, type CageReport } from "./cage-report.js";
 import { resolveCageChangesEffect, restoredGitignore, type CageResolvedChange } from "./cage-revert.js";
@@ -181,7 +183,7 @@ function resolveContestLimit(opts: CageRunOptions, plan: CagePlan): number {
 
 function defaultRecoveryNotice(r: CageRecovery): void {
   process.stderr.write(
-    `cage: recovered an interrupted session (pid ${String(r.previousPid)}, started ${r.startedAt}): restored ${String(r.restored.length)} protected path(s), killed ${String(r.orphansKilled.length)} orphan process(es)${r.keptIn ? `; what it replaced is kept in ${r.keptIn}` : ""}\n`,
+    `cage: recovered an interrupted session (pid ${String(r.previousPid)}, started ${r.startedAt}): restored ${String(r.restored.length)} protected path(s), killed ${String(r.orphansKilled.length)} orphan process(es)${keptNotice(r)}\n`,
   );
 }
 
@@ -254,35 +256,43 @@ export function runCageEffect(opts: CageRunOptions): Effect.Effect<CageReport, R
   return Effect.scoped(Effect.andThen(hostCageLock(opts.cwd ?? process.cwd()), cageSession(opts)));
 }
 
+/** The commit checked out, "" when there is none; a trusted host's git is not asked. */
+const headOf = (root: string): Effect.Effect<string, never, GitService> =>
+  trustedCageGit(root) ? Effect.succeed("") : Effect.map(cageGit(root, ["rev-parse", "--verify", "-q", "HEAD"]), (r) => r.stdout.trim());
+
 function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | FsError, ProcService | FsService | GitService | Scope.Scope> {
   return Effect.gen(function* () {
     const s = resolveSettings(opts, yield* resolveCageRoot(path.resolve(opts.cwd ?? process.cwd())));
     // A journal left by an interrupted session is recovered first: orphans killed, baseline restored,
     // journal cleared. A corrupt journal or a still-running session fails closed before anything spawns.
     const journalDir = yield* resolveCageJournalDirEffect(s.root);
-    const recovery = yield* recoverCageJournalEffect(s.root, journalDir, s.snap);
-    if (recovery) (opts.onRecovery ?? defaultRecoveryNotice)(recovery);
-    // Plan and baseline before spawning: an invalid manifest, .cage.yaml or override, a protected set over
-    // the scan caps, or a revert-rule file over the per-file cap or the total budget, fails closed (exit 2)
-    // and the command never runs; nothing is ever left detect-only.
-    const plan = yield* buildCagePlanEffect(s.root, { overrides: opts.allowOverride, lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
-    const limits = { maxTargets: opts.maxTargets ?? CAGE_MAX_TARGETS, maxScanBytes: opts.maxScanBytes ?? CAGE_MAX_SCAN_BYTES };
-    // A scope keeps one temporary index for the session, so each check only hashes what changed.
-    if (plan.scope) yield* assertCageScopeGitRoot(s.root);
-    const scopeIndex = plan.scope ? yield* cageScopeIndex(s.root) : undefined;
-    const snap = { ...s.snap, scopeIndex };
-    const before = yield* takeCageSnapshotEffect(plan, { ...snap, limits });
-    yield* before.scopeFailure; // a report-only baseline keeps no bytes, and must be whole all the same
-    const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, reportOnly: s.reportOnly });
-    // Everything the session had to restore is restored: the journal has served its purpose. A trusted host keeps it
-    // when a required restore failed, for recovery.
+    const start = Effect.gen(function* () {
+      const recovery = yield* recoverCageJournalEffect(s.root, journalDir, s.snap);
+      if (recovery) (opts.onRecovery ?? defaultRecoveryNotice)(recovery);
+      // Plan and baseline before spawning: an invalid manifest, .cage.yaml or override, a protected set over
+      // the scan caps, or a revert-rule file over the per-file cap or the total budget, fails closed (exit 2)
+      // and the command never runs; nothing is ever left detect-only.
+      const plan = yield* buildCagePlanEffect(s.root, { overrides: opts.allowOverride, lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+      const limits = { maxTargets: opts.maxTargets ?? CAGE_MAX_TARGETS, maxScanBytes: opts.maxScanBytes ?? CAGE_MAX_SCAN_BYTES };
+      // A scope keeps one temporary index for the session, so each check only hashes what changed.
+      if (plan.scope) yield* assertCageScopeGitRoot(s.root);
+      const scopeIndex = plan.scope ? yield* cageScopeIndex(s.root) : undefined;
+      const snap = { ...s.snap, scopeIndex };
+      const before = yield* takeCageSnapshotEffect(plan, { ...snap, limits });
+      yield* before.scopeFailure; // a report-only baseline keeps no bytes, and must be whole all the same
+      const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, reportOnly: s.reportOnly });
+      return { recovery, plan, snap, before, journal, head: yield* headOf(s.root) };
+    });
+    const { recovery, plan, snap, before, journal, head } = yield* startCageAlone(journalDir, start);
+    // The journal goes when everything is restored; after a failed restore it holds the only copy of the old content.
     const settle = (live: CageWatchSummary | null) =>
       Effect.gen(function* () {
-        const changes = mergeChanges(live, yield* finalChanges(plan, before, snap, s.reportOnly));
-        if (trustedCageGit(s.root) && changes.some((c) => c.outcome === "revert_failed" || c.outcome === "detect_only")) {
-          return yield* Effect.die(new Error("cage: required restore failed; host journal retained for recovery"));
-        }
-        yield* journal.dispose;
+        const last = yield* finalChanges(plan, before, snap, s.reportOnly);
+        const changes = mergeChanges(live, last);
+        const unrestored = (c: CageResolvedChange): boolean => c.outcome === "revert_failed" || c.outcome === "detect_only";
+        if (trustedCageGit(s.root) && changes.some(unrestored)) return yield* Effect.die(new Error("cage: required restore failed; host journal retained for recovery"));
+        if (last.some(unrestored)) journalLeft(journalDir, journal.startedAt);
+        else yield* journal.dispose;
         return changes;
       });
     let spawned = false;
@@ -295,7 +305,8 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an interrupted session restores as a trapped signal does; a failed restore keeps the journal for recovery
       Effect.onInterrupt(() => Effect.ignore(settle(null))),
     );
-    const changes = yield* Effect.onError(settle(session.live), () => Effect.sync(() => journalLeft(journalDir, journal.startedAt)));
+    const changes = yield* Effect.onError(settle(session.live), () => Effect.sync(() => journalLeft(journalDir, journal.startedAt, s.reportOnly)));
+    if (head !== (yield* headOf(s.root)) && changes.some((c) => c.outcome === "reverted" || c.outcome === "removed")) process.stderr.write("cage: HEAD moved during the session (a commit, pull, merge or switch), so the restored files can differ from it: look at `git diff HEAD` before you commit, or the commit undoes what came in\n");
     const { proc, trappedSignal, live, log, guarded, contestLimit } = session;
 
     return buildCageReport({

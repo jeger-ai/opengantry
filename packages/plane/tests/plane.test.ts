@@ -33,11 +33,15 @@ test("policy floor: the org floor may only tighten the local config", () => {
 });
 
 test("export envelope 2.0 carries the canonical run record; a 1.x receipt envelope is refused", async () => {
-  const record: RunRecord = { schema: RUN_RECORD_SCHEMA, kind: "verify", msn_id: "MSN-0001", mission_path: "m.yaml", head: "h", tree: "t", law_sha256: "l", checks: [], status: "PASS", issued_at: "2026-01-01T00:00:00Z" };
+  const record: RunRecord = { schema: RUN_RECORD_SCHEMA, kind: "verify", msn_id: "MSN-0001", mission_path: "m.yaml", head: "h", tree: "t", law_sha256: "l", checks: [{ name: "gate", command: "true", exit: 0, duration_ms: 1, output_sha256: "0" }], status: "PASS", issued_at: "2026-01-01T00:00:00Z" };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-envelope-"));
   const text = fs.readFileSync(await runTest(writeExportEnvelope(dir, record, "envelope.json", false), PlatformLive), "utf8");
   assert.equal((JSON.parse(text) as { envelope_schema_version: string }).envelope_schema_version, "2.0.0");
   assert.deepEqual(await runTest(readExportEnvelope(text)), record);
+  for (const checks of [[], [{ ...record.checks[0]!, exit: 1 }], [{ ...record.checks[0]!, exit: null }]]) {
+    const failed = JSON.stringify({ envelope_schema_version: "2.0.0", payload_b64: Buffer.from(JSON.stringify({ ...record, checks })).toString("base64") });
+    await assert.rejects(runTest(readExportEnvelope(failed)), /not a passing/);
+  }
   await assert.rejects(runTest(readExportEnvelope(JSON.stringify({ envelope_schema_version: "1.0.0", payload_b64: "" }))), /envelope_schema_version 1\.0\.0 is not 2\.0\.0/);
 });
 

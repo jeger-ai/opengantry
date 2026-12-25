@@ -79,7 +79,9 @@ function revertChange(change: CageChange, pinned: string, keep?: KeepCopy): Effe
     }
     const bytes = before.bytes ?? fromGit;
     if (!bytes) return "detect_only";
-    yield* restoreFileEffect(pinned, before, bytes);
+    // git knows no 0600: a file private now must not come back readable for others. A trusted host (raw-blob) records it all.
+    const now = fromGit && !before.git!.oid.startsWith("raw-blob-") ? ((yield* (yield* FsService).info(pinned))?.mode ?? 0o777) : null;
+    yield* restoreFileEffect(pinned, now === null ? before : { ...before, fileMode: before.fileMode & (0o700 | now | ((now & 0o444) >> 2)) }, bytes);
     return "reverted";
   });
 }

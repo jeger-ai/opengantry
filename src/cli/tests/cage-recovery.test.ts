@@ -8,12 +8,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { EventEmitter } from "node:events";
 import { spawn, spawnSync } from "node:child_process";
 import { runTest } from "#core/testing/run-test.js";
 import { CagePlatformLive, PlatformLive } from "#git/platform.js";
 import { gitChildEnv } from "#git/git-env.js";
 import { recoverCageJournalEffect, resolveCageJournalDirEffect } from "#cage/cage-journal.js";
 import { startCageWatch } from "#cage/cage-watch.js";
+import { runCageWatchEffect } from "#cage/cage-watch-run.js";
 import { buildCagePlanEffect } from "#cage/cage-rules.js";
 import { takeCageSnapshotEffect } from "#cage/cage-snapshot.js";
 import { FsFailed } from "#git/services.js";
@@ -200,7 +202,7 @@ test("recovery replaces nothing it could not copy: an unreadable file stays, the
   fs.writeFileSync(path.join(dest, ".github/workflows/ci.yml"), "on: mine\n");
   const r = cage(dest, ["--", process.execPath, "-e", ""]);
   assert.equal(r.status, 2, r.stderr);
-  assert.match(r.stderr, /\.env: EACCES.*what it replaced so far is kept in .*gantry-cage-journal-kept/);
+  assert.match(r.stderr, /what it replaced so far is kept in .*gantry-cage-journal-kept[^]*\.env: EACCES/);
   assert.equal(read(dest, ".github/workflows/ci.yml"), "on: push\n");
   fs.chmodSync(path.join(dest, ".env"), 0o600);
   assert.equal(read(dest, ".env"), "K=rotated\n");
@@ -276,4 +278,156 @@ test("a restore never follows a link out of the repository; a link inside it is 
   const inside = repo("og-link-in-", { ".github/workflows/ci.yml": "on: push\n", "elsewhere/workflows/ci.yml": "on: inside\n" });
   assert.equal(cage(inside, swap("elsewhere")).status, 3);
   assert.equal(read(inside, ".github/workflows/ci.yml"), "on: push\n");
+});
+
+test("of cages started at the same moment one runs, and its journal stays until it ends (MSN-0518)", POSIX_ONLY, async () => {
+  const dest = repo("og-cage-together-", { ".env": "K=1\n" });
+  const dir = await runTest(resolveCageJournalDirEffect(dest), PlatformLive);
+  const waitForGo = "const fs = require('fs'); fs.appendFileSync('started', 'x'); const t = setInterval(() => { if (fs.existsSync('go')) clearInterval(t); }, 25)";
+  let left = 5;
+  const runs = Array.from({ length: left }, () => {
+    const child = spawn(process.execPath, [CLI, "cage", "--no-watch", "--", process.execPath, "-e", waitForGo], { cwd: dest, env: gitChildEnv(), stdio: ["ignore", "ignore", "pipe"] });
+    let err = "";
+    child.stderr.on("data", (d) => void (err += String(d)));
+    return new Promise<{ code: number | null; err: string }>((resolve) => child.once("close", (code) => (left--, resolve({ code, err }))));
+  });
+  for (let i = 0; i < 400 && (left > 1 || !fs.existsSync(path.join(dest, "started"))); i++) await new Promise((r) => setTimeout(r, 50));
+  const kept = [left, fs.existsSync(path.join(dir, "journal.json"))];
+  fs.writeFileSync(path.join(dest, "go"), "");
+  const done = await Promise.all(runs);
+  assert.deepEqual(kept, [1, true], done.map((d) => d.err).join("\n"));
+  assert.deepEqual(done.map((d) => d.code).sort(), [0, 2, 2, 2, 2]);
+  for (const d of done.filter((x) => x.code === 2)) assert.match(d.err, /another cage session/);
+  assert.equal(read(dest, "started"), "x");
+  assert.deepEqual(fs.readdirSync(path.dirname(dir)).filter((f) => f.startsWith("gantry-cage")), []);
+
+  fs.writeFileSync(`${dir}.lock`, "");
+  const locked = cage(dest, ["--", process.execPath, "-e", ""]);
+  assert.deepEqual([locked.status, locked.stderr.includes(`remove ${dir}.lock`)], [2, true], locked.stderr);
+  fs.rmSync(`${dir}.lock`);
+  assert.equal(cage(dest, ["--", process.execPath, "-e", ""]).status, 0);
+});
+
+test("a failed restore keeps the journal, the only copy of the old content, until the file is put back (MSN-0518)", POSIX_ONLY, async () => {
+  const shared = repo("og-shared-", { "conf/prod.yaml": "v: 1\n" });
+  const dest = repo("og-shared-user-", { ".cage.yaml": "protect: [{ path: shared/conf }]\n" });
+  fs.symlinkSync(shared, path.join(dest, "shared"));
+  const dir = await runTest(resolveCageJournalDirEffect(dest), PlatformLive);
+  const r = cage(dest, ["--", "sh", "-c", "echo tampered > shared/conf/prod.yaml"]);
+  assert.deepEqual([r.status, /ELOOP/.test(r.stderr), r.stderr.includes(`remove ${dir} first`)], [3, true, true], r.stderr);
+  const blobs = fs.readdirSync(path.join(dir, "blobs")).map((b) => read(dir, `blobs/${b}`));
+  assert.ok(blobs.includes("v: 1\n"));
+  const again = cage(dest, ["--", process.execPath, "-e", ""]);
+  assert.deepEqual([again.status, /could not restore the interrupted session/.test(again.stderr)], [2, true], again.stderr);
+  fs.writeFileSync(path.join(shared, "conf/prod.yaml"), "v: 1\n");
+  assert.equal(cage(dest, ["--", process.execPath, "-e", ""]).status, 0);
+  assert.equal(fs.existsSync(dir), false);
+});
+
+test("recovery says that a newer .cage.yaml does not apply, and names the copies when it stops (MSN-0518)", POSIX_ONLY, async () => {
+  const dest = repo("og-recover-config-", { ".env": "K=1\n" });
+  const dir = await killedSession(dest);
+  fs.mkdirSync(path.join(dest, ".gitagent/foreman"), { recursive: true });
+  fs.writeFileSync(path.join(dest, ".gitagent/foreman/MANIFEST.yaml"), "skills: [\n");
+  fs.writeFileSync(path.join(dest, ".cage.yaml"), "protect: [{ path: infra }]\n");
+  const stopped = cage(dest, ["--", process.execPath, "-e", ""]);
+  assert.notEqual(stopped.status, 0);
+  const folder = /recovery stopped; what it replaced so far is kept in (\S+)/.exec(stopped.stderr)?.[1] ?? "";
+  assert.ok(folder.startsWith(`${dir}-kept/`), stopped.stderr);
+  assert.equal(read(folder, ".cage.yaml"), "protect: [{ path: infra }]\n");
+  fs.rmSync(path.join(dest, ".gitagent"), { recursive: true });
+  fs.writeFileSync(path.join(dest, ".cage.yaml"), "protect: [{ path: infra }]\n");
+  const ok = cage(dest, ["--", process.execPath, "-e", ""]);
+  assert.deepEqual([ok.status, /your newer one does not apply/.test(ok.stderr)], [0, true], ok.stderr);
+
+  const quiet = repo("og-recover-config-same-", { ".env": "K=1\n", ".cage.yaml": "protect: [{ path: infra }]\n" });
+  await killedSession(quiet);
+  fs.writeFileSync(path.join(quiet, ".env"), "K=2\n");
+  assert.doesNotMatch(cage(quiet, ["--", process.execPath, "-e", ""]).stderr, /does not apply/);
+});
+
+test("a report-only session whose last check fails does not announce a restore (MSN-0518)", NOT_ROOT, () => {
+  const dest = repo("og-report-notice-", { "blocked": "x\n" });
+  const run = (...flags: string[]) => cage(dest, [...flags, "--allow-only", "src/**", "--", "sh", "-c", "echo y > blocked; chmod 000 blocked"]);
+  const r = run("--report-only");
+  assert.deepEqual([r.status, /the next cage run restores nothing/.test(r.stderr), /puts back the state/.test(r.stderr)], [2, true, false], r.stderr);
+  fs.chmodSync(path.join(dest, "blocked"), 0o600);
+  assert.match(run().stderr, /puts back the state/);
+});
+
+test("a scope restores what was there: with a replaced git object, and no more readable than before (MSN-0518)", POSIX_ONLY, () => {
+  const dest = repo("og-scope-true-", { "other/a": "old\n", "keys/k": "key\n", "bin/x": "#!/bin/sh\n" });
+  const mode = (rel: string): number => fs.statSync(path.join(dest, rel)).mode & 0o777;
+  fs.chmodSync(path.join(dest, "keys/k"), 0o600);
+  fs.chmodSync(path.join(dest, "bin/x"), 0o750);
+  fs.chmodSync(path.join(dest, "other/a"), 0o644);
+  const r = cage(dest, ["--allow-only", "src/**", "--", "sh", "-c", "echo evil > other/a; git replace $(printf 'old\\n' | git hash-object -w --stdin) $(git hash-object -w other/a); echo x >> keys/k; echo x >> bin/x; chmod a-x bin/x"]);
+  assert.equal(r.status, 3, r.stderr);
+  assert.deepEqual([read(dest, "other/a"), read(dest, "keys/k"), read(dest, "bin/x")], ["old\n", "key\n", "#!/bin/sh\n"]);
+  assert.deepEqual([mode("keys/k"), mode("bin/x"), mode("other/a")], [0o600, 0o750, 0o644]);
+
+  const held = repo("og-rule-mode-", { ".github/workflows/ci.yml": "on: push\n" });
+  const file = path.join(held, ".github/workflows/ci.yml");
+  fs.chmodSync(file, 0o2664);
+  assert.equal(cage(held, ["--", "sh", "-c", "echo x >> .github/workflows/ci.yml; chmod 600 .github/workflows/ci.yml"]).status, 3);
+  assert.equal(fs.statSync(file).mode & 0o7777, 0o2664, "a file a rule holds gets its whole mode back");
+});
+
+test("a branch update inside a session: the cage says that HEAD moved under the files it put back (MSN-0518)", POSIX_ONLY, () => {
+  const dest = repo("og-head-", { "pyproject.toml": "v = 1\n", "a.txt": "a\n" });
+  const git = (...args: string[]) => assert.equal(spawnSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.org", "-c", "commit.gpgsign=false", ...args], { cwd: dest, env: gitChildEnv() }).status, 0, args.join(" "));
+  for (const step of [["add", "-A"], ["commit", "-qm", "one"], ["checkout", "-qb", "new"]]) git(...step);
+  fs.writeFileSync(path.join(dest, "pyproject.toml"), "v = 2\n");
+  for (const step of [["commit", "-qam", "two"], ["checkout", "-q", "-"], ["branch", "-f", "base"]]) git(...step);
+  const moved = cage(dest, ["--", "git", "merge", "-q", "--ff-only", "new"]);
+  assert.deepEqual([moved.status, /HEAD moved during the session/.test(moved.stderr)], [3, true], moved.stderr);
+  assert.equal(read(dest, "pyproject.toml"), "v = 1\n");
+  git("reset", "-q", "--hard", "new");
+  assert.doesNotMatch(cage(dest, ["--", "sh", "-c", "echo v = 3 > pyproject.toml"]).stderr, /HEAD moved/);
+});
+
+test("cage watch: a restore that failed and then worked leaves no journal; one that still fails does (MSN-0518)", NOT_ROOT, async () => {
+  const waitFor = async (cond: () => boolean): Promise<void> => {
+    for (let i = 0; i < 400 && !cond(); i++) await new Promise((r) => setTimeout(r, 25));
+    assert.ok(cond(), "timed out");
+  };
+  for (const repaired of [true, false]) {
+    const root = repo("og-watch-retry-", { ".env": "TOKEN=before\n" });
+    const tty = Object.assign(new EventEmitter(), { isTTY: true, setRawMode: () => undefined, resume: () => undefined, pause: () => undefined });
+    const said: string[] = [];
+    const done = runTest(runCageWatchEffect({ cwd: root, input: tty, watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined }), CagePlatformLive);
+    await waitFor(() => said.some((l) => l.includes("watching")));
+    fs.writeFileSync(path.join(root, ".env"), "TOKEN=changed\n");
+    await waitFor(() => said.some((l) => l.includes(".env changed")));
+    fs.chmodSync(root, 0o555);
+    tty.emit("data", "r");
+    await waitFor(() => said.some((l) => l.includes("could not restore .env")));
+    if (repaired) fs.chmodSync(root, 0o755);
+    tty.emit("data", "\u0003");
+    const report = await done;
+    fs.chmodSync(root, 0o755);
+    assert.ok(report.decisions.some((d) => d.error_code), "the failure is in the report");
+    assert.equal(read(root, ".env"), repaired ? "TOKEN=before\n" : "TOKEN=changed\n");
+    assert.equal(fs.existsSync(await runTest(resolveCageJournalDirEffect(root), PlatformLive)), !repaired);
+  }
+});
+
+test("a trusted host's scope restores the whole mode it recorded (MSN-0518)", { skip: process.platform !== "linux" }, () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-host-mode-")));
+  const [root, stateDir, hooksDir] = ["root", "state", "hooks"].map((d) => path.join(base, d)) as [string, string, string];
+  for (const d of [root, stateDir, hooksDir]) fs.mkdirSync(d, { mode: 0o700 });
+  const git = (...args: string[]): void => assert.equal(spawnSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.org", "-c", "commit.gpgsign=false", ...args], { cwd: root, env: gitChildEnv() }).status, 0, args.join(" "));
+  git("init", "-q");
+  git("config", "core.hooksPath", hooksDir);
+  fs.writeFileSync(path.join(root, "a.txt"), "old\n");
+  fs.writeFileSync(path.join(root, ".cage.yaml"), "allow_only: ['src/**']\n");
+  git("add", "-A");
+  git("commit", "-qm", "base");
+  fs.writeFileSync(path.join(stateDir, "identity.json"), JSON.stringify({ root, commonDir: path.join(root, ".git"), worktreeGitDir: path.join(root, ".git"), hooksDir }), { mode: 0o600 });
+  git("clone", "-q", "--bare", "--no-local", root, path.join(stateDir, "git"));
+  git(`--git-dir=${path.join(stateDir, "git")}`, `--work-tree=${root}`, "read-tree", "HEAD");
+  fs.chmodSync(path.join(root, "a.txt"), 0o664);
+  const r = cage(root, ["--", "sh", "-c", "echo new > a.txt; chmod 600 a.txt"], { GANTRY_CAGE_HOST_STATE: stateDir });
+  assert.equal(r.status, 3, r.stderr);
+  assert.deepEqual([read(root, "a.txt"), fs.statSync(path.join(root, "a.txt")).mode & 0o777], ["old\n", 0o664]);
 });

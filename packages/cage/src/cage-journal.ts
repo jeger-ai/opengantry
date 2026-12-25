@@ -1,5 +1,5 @@
 import { sha256Hex } from "#core/canonical-json.js";
-import { Clock, Effect } from "effect";
+import { Clock, Effect, Scope } from "effect";
 import os from "node:os";
 import path from "node:path";
 import { GXT_ERROR } from "#core/error-codes.js";
@@ -114,7 +114,12 @@ export interface CageRecovery {
   orphansKilled: number[];
   /** The folder with the files recovery replaced or removed, as they were; null when there were none. */
   keptIn: string | null;
+  /** A newer `.cage.yaml` was replaced by the session's: it does not apply to the run that follows. */
+  configReplaced: boolean;
 }
+
+export const keptNotice = (r: CageRecovery): string =>
+  (r.keptIn ? `; what it replaced is kept in ${r.keptIn}` : "") + (r.configReplaced ? "; .cage.yaml is back as that session had it, so your newer one does not apply until you copy it from there" : "");
 
 type Journaled<A> = Effect.Effect<A, Refusal | FsError, FsService | ProcService | GitService>;
 
@@ -387,7 +392,6 @@ function recoveryFailed(dir: string, detail: string): Refusal {
   );
 }
 
-
 /** Reestablish the recorded config before any code opens its working-tree path. */
 function restoreJournalConfig(root: string, dir: string, baseline: CageSnapshot, keep: KeepCopy): Effect.Effect<void, Refusal, FsService> {
   const file = path.join(root, ".cage.yaml");
@@ -407,14 +411,33 @@ function restoreJournalConfig(root: string, dir: string, baseline: CageSnapshot,
 }
 
 /** Say on stderr that a session ended without its last restore: the journal it leaves decides over later edits. */
-export const journalLeft = (dir: string, startedAt: string): void =>
-  void process.stderr.write(`cage: the last check failed, so protected changes may be left in place. The next cage run in this repository puts back the state of ${startedAt} and keeps copies of what it replaces. To keep the files as they are now, remove ${dir} first.\n`);
+export const journalLeft = (dir: string, startedAt: string, reportOnly = false): void =>
+  void process.stderr.write(`cage: the last check failed, so protected changes may be left in place. ${reportOnly ? "This session only reports: the next cage run restores nothing" : `The next cage run in this repository puts back the state of ${startedAt} and keeps copies of what it replaces. To keep the files as they are now, remove ${dir} first`}.\n`);
+
+/**
+ * Recovery, baseline and journal of one session at a time: two that start together would each miss the other's journal,
+ * and the first to end would remove it (MSN-0518). What `start` opens lives on in the caller's scope.
+ */
+export function startCageAlone<A, E, R>(dir: string, start: Effect.Effect<A, E, R | Scope.Scope>): Effect.Effect<A, E | Refusal | FsError, R | FsService | Scope.Scope> {
+  const lock = `${dir}.lock`;
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const session = yield* Effect.scope;
+    yield* fsys.makeDirectory(path.dirname(dir), { mode: 0o700 });
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: only the lock's own failure, which becomes the refusal
+    const held = Effect.catchTag(fsys.lockScoped(lock), "Locked", () =>
+      Effect.fail(refusal(GXT_ERROR.CAGE_SESSION_ACTIVE, `cage: another cage session is starting here; try again in a moment. If none is running, one was killed while it started: remove ${lock}`, { exitCode: 2 })),
+    );
+    return yield* Effect.scoped(Effect.andThen(held, Scope.provide(start, session)));
+  });
+}
 
 /**
  * Recover from a journal left by a session that did not shut down. Null when there is no journal. Fails closed (exit 2)
  * when the journal is corrupt or the previous wrapper is still running.
  */
 export function recoverCageJournalEffect(root: string, dir: string, snap: CageSnapshotOptions): Journaled<CageRecovery | null> {
+  let keptIn: string | null = null;
   return Effect.gen(function* () {
     // Outside git the folder lies in the shared temp dir under a predictable name: another user may have made it.
     const owner = (yield* (yield* FsService).info(dir))?.uid ?? -1;
@@ -431,13 +454,12 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
     const baseline = yield* loadBaseline(dir, m);
     const orphansKilled = yield* killOrphans(dir);
     const recovered = { journalDir: dir, previousPid: m.wrapper.pid, startedAt: m.started_at, orphansKilled };
-    if (m.report_only) return yield* Effect.as((yield* FsService).remove(dir, { recursive: true }), { ...recovered, restored: [], keptIn: null });
+    if (m.report_only) return yield* Effect.as((yield* FsService).remove(dir, { recursive: true }), { ...recovered, restored: [], keptIn, configReplaced: false });
     // The next run may come days later: whatever recovery replaces may be the user's own work by now.
     const keptRoot = path.join(path.dirname(dir), CAGE_KEPT_DIR);
     const there = yield* (yield* FsService).info(keptRoot);
     if (there && (there.kind !== "directory" || there.uid !== owner)) return yield* Effect.fail(recoveryFailed(dir, `${keptRoot} is not a folder of yours`));
     const kept = `${keptRoot}/${m.started_at.replace(/[:.]/g, "-")}-${String(yield* Clock.currentTimeMillis)}`;
-    let keptIn: string | null = null;
     const keep: KeepCopy = (from, rel, baselineEntry) =>
       Effect.gen(function* () {
         const fsys = yield* FsService;
@@ -447,10 +469,11 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
         const bytes = kind === "file" ? yield* Effect.scoped(Effect.flatMap(fsys.openRegularScoped(from, { noFollow: cageReadsNoFollow() }), (f) => f.read)) : null;
         if ((link === null && bytes === null) || (link !== null && link === baselineEntry?.linkTarget) || (bytes && baselineEntry?.bytes && Buffer.compare(baselineEntry.bytes, bytes) === 0)) return;
         yield* fsys.makeDirectory(path.dirname(to), { mode: 0o700 });
-        keptIn = kept;
         yield* bytes ? fsys.writeAtomic(to, bytes, { mode: 0o600 }) : fsys.makeSymlink(link!, to);
+        keptIn = kept;
       });
     yield* restoreJournalConfig(root, dir, baseline, keep);
+    const configReplaced = keptIn !== null;
     const plan = yield* buildCagePlanEffect(root, { overrides: m.overrides, lockDeps: m.lock_deps === true, allowOnly: m.allow_only });
     if (m.scope_tree && plan.scope) addCageScopeEntries(plan, baseline.entries, yield* listCageScopeTree(root, m.scope_tree));
     for (const rel of m.scope_deleted ?? []) baseline.entries.delete(path.join(root, rel));
@@ -468,8 +491,8 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
     // As at the end of a session: a restored `.gitignore` or git config can show files this scan could not see.
     if (plan.scope && restored.some(restoredGitignore)) restored.push(...(yield* pass).filter((c) => !restored.some((r) => r.abs === c.abs)));
     const failed = restored.filter((change) => change.outcome === "revert_failed" || change.outcome === "detect_only");
-    if (failed.length) return yield* Effect.fail(recoveryFailed(dir, failed.map((change) => `${change.rel}: ${change.errorCode ?? change.outcome}`).join(", ") + (keptIn ? `; what it replaced so far is kept in ${String(keptIn)}` : "")));
+    if (failed.length) return yield* Effect.fail(recoveryFailed(dir, failed.map((change) => `${change.rel}: ${change.errorCode ?? change.outcome}`).join(", ")));
     yield* (yield* FsService).remove(dir, { recursive: true });
-    return { ...recovered, restored, keptIn };
-  });
+    return { ...recovered, restored, keptIn, configReplaced };
+  }).pipe(Effect.onError(() => Effect.sync(() => void (keptIn && process.stderr.write(`cage: recovery stopped; what it replaced so far is kept in ${keptIn}\n`)))));
 }

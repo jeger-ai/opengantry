@@ -6,7 +6,7 @@ import { REL_RUNS_DIR } from "#core/constants.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { type RefusalOf, refusal } from "#core/refusal.js";
-import { RUN_RECORD_SCHEMA, type RunRecord } from "#core/run-record.js";
+import { checksPassed, RUN_RECORD_SCHEMA, type RunRecord } from "#core/run-record.js";
 import { canonicalReceiptUtf8, signReceiptMessageEffect, type ReceiptSignature } from "#git/receipt-signing.js";
 import { type FsError, FsService, type GitService, type ProcService } from "#git/services.js";
 import { type LedgerChainReport, verifyLedgerChain } from "./ledger-chain.js";
@@ -104,7 +104,7 @@ export function readExportEnvelope(text: string): Effect.Effect<RunRecord, BadIn
       try: () => JSON.parse(Buffer.from(envelope.payload_b64 ?? "", "base64").toString("utf8")) as Partial<RunRecord>,
       catch: () => invalid("not JSON"),
     });
-    if (record.schema !== RUN_RECORD_SCHEMA || record.status !== "PASS" || typeof record.msn_id !== "string") return yield* Effect.fail(invalid(`payload is not a passing ${RUN_RECORD_SCHEMA}`));
+    if (record.schema !== RUN_RECORD_SCHEMA || record.status !== "PASS" || !checksPassed(record) || typeof record.msn_id !== "string") return yield* Effect.fail(invalid(`payload is not a passing ${RUN_RECORD_SCHEMA}`));
     return record as RunRecord;
   });
 }
