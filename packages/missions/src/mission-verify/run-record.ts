@@ -21,6 +21,7 @@ import { FsService, type GitService } from "#git/services.js";
 import { resolveEffectiveScopeForMission } from "../contract/effective-scope.js";
 import { formatRepoRelative } from "#core/posix-path.js";
 import { gitRun, revParse } from "../git-io.js";
+import { discoverChangedMissions } from "../mission-changed.js";
 import { errnoOf, type MissionVerifyEnv, type MissionVerifyRefusal, present } from "./io.js";
 import type { RunRecordFailure } from "./failure.js";
 import type { PhaseContext } from "./phase-steps.js";
@@ -83,9 +84,17 @@ function changedSinceHead(ctx: PhaseContext, head: string, recordRel: string): E
   return Effect.gen(function* () {
     const scope = yield* resolveEffectiveScopeForMission(ctx.root, ctx.manifest, ctx.mission);
     const roots = scope.tmvcRoots.map((r) => r.trim()).filter((r) => r.length > 0);
-    const diff = yield* gitRun(ctx.root, ["diff", "--name-only", "-z", head, "--", ...roots]);
+    const { baseRef } = ctx.options;
+    const names = (...from: string[]) => gitRun(ctx.root, ["diff", "--name-only", "-z", ...from, "--", ...roots]);
+    const diff = yield* names(head);
     if (!diff.ok) return [`(git diff failed: ${diff.stderr.trim() || "git diff failed"})`];
-    return diff.stdout.split("\0").filter((p) => p.length > 0 && p !== recordRel);
+    const changed = diff.stdout.split("\0").filter((p) => p.length > 0 && p !== recordRel);
+    if (changed.length === 0 || baseRef === undefined) return changed;
+    // The newest mission of a release range that passes: what a sync brought and left as it is on the default branch was
+    // verified there, and the gate ran on the whole tree. An edit made in the sync, or since, still counts.
+    const range = yield* discoverChangedMissions(ctx.root, { baseRef });
+    const own = range.kind === "ok" && range.release && range.missions.includes(formatRepoRelative(ctx.root, ctx.mission.rawPath)) ? yield* names("--merge-base", baseRef) : null;
+    return own?.ok ? changed.filter((p) => own.stdout.split("\0").includes(p)) : changed;
   });
 }
 

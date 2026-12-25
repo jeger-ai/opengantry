@@ -68,7 +68,7 @@ test("runUpgradePlan: already current includes npm guidance", async () => {
   await runTest(writeSubstrateVersionFile(dest, bundled, "test"), PlatformLive);
   const result = await runTest(runUpgradePlan({ repoRoot: dest, templatesRoot, packageName: PACKAGE }), PlatformLive);
   assert.equal(result.status, "already_current");
-  assert.match(result.message ?? "", /npm install @jeger-ai\/opengantry@latest/);
+  assert.match(result.message ?? "", /npm install -g @jeger-ai\/opengantry@\d+, then again: gantry upgrade plan/);
 });
 
 test("runUpgradePlan: downgrade blocked", async () => {

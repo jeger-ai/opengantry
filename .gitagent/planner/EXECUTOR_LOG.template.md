@@ -1,3 +1,3 @@
 # EXECUTOR_LOG
 
-<!-- Mission trace_rows PASS quotes go here. Optional [SKILL-EXEC] reviewer context: it is no evidence. -->
+<!-- Output of gantry runtime exec and context requests; quotes for a mission that carries trace_rows. Optional [SKILL-EXEC] reviewer context: it is no evidence. -->

@@ -7,7 +7,7 @@ order: 12
 
 # Verify a change without missions
 
-`gantry verify --contract` decides, without a model and without `.gitagent/`, whether a change may land. You describe what a change must satisfy in one file, `verify.yaml`, and verify judges the commits since a base against it: which paths changed, how much was added, whether an added line breaks one of your rules, and whether your check commands pass.
+`gantry verify --contract` decides, without a model and without `.gitagent/`, whether a change may land. One file, `verify.yaml`, says what a change must satisfy. Verify judges the commits since a base by it: which paths changed, how much was added, whether an added line breaks a rule, and whether your check commands pass.
 
 It ships in `@jeger-ai/opengantry` and the slim `@jeger-ai/opengantry-verify`.
 
@@ -134,7 +134,7 @@ dependencies:
 
 ## Who gets to change the contract
 
-Commit `verify.yaml`. Verify reads a tracked contract from the base commit, so a pull request that loosens it is still judged by the old one: change the contract in its own pull request first. A committed contract cannot name its base: pass `--base` (else `GXT_VERIFY_BASE_REQUIRED`). A contract outside the repository or untracked is read from disk and may set `base:` (`contract.source` says which). An untracked contract is not held to its own scope or line budget.
+Commit `verify.yaml`. Verify reads a tracked contract from the base commit, so a pull request that loosens it is still judged by the old one: change the contract in its own pull request first. A committed contract cannot name its base: pass `--base` (else `GXT_VERIFY_BASE_REQUIRED`). A contract outside the repository or untracked is read from disk and may set `base:` (`contract.source` says which). A contract behind a link in the repository is refused, for a pull request could turn the link. An untracked contract is not held to its own scope or line budget.
 
 ## Run it
 
@@ -171,7 +171,7 @@ Without `--worktree`, verify judges the committed state and fails when the tree 
 
 ### A failing suite you inherited
 
-When a check with `expect: exit0` already fails at the base, run `--baseline` there and commit `verify-baseline.json` with the contract. Later runs accept the failures the baseline names (matched by `failures`) and fail on any other, or when none matches. An error the pattern misses beside a known one passes, so cover every form it reports. A committed baseline is read from the base commit, so a branch cannot accept its own new failures. After changing the contract, run `--baseline` again; until then verify stops (`GXT_VERIFY_BASELINE_STALE`).
+When a check with `expect: exit0` already fails at the base, run `--baseline` there and commit `verify-baseline.json` with the contract. Later runs accept the failures the baseline names (matched by `failures`) and fail on any other, on a higher exit code than at the base, or when none matches. An error the pattern misses beside a known one can still pass, so cover every form it reports. A committed one is read from the base commit, so a branch cannot accept its own failures. After changing the contract, run `--baseline` again; until then verify stops (`GXT_VERIFY_BASELINE_STALE`).
 
 ## Exit codes
 
@@ -187,7 +187,7 @@ When a check with `expect: exit0` already fails at the base, run `--baseline` th
 
 ## Signed results
 
-`--sign` adds a `signature` block to the result written by `--out`, made with the key git signs commits with (`gpg.format ssh` and `user.signingkey`, or GPG), in the same format as OpenGantry receipts. Whoever later runs `--check-result` with `--allowed-signers` (one `principal key` line per allowed signer, the format of `ssh-keygen -Y verify`) gets VERIFIED only for a result signed by a listed key and unchanged since; the output names the signer.
+`--sign` adds a `signature` block to the result written by `--out`, made with the key git signs commits with (`gpg.format ssh` and `user.signingkey`, or GPG), in the same format as OpenGantry receipts. With `--allowed-signers` (one `principal key` line per signer, the format of `ssh-keygen -Y verify`), `--check-result` says VERIFIED only for a result signed by a listed key and unchanged since; it names the signer.
 
 ```bash
 gantry verify --contract --base origin/main --out ../verify.json --sign
@@ -238,11 +238,11 @@ Make the job a required check to block merges. Run [`gantry cage check`](../cage
 
 ## Limits
 
-- Checks run whatever the contract says, with the permissions of the job, so the contract comes from the base commit or from outside the repository.
-- An unsigned result is bound by sha256 only: `--check-result` catches stale results, not forged ones. Sign it with `--sign` and check it with `--allowed-signers` (or `--sign keyless` and `--certificate-identity`) when the result travels between machines.
+- Checks run whatever the contract says, with the job's permissions, so it comes from the base commit or from outside the repository.
+- An unsigned result is bound by sha256 only: `--check-result` catches stale results, not forged ones. When it travels between machines, use `--sign` and `--allowed-signers` (or `--sign keyless` and `--certificate-identity`).
 - Checking a keyless signature fetches the Sigstore trust root; without network access it fails.
 - Import, layer and test-integrity checks read JS/TS and Python; other languages need regex `rules`.
 
-When the allowed area itself should be approved by someone, and the work traced to evidence a reviewer can check, use [missions](../start/how-it-works.md).
+When someone must approve the area, and a reviewer check the evidence, use [missions](../start/how-it-works.md).
 
 Design notes: [ADR-0051 standalone verify contract](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0051-standalone-verify-contract.md), [ADR-0055 keyless verify signatures](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0055-keyless-verify-signatures.md).

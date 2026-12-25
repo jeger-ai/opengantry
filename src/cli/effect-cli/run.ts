@@ -14,7 +14,7 @@ const presenter: CliOutput.Presenter = {
     Effect.gen(function* () {
       if (event._tag === "Version") return yield* Console.log(event.version);
       const formatter = yield* CliOutput.Formatter;
-      if (event._tag === "Help") return yield* Console.log(formatter.formatHelpDoc(event.helpDoc));
+      if (event._tag === "Help") return yield* Console.log(formatter.formatHelpDoc({ ...event.helpDoc, usage: event.helpDoc.usage.replace("[flags] <command...>", "[flags] -- <command...>") })); // I4
       yield* Console.error(formatter.formatErrors(event.errors));
       yield* Console.error(`Run ${[...event.commandPath].join(" ")} --help for usage.`);
     }),

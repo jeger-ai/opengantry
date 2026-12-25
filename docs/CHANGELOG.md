@@ -61,7 +61,7 @@ npm install -g @jeger-ai/opengantry@5   # in a 4.x repository only as step 4 of 
 
 **If you use the session cage or `cage watch` with a scope, upgrade now:** 4.x can delete ignored files of yours. Without a scope it has rarer losses too ([upgrade guide](guides/upgrade-5.md)).
 
-OpenGantry 5 runs on [Effect](https://effect.website). Missions, contracts, run records and signatures from 4.x stay valid, and `--json`, SARIF and JUnit output, the `GXT_*` codes and the exit codes of checks are the same. The breaking changes: an approval covers one pull request, `gantry cage` needs `--` before the command, usage errors exit 2, a few unused flags are gone, and the kernel and verify libraries return Effects. Follow [Upgrade from 4.x to 5](guides/upgrade-5.md): the git hooks of a 4.x repository refuse gantry 5 until the repository is upgraded.
+OpenGantry 5 runs on [Effect](https://effect.website). Missions, contracts, run records and signatures from 4.x stay valid, and `--json`, SARIF and JUnit output, the `GXT_*` codes and the exit codes of checks are the same. The breaking changes: an approval covers one pull request, `gantry cage` needs `--` before the command, usage errors exit 2, a few unused flags are gone, and the kernel and verify libraries return Effects. Follow [Upgrade from 4.x to 5](guides/upgrade-5.md): the git hooks of a 4.1 repository refuse gantry 5 until the repository is upgraded.
 
 Every single change is in the two prerelease sections below, `v5.0.0-next.3` and `v5.0.0-next.1`. New since `v5.0.0-next.3`:
 
@@ -126,6 +126,12 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
 - **Verify refuses options it would ignore (ADR-0064, MSN-0511):** an empty `--allowed-signers`, `--certificate-identity` or `--certificate-oidc-issuer` (an unset CI variable) skipped the signature check of `--contract`. With a mission, `--base`, `--check-result`, `--allowed-signers` and the other options of `--contract` did nothing.
 - **`gantry ledger list` and `ledger export` exit 1 when the chain is broken (ADR-0064, MSN-0511)** and name the errors. The files are still written.
 - **A test about "skip" is not a skipped test (ADR-0064, MSN-0511):** the test check counted any `skip: "…"` or `only: "…"` in a test file as a marker. A reason counts in the arguments of a test call only, not in the body of the test.
+- **Four more gaps are closed (ADR-0064, MSN-0521):** the first three were in 4.x too.
+  - Inside a cage session, `git push --force` of an older commit is refused when it takes a protected change off the remote.
+  - `gantry verify --contract ci/verify.yaml` refuses a contract that lies behind a link in the repository: a pull request could turn the link to a looser contract. Name the real path. A contract in the root folder is not concerned.
+  - With a baseline of known failures, a run with a higher exit code than at the base fails, also when it names only known failures.
+  - A release branch passes after the default branch was merged into it, also under the newest mission's edit roots.
+  - The hints no longer tell somebody who is not a Planner to run `gantry planner set`.
 - **The cage loses no old content (ADR-0064, MSN-0518):** most of these were in 4.x too.
   - A cage killed while it wrote its journal is recovered (MSN-0520). In rare cases the next run called the journal corrupt and restored nothing.
   - Of cages started at the same moment one runs. Before, all did, and the first to end removed the journal of the others, the copy a crashed session is recovered from.
@@ -175,7 +181,7 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - `gantry doctor` names the full upgrade command, and a machine without git gets that message instead of "not inside a git repository".
 - **Upgrade evidence (ADR-0064, MSN-0508):** `gantry upgrade apply` names the `verify --record` step that the pull request check asks for.
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
-- **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,740 lines over 4.1.0, the limit the owner signed.
+- **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,780 lines over 4.1.0, the limit the owner signed.
 
 ### From v5.0.0-next.1 (the CLI on Effect, breaking changes, prerelease — v5.0.0-next.3)
 

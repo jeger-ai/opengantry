@@ -168,7 +168,9 @@ export function findPushViolationsEffect(plan: CagePlan, prePushStdin: string): 
       if (!localSha || !remoteSha || ZERO_SHA.test(localSha)) continue;
       // A remote commit that is not here (a force push after the remote moved on) names no range: judge every unpushed commit.
       const paths = (yield* changedPathsInRangeEffect(plan.root, outgoingRange(localSha, remoteSha))) ?? (yield* changedPathsInRangeEffect(plan.root, [localSha, "--not", "--remotes"]));
-      for (const rel of paths ?? []) {
+      // A forced push of an older or another history brings no such commit, yet it takes the remote's version away.
+      const undone = ZERO_SHA.test(remoteSha) ? null : yield* gitStdout(plan.root, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", remoteSha, localSha]);
+      for (const rel of [...(paths ?? []), ...(undone ?? "").split("\0").filter(Boolean)]) {
         const rule = pushGuardRule(plan, rel);
         if (rule) hits.set(rel, rule);
       }

@@ -129,8 +129,7 @@ export const upgradeCommand = (from: string, to: string): string => (crossesMajo
 export function alreadyCurrentMessage(installed: string, bundled: string, packageName: string): string {
   return [
     `Substrate is up to date (installed ${installed}, bundled ${bundled}).`,
-    "To upgrade to a newer OpenGantry release, first update the package manager dependency",
-    `(e.g. npm install ${packageName}@latest) and re-run: gantry upgrade plan`,
+    `To upgrade to a newer OpenGantry release, first run npm install -g ${packageName}@${bundled.includes("-") ? "next" : bundled.split(".")[0]!}, then again: gantry upgrade plan`,
   ].join("\n");
 }
 

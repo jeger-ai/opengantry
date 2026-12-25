@@ -463,6 +463,26 @@ function blobAtBase(root: string, base: string, rel: string): Effect.Effect<stri
   );
 }
 
+/** The first link inside `root` that leads to the folder `dir`, also by way of links outside; null when there is none. */
+function linkInside(root: string, dir: string): Effect.Effect<string | null, FsError, FsService> {
+  return Effect.gen(function* () {
+    const fs = yield* FsService;
+    const rest = dir.split(path.sep);
+    let at = path.parse(dir).root; // free of links at every step
+    while (rest.length > 0) {
+      const next = path.join(at, rest.shift()!); // "" and "." stay, ".." goes up
+      if ((yield* fs.stat(next)) !== "symlink") at = next;
+      else if (`${at}/`.startsWith(`${root}/`)) return next;
+      else {
+        const target = yield* fs.readLink(next);
+        if (path.isAbsolute(target)) at = path.parse(target).root;
+        rest.unshift(...target.split(path.sep));
+      }
+    }
+    return null;
+  });
+}
+
 /**
  * When git tracks the contract in this repository it is read from the base commit, and its `base:` is never used:
  * the change under review supplies neither its own contract nor the commit that contract comes from (ADR-0051).
@@ -480,7 +500,11 @@ export function loadVerifyContract<E, R>(
     // `root` is a real path; resolve the contract's directory the same way, so a path through a symlinked directory
     // (macOS /tmp, a CI mount) is still recognised as inside the repository. The file name itself is kept: following
     // a symlinked contract file would let a branch point verify.yaml at an untracked file.
-    const abs = path.join(yield* Effect.flatMap(Effect.service(FsService), (fs) => fs.realPath(path.dirname(given))), path.basename(given));
+    const fs = yield* FsService;
+    const abs = path.join(yield* fs.realPath(path.dirname(given)), path.basename(given));
+    // A link inside the repository belongs to the change under review, which could point the path at a looser contract.
+    const link = yield* linkInside(root, path.dirname(given));
+    if (link !== null) return yield* Effect.fail(contractError(`${file} lies behind the link ${path.relative(root, link)}, which a change can turn to another contract`, "Name the real path of the contract."));
     const disk = yield* parseVerifyContract(diskText, abs);
     const rel = yield* trackedRel(root, abs);
     const base = yield* resolveBase(rel ? null : disk.base, rel !== null);

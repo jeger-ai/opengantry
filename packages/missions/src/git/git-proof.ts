@@ -4,7 +4,6 @@ import { GXT_ERROR, mapGitProofCodeToGxt } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import { type FsError, type FsService, GitService } from "#git/services.js";
-import { GIT_CONFIG_PLANNER_EMAILS } from "../config-namespace.js";
 import { CLI_NAME, MSN_ID_PATTERN } from "#core/constants.js";
 import { toPosixRel } from "#core/posix-path.js";
 import { listMsnSubjectCommitsEffect, resolveMsnScanDepth, type MsnCommitRow } from "#git/msn-commits.js";
@@ -156,7 +155,7 @@ export function assertPlannerMissionProof(root: string, missionAbsolutePath: str
     const newestPlanner = plannerRows[0];
     if (!newestPlanner) {
       const latest = rows[0]!;
-      return yield* gitProofRefusal("NO_PLANNER_MSN_COMMIT", `The legislation was committed by ${JSON.stringify(latest.authorEmail)}, who is not in the Planner allowlist (${plannerIdentity.detail}). Add that email to .gitagent/foreman/PLANNER.allowlist.local, git config ${GIT_CONFIG_PLANNER_EMAILS}, or run ${CLI_NAME} planner set.`, { root, missionPath, msnId, latestAuthorEmail: latest.authorEmail });
+      return yield* gitProofRefusal("NO_PLANNER_MSN_COMMIT", `The legislation was committed by ${JSON.stringify(latest.authorEmail)}, who is not in the Planner allowlist (${plannerIdentity.detail}). A Planner must commit the mission file; whether that email may approve missions is for a person to decide.`, { root, missionPath, msnId, latestAuthorEmail: latest.authorEmail });
     }
 
     // RULES §6.1 (ADR-0052 step 4): the stamp is the newest Planner-email [MSN] commit that modifies the mission file.

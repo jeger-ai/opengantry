@@ -65,17 +65,10 @@ function hintsForGitProofPhase(failure: GitProofFailure, meta: VerifyHintMeta): 
     repoRelMission: mission,
   };
   const hint = code ? hintGitProof(code, gitCtx) : verifyCmdStr;
-  const nextActions =
-    code === "NO_MSN_COMMITS" || code === "MISSION_FILE_NOT_MODIFIED_BY_PLANNER"
-      ? [hint.split("; ")[0]!, 'gantry planner set "$(git config user.email)"', verifyCmdStr]
-      : ['gantry planner set "$(git config user.email)"', verifyCmdStr];
-  const tagged_steps: AudienceTaggedStep[] = [
-    tagStep("planner", 'gantry planner set "$(git config user.email)"'),
-    tagStep("verifier", verifyCmdStr),
-  ];
-  if (code === "NO_MSN_COMMITS" || code === "MISSION_FILE_NOT_MODIFIED_BY_PLANNER") {
-    tagged_steps.unshift(tagStep("planner", nextActions[0]!));
-  }
+  // Never "make yourself Planner" to somebody who is not on the list: an agent reads this too (MSN-0521).
+  const first = code === "PLANNER_IDENTITY_UNCONFIGURED" ? 'gantry planner set "$(git config user.email)"' : hint.split("; ")[0]!;
+  const nextActions = [...new Set([first, verifyCmdStr])];
+  const tagged_steps: AudienceTaggedStep[] = [tagStep("planner", first), tagStep("verifier", verifyCmdStr)];
   return {
     error_code: code ? mapGitProofCodeToGxt(code) : GXT_ERROR.MISSION_UNSTAMPED,
     headline: failure.message,

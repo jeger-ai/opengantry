@@ -461,3 +461,64 @@ test("hints name the way out: strict hook, an undone change, an old mission file
   r.commit(EXECUTOR, "[MSN-0001] auth");
   assert.match(r.gantry("verify", "--mission", mission(1), "--record").out, /src\/auth\/a\.mjs is in forbidden zone.*take the change out of the branch/);
 });
+
+test("a release passes after main was synced into it under the newest mission's roots; a change of its own does not (MSN-0521)", () => {
+  const r = repo();
+  r.git("checkout", "-qb", "release/1.0");
+  for (const n of [1, 2]) {
+    r.git("checkout", "-qb", `m${String(n)}`, "release/1.0");
+    work(r, n);
+    ok(r.gantry("verify", "--mission", mission(n), "--record"));
+    r.commit(EXECUTOR, `[MSN-000${String(n)}] record`);
+    r.git("checkout", "-q", "release/1.0");
+    r.git("clean", "-qf", "EXECUTOR_LOG.md"); // the checkout hook made it
+    r.git("merge", "-q", "--no-ff", "-m", `Merge m${String(n)}`, `m${String(n)}`);
+  }
+  r.git("checkout", "-q", "main");
+  r.write("src/lib/hotfix.mjs", "export {};\n");
+  r.commit(PLANNER, "[MSN-0009] hotfix");
+  r.git("checkout", "-q", "release/1.0");
+  r.git("merge", "-q", "--no-ff", "-m", "Sync main", "main");
+  const refs = (): void => ["main", "release/1.0"].forEach((b) => void r.git("update-ref", `refs/remotes/origin/${b}`, b));
+  refs();
+  const ci = () => r.gantry("ci", "verify-missions", "--base", "main", "--head", "HEAD");
+  const synced = ci();
+  ok(synced);
+  assert.match(synced.out, /the newest mission is verified in full/);
+  r.write("src/lib/dirty.mjs", "export {};\n");
+  r.git("add", "-N", "src/lib/dirty.mjs");
+  assert.match(ci().out, /GXT_RUN_RECORD_STALE/, "the checkout must be the commit");
+  r.git("rm", "-qf", "src/lib/dirty.mjs");
+  assert.match(r.gantry("verify", "--mission", mission(1), "--base-ref", "main").out, /GXT_RUN_RECORD_STALE/, "only the newest mission");
+  // A sync somebody edited: the edit is not what the default branch has.
+  const before = r.git("rev-parse", "HEAD");
+  r.git("checkout", "-q", "main");
+  r.write("notes.txt", "x\n");
+  r.commit(PLANNER, "notes");
+  r.git("checkout", "-q", "release/1.0");
+  r.git("merge", "-q", "--no-ff", "--no-commit", "main");
+  r.write("src/lib/hotfix.mjs", "export const sneaked = 1;\n");
+  r.git("add", "-A");
+  r.git("commit", "-qm", "Sync main again");
+  refs();
+  const edited = ci();
+  assert.notEqual(edited.code, 0, edited.out);
+  assert.match(edited.out, /GXT_RUN_RECORD_STALE[^]*src\/lib\/hotfix\.mjs/);
+  r.git("reset", "-q", "--hard", before);
+  r.write("src/lib/direct.mjs", "export {};\n");
+  r.commit(EXECUTOR, "[MSN-0002] straight onto the release");
+  refs();
+  assert.notEqual(ci().code, 0);
+});
+
+test("nobody is told to make themselves Planner because the commit's author is not one (MSN-0521)", () => {
+  const r = repo();
+  r.write(mission(1), "msn_id: MSN-0001\nskill_key: logic\ngate_command: echo OK\ntrace_rows: []\n");
+  r.commit(EXECUTOR, "[MSN-0001] plan by somebody else");
+  for (const args of [["--json"], []]) {
+    const { code, out } = r.gantry("verify", "--mission", mission(1), ...args);
+    assert.notEqual(code, 0);
+    assert.doesNotMatch(out, /planner set|gantry\.plannerEmails/, out);
+    assert.match(out, /have a Planner read and commit the mission file/);
+  }
+});
