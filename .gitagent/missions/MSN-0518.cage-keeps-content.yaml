@@ -1,0 +1,210 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0518]. Executor must not run until the [MSN-0518] legislation commit + pin.
+#
+# Legislated intent: the cage keeps old content it cannot restore (issue 400, third review before 5.0.1 is published):
+# one session at a time starts, a failed restore keeps the journal, a scope restores the true bytes and mode, and the
+# cage says what it replaced.
+#
+# Owner request (2026-12-25). No trace rows: the evidence is .gitagent/runs/MSN-0518.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0518
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Conventions gains the MSN-0518 bullet, and the
+      signed limit net.lines rises to 3,740 lines.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The session cage restores and journals as
+      decided; the journal now stays when a restore failed.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No rule or judgement changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: b5e0649fe4fd
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/cage/limits.md,
+      docs/cage/report.md, docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0518.cage-keeps-content.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0518.json, packages/cage/src/cage-journal.ts,
+      packages/cage/src/cage-revert.ts, packages/cage/src/cage-run.ts,
+      packages/cage/src/cage-scope.ts, packages/cage/src/cage-watch-run.ts,
+      packages/plane/src/ledger-export.ts, packages/plane/tests/plane.test.ts,
+      scripts/signed-budgets.mjs, src/cli/commands/cage.ts,
+      src/cli/tests/cage-recovery.test.ts,
+      src/cli/tests/cold-start-budget.test.ts. Changed: packages/cage/src (one
+      session at a time starts, for the session and the watch; the journal stays
+      after a failed restore; recovery and report-only notices; git replace and
+      file modes with a scope; a warning when HEAD moved),
+      packages/plane/src/ledger-export.ts (an envelope whose run record has a
+      failed check is refused), src/cli/commands/cage.ts (the watch's recovery
+      notice), their tests, scripts/signed-budgets.mjs and
+      src/cli/tests/cold-start-budget.test.ts (the signed line limit), docs
+      (CHANGELOG, cage/limits, cage/report), ADR-0064, ARCH_BASELINE.json. Not
+      changed: which paths are protected, commands and options, the JSON report,
+      error codes, workflows. The test file packages/plane/tests/plane.test.ts
+      belongs to the plane package."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/cage/limits.md, docs/cage/report.md, docs/CHANGELOG.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0518.cage-keeps-content.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0518.json, packages/cage/src/cage-journal.ts,
+      packages/cage/src/cage-revert.ts, packages/cage/src/cage-run.ts,
+      packages/cage/src/cage-scope.ts, packages/cage/src/cage-watch-run.ts,
+      packages/plane/src/ledger-export.ts, packages/plane/tests/plane.test.ts,
+      scripts/signed-budgets.mjs, src/cli/commands/cage.ts,
+      src/cli/tests/cage-recovery.test.ts,
+      src/cli/tests/cold-start-budget.test.ts. Changed: packages/cage/src (one
+      session at a time starts, for the session and the watch; the journal stays
+      after a failed restore; recovery and report-only notices; git replace and
+      file modes with a scope; a warning when HEAD moved),
+      packages/plane/src/ledger-export.ts (an envelope whose run record has a
+      failed check is refused), src/cli/commands/cage.ts (the watch's recovery
+      notice), their tests, scripts/signed-budgets.mjs and
+      src/cli/tests/cold-start-budget.test.ts (the signed line limit), docs
+      (CHANGELOG, cage/limits, cage/report), ADR-0064, ARCH_BASELINE.json. Not
+      changed: which paths are protected, commands and options, the JSON report,
+      error codes, workflows. The test file packages/plane/tests/plane.test.ts
+      belongs to the plane package. Owner decisions (2026-12-25, approved in
+      chat): (1) second of three missions from the third review, before version
+      5 is published by hand; (2) after a failed restore the next cage run does
+      not start until the file is back or the journal is removed; (3) a git pull
+      inside a session gets a note in the docs and a warning when HEAD moved;
+      (4) the net line limit rises from 3,700 to 3,740 lines; (5) the baseline
+      raises of cage (5,932 to 5,979 lines, 202 to 204 exports) and command
+      (3,095 to 3,096 lines); (6) GANTRY_HOOK_LOCAL_BUILD=1 is approved per
+      command for MSN-0518 only; it is never exported; (7) pull requests may
+      merge without cage (macos-latest). ADR stamp (2026-12-25, approved in
+      chat): ADR-0064 accept and amend, ADR-0048 and ADR-0053 accept unchanged,
+      ADR-0045 not applicable. No trace rows: the evidence is
+      .gitagent/runs/MSN-0518.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Reject applicability. Mission contracts do not change; the
+      match is by wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 03928ef51b264c1e03f7f1332fb60d409413ecede60c3ec391449d5b358adf7a
+declared_paths:
+  - .gitagent/missions/MSN-0518.cage-keeps-content.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0518.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/cage/limits.md
+  - docs/cage/report.md
+  - packages/cage/src/cage-journal.ts
+  - packages/cage/src/cage-revert.ts
+  - packages/cage/src/cage-run.ts
+  - packages/cage/src/cage-scope.ts
+  - packages/cage/src/cage-watch-run.ts
+  - packages/plane/src/ledger-export.ts
+  - packages/plane/tests/plane.test.ts
+  - scripts/signed-budgets.mjs
+  - src/cli/commands/cage.ts
+  - src/cli/tests/cage-recovery.test.ts
+  - src/cli/tests/cold-start-budget.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0518.cage-keeps-content.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0518.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/cage/limits.md
+    - docs/cage/report.md
+    - packages/cage/src/cage-journal.ts
+    - packages/cage/src/cage-revert.ts
+    - packages/cage/src/cage-run.ts
+    - packages/cage/src/cage-scope.ts
+    - packages/cage/src/cage-watch-run.ts
+    - packages/plane/src/ledger-export.ts
+    - packages/plane/tests/plane.test.ts
+    - scripts/signed-budgets.mjs
+    - src/cli/commands/cage.ts
+    - src/cli/tests/cage-recovery.test.ts
+    - src/cli/tests/cold-start-budget.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: ba14cf269cbfaa40eb4a3abb3852c471b0b0f5d848b164351b1d0a56910666e8
