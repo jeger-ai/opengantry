@@ -4,7 +4,7 @@
 // the code it merged. A merge that only brings the default branch in is compared with git's own merge (MSN-0504).
 import path from "node:path";
 import { Effect } from "effect";
-import { RUN_RECORD_SCHEMA } from "#core/run-record.js";
+import { checksPassed, RUN_RECORD_SCHEMA } from "#core/run-record.js";
 import type { Refusal } from "#core/refusal.js";
 import type { FsError, FsService, GitService } from "#git/services.js";
 import { isVerifiableMissionPath } from "./dirty-missions.js";
@@ -30,7 +30,7 @@ export interface ReleaseRange {
 type Release<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
 
 const RELEASE_REFS = "refs/remotes/origin/release/";
-const SUBJECT_MSN = /^\S+ \[(MSN-\d{4})\]/;
+const SUBJECT_MSN = /^\S+\s+\[(MSN-\d{4})\]/;
 
 const lines = (root: string, args: string[]): Release<string[]> => Effect.map(gitOutput(root, args), (out) => out.split("\n").map((l) => l.trim()).filter(Boolean));
 const read = (root: string, args: string[]) => Effect.map(gitRunOk(root, args), (r) => (r.ok ? r.stdout.trim() : null));
@@ -57,18 +57,21 @@ function recordProblem(root: string, msn: string, mission: string, merge: string
     const rel = `.gitagent/runs/${msn}.json`;
     const text = yield* read(root, ["show", `${merge}:${rel}`]);
     if (text === null) return `[${msn}] has no run record`;
-    let record: { schema?: unknown; msn_id?: unknown; mission_path?: unknown; status?: unknown; head?: unknown; tree?: unknown };
+    let record: { schema?: unknown; msn_id?: unknown; mission_path?: unknown; status?: unknown; head?: unknown; tree?: unknown; checks?: unknown };
     try {
       record = JSON.parse(text) as typeof record;
     } catch {
       return `[${msn}] has an unreadable run record`;
     }
     const recorded = typeof record.head === "string" && /^[0-9a-f]{40,64}$/.test(record.head) ? record.head : null;
-    if (record.schema !== RUN_RECORD_SCHEMA || record.msn_id !== msn || record.status !== "PASS" || recorded === null) return `[${msn}] has no passing run record`;
+    if (record.schema !== RUN_RECORD_SCHEMA || record.msn_id !== msn || record.status !== "PASS" || !checksPassed(record) || recorded === null) return `[${msn}] has no passing run record`;
     if (record.mission_path !== mission) return `[${msn}]'s run record is for ${String(record.mission_path)}, not for ${mission}`;
     if (!(yield* lines(root, ["rev-list", `${base}..${head}`])).includes(recorded)) return `[${msn}]'s run record names a commit outside its pull request`;
     if ((yield* read(root, ["rev-parse", "--verify", `${recorded}^{tree}`])) !== record.tree) return `[${msn}]'s run record names another tree than its commit`;
-    const later = (yield* lines(root, ["diff", "--name-only", "--no-renames", recorded, head])).filter((f) => f !== rel);
+    // A merge of the base that git made alone brings only what the base holds already; the rest is the pull request's own.
+    const after = [`${recorded}..${head}`, `^${base}`];
+    for (const m of yield* lines(root, ["rev-list", "--merges", ...after])) if (!(yield* compareMerge(root, m)).clean) return `[${msn}]: merge ${m.slice(0, 12)} after its run record was edited by hand`;
+    const later = [...new Set(yield* lines(root, ["log", "--no-merges", "--format=", "--name-only", "--no-renames", "--no-show-signature", ...after]))].filter((f) => f !== rel);
     return later.length === 0 ? null : `[${msn}] changed after its run record: ${later.slice(0, 5).join(", ")}`;
   });
 }

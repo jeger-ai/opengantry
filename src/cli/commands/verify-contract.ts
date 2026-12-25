@@ -39,7 +39,8 @@ export interface VerifyContractCliOptions {
   certificateOidcIssuer?: string;
   json?: boolean;
   format?: string;
-  mission?: string;
+  /** A flag only a mission's verify reads, by its option name. */
+  missionFlag?: string;
 }
 
 function usage(message: string): Refusal {
@@ -47,7 +48,8 @@ function usage(message: string): Refusal {
 }
 
 function incompatible(o: VerifyContractCliOptions): Refusal | null {
-  if (o.mission) return usage("--contract and --mission are separate modes; use one");
+  if (o.missionFlag) return usage(`--contract and --${o.missionFlag.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)} are separate modes; use one`);
+  if (o.checkResult?.trim() === "") return usage("--check-result is empty: name the result file"); // an unset CI variable
   if (o.format && !["text", "json", "sarif", "junit"].includes(o.format)) return usage(`--format must be text, json, sarif or junit (got ${o.format})`);
   if (exportFormat(o) && (o.baseline || o.checkResult)) return usage(`--format ${String(o.format)} projects a run's result; --baseline and --check-result report as text or json`);
   const modes = [o.worktree && "--worktree", o.quick && "--quick", o.baseline && "--baseline", o.checkResult && "--check-result"].filter(Boolean);

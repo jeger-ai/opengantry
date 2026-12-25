@@ -43,6 +43,9 @@ function validateSkillEntry(k: string, s: unknown): void {
   if (!Array.isArray(sk.forbidden_zones)) {
     throw new Error(`MANIFEST: skills.${k}.forbidden_zones must be array`);
   }
+  for (const p of [...sk.tmvc_roots, ...sk.forbidden_zones] as unknown[]) {
+    if (/^(?:\s|\/.)/.test(String(p))) throw new Error(`MANIFEST: skills.${k}: "${String(p)}" covers no path; write it from the repository root without a leading slash or space`);
+  }
   if (sk.gate_commands !== undefined) {
     if (!Array.isArray(sk.gate_commands)) {
       throw new Error(`MANIFEST: skills.${k}.gate_commands must be an array when present`);

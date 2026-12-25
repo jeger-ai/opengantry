@@ -51,6 +51,8 @@ test("a config typo stops verify, and doctor names it", async (t) => {
       const verify = cli(root, "verify", "--mission", MISSION);
       assert.notEqual(verify.code, 0);
       assert.match(verify.out, why);
+      if (name !== "syntax") assert.match(verify.out, /GXT_PARSE_ERROR/);
+      assert.doesNotMatch(verify.out, /planner set|MISSION_UNSTAMPED/, "no advice that leads away from the file");
       const doctor = cli(root, "doctor");
       assert.notEqual(doctor.code, 0);
       assert.match(doctor.out, why);
@@ -118,6 +120,19 @@ test("verify refuses options it would ignore: --base with a mission, an empty si
   }
   const checked = await runTest(checkVerifyResult(result, { cwd: root, base, allowedSigners: "" }), VerifyLive);
   assert.deepEqual(checked.problems, ["the result is not signed"]);
+  const ran = path.join(tmp("ran"), "marker");
+  fs.writeFileSync(path.join(root, "verify.yaml"), `schema: opengantry.verify.v1\nchecks: [{ name: ok, run: "touch '${ran}'", expect: exit0 }]\n`);
+  gitInitCommit(root, "contract that leaves a mark", PLANNER_EMAIL);
+  const contract = (...flags: string[]) => cli(root, "verify", "--contract", "--base", "HEAD", ...flags);
+  for (const flags of [["--check-result="], ["--check-result", ""], ["--check-result", " "], ["--check-result=", "--worktree"]]) {
+    const r = contract(...flags);
+    assert.deepEqual([r.code, /--check-result is empty/.test(r.out), fs.existsSync(ran)], [2, true, false], r.out);
+  }
+  for (const flags of [["--changed-missions"], ["--record"], ["--ci"], ["--base-ref", "HEAD"], ["--mission", MISSION]]) {
+    const r = contract(...flags);
+    assert.deepEqual([r.code, r.out.includes(`--contract and ${flags[0]!} are separate modes`), fs.existsSync(ran)], [2, true, false], r.out);
+  }
+  assert.deepEqual([contract("--json").code, fs.existsSync(ran)], [0, true], "control: the check runs");
 });
 
 test("ledger list and export exit 1 and name the error when the chain is broken", () => {
@@ -133,12 +148,13 @@ test("ledger list and export exit 1 and name the error when the chain is broken"
 
 test("a reason counts as a skip marker in the options of a test only", () => {
   const markers = (text: string): number => countTestSignals(text, "js").markers;
-  for (const text of ['const opts = { skip: "a" };', 'assert.deepEqual(parse("--only x"), { only: "x" });', 'run({ todo: `later` });', 'row("skip", { skip: "why" });', 'test("a", () => { f("b", { skip: "x" }); });', 'test("a", function () { f({ skip: "x" }); });', 'test("a", () => { const o = { skip: "x" }; });']) assert.equal(markers(text), 0, text);
-  for (const text of ['test("a", { skip: "later" }, () => {});', "it('a', { timeout: 5, todo: 'x' }, f);", "describe(`a`, { skip: `x` }, f);", 'test(name, { skip: "x" }, f);', 'test("a, \\"b\\"",\n  {\n    timeout: 5,\n    skip: "x",\n  }, f);', 't.test("a", { skip: "x" }, f);', 'test("case " + suffix, { skip: "x" }, f);', 'test("a", { metadata: {}, skip: "x" }, f);', 'test(`a ${b(1)}`, { skip: "x" }, f);', 'const re = /\\(/; test("a", { skip: "x" }, f);', 'test("a", { timeout: /[(]/.test(name) ? 1 : 2, skip: "x" }, f);', 'test("a", { timeout: /[)}]/.test(name) ? 1 : 2, skip: "x" }, f);', 'test("a", { timeout: /[){]/.test(name) ? 1 : 2, skip: "x" }, f);', 'test("a", { plan: `\\n ( [ {\\n`, skip: "x" }, f);', 'test("a", { ...{ skip: "x" } }, f);', 'test("a", { signal: g(() => { h(); }), skip: "x" }, f);', 'const opts = { skip: true };', 'test("a", { only: true }, f);', 'test.skip("a", f);']) assert.equal(markers(text), 1, text);
+  for (const text of ['const opts = { skip: "a" };', 'assert.deepEqual(parse("--only x"), { only: "x" });', 'run({ todo: `later` });', 'row("skip", { skip: "why" });', 'test("a", () => { f("b", { skip: "x" }); });', 'test("a", function () { f({ skip: "x" }); });', 'test("a", () => { const o = { skip: "x" }; });', 'test("a", () => assert.deepEqual(parse(s), { skip: "x" }));', 'test("a", async (t) => run([{ todo: "x" }], { skip: "y" }));', 'it("a", () => ({ skip: "x" }));']) assert.equal(markers(text), 0, text);
+  for (const text of ['test("a", { skip: "later" }, () => {});', "it('a', { timeout: 5, todo: 'x' }, f);", "describe(`a`, { skip: `x` }, f);", 'test(name, { skip: "x" }, f);', 'test("a, \\"b\\"",\n  {\n    timeout: 5,\n    skip: "x",\n  }, f);', 't.test("a", { skip: "x" }, f);', 'test("case " + suffix, { skip: "x" }, f);', 'test("a", { metadata: {}, skip: "x" }, f);', 'test(`a ${b(1)}`, { skip: "x" }, f);', 'const re = /\\(/; test("a", { skip: "x" }, f);', 'test("a", { timeout: /[(]/.test(name) ? 1 : 2, skip: "x" }, f);', 'test("a", { timeout: /[)}]/.test(name) ? 1 : 2, skip: "x" }, f);', 'test("a", { timeout: /[){]/.test(name) ? 1 : 2, skip: "x" }, f);', 'test("a", { plan: `\\n ( [ {\\n`, skip: "x" }, f);', 'test("a", { ...{ skip: "x" } }, f);', 'test("a", { signal: g(() => { h(); }), skip: "x" }, f);', 'const opts = { skip: true };', 'test("a", { only: true }, f);', 'test.skip("a", f);', 'test("a", () => f({ skip: "x" }), { skip: "y" });', 'test("a", { when: () => g(), skip: "x" }, f);', 'describe("a", () => test("b", { skip: "x" }, f));', 'test("a", enabled ? () => work() : { skip: "later" }, f);', 'test("a", enabled ? { skip: "later" } : () => work(), f);', 'test.concurrent.skip("a", f);', 'describe.sequential.only("a", f);', 'test.failing("a", f);', 'test.if(false)("a", f);', 'test.todoIf(true)("a", f);', 'xcontext("a", f);', 'xspecify("a", f);']) assert.equal(markers(text), 1, text);
 });
 
 test("counting reasons stays linear on a file that never closes its brackets", () => {
   const started = performance.now();
   assert.equal(countTestSignals('test("a", {\n'.repeat(40_000), "js").markers, 0);
+  assert.equal(countTestSignals("t.".repeat(100_000), "js").markers, 0, "a long chain of names");
   assert.ok(performance.now() - started < 5_000);
 });

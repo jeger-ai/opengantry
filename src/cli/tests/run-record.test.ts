@@ -23,10 +23,10 @@ test("run record path is .gitagent/runs/<MSN>.json", () => {
 
 test("--record refuses a dirty tree and accepts a clean one", async () => {
   const dir = gitRepo();
-  await assert.doesNotReject(async () => runTest(assertCleanTreeForRecord(dir), PlatformLive));
+  await assert.doesNotReject(async () => runTest(assertCleanTreeForRecord(dir, false), PlatformLive));
   fs.writeFileSync(path.join(dir, "a.txt"), "b\n");
-  await assert.rejects(async () => runTest(assertCleanTreeForRecord(dir), PlatformLive), /clean, committed working tree/);
+  await assert.rejects(async () => runTest(assertCleanTreeForRecord(dir, false), PlatformLive), /clean, committed working tree/);
   fs.writeFileSync(path.join(dir, "a.txt"), "a\n");
   fs.writeFileSync(path.join(dir, "new.txt"), "n\n");
-  await assert.rejects(async () => runTest(assertCleanTreeForRecord(dir), PlatformLive), /new\.txt/);
+  await assert.rejects(async () => runTest(assertCleanTreeForRecord(dir, false), PlatformLive), /new\.txt/);
 });

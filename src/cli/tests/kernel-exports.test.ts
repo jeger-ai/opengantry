@@ -44,6 +44,30 @@ test("kernel: verifyMissionEffect and loadGovernanceBundleEffect are Effects ove
   assert.deepEqual([failed.gxtCode, failed.exitCode], ["GXT_MANIFEST_MISSING", 2]);
 });
 
+test("kernel: ci asks for the answers, and a gate passes only with exit 0, no findings and its success text (MSN-0517)", async () => {
+  const { Effect, KernelLive } = kernel;
+  const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "og-kernel-ci-"));
+  writeMiniGantryRepo(repoRoot, ROOT);
+  gitInitCommit(repoRoot, "[MSN-0999] legislate mission", PLANNER_EMAIL);
+  const missionRelPath = ".gitagent/missions/m.yaml";
+  const verdict = (options: kernel.VerifyOptions) =>
+    withPlannerEnv(() => Effect.runPromise(kernel.verifyMissionEffect({ repoRoot, missionRelPath, options }).pipe(Effect.provide(KernelLive))));
+  const { manifest, mission } = await Effect.runPromise(kernel.loadGovernanceBundleEffect(repoRoot, missionRelPath).pipe(Effect.provide(KernelLive)));
+  for (const options of [{ ci: true }, { ci: true, requireInterrogation: false }]) {
+    const built = await withPlannerEnv(() => Effect.runPromise(kernel.buildVerifyResultPayloadEffect(repoRoot, manifest, mission, options).pipe(Effect.provide(KernelLive))));
+    for (const p of [await verdict(options), built]) assert.deepEqual([p.status, p.phase], ["failed", "interrogation"], JSON.stringify(p));
+  }
+  const gate = (exitCode: number | null, log: string): kernel.GateExecAdapter => (_command, ctx) =>
+    Effect.sync(() => (fs.writeFileSync(ctx.gateLogPath, log), { exitCode, adapter_id: "remote", findings: [] }));
+  const text = mission.gate?.successSubstring ?? "";
+  assert.notEqual(text, "", "the fixture's gate names a success text");
+  assert.equal((await verdict({ gateExecAdapter: gate(0, text) })).status, "passed");
+  for (const [exit, log] of [[1, text], [null, text], [0, "nothing"]] as const) {
+    const p = await verdict({ gateExecAdapter: gate(exit, log) });
+    assert.deepEqual([p.status, p.phase], ["failed", "gate"], `${String(exit)} ${log}`);
+  }
+});
+
 test("evaluateScope: inside tmvc allowed", () => {
   const manifest: Manifest = {
     schema_version: "0.5.0",

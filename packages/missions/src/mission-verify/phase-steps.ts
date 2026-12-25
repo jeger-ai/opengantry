@@ -95,7 +95,8 @@ function gateOutcome(
   gateLogRel: string,
   logText: string,
 ): GatePhaseOutcome {
-  if (result.findings.length === 0) {
+  // An adapter of a library user may report a failure by its exit code alone; no findings is not a pass.
+  if (result.exitCode === 0 && result.findings.length === 0 && (!gate.successSubstring || logText.includes(gate.successSubstring))) {
     return {
       kind: "ok",
       exitCode: result.exitCode,

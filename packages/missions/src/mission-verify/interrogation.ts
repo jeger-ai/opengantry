@@ -273,7 +273,7 @@ export function evaluateInterrogationPhase(input: InterrogationPhaseInput): Effe
     const warnings: string[] = [];
     const rows = mission.interrogation;
 
-    if (options.requireInterrogation === true && rows.length === 0) {
+    if ((options.ci === true || options.requireInterrogation === true) && rows.length === 0) {
       return {
         failure: interrogationFailure(
           executorLogPath,

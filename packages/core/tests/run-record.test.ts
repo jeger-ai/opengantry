@@ -19,6 +19,8 @@ test("missing, mismatch (msn, mission, law, status, ancestor) and stale are repo
   assert.equal(evaluateRunRecord({ ...record, law_sha256: "0".repeat(64) }, expect)?.kind, "mismatch");
   assert.equal(evaluateRunRecord({ ...record, status: "FAIL" as unknown as "PASS" }, expect)?.kind, "mismatch");
   assert.equal(evaluateRunRecord(record, { ...expect, headIsAncestor: false })?.kind, "mismatch");
+  const gate = record.checks[0]!;
+  for (const checks of [[], [{ ...gate, exit: 1 }], [{ ...gate, exit: null }], [gate, { ...gate, exit: 2 }], undefined as never]) assert.match(evaluateRunRecord({ ...record, checks }, expect)?.reason ?? "", /did not exit 0/);
   const stale = evaluateRunRecord(record, { ...expect, changedSinceHead: ["src/a.ts", "src/b.ts"] });
   assert.equal(stale?.kind, "stale");
   assert.deepEqual(stale?.stalePaths, ["src/a.ts", "src/b.ts"]);

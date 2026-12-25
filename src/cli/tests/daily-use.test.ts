@@ -169,7 +169,9 @@ test("a merge that undoes what main changed in a forbidden zone is this mission'
   const r = repo();
   r.write("src/auth/a.mjs", "export const open = true;\n");
   r.commit(PLANNER, "v0");
-  r.git("branch", "side");
+  r.git("checkout", "-qb", "side");
+  r.git("commit", "-q", "--allow-empty", "-m", "side goes on");
+  r.git("checkout", "-q", "main");
   r.write("src/auth/a.mjs", "export const open = false;\n");
   r.commit(PLANNER, "[MSN-0002] close");
   r.git("update-ref", "refs/remotes/origin/main", "main");
@@ -181,6 +183,8 @@ test("a merge that undoes what main changed in a forbidden zone is this mission'
   r.git("merge", "-q", "--no-commit", "--no-ff", "-s", "ours", "side");
   r.git("checkout", "side", "--", "src/auth/a.mjs");
   r.git("commit", "-qm", "[MSN-0001] merge side");
+  assert.equal(r.git("show", "-s", "--format=%P", "HEAD").split(" ").length, 2, "a merge");
+  assert.doesNotMatch(r.git("log", "-1", "--format=", "--name-only", "--cc"), /src\/auth/, "git does not list it for the merge");
   assert.match(verify().out, /src\/auth\/a\.mjs is in forbidden zone/);
   assert.match(r.gantry("ci", "verify-missions", "--base", "main", "--head", "HEAD").out, /src\/auth\/a\.mjs is in forbidden zone/);
 });
@@ -217,12 +221,13 @@ test("with several merge bases a local verify judges every change since the stam
 
 test("a mission whose trace rows quote the log needs it committed", () => {
   const r = repo();
-  r.write(mission(1), "msn_id: MSN-0001\nskill_key: logic\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows:\n  - {dod_id: '1', trace_quote: all good, anchor: '1', status: PASS}\n");
+  r.write(mission(1), "msn_id: MSN-0001\nskill_key: logic\ngate_command: echo OK && touch .git/gate-ran\ngate_success_substring: OK\ntrace_rows:\n  - {dod_id: '1', trace_quote: all good, anchor: '1', status: PASS}\n");
   r.commit(PLANNER, "[MSN-0001] plan");
   r.write("EXECUTOR_LOG.md", "all good\n");
   const verify = () => r.gantry("verify", "--mission", mission(1), "--record", "--skip-stale-evidence");
   const untracked = verify();
   assert.deepEqual([untracked.code, /needs a clean, committed working tree[^]*EXECUTOR_LOG\.md/.test(untracked.out)], [2, true], untracked.out);
+  assert.ok(!fs.existsSync(path.join(r.root, ".git/gate-ran")), "refused before the gate");
   r.commit(EXECUTOR, "[MSN-0001] log");
   ok(verify());
 });
@@ -329,5 +334,82 @@ test("the answers draft holds each question once, names both placeholders, and a
     r.write(".gitagent/tmp/b.json", body);
     const bad = legislate(".gitagent/tmp/b.json");
     assert.deepEqual([bad.code, /--interrogation-file \.gitagent\/tmp\/b\.json must hold a JSON list of answers/.test(bad.out)], [2, true], bad.out);
+  }
+});
+
+test("ci verify-missions judges the commit it names: --head must be checked out, and the record committed (MSN-0517)", () => {
+  const r = repo();
+  r.git("checkout", "-qb", "task");
+  work(r, 1);
+  const planned = r.git("rev-parse", "HEAD");
+  ok(r.gantry("verify", "--mission", mission(1), "--record"));
+  ok(r.gantry("verify", "--mission", mission(1))); // before the commit, on this machine
+  const ci = (head = "HEAD") => r.gantry("ci", "verify-missions", "--base", "main", "--head", head);
+  for (const step of ["untracked", "staged"]) {
+    if (step === "staged") r.git("add", record(1));
+    const v = ci();
+    assert.deepEqual([v.code === 0, /GXT_RUN_RECORD_MISSING/.test(v.out), /is not committed/.test(v.out)], [false, true, true], `${step}: ${v.out}`);
+  }
+  fs.appendFileSync(path.join(r.root, ".git/info/exclude"), ".gitagent/runs/\n");
+  r.git("reset", "-q");
+  assert.match(ci().out, /is not committed/, "ignored by git");
+  r.git("add", "-f", record(1));
+  r.commit(EXECUTOR, "[MSN-0001] record");
+  ok(ci());
+  ok(ci("task"));
+  const other = ci(planned);
+  assert.deepEqual([other.code, /is not checked out/.test(other.out)], [2, true], other.out);
+});
+
+test("an approval that landed by a squash merge stays used up, whatever main does with the mission (MSN-0517)", async (t) => {
+  const r = repo();
+  r.git("checkout", "-qb", "task");
+  work(r, 1);
+  r.git("checkout", "-q", "main");
+  r.git("merge", "-q", "--squash", "task");
+  r.commit(PLANNER, "work (#1)");
+  r.git("branch", "landed");
+  for (const [name, change] of [
+    ["unchanged", () => {}],
+    ["withdrawn", () => r.git("rm", "-q", mission(1))],
+    ["renamed", () => r.git("mv", mission(1), ".gitagent/missions/MSN-0001.other.yaml")],
+    ["approved again", () => fs.appendFileSync(path.join(r.root, mission(1)), "# more\n")],
+  ] as const) {
+    await t.test(name, () => {
+      r.git("checkout", "-q", "-B", "main", "landed");
+      change();
+      if (r.git("status", "--porcelain") !== "") r.commit(PLANNER, "[MSN-0001] main goes on");
+      r.git("checkout", "-q", "-B", "second", "task");
+      r.write("src/lib/unapproved.mjs", "export {};\n");
+      r.commit(EXECUTOR, "[MSN-0001] more");
+      ok(r.gantry("verify", "--mission", mission(1), "--record"));
+      r.commit(EXECUTOR, "[MSN-0001] record");
+      const v = r.gantry("ci", "verify-missions", "--base", "main", "--head", "HEAD");
+      assert.notEqual(v.code, 0, v.out);
+      assert.match(v.out, /is older than this pull request/);
+    });
+  }
+  r.git("checkout", "-q", "-B", "third", "landed");
+  fs.appendFileSync(path.join(r.root, mission(1)), "# second pull request\n");
+  r.commit(PLANNER, "[MSN-0001] plan again");
+  ok(r.gantry("verify", "--mission", mission(1), "--record"));
+  r.commit(EXECUTOR, "[MSN-0001] record");
+  ok(r.gantry("ci", "verify-missions", "--base", "landed", "--head", "HEAD"));
+});
+
+test("a zone ./ holds in runtime exec, and a zone with a leading slash is refused (MSN-0517)", () => {
+  const r = repo();
+  const manifest = path.join(r.root, ".gitagent/foreman/MANIFEST.yaml");
+  const body = fs.readFileSync(manifest, "utf8");
+  const zones = (zone: string): void => fs.writeFileSync(manifest, body.replaceAll(/forbidden_zones: \[.*?\]/g, `forbidden_zones: ["${zone}"]`));
+  r.plan(1);
+  zones("./");
+  assert.notEqual(fs.readFileSync(manifest, "utf8"), body);
+  const exec = r.gantry("runtime", "exec", "--mission", mission(1), "--", "sh", "-c", "echo x > notes.txt");
+  assert.deepEqual([exec.code, /notes\.txt/.test(exec.out)], [3, true], exec.out);
+  for (const zone of ["/infra/", " infra/"]) {
+    zones(zone);
+    const doctor = r.gantry("doctor");
+    assert.deepEqual([doctor.code === 0, doctor.out.includes(`"${zone}" covers no path`)], [false, true], doctor.out);
   }
 });

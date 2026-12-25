@@ -10,7 +10,6 @@ import { BYPASS_NOTE_NAMESPACE, bypassNoteVerdict } from "#core/trusted-automati
 import { sshSignWithGitKey } from "#git/receipt-signing.js";
 import { type FsService, GitService, type ProcService } from "#git/services.js";
 import { msnIdOrDefault, type ParsedMission } from "#core/mission-types.js";
-import type { VerifyEvaluation } from "./mission-verify/options.js";
 import { loadGxtConfigEffect } from "./gxt-config.js";
 import { appendLedgerIfEnabled, ledgerFailureLine } from "./ledger/ledger-append.js";
 import { gitRun, revParse, trimmedOrNull } from "./git-io.js";
@@ -219,8 +218,15 @@ interface BreakGlassAuditFail {
 
 type BreakGlassAuditOutcome = BreakGlassAuditOk | BreakGlassAuditFail;
 
+/** What `gantry verify --break-glass` records; no option of the verify engine. */
+export interface BreakGlassOptions {
+  breakGlassReason?: string;
+  breakGlassCommit?: string;
+  auditCommit?: boolean;
+}
+
 /** Single break-glass audit path shared by human and JSON presenters: every failure, refusal or not, is the fail outcome. */
-export function runBreakGlassAuditFlow(root: string, mission: ParsedMission, options: VerifyEvaluation): Effect.Effect<BreakGlassAuditOutcome, never, GitService | FsService | ProcService> {
+export function runBreakGlassAuditFlow(root: string, mission: ParsedMission, options: BreakGlassOptions): Effect.Effect<BreakGlassAuditOutcome, never, GitService | FsService | ProcService> {
   const flow = Effect.gen(function* () {
     const reason = yield* validateBreakGlassReason(options.breakGlassReason);
     yield* assertBypassSecretAuthorized(root);

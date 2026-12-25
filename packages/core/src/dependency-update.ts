@@ -23,8 +23,8 @@ export function dependencyFileKind(path: string): DependencyFileKind | null {
   return null;
 }
 
-/** A version range or tag, or an `npm:` alias of one; a URL, git, file or owner/repo spec is none. */
-const REGISTRY_SPEC = /^(?:npm:(?:@[\w.-]+\/)?[\w.-]+(?:@[\w.+*^~<>=| -]*)?|[\w.+*^~<>=| -]*)$/;
+/** A version range or tag, or an `npm:` alias of one; a URL, git, file (`..`, `x.tgz`) or owner/repo spec is none. */
+const REGISTRY_SPEC = /^(?!\s*\.|.*\.(?:[tT][gG][zZ]|[tT][aA][rR]|[tT][aA][rR]\.[gG][zZ])\s*$)(?:npm:(?:@[\w.-]+\/)?[\w.-]+(?:@[\w.+*^~<>=| -]*)?|[\w.+*^~<>=| -]*)$/;
 const aliasOf = (spec: unknown): string => (typeof spec === "string" ? (/^npm:((?:@[^@/]+\/)?[^@]+)/.exec(spec)?.[1] ?? "") : "");
 /** The package an entry installs: its `name`, in the legacy tree its `npm:` version, else its own key. */
 const packageOf = (entry: Record<string, Json>, key: string): string => (typeof entry.name === "string" ? entry.name : aliasOf(entry.version) || key);
@@ -80,6 +80,14 @@ function edgeProblem(where: string, before: Json, entry: Record<string, Json>): 
   return null;
 }
 
+/** The address as the registry reads it: `%2f` and `%40` decoded, `..` resolved; "" when it is none. */
+function addressOf(url: string): string {
+  if (!URL.canParse(url)) return "";
+  const at = new URL(url);
+  at.pathname = at.pathname.replaceAll(/%2f/gi, "/").replaceAll("%40", "@");
+  return at.href;
+}
+
 function entryProblem(where: string, name: string, before: Json, entry: Json, registries: readonly string[]): string | null {
   if (!isObj(entry)) return `${where}: not an object`;
   if (isObj(before) && packageOf(before, name) !== packageOf(entry, name)) return `${where}: is another package now`;
@@ -87,10 +95,12 @@ function entryProblem(where: string, name: string, before: Json, entry: Json, re
   if (entry.inBundle === true && entry.resolved === undefined) return edgeProblem(where, before, entry); // npm installs the tarball an entry names, bundled or not
   const resolved = entry.resolved;
   if (typeof resolved !== "string") return `${where}: no resolved URL`;
-  const url = URL.canParse(resolved) ? new URL(resolved).href : "";
-  if (!registries.some((r) => URL.canParse(r) && url.startsWith(new URL(r).href))) return `${where}: resolves outside the allowed registries (${resolved})`;
+  const url = addressOf(resolved);
+  // What follows a registry's own address. A query, a fragment or another escape there can only hide which package it names.
+  const rests = registries.map(addressOf).flatMap((r) => (r !== "" && url.startsWith(r) ? [url.slice(r.length)] : [])).filter((rest) => !/[?#%]/.test(rest));
+  if (rests.length === 0) return `${where}: resolves outside the allowed registries (${resolved})`;
   // npm's own layout is <registry>/<package>/-/<file>; a registry with another one names no package to compare.
-  if (url.includes("/-/") && !url.replaceAll(/%2f/gi, "/").replaceAll("%40", "@").includes(`/${packageOf(entry, name)}/-/`)) return `${where}: resolves to another package (${resolved})`;
+  if (rests.every((rest) => rest.includes("/-/") && /(?:^|\/)((?:@[^/]+\/)?[^/]+)$/.exec(rest.slice(0, rest.lastIndexOf("/-/")))?.[1] !== packageOf(entry, name))) return `${where}: resolves to another package (${resolved})`;
   if (typeof entry.integrity !== "string" || entry.integrity.length === 0) return `${where}: no integrity hash`;
   return edgeProblem(where, before, entry);
 }

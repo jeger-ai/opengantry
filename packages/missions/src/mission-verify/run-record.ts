@@ -13,7 +13,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { refusal } from "#core/refusal.js";
 import { REL_RUNS_DIR } from "#core/constants.js";
-import { evaluateRunRecord, RUN_RECORD_SCHEMA, type RunRecord, type RunRecordAdmissionJournal } from "#core/run-record.js";
+import { evaluateRunRecord, RUN_RECORD_SCHEMA, type RunRecord, type RunRecordAdmissionJournal, type RunRecordFinding } from "#core/run-record.js";
 import { ADMISSION_JOURNAL_GENESIS } from "#core/admission-journal.js";
 import { ADMISSION_JOURNAL_REL, readAdmissionJournalFile } from "../admission/journal-file.js";
 import { BrokerSetupError, brokerStateDir } from "../admission/serve.js";
@@ -261,7 +261,9 @@ export function evaluateRunRecordPhase(ctx: PhaseContext, msnId: string): Effect
     const missionRel = formatRepoRelative(ctx.root, ctx.mission.rawPath);
     const headKnown = typeof record?.head === "string" && (yield* revParse(ctx.root, record.head)) !== null;
     const anchor = record === null ? null : record.admission_journal !== undefined ? yield* checkAdmissionJournalAnchor(ctx.root, record.admission_journal) : yield* checkMissingAdmissionJournalAnchor(ctx.root);
-    const finding = evaluateRunRecord(record, {
+    // CI judges the commit: a record that only lies in the checkout is none.
+    const local = ctx.options.ci === true || ctx.options.baseRef !== undefined ? yield* gitRun(ctx.root, ["status", "--porcelain", "--ignored", "--", recordRel]) : null;
+    const finding: RunRecordFinding | null = record && local && (!local.ok || local.stdout.trim() !== "") ? { kind: "missing", reason: `the run record of ${msnId} is not committed` } : evaluateRunRecord(record, {
       msnId,
       missionPath: missionRel,
       lawSha256: yield* missionLawSha256(ctx),
@@ -288,7 +290,7 @@ export function evaluateRunRecordPhase(ctx: PhaseContext, msnId: string): Effect
 }
 
 /** `--record` needs a clean, committed tree so the record's head names the tree the checks ran on: that HEAD, before them. */
-export function assertCleanTreeForRecord(root: string, quotesLog = false): Effect.Effect<string | null, MissionVerifyRefusal, GitService> {
+export function assertCleanTreeForRecord(root: string, quotesLog: boolean): Effect.Effect<string | null, MissionVerifyRefusal, GitService> {
   return Effect.gen(function* () {
     const status = yield* gitRun(root, ["status", "--porcelain"]);
     // The checkout hook and `gantry runtime exec` write this log. Only a mission with trace rows quotes it.
