@@ -80,8 +80,8 @@ function revertChange(change: CageChange, pinned: string, keep?: KeepCopy): Effe
     const bytes = before.bytes ?? fromGit;
     if (!bytes) return "detect_only";
     // git knows only "executable or not": a file that is private now (0600) must not come back readable for others.
-    const now = fromGit ? ((yield* (yield* FsService).info(pinned))?.mode ?? 0o777) : 0o777;
-    yield* restoreFileEffect(pinned, { ...before, fileMode: before.fileMode & (0o700 | now | ((now & 0o444) >> 2)) }, bytes);
+    const now = fromGit ? ((yield* (yield* FsService).info(pinned))?.mode ?? 0o777) : null;
+    yield* restoreFileEffect(pinned, now === null ? before : { ...before, fileMode: before.fileMode & (0o700 | now | ((now & 0o444) >> 2)) }, bytes);
     return "reverted";
   });
 }

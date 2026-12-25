@@ -284,16 +284,13 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
       return { recovery, plan, snap, before, journal, head: yield* headOf(s.root) };
     });
     const { recovery, plan, snap, before, journal, head } = yield* startCageAlone(journalDir, start);
-    // Everything the session had to restore is restored: the journal has served its purpose. When a restore
-    // failed it holds the only copy of the old content, so it stays.
+    // The journal goes when everything is restored; after a failed restore it holds the only copy of the old content.
     const settle = (live: CageWatchSummary | null) =>
       Effect.gen(function* () {
         const last = yield* finalChanges(plan, before, snap, s.reportOnly);
         const changes = mergeChanges(live, last);
         const unrestored = (c: CageResolvedChange): boolean => c.outcome === "revert_failed" || c.outcome === "detect_only";
-        if (trustedCageGit(s.root) && changes.some(unrestored)) {
-          return yield* Effect.die(new Error("cage: required restore failed; host journal retained for recovery"));
-        }
+        if (trustedCageGit(s.root) && changes.some(unrestored)) return yield* Effect.die(new Error("cage: required restore failed; host journal retained for recovery"));
         if (last.some(unrestored)) journalLeft(journalDir, journal.startedAt);
         else yield* journal.dispose;
         return changes;
@@ -309,9 +306,7 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
       Effect.onInterrupt(() => Effect.ignore(settle(null))),
     );
     const changes = yield* Effect.onError(settle(session.live), () => Effect.sync(() => journalLeft(journalDir, journal.startedAt, s.reportOnly)));
-    if (head !== (yield* headOf(s.root)) && changes.some((c) => c.outcome === "reverted" || c.outcome === "removed")) {
-      process.stderr.write("cage: HEAD moved during the session (a commit, pull, merge or switch), so the restored files can differ from it: look at `git diff HEAD` before you commit, or the commit undoes what came in\n");
-    }
+    if (head !== (yield* headOf(s.root)) && changes.some((c) => c.outcome === "reverted" || c.outcome === "removed")) process.stderr.write("cage: HEAD moved during the session (a commit, pull, merge or switch), so the restored files can differ from it: look at `git diff HEAD` before you commit, or the commit undoes what came in\n");
     const { proc, trappedSignal, live, log, guarded, contestLimit } = session;
 
     return buildCageReport({

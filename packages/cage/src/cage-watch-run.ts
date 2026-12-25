@@ -8,7 +8,7 @@ import { cageScopeReport, cageStartSuffix } from "./cage-report.js";
 import { buildCagePlanEffect, type CagePlan } from "./cage-rules.js";
 import { assertCageScopeGitRoot, cageScopeIndex, type CageScopeIo } from "./cage-scope.js";
 import { CAGE_DEFAULT_MAX_FILE_BYTES, CAGE_DEFAULT_MAX_TOTAL_BYTES, resolveCageRoot } from "./cage-run.js";
-import { takeCageSnapshotEffect, type CageSnapshot, type CageSnapshotOptions } from "./cage-snapshot.js";
+import { diffCageSnapshotsEffect, takeCageSnapshotEffect, type CageSnapshot, type CageSnapshotOptions } from "./cage-snapshot.js";
 import { CAGE_DEFAULT_WATCH_INTERVAL_MS, logWatchError, openCageSessionLogEffect, type CageSessionLog } from "./cage-watch.js";
 import {
   CAGE_DEFAULT_DECISION_TIMEOUT_S,
@@ -224,8 +224,15 @@ function watchWithPlan(opts: CageWatchRunOptions, input: CageWatchInput, w: Watc
       `cage watch: watching ${String(baseline.entries.size)} protected file(s) in ${root}${cageStartSuffix(plan.dependencies, plan.scope)}; answer prompts here with a or r (unanswered: restored after ${String(timeoutS)}s); Ctrl-C stops; live events: ${log.path}`,
     );
     const stopped = yield* Deferred.make<string | null>();
-    const finish = Effect.andThen(lock.withPermits(1)(engine.stopEffect()), (summary) =>
-      Effect.as(summary.decisions.some((d) => d.error_code) ? Effect.sync(() => journalLeft(journal.dir, journal.startedAt)) : journal.dispose, summary));
+    const finish = Effect.gen(function* () {
+      const summary = yield* lock.withPermits(1)(engine.stopEffect());
+      // A failure in the list may have been put right since: what counts is what still differs.
+      const now = summary.decisions.some((d) => d.error_code) ? yield* takeCageSnapshotEffect(plan, { ...w.snap, keepBytes: false }) : baseline;
+      yield* now.scopeFailure;
+      if ((yield* diffCageSnapshotsEffect(baseline, now)).some((c) => c.mode === "revert")) journalLeft(journal.dir, journal.startedAt);
+      else yield* journal.dispose;
+      return summary;
+    });
     const trapped = yield* Effect.scoped(
       Effect.gen(function* () {
         yield* listen(input, stopped, (key) => void run(step(engine.answerEffect(key))));

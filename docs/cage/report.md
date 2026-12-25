@@ -88,7 +88,7 @@ A journal stays when the cage is killed with `kill -9`, or when its last check f
 
 A file that cannot be copied stays as it is, and so does the journal: the run stops with exit `2` and names the file.
 
-The journal also stays when a session could not restore a file (`revert_failed`): it holds the old content, under `blobs/`. The next run tries again and does not start its command before the file is back. A `.cage.yaml` you changed after the interrupted session is replaced too; the cage says so, and your version is in the folder with the copies.
+The journal also stays when a session could not restore a file (`revert_failed`): it holds the old content: files a rule protects under `blobs/`, by their sha256, and for a scope the id of the Git tree (`scope_tree` in `journal.json`), so `git show <tree>:<path>` prints a file. The next run tries again and does not start its command before the file is back. A `.cage.yaml` you changed after the interrupted session is replaced too; the cage says so, and your version is in the folder with the copies.
 
 To keep the files as they are, remove the journal folder before the next run. Delete the kept copies yourself when you no longer need them: they can hold secrets.
 

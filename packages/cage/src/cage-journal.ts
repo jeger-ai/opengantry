@@ -118,7 +118,6 @@ export interface CageRecovery {
   configReplaced: boolean;
 }
 
-/** What a recovery notice ends with. */
 export const keptNotice = (r: CageRecovery): string =>
   (r.keptIn ? `; what it replaced is kept in ${r.keptIn}` : "") + (r.configReplaced ? "; .cage.yaml is back as that session had it, so your newer one does not apply until you copy it from there" : "");
 
@@ -392,7 +391,6 @@ function recoveryFailed(dir: string, detail: string): Refusal {
     { hint: "Resolve the filesystem error and retry recovery.", exitCode: 2 },
   );
 }
-
 
 /** Reestablish the recorded config before any code opens its working-tree path. */
 function restoreJournalConfig(root: string, dir: string, baseline: CageSnapshot, keep: KeepCopy): Effect.Effect<void, Refusal, FsService> {

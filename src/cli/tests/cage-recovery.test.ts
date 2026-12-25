@@ -8,12 +8,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { EventEmitter } from "node:events";
 import { spawn, spawnSync } from "node:child_process";
 import { runTest } from "#core/testing/run-test.js";
 import { CagePlatformLive, PlatformLive } from "#git/platform.js";
 import { gitChildEnv } from "#git/git-env.js";
 import { recoverCageJournalEffect, resolveCageJournalDirEffect } from "#cage/cage-journal.js";
 import { startCageWatch } from "#cage/cage-watch.js";
+import { runCageWatchEffect } from "#cage/cage-watch-run.js";
 import { buildCagePlanEffect } from "#cage/cage-rules.js";
 import { takeCageSnapshotEffect } from "#cage/cage-snapshot.js";
 import { FsFailed } from "#git/services.js";
@@ -358,10 +360,17 @@ test("a scope restores what was there: with a replaced git object, and no more r
   const mode = (rel: string): number => fs.statSync(path.join(dest, rel)).mode & 0o777;
   fs.chmodSync(path.join(dest, "keys/k"), 0o600);
   fs.chmodSync(path.join(dest, "bin/x"), 0o750);
+  fs.chmodSync(path.join(dest, "other/a"), 0o644);
   const r = cage(dest, ["--allow-only", "src/**", "--", "sh", "-c", "echo evil > other/a; git replace $(printf 'old\\n' | git hash-object -w --stdin) $(git hash-object -w other/a); echo x >> keys/k; echo x >> bin/x; chmod a-x bin/x"]);
   assert.equal(r.status, 3, r.stderr);
   assert.deepEqual([read(dest, "other/a"), read(dest, "keys/k"), read(dest, "bin/x")], ["old\n", "key\n", "#!/bin/sh\n"]);
   assert.deepEqual([mode("keys/k"), mode("bin/x"), mode("other/a")], [0o600, 0o750, 0o644]);
+
+  const held = repo("og-rule-mode-", { ".github/workflows/ci.yml": "on: push\n" });
+  const file = path.join(held, ".github/workflows/ci.yml");
+  fs.chmodSync(file, 0o2664);
+  assert.equal(cage(held, ["--", "sh", "-c", "echo x >> .github/workflows/ci.yml; chmod 600 .github/workflows/ci.yml"]).status, 3);
+  assert.equal(fs.statSync(file).mode & 0o7777, 0o2664, "a file a rule holds gets its whole mode back");
 });
 
 test("a branch update inside a session: the cage says that HEAD moved under the files it put back (MSN-0518)", POSIX_ONLY, () => {
@@ -375,4 +384,30 @@ test("a branch update inside a session: the cage says that HEAD moved under the 
   assert.equal(read(dest, "pyproject.toml"), "v = 1\n");
   git("reset", "-q", "--hard", "new");
   assert.doesNotMatch(cage(dest, ["--", "sh", "-c", "echo v = 3 > pyproject.toml"]).stderr, /HEAD moved/);
+});
+
+test("cage watch: a restore that failed and then worked leaves no journal; one that still fails does (MSN-0518)", NOT_ROOT, async () => {
+  const waitFor = async (cond: () => boolean): Promise<void> => {
+    for (let i = 0; i < 400 && !cond(); i++) await new Promise((r) => setTimeout(r, 25));
+    assert.ok(cond(), "timed out");
+  };
+  for (const repaired of [true, false]) {
+    const root = repo("og-watch-retry-", { ".env": "TOKEN=before\n" });
+    const tty = Object.assign(new EventEmitter(), { isTTY: true, setRawMode: () => undefined, resume: () => undefined, pause: () => undefined });
+    const said: string[] = [];
+    const done = runTest(runCageWatchEffect({ cwd: root, input: tty, watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined }), CagePlatformLive);
+    await waitFor(() => said.some((l) => l.includes("watching")));
+    fs.writeFileSync(path.join(root, ".env"), "TOKEN=changed\n");
+    await waitFor(() => said.some((l) => l.includes(".env changed")));
+    fs.chmodSync(root, 0o555);
+    tty.emit("data", "r");
+    await waitFor(() => said.some((l) => l.includes("could not restore .env")));
+    if (repaired) fs.chmodSync(root, 0o755);
+    tty.emit("data", "\u0003");
+    const report = await done;
+    fs.chmodSync(root, 0o755);
+    assert.ok(report.decisions.some((d) => d.error_code), "the failure is in the report");
+    assert.equal(read(root, ".env"), repaired ? "TOKEN=before\n" : "TOKEN=changed\n");
+    assert.equal(fs.existsSync(await runTest(resolveCageJournalDirEffect(root), PlatformLive)), !repaired);
+  }
 });
