@@ -1,0 +1,201 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0519]. Executor must not run until the [MSN-0519] legislation commit + pin.
+#
+# Legislated intent: first steps, CI template and hints (issue 400, third review before 5.0.1 is published): the checks
+# name a forbidden zone and its manifest, the shipped workflow takes release branches and a pinned policy, hints name the
+# way out, and the guides are complete for people who come from 4.x.
+#
+# Owner request (2026-12-25). No trace rows: the evidence is .gitagent/runs/MSN-0519.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0519
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. The attest workflow and the control plane
+      contract do not change; the match is by wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The same rules decide; the messages name them.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/cage/cage-yaml.md, docs/cage/check.md, docs/cage/index.md,
+      docs/cage/session.md, docs/cage/watch.md, docs/CHANGELOG.md,
+      docs/guides/ci.md, docs/guides/troubleshooting.md,
+      docs/guides/upgrade-5-libraries.md, docs/guides/upgrade-5.md,
+      docs/guides/verify-contract.md, docs/index.md,
+      docs/reference/release-notes.md, docs/start/first-mission.md,
+      docs/start/install.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0519.first-steps-ci.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0519.json, packages/missions/src/ci-checks.ts,
+      packages/missions/src/git/git-proof.ts,
+      packages/missions/src/mission-verify/contract.ts,
+      packages/missions/src/mission-verify/interrogation.ts,
+      packages/missions/src/planner-identity.ts,
+      packages/missions/src/staged-tmvc-guard.ts,
+      packages/missions/src/trusted-automation.ts,
+      packages/opengantry-cage/README.md, packages/opengantry-verify/README.md,
+      README.md, src/cli/commands/hook.ts, src/cli/commands/init.ts,
+      src/cli/flows/legislate.ts, src/cli/tests/ci-msn-range.test.ts,
+      src/cli/tests/ci-template-adopter.test.ts,
+      src/cli/tests/context-request.test.ts, src/cli/tests/daily-use.test.ts,
+      templates/.github/workflows/gxt-validate.yml. Changed:
+      templates/.github/workflows/gxt-validate.yml (release/* bases, the default
+      branch, a pinned org policy), packages/missions/src and src/cli (the zone
+      note of the two CI checks, the notice of gantry init, hint texts), their
+      tests, README.md, docs (guides, start, cage, release notes, CHANGELOG,
+      index, the new page guides/upgrade-5-libraries.md), the READMEs of the two
+      slim packages, ADR-0064, ARCH_BASELINE.json. Not changed: which paths need
+      a mission, the cage, commands and options, error codes, the workflows of
+      this repository. Owner decisions (2026-12-25, approved in chat): (1) last
+      of three missions from the third review, before version 5 is published by
+      hand; (2) the example zones of the starter manifest stay law, the checks
+      name them and gantry init says when one exists; (3) the baseline raises of
+      missions (17,588 to 17,601 lines, 535 to 536 exports) and command (3,096
+      to 3,103 lines), within the net limit of 3,740 lines; (4)
+      GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for MSN-0519 only; it is
+      never exported; (5) pull requests may merge without cage (macos-latest).
+      ADR stamp (2026-12-25, approved in chat): ADR-0064 accept and amend,
+      ADR-0053 accept unchanged, ADR-0037 not applicable. No trace rows: the
+      evidence is .gitagent/runs/MSN-0519.json written by gantry verify --record
+      (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 510a8a4ecdf3a1902927f4e7ebc174f2b0e13b08dc736793cf533758cfb5745d
+declared_paths:
+  - .gitagent/missions/MSN-0519.first-steps-ci.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0519.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - README.md
+  - docs/CHANGELOG.md
+  - docs/cage/cage-yaml.md
+  - docs/cage/check.md
+  - docs/cage/index.md
+  - docs/cage/session.md
+  - docs/cage/watch.md
+  - docs/guides/ci.md
+  - docs/guides/troubleshooting.md
+  - docs/guides/upgrade-5-libraries.md
+  - docs/guides/upgrade-5.md
+  - docs/guides/verify-contract.md
+  - docs/index.md
+  - docs/reference/release-notes.md
+  - docs/start/first-mission.md
+  - docs/start/install.md
+  - packages/missions/src/ci-checks.ts
+  - packages/missions/src/git/git-proof.ts
+  - packages/missions/src/mission-verify/contract.ts
+  - packages/missions/src/mission-verify/interrogation.ts
+  - packages/missions/src/planner-identity.ts
+  - packages/missions/src/staged-tmvc-guard.ts
+  - packages/missions/src/trusted-automation.ts
+  - packages/opengantry-cage/README.md
+  - packages/opengantry-verify/README.md
+  - src/cli/commands/hook.ts
+  - src/cli/commands/init.ts
+  - src/cli/flows/legislate.ts
+  - src/cli/tests/ci-msn-range.test.ts
+  - src/cli/tests/ci-template-adopter.test.ts
+  - src/cli/tests/context-request.test.ts
+  - src/cli/tests/daily-use.test.ts
+  - templates/.github/workflows/gxt-validate.yml
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0519.first-steps-ci.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0519.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - README.md
+    - docs/CHANGELOG.md
+    - docs/cage/cage-yaml.md
+    - docs/cage/check.md
+    - docs/cage/index.md
+    - docs/cage/session.md
+    - docs/cage/watch.md
+    - docs/guides/ci.md
+    - docs/guides/troubleshooting.md
+    - docs/guides/upgrade-5-libraries.md
+    - docs/guides/upgrade-5.md
+    - docs/guides/verify-contract.md
+    - docs/index.md
+    - docs/reference/release-notes.md
+    - docs/start/first-mission.md
+    - docs/start/install.md
+    - packages/missions/src/ci-checks.ts
+    - packages/missions/src/git/git-proof.ts
+    - packages/missions/src/mission-verify/contract.ts
+    - packages/missions/src/mission-verify/interrogation.ts
+    - packages/missions/src/planner-identity.ts
+    - packages/missions/src/staged-tmvc-guard.ts
+    - packages/missions/src/trusted-automation.ts
+    - packages/opengantry-cage/README.md
+    - packages/opengantry-verify/README.md
+    - src/cli/commands/hook.ts
+    - src/cli/commands/init.ts
+    - src/cli/flows/legislate.ts
+    - src/cli/tests/ci-msn-range.test.ts
+    - src/cli/tests/ci-template-adopter.test.ts
+    - src/cli/tests/context-request.test.ts
+    - src/cli/tests/daily-use.test.ts
+    - templates/.github/workflows/gxt-validate.yml
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: da3c0fdf71dc9c026189d4532f17e676e82e0103f85f65845b7b56270a9940ba
