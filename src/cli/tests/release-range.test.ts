@@ -296,6 +296,39 @@ test("release range: the base merged into the pull request after its record, and
   const edited = await releaseRepo(update((r) => (write(r, "src/late.txt", "x\n"), void commit(r, "[MSN-0003] late")))).judge();
   assert.equal(edited.kind, "fail");
   assert.match(edited.message ?? "", /\[MSN-0003\] changed after its run record: src\/late\.txt/);
+  // Both sides changed one file: git merges it cleanly, or a merge by hand drops the mission's part of it.
+  const shared = (byHand: boolean) => (d: string): void => {
+    const body = (top: string, end: string) => [top, ..."abcdefgh", end, ""].join("\n");
+    git(d, "checkout", "-q", "main");
+    write(d, "src/shared.txt", body("1", "1"));
+    commit(d, "[MSN-0009] shared");
+    git(d, "checkout", "-q", "release/9.0");
+    git(d, "merge", "-q", "--no-ff", "-m", "Sync main", "main");
+    const early = git(d, "rev-parse", "HEAD");
+    const work = (msn: string, text: string, from: string, after?: () => void): string => {
+      git(d, "checkout", "-q", "-B", `pr-${msn}`, from);
+      write(d, missionRel(msn), `msn_id: ${msn}\nskill_key: app\ngate_command: echo OK\ngate_success_substring: OK\ntrace_rows: []\n`);
+      write(d, "src/shared.txt", text);
+      const head = commit(d, `[${msn}] work`);
+      write(d, `.gitagent/runs/${msn}.json`, JSON.stringify({ schema: "opengantry.run-record.v1", kind: "verify", msn_id: msn, mission_path: missionRel(msn), head, tree: git(d, "rev-parse", `${head}^{tree}`), checks: [{ name: "gate", exit: 0 }], status: "PASS" }));
+      commit(d, `[${msn}] Run record.`);
+      after?.();
+      return git(d, "rev-parse", "HEAD");
+    };
+    const land = (msn: string, onto: string): string => (git(d, "checkout", "-q", "-B", "release/9.0", onto), git(d, "merge", "-q", "--no-ff", "-m", `Merge ${msn}`, `pr-${msn}`), git(d, "rev-parse", "HEAD"));
+    work("MSN-0002", body("2", "1"), early);
+    const now = land("MSN-0002", early);
+    work("MSN-0003", body("1", "3"), early, () => {
+      git(d, "merge", "-q", "--no-commit", now);
+      if (byHand) git(d, "checkout", "-q", now, "--", "src/shared.txt");
+      git(d, "commit", "-q", "-m", "Merge release/9.0");
+    });
+    land("MSN-0003", now);
+  };
+  const clean = await releaseRepo(shared(false)).judge();
+  assert.equal(clean.kind, "verify", JSON.stringify(clean));
+  const dropped = await releaseRepo(shared(true)).judge();
+  assert.match(dropped.message ?? "", /\[MSN-0003\]: merge [0-9a-f]{12} after its run record was edited by hand/);
   const spaced = await releaseRepo((d) => (pullRequest(d, "MSN-0001"), pullRequest(d, "MSN-0002", { after: (r) => (write(r, "src/b.txt", "x\n"), git(r, "add", "-A"), void git(r, "commit", "-q", "--cleanup=verbatim", "-m", " [MSN-0002] spaced")) }))).judge();
   assert.doesNotMatch(spaced.message ?? "", /no mission/);
   assert.match(spaced.message ?? "", /changed after its run record: src\/b\.txt/);

@@ -151,6 +151,16 @@ test("dependency update: an address names its package once, however it is writte
   for (const [key, url] of [["is-odd", "is-odd/-/is-odd-1.0.1.tgz"], ["@s/p", "@s/p/-/p-1.0.1.tgz"], ["@s/p", "@s%2Fp/-/p-1.0.1.tgz"], ["@s/p", "%40s%2fp/-/p-1.0.1.tgz"]] as const) assert.equal(entry(key, url), null, url);
   const evil = "evil/-/evil-1.0.0.tgz";
   for (const url of [evil, `${evil}#/is-odd/-/`, `${evil}?x=/is-odd/-/`, "evil/%2D/evil-1.0.0.tgz", "evil/%2d/evil-1.0.0.tgz", "is-odd/-/..%2f..%2fevil/-/evil-1.0.0.tgz", `is-odd/-/../../${evil}`, "is-odd/-/%2e%2e/%2e%2e/evil/-/evil-1.0.0.tgz", `is-odd/-/${evil}`, "@evil/is-odd/-/is-odd-1.0.0.tgz"]) assert.match(entry("is-odd", url) ?? "", /resolves (?:to another package|outside)/, url);
+  const at = (registry: string, url: string, key = "pkg") => lockfileUpdateProblem(lock(packages), lock({ ...packages, [`node_modules/${key}`]: { version: "1.0.1", resolved: url, integrity: "sha512-x" } }), [registry]);
+  for (const [registry, url, key] of [
+    ["https://r.example/a%2fb/", "https://r.example/a%2fb/pkg/-/pkg-1.0.1.tgz"],
+    ["https://r.example/@team/", "https://r.example/@team/pkg/-/pkg-1.0.1.tgz"],
+    ["https://r.example/@team/", "https://r.example/%40team/@s/p/-/p-1.0.1.tgz", "@s/p"],
+    ["https://r.example/my%20npm/", "https://r.example/my%20npm/pkg/-/pkg-1.0.1.tgz"],
+    ["https://r.example/", "https://r.example/cache/pkg/-/pkg-1.0.1.tgz"],
+  ] as const) assert.equal(at(registry, url, key), null, url);
+  assert.match(at("https://r.example/@team/", "https://r.example/@team/evil/-/evil-1.0.1.tgz") ?? "", /another package/);
+  assert.match(at("https://r.example/@team/", "https://r.example/@team/../evil/pkg/-/pkg-1.0.1.tgz") ?? "", /outside/);
   const spec = (to: string) => manifestUpdateProblem({ dependencies: { a: "^1.0.0" } }, { dependencies: { a: to } });
   for (const to of ["^1.2.0", "1.x", ">=1.0.0 <2", "latest", "", "1.0.0-rc.1", "1.0.0+build.tar1"]) assert.equal(spec(to), null, to);
   for (const to of ["..", ".", ".hidden", " ..", "evil.tgz", "evil.TGZ", "evil.tar", "evil.tar.gz "]) assert.match(spec(to) ?? "", /names a source/, to);

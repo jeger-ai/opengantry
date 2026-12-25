@@ -80,6 +80,14 @@ function edgeProblem(where: string, before: Json, entry: Record<string, Json>): 
   return null;
 }
 
+/** The address as the registry reads it: `%2f` and `%40` decoded, `..` resolved; "" when it is none. */
+function addressOf(url: string): string {
+  if (!URL.canParse(url)) return "";
+  const at = new URL(url);
+  at.pathname = at.pathname.replaceAll(/%2f/gi, "/").replaceAll("%40", "@");
+  return at.href;
+}
+
 function entryProblem(where: string, name: string, before: Json, entry: Json, registries: readonly string[]): string | null {
   if (!isObj(entry)) return `${where}: not an object`;
   if (isObj(before) && packageOf(before, name) !== packageOf(entry, name)) return `${where}: is another package now`;
@@ -87,14 +95,12 @@ function entryProblem(where: string, name: string, before: Json, entry: Json, re
   if (entry.inBundle === true && entry.resolved === undefined) return edgeProblem(where, before, entry); // npm installs the tarball an entry names, bundled or not
   const resolved = entry.resolved;
   if (typeof resolved !== "string") return `${where}: no resolved URL`;
-  const at = URL.canParse(resolved) ? new URL(resolved) : null;
-  if (at) at.pathname = at.pathname.replaceAll(/%2f/gi, "/").replaceAll("%40", "@"); // as the registry reads it, `..` resolved
-  // A query, a fragment or another escape can only hide which package the address names.
-  const url = at && !/[?#%]/.test(at.href) ? at.href : "";
-  if (!registries.some((r) => URL.canParse(r) && url.startsWith(new URL(r).href))) return `${where}: resolves outside the allowed registries (${resolved})`;
+  const url = addressOf(resolved);
+  // What follows a registry's own address. A query, a fragment or another escape there can only hide which package it names.
+  const rests = registries.map(addressOf).flatMap((r) => (r !== "" && url.startsWith(r) ? [url.slice(r.length)] : [])).filter((rest) => !/[?#%]/.test(rest));
+  if (rests.length === 0) return `${where}: resolves outside the allowed registries (${resolved})`;
   // npm's own layout is <registry>/<package>/-/<file>; a registry with another one names no package to compare.
-  const cut = url.lastIndexOf("/-/");
-  if (cut >= 0 && /\/((?:@[^/]+\/)?[^/]+)$/.exec(url.slice(0, cut))?.[1] !== packageOf(entry, name)) return `${where}: resolves to another package (${resolved})`;
+  if (rests.every((rest) => rest.includes("/-/") && /(?:^|\/)((?:@[^/]+\/)?[^/]+)$/.exec(rest.slice(0, rest.lastIndexOf("/-/")))?.[1] !== packageOf(entry, name))) return `${where}: resolves to another package (${resolved})`;
   if (typeof entry.integrity !== "string" || entry.integrity.length === 0) return `${where}: no integrity hash`;
   return edgeProblem(where, before, entry);
 }

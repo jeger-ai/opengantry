@@ -72,11 +72,11 @@ function languageOf(file: string): "js" | "py" | null {
   return JS_EXT.some((ext) => file.endsWith(ext)) ? "js" : null;
 }
 
-const SCAN = /(["'`])(?:(?!\1)[^\\\n]|\\.)*\1|\\.|\b(?:test|it|describe|suite|context|t)(?:\.\w+){0,8}\s*\(|\b(?:skip|todo)\s*:\s*(?=["'`])|=>\s*\{?|\)\s*\{|[(){}[\],]/g;
+const SCAN = /(["'`])(?:(?!\1)[^\\\n]|\\.)*\1|\\.|\b(?:test|it|describe|suite|context|t)(?:\.\w+){0,8}\s*\(|\b(?:skip|todo)\s*:\s*(?=["'`])|=>\s*\{?|\)\s*\{|[(){}[\],:]/g;
 
 /**
  * Skip or todo reasons (`skip: "later"`) in the arguments of a test call, but not in a function there, whose
- * body without braces ends at the next comma. One pass; a
+ * body without braces ends at the next comma or colon. One pass; a
  * bracket closes only its own kind, so a regex or a template that confuses the pass counts too much rather than too little.
  */
 function countReasons(code: string): number {
@@ -86,7 +86,7 @@ function countReasons(code: string): number {
     const closed = [")(", "}{", "]["].includes(token[0]! + String(open.at(-1)?.bracket)) && open.pop() !== undefined;
     const top = open.at(-1);
     const [bracket, inTest] = [token.at(-1)!, top?.inTest === true && !top.body];
-    if (top && (token === "," || /^=>\s*$/.test(token))) top.body = token !== ",";
+    if (top && /^(?:[,:]|=>\s*)$/.test(token)) top.body = token.startsWith("=>");
     if (/^\w.*\($|^[=)].*\{$|^[({[]$/s.test(token)) open.push({ bracket, inTest: /^\w/.test(token) || ((token.length === 1 || (token[0] === ")" && !closed)) && inTest) });
     else if (/^\w/.test(token) && inTest) found += 1;
   }

@@ -68,8 +68,10 @@ function recordProblem(root: string, msn: string, mission: string, merge: string
     if (record.mission_path !== mission) return `[${msn}]'s run record is for ${String(record.mission_path)}, not for ${mission}`;
     if (!(yield* lines(root, ["rev-list", `${base}..${head}`])).includes(recorded)) return `[${msn}]'s run record names a commit outside its pull request`;
     if ((yield* read(root, ["rev-parse", "--verify", `${recorded}^{tree}`])) !== record.tree) return `[${msn}]'s run record names another tree than its commit`;
-    // What the pull request's own commits changed: a later merge of the base brings only what the base holds already.
-    const later = [...new Set(yield* lines(root, ["log", "--format=", "--name-only", "--no-renames", "--cc", "--no-show-signature", `${recorded}..${head}`, `^${base}`]))].filter((f) => f !== rel);
+    // A merge of the base that git made alone brings only what the base holds already; the rest is the pull request's own.
+    const after = [`${recorded}..${head}`, `^${base}`];
+    for (const m of yield* lines(root, ["rev-list", "--merges", ...after])) if (!(yield* compareMerge(root, m)).clean) return `[${msn}]: merge ${m.slice(0, 12)} after its run record was edited by hand`;
+    const later = [...new Set(yield* lines(root, ["log", "--no-merges", "--format=", "--name-only", "--no-renames", "--no-show-signature", ...after]))].filter((f) => f !== rel);
     return later.length === 0 ? null : `[${msn}] changed after its run record: ${later.slice(0, 5).join(", ")}`;
   });
 }
