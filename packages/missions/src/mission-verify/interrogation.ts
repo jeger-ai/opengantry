@@ -163,7 +163,7 @@ function driftOf(manifest: Manifest, mission: ParsedMission, changed: Set<string
     if (declared.has(p)) continue;
     const tier = pathRiskTier(manifest, p);
     if (tier === "Tier-3") {
-      failures.push(`${GXT_ERROR.INTERROGATION_PATH_DRIFT}: undeclared Tier-3 path touched: ${p}`);
+      failures.push(`${GXT_ERROR.INTERROGATION_PATH_DRIFT}: undeclared Tier-3 path touched: ${p}; it is in a commit of this mission, also when a later one undid it: take that commit off the branch, or legislate again with --path`);
     } else if (tier === "Tier-2") {
       warnings.push(`undeclared Tier-2 path touched: ${p}`);
     }

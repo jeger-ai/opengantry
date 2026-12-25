@@ -143,6 +143,11 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - An edit root or forbidden zone of a skill that starts with `/` or a space is refused: it covered no path. The zone `./` also holds in `gantry runtime exec`.
   - `gantry verify --record` with an uncommitted log that trace rows quote stops before the gate, and a typo in `.gitagent/config.yaml` no longer comes with the advice to set a Planner.
   - A release accepts a pull request that merged the release branch again after its run record, when nobody edited that merge by hand.
+- **First steps, CI and hints (ADR-0064, MSN-0519):**
+  - When a pull request without a mission changes a forbidden zone, the check names the zone and the manifest. `gantry init` says when a zone of the starter manifest exists in your repository, so that you can remove it before the first commit.
+  - The workflow `gxt-validate.yml` takes pull requests into `release/*`, tells gantry the default branch (needed when it is not `main` or `master`) and fetches a pinned org policy. `gantry upgrade` brings the new version.
+  - Hints that led nowhere are corrected: a forbidden change that a later commit undid, a missing Planner list in CI, the strict hook with an old mission pinned, a run record that a rebase made invalid, and a mission commit older than the newest 200.
+  - The guides call `npx` with `@5`: without a version, `npx` takes a 4.x installed in the project. What library code has to change is a page of its own ([Library code from 4.x to 5](guides/upgrade-5-libraries.md)).
 - **Daily work with a mission is refused less often (ADR-0064, MSN-0512):**
   - `gantry init` forbids the Planner's files under `.gitagent/`, no longer the whole folder: the cage removed the run record a mission needs, and `cage check` failed every pull request with a mission. An existing manifest is not changed; the [upgrade guide](guides/upgrade-5.md) shows the line.
   - The strict pre-commit hook lets the pinned mission's own file and its run record pass.

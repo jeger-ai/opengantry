@@ -146,8 +146,8 @@ gantry verify --contract path/to/gate.json --base main
 Without the full CLI, the slim `@jeger-ai/opengantry-verify` package runs the same verify with the contract as its argument, and exports it as a library (`runVerifyContractEffect`, `verifyResultSarif`, …, with type declarations):
 
 ```bash
-npx @jeger-ai/opengantry-verify --base origin/main
-npx @jeger-ai/opengantry-verify path/to/gate.json --base main
+npx @jeger-ai/opengantry-verify@5 --base origin/main
+npx @jeger-ai/opengantry-verify@5 path/to/gate.json --base main
 ```
 
 | Option | What it does |
@@ -171,7 +171,7 @@ Without `--worktree`, verify judges the committed state and fails when the tree 
 
 ### A failing suite you inherited
 
-When a check already fails at the base, run `--baseline` once there and commit `verify-baseline.json` with the contract. Later runs accept the failures the baseline names (matched by `failures`) and fail only on new ones. A check whose failures cannot be named fails as before. A committed baseline is read from the base commit, so a branch cannot accept its own new failures, and a baseline written for another version of the contract stops the run (`GXT_VERIFY_BASELINE_STALE`): run `--baseline` again after changing the contract.
+When a check with `expect: exit0` already fails at the base, run `--baseline` there and commit `verify-baseline.json` with the contract. Later runs accept the failures the baseline names (matched by `failures`) and fail on any other, or when none matches. An error the pattern misses beside a known one passes, so cover every form it reports. A committed baseline is read from the base commit, so a branch cannot accept its own new failures. After changing the contract, run `--baseline` again; until then verify stops (`GXT_VERIFY_BASELINE_STALE`).
 
 ## Exit codes
 
@@ -201,7 +201,7 @@ In CI there is usually no signing key. `--sign keyless` signs with Sigstore inst
 ```yaml
 permissions: { contents: read, id-token: write }
 # ...
-- run: npx -y @jeger-ai/opengantry-verify --base ${{ github.event.pull_request.base.sha }} --out "$RUNNER_TEMP/verify.json" --sign keyless
+- run: npx -y @jeger-ai/opengantry-verify@5 --base ${{ github.event.pull_request.base.sha }} --out "$RUNNER_TEMP/verify.json" --sign keyless
 ```
 
 Check it anywhere with the workflow that must have signed it:
@@ -220,13 +220,13 @@ The log entry shows the repository and workflow that signed, never the change: t
   with: { fetch-depth: 0 }           # the base commit must be present
 - uses: actions/setup-node@v4
   with: { node-version: 24 }
-- run: npx -y @jeger-ai/opengantry-verify --base ${{ github.event.pull_request.base.sha }}
+- run: npx -y @jeger-ai/opengantry-verify@5 --base ${{ github.event.pull_request.base.sha }}
 ```
 
 For code-scanning alerts on the pull request, upload SARIF:
 
 ```yaml
-- run: npx -y @jeger-ai/opengantry-verify --base ${{ github.event.pull_request.base.sha }} --format sarif > "$RUNNER_TEMP/verify.sarif"
+- run: npx -y @jeger-ai/opengantry-verify@5 --base ${{ github.event.pull_request.base.sha }} --format sarif > "$RUNNER_TEMP/verify.sarif"
 - uses: github/codeql-action/upload-sarif@v3
   if: always()
   with: { sarif_file: "${{ runner.temp }}/verify.sarif" }

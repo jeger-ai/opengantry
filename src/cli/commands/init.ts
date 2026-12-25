@@ -6,8 +6,9 @@ import { INIT_TAGGED_NEXT_STEPS, type AudienceNextStep } from "../output/audienc
 import { currentReporter } from "../output/reporter.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import path from "node:path";
-import { CLI_NAME, REL_ARCHITECTURE_POINTER_YAML } from "#core/constants.js";
+import { CLI_NAME, REL_ARCHITECTURE_POINTER_YAML, REL_MANIFEST_YAML } from "#core/constants.js";
 import { readLawFileAtEffect } from "#git/repo-text.js";
+import { parseManifestSource } from "#core/manifest.js";
 import { manifestExistsEffect } from "#missions/manifest.js";
 import { logError, logInfo, logManagedAssetConflicts, reportMerged, setExitCode } from "../output/cli-io.js";
 import { type CommandEffect, type CommandEnv, reportedBy, repoRootAtBoundary, runCommandEffect } from "../output/command-boundary.js";
@@ -45,6 +46,7 @@ import {
   mergePrettierignoreFromTemplate,
 } from "#missions/file-merge-gxt.js";
 import { ensureSubstrateVersionOnInit } from "#missions/substrate-version.js";
+import { zonesPresent } from "#missions/trusted-automation.js";
 import { ensurePlannerAllowlistOnInit } from "#missions/planner-identity.js";
 
 export interface InitOptions {
@@ -256,6 +258,11 @@ function scaffoldSubstrate(
     }
 
     yield* applyInitWrites(allWrites);
+    const manifest = allWrites.find((w) => path.relative(repoRoot, w.absoluteTarget) === path.normalize(REL_MANIFEST_YAML));
+    if (manifest) {
+      const there = yield* zonesPresent(repoRoot, parseManifestSource({ kind: "yaml", rel: REL_MANIFEST_YAML, text: manifest.body }));
+      if (there.length > 0) logInfo(`${CLI_NAME} init: the starter manifest forbids ${there.join(", ")}, which this repository has: every change there needs a mission. If you do not want that, edit forbidden_zones in ${REL_MANIFEST_YAML} before the first commit.`);
+    }
     yield* ensureSubstrateVersionOnInit(repoRoot, templatesRoot);
     yield* ensurePlannerAllowlistOnInit(repoRoot);
     if (docWrite) {

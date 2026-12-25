@@ -46,11 +46,11 @@ git commit -m "[MSN-9000] Run record"
 The mission takes the first free id from 9000 on; the plan prints its real name and the next command.
 
 - **A commit before step 4 is refused.** The hook names the version to install. If 5 is already your global version, `gantry upgrade plan` of 4.1 having told you to install it, go back with `npm install -g @jeger-ai/opengantry@4.1.1` and start at step 1.
-- **`apply` writes what the Planner approved.** It refuses when the list of files in the mission, or a staged file, has changed since that commit. If you run the plan again, it uses the same mission file, and the Planner commits it once more.
+- **`apply` writes what the Planner approved.** It refuses when the list of files in the mission, or a staged file, has changed since that commit. If you run the plan again, it uses the same mission file; when the file changed, the Planner commits it once more.
 - **If `apply` is interrupted or fails, run it again.** The staged files stay until the pin is written.
 - **Your global install serves every repository.** After step 4 the hooks of repositories still on 4.x refuse until you upgrade those too ([Install](../start/install.md#upgrade-the-substrate)).
 - **CI:** the upgrade replaces `gxt-validate.yml`, and `gxt-attest-ingest.yml` if you have it, so that they install `@jeger-ai/opengantry@^5`. Local edits to these files are replaced as well. Change the version in workflows you wrote yourself. `gxt-attest-ingest.yml` runs verify with `--ci`, which asks every mission for answered questions. The upgrade mission has none, so that one check fails on the upgrade's pull request; `gxt-validate.yml` decides.
-- **Open missions:** merge the upgraded base branch into theirs. The approval stays valid, and `gantry verify --record` works with 5. A mission in which somebody changed the gate, the skill, the answers or the declared paths after the approval needs the Planner's commit again.
+- **Open missions:** merge the upgraded base branch into theirs. The approval stays valid. A mission legislated by 4.x still has its trace row: fill it as before (a quote from `EXECUTOR_LOG.md`, `status: PASS`), or let the Planner remove `trace_rows` in a new commit of the mission file. Then `gantry verify --record` works with 5. Verify knows the base by the remote's default branch, so fetch it first. A mission in which somebody changed the gate, the skill, the answers or the declared paths after the approval needs the Planner's commit again.
 - **Your agents' instructions stay at the 4.x text.** `gantry upgrade` does not touch `RULES.md`, `MISSION-ARCHITECT.md`, `.gitagent/missions/README.md`, `AGENTS.md` and `docs/INTEGRATIONS.md`, for you may have edited them; the plan of step 1 lists the files of yours that differ from the new version, except `docs/INTEGRATIONS.md`, which `gantry init` composes for your agents. The first two still tell an agent to fill trace rows from `EXECUTOR_LOG.md`; missions of 5 have none. Compare them with the new text and take it over in a Planner commit:
 
   ```bash
@@ -60,7 +60,7 @@ The mission takes the first free id from 9000 on; the plan prints its real name 
 
 ## Protect test-runner config in your manifest
 
-Files such as `conftest.py` or `vitest.config.ts` can switch tests off without touching a test. The cage protects them in every repository, with nothing to set up. New repositories also list them as Tier-3 in the manifest, so work on them needs the Planner. The upgrade does not edit your manifest; to get the same, add this to `path_risks` in `.gitagent/foreman/MANIFEST.yaml` with a Planner commit:
+Files such as `conftest.py` or `vitest.config.ts` can switch tests off without touching a test. The cage protects them in every repository, with nothing to set up. New repositories also list them as Tier-3 in the manifest, so work on them needs the Planner. The upgrade does not edit your manifest; to get the same, add this to `path_risks` in `.gitagent/foreman/MANIFEST.yaml`. Like every change to the manifest, it needs a mission under `substrate` and a commit the Planner signs with a key that is on the base branch ([Planner identity](../start/install.md#planner-identity)):
 
 ```yaml
 path_risks:
@@ -79,7 +79,7 @@ A key with `*` is a glob in 5; in 4.x every key was a path prefix.
 
 ## Narrow the forbidden zones in your manifest
 
-The starter manifest of 4.x forbids all of `.gitagent/` for the `ui` and `logic` skills, the run record of a mission included. So `gantry cage` removes the record that `gantry verify --record` writes inside it, and `gantry cage check` fails every pull request with a mission. In the same Planner commit, replace `.gitagent/` in `forbidden_zones` by the files that belong to the Planner:
+The starter manifest of 4.x forbids all of `.gitagent/` for the `ui` and `logic` skills, the run record of a mission included. So `gantry cage` removes the record that `gantry verify --record` writes inside it, and `gantry cage check` fails every pull request with a mission. In the same mission, replace `.gitagent/` in `forbidden_zones` by the files that belong to the Planner:
 
 ```yaml
 forbidden_zones: [.gitagent/foreman/, .gitagent/planner/, .gitagent/out-of-scope/, .gitagent/config.yaml, src/auth/, src/core/, src/db/schema/]
@@ -102,7 +102,8 @@ The mission files stay safe: verify compares each with its approval.
 | `gantry ci verify-missions --head <commit>` judges the checkout, whatever it names | Exit 2 when a mission needs verifying and it is not checked out. Commit the run record |
 | `gantry legislate` writes a `PENDING` trace row, which you replace by a quote from `EXECUTOR_LOG.md` | It writes none: `gantry verify --record` writes the evidence. Missions with trace rows are verified as before |
 | `gantry -V` | `gantry --version` or `gantry -v` |
-| `gantry verify --json-out <file>` | `gantry verify --json > <file>` |
+| `gantry verify --json-out <file>` | `gantry verify --json > <file>`. The shell makes that file first, so with `--record` it must be ignored by Git or outside the repository, in a folder that exists |
+| An option with one value given twice, such as `--json --json`, takes the last | Exit 2 |
 | `gantry verify --require-interrogation` | `gantry verify --ci`, or `GANTRY_REQUIRE_INTERROGATION=1` |
 | `gantry verify --commit`, `gantry verify --cwd` | Removed. The break-glass note goes on `HEAD`, and the gate runs in the repository |
 | `gantry runtime exec --cwd`, `--executor-log`, `--append` | Removed. The worker runs in the repository and its output goes to `EXECUTOR_LOG.md` |
@@ -115,7 +116,7 @@ Changes in behaviour. If CI calls `npx` without a version, the first two come at
 - **An approval covers the whole mission.** After the Planner's commit, a change to the gate, the skill, the answers, the declared paths or the dependencies fails with `GXT_CONTRACT_TAMPERED`; 4.x sealed the contract block only.
 - **More pull requests need a mission or a signature.** A change in a forbidden zone of any skill or of the org policy needs a mission, also where no skill has its edit roots, such as `src/auth/` in the starter manifest ([how to change such a path](../concepts/scope.md#forbidden-zones)). With a pinned org policy, the job `msn_commits` needs the policy cache too, as `mission_verify` did. Deleted and oddly named files count for `verify-missions`. `gantry perimeter --ci` always protects `.gitagent/config.*` and the Planner's files, and takes an SSH signature only from a key in `PLANNER.signing.pub` on the base branch ([Planner identity](../start/install.md#planner-identity)).
 - **Generate the settings of `gantry cage policy` again.** They deny more paths.
-- **An approval covers one pull request.** `gantry ci verify-missions` refuses a mission whose Planner commit is already on the base branch. If a mission spans several pull requests, the Planner commits its file again in each.
+- **An approval covers one pull request.** `gantry ci verify-missions` refuses a mission whose Planner commit is already on the base branch. If a mission spans several pull requests, the Planner changes its file (a comment line is enough) and commits it again in each.
 - **`gantry runtime exec` reads a zone with `*` or `?` as a glob,** as verify does. 4.x took it as a path, so it matched nothing.
 - **Signals reach what gantry runs.** On SIGINT, SIGTERM or SIGHUP, `gantry verify`, `gantry runtime exec` and `gantry npm ci` stop their command, then end by the signal. One that ignores SIGTERM is killed after 3 seconds.
 - **A typo or an unknown key in `.gitagent/config.yaml` stops the check** with `GXT_PARSE_ERROR`. 4.x read `planner_signature: required` as `off`.
@@ -127,33 +128,6 @@ Output of `--json`, SARIF and JUnit, the `GXT_*` codes and the other exit codes 
 
 ## Libraries
 
-`@jeger-ai/opengantry-verify` and `@jeger-ai/opengantry/kernel` are written with [Effect](https://effect.website). A function that reads files, runs git or signs returns an Effect and has a new name that ends in `Effect`, so code written for 4.x stops at the import. You run it with the `Effect` and the live layer the same package exports:
-
-```ts
-// 4.x
-import { runVerifyContract } from "@jeger-ai/opengantry-verify";
-const result = runVerifyContract({ cwd: repo, base: "origin/main" });
-
-// 5
-import { Effect, VerifyLive, runVerifyContractEffect } from "@jeger-ai/opengantry-verify";
-const result = await Effect.runPromise(runVerifyContractEffect({ cwd: repo, base: "origin/main" }).pipe(Effect.provide(VerifyLive)));
-```
-
-Use the `Effect` from the package, not your own copy of `effect`: the package carries its own runtime.
-
-| 4.x | 5 |
-|-----|---|
-| `runVerifyContract`, `checkVerifyResult`, `writeVerifyBaseline`, `parseVerifyContract`, `adaptPlan`, `contentDigestAt`, `verifyFactoryCandidate` return a value or throw | `runVerifyContractEffect`, `checkVerifyResultEffect` and so on; run them as above |
-| `signVerifyResultKeyless`, `checkKeylessSignature` return a Promise | `signVerifyResultKeylessEffect`, `checkKeylessSignatureEffect`; `VerifyLive` includes the Sigstore client |
-| `await verifyMission(input)` from the kernel | `await Effect.runPromise(verifyMissionEffect(input).pipe(Effect.provide(KernelLive)))` |
-| `loadGovernanceBundle`, `buildVerifyResultPayload` | `loadGovernanceBundleEffect`, `buildVerifyResultPayloadEffect`; `evaluateScope` stays a plain function |
-| `options` of `verifyMission` accept `json`, `sign`, `exportPath` and other flags of the command, and ignore them | Only what a verify evaluates. Remove the rest: TypeScript names them in an object literal, not in a variable you pass |
-| `error instanceof GantryUserError` | `isRefusal(error)` of the same package. `gxtCode`, `message`, `hint` and `exitCode` are the same. A file that cannot be read fails with a tagged error (`_tag` `NotFound`, `TransientIo` or `FsFailed`) |
-| `verifyInput.parse(value)` (zod) | `Effect.runSync(decodeVerifyInputEffect(value))`: refuses unknown keys as before and returns a `VerifyInput` |
-| `COMMITLY_GATE_SCHEMA` | Removed. Use `GATE_SCHEMA`; contracts with the older name are still read |
-
-Search for every call of these functions. One that is made only for its exception, such as `parseVerifyContract(text, file)` in a `try`, needs `await Effect.runPromise(…)` like the others: an Effect that nobody runs checks nothing.
-
-`verifyResultSarif`, `verifyResultJUnit`, `verifyDependenciesProblem`, the schema constants and the result types are unchanged.
+Code that imports `@jeger-ai/opengantry-verify` or `@jeger-ai/opengantry/kernel` needs changes: [Library code from 4.x to 5](upgrade-5-libraries.md).
 
 Every single change is in the [changelog](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).

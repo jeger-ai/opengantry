@@ -1,3 +1,4 @@
+import { CLI_NAME } from "#core/constants.js";
 import { Effect } from "effect";
 import type { GitService } from "#git/services.js";
 import { normalizeRepoRelativePath } from "#core/posix-path.js";
@@ -85,6 +86,6 @@ export function formatStagedTmvcAdvisory(result: StagedTmvcGuardResult): string[
     lines.push(`  [${label}] ${v.path}`);
   }
   lines.push(`Effective TMVC roots: ${result.tmvcRoots.join(" ")}`);
-  lines.push("Unstage or revert those paths, or record a Context Request (gantry context-request).");
+  lines.push(`Unstage those paths, or pin the mission this commit belongs to (${CLI_NAME} mission pin <file>, ${CLI_NAME} mission unpin).`);
   return lines;
 }

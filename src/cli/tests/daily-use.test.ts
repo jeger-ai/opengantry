@@ -413,3 +413,51 @@ test("a zone ./ holds in runtime exec, and a zone with a leading slash is refuse
     assert.deepEqual([doctor.code === 0, doctor.out.includes(`"${zone}" covers no path`)], [false, true], doctor.out);
   }
 });
+
+test("init names a zone of the starter manifest that the repository has, and only when it wrote the manifest (MSN-0519)", () => {
+  const r = repo();
+  assert.doesNotMatch(r.gantry("init", "--yes", "--no-ci").out, /starter manifest forbids/);
+  fs.rmSync(path.join(r.root, ".gitagent/foreman/MANIFEST.yaml"));
+  assert.doesNotMatch(r.gantry("init", "--yes", "--no-ci").out, /starter manifest forbids/, "none of them exists");
+  fs.rmSync(path.join(r.root, ".gitagent/foreman/MANIFEST.yaml"));
+  r.write("src/core/a.mjs", "export {};\n");
+  fs.mkdirSync(path.join(r.root, "src/db"), { recursive: true });
+  fs.symlinkSync("schema", path.join(r.root, "src/db/schema")); // a link to itself cannot be read
+  r.write(".gitagent/foreman/MANIFEST.json", '{"schema_version":"3.x"}\n'); // an old manifest beside it is no reason to fail
+  const first = r.gantry("init", "--yes", "--no-ci");
+  ok(first);
+  fs.rmSync(path.join(r.root, ".gitagent/foreman/MANIFEST.json"));
+  assert.match(first.out, /the starter manifest forbids src\/core\/, which this repository has/);
+  assert.doesNotMatch(r.gantry("init", "--yes", "--no-ci").out, /starter manifest forbids/, "it is the user's manifest now");
+});
+
+test("hints name the way out: strict hook, an undone change, an old mission file, a replaced record, a far stamp (MSN-0519)", () => {
+  const r = repo();
+  r.git("checkout", "-qb", "task");
+  work(r, 1);
+  ok(r.gantry("mission", "pin", mission(1)));
+  ok(r.gantry("hook", "install"));
+  r.write(mission(2), "msn_id: MSN-0002\n");
+  r.git("add", mission(2));
+  const blocked = r.tryGit("commit", "-qm", "[MSN-0002] plan");
+  assert.notEqual(blocked.code, 0);
+  assert.ok(blocked.out.includes(`TMVC guard for ${mission(1)}, strict`), blocked.out);
+  assert.match(blocked.out, /pin the mission this commit belongs to \(gantry mission pin <file>/);
+  r.git("reset", "-q");
+  fs.rmSync(path.join(r.root, mission(2)));
+  ok(r.gantry("hook", "uninstall"));
+
+  assert.match(r.gantry("legislate", "x", "--msn", "MSN-0001", "--skill-key", "logic", "--gate-command", "echo OK", "--out", mission(1)).out, /output already exists .*remove the file first/);
+  for (let i = 0; i < 2; i += 1) r.git("commit", "-q", "--allow-empty", "-m", "later");
+  assert.match(r.gantry("verify", "--mission", mission(1), "--scan-depth", "1").out, /NO_MSN_COMMITS.*newest 1 commits were searched.*--scan-depth/);
+
+  ok(r.gantry("verify", "--mission", mission(1), "--record"));
+  const rec = JSON.parse(fs.readFileSync(path.join(r.root, record(1)), "utf8")) as Record<string, unknown>;
+  r.write(record(1), JSON.stringify({ ...rec, head: "0".repeat(40) }));
+  r.commit(EXECUTOR, "[MSN-0001] a record of a commit that is gone");
+  const gone = r.gantry("ci", "verify-missions", "--base", "main", "--head", "HEAD").out;
+  assert.match(gone, /If a rebase or an amend replaced the commit the run record names, record again/);
+  r.write("src/auth/a.mjs", "export {};\n");
+  r.commit(EXECUTOR, "[MSN-0001] auth");
+  assert.match(r.gantry("verify", "--mission", mission(1), "--record").out, /src\/auth\/a\.mjs is in forbidden zone.*take the change out of the branch/);
+});

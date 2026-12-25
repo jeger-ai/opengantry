@@ -67,7 +67,7 @@ git commit -m "[MSN-0001] Plan: add a sum function"
 gantry mission pin .gitagent/missions/MSN-0001.*.yaml
 ```
 
-The pin is optional: `verify` and `runtime env` then use this mission without `--mission`.
+The pin is optional: `verify` and `runtime env` then use this mission without `--mission`. With the strict hook (`gantry hook install`), pin a mission before you commit its file.
 
 ## 4. Do the work
 
@@ -107,7 +107,7 @@ lists the plan, the work and the record. That is the audit trail.
 
 ## In a pull request
 
-The checks of `gxt-validate.yml` ask for the same three commits in the pull request: one plan, the work, one record. An approval counts for one pull request. In a clone with a remote, `gantry ci verify-missions --base origin/main --head HEAD` runs the check on your machine; in the repository of this page, use the commit `Add OpenGantry` as the base.
+The checks of `gxt-validate.yml` ask for the same three commits in the pull request: one plan, the work, one record. An approval counts for one pull request; for another one the Planner changes the mission file, a comment line is enough, and commits it again. In a clone with a remote, `gantry ci verify-missions --base origin/main --head HEAD` runs the check on your machine; in the repository of this page, use the commit `Add OpenGantry` as the base.
 
 ## When a step fails
 

@@ -141,8 +141,15 @@ test("ci: a change in a forbidden zone needs a mission, whichever skill or polic
       assert.match(r.subjects.out, /MSN check FAILED/);
       assert.equal(r.missions.status, 1, r.missions.out);
       assert.match(r.missions.out, /no mission file under \.gitagent\/missions/);
+      const named = file.startsWith("infra/") ? /MSN-enforced/ : /is a forbidden zone of the manifest/; // infra/ is the policy's
+      for (const out of [r.subjects.out, r.missions.out]) assert.match(out, named);
     });
   }
+  await t.test("control: a skill's edit root is not called a zone", () => {
+    const r = range("src/ui/a.ts", "no mission");
+    assert.equal(r.missions.status, 1, r.missions.out);
+    for (const out of [r.subjects.out, r.missions.out]) assert.doesNotMatch(out, /forbidden zone/);
+  });
   await t.test("control: a path no skill roots or forbids", () => {
     const r = range("src/authors.ts", "no mission");
     assert.equal(r.subjects.status, 0, r.subjects.out);

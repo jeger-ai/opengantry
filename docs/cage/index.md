@@ -24,13 +24,13 @@ jobs:
         with: { fetch-depth: 0 }   # the base commit must be present
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: npx -y -p @jeger-ai/opengantry gantry cage check --base ${{ github.event.pull_request.base.sha }}
+      - run: npx -y -p @jeger-ai/opengantry@5 gantry cage check --base ${{ github.event.pull_request.base.sha }}
 ```
 
 Locally, before you push:
 
 ```bash
-npx -p @jeger-ai/opengantry gantry cage check --base origin/main
+npx -p @jeger-ai/opengantry@5 gantry cage check --base origin/main
 ```
 
 The check fails with exit `3` when a commit in the range changes a protected path. It covers IDE, desktop and cloud agents that cannot be wrapped, and nothing changes about how you start them. It reads the rules from the base commit, so a branch cannot loosen them, and it checks every commit, so a secret committed and removed again still fails. A legitimate change to a protected path fails it too: review it and merge. Details: [Check commits](check.md).
@@ -40,7 +40,7 @@ The check fails with exit `3` when a commit in the range changes a protected pat
 The files agents most often tamper with locally never reach a commit: a gitignored `.env`, `.git/config`, `.git/hooks`. Start a watch in its own terminal before the agent, and every change to a protected file becomes your decision:
 
 ```bash
-npx -p @jeger-ai/opengantry gantry cage watch
+npx -p @jeger-ai/opengantry@5 gantry cage watch
 ```
 
 `a` keeps the change, `r` restores the file, and no answer within 20 seconds restores it too. Answers come only from the watch terminal, so run it in a plain terminal window, not inside tmux or screen. It watches files, not processes, so it covers IDE, desktop and terminal agents alike. Details: [Watch files](watch.md).
@@ -50,7 +50,7 @@ npx -p @jeger-ai/opengantry gantry cage watch
 When a script or CI job starts an agent non-interactively, wrap the command. The session cage restores protected files about once a second while it runs and refuses `git push` of them from inside the session:
 
 ```bash
-npx @jeger-ai/opengantry-cage -- claude -p "…"
+npx @jeger-ai/opengantry-cage@5 -- claude -p "…"
 ```
 
 At the end it prints one report and exits `3` if it restored anything, `4` if it had to stop a command that kept rewriting a protected file, and otherwise with the command's own exit code. Details: [Session cage](session.md).

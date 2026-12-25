@@ -191,7 +191,7 @@ function resolveLegislateOutputPath(root: string, options: LegislateOptions, msn
   if (!normRel.startsWith(".gitagent/missions/")) {
     return refused(`legislate: mission path must stay under .gitagent/missions/ for gantry verify (got ${normRel})`);
   }
-  return Effect.flatMap(exists(absolute), (there) => (there ? refused(`legislate: output already exists ${absolute}`) : Effect.succeed(absolute)));
+  return Effect.flatMap(exists(absolute), (there) => (there ? refused(`legislate: output already exists ${absolute}; to legislate this mission again, remove the file first: the Planner commits the new one`) : Effect.succeed(absolute)));
 }
 
 function findDuplicateMsnMissionPaths(root: string, msnId: string): Effect.Effect<string[], FsError, FsService> {

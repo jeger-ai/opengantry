@@ -11,7 +11,7 @@ order: 2
 gantry cage check --base <ref> [--head <ref>] [--lock-deps] [--allow-only <glob>] [--json]
 ```
 
-`cage check` lists every path changed by the commits in `base..head` (`--head` defaults to `HEAD`) and classifies it with the [protected-path rules](protected-paths.md). It is in the full package, `@jeger-ai/opengantry`, so run it as `npx -p @jeger-ai/opengantry gantry cage check …` or install the package. The slim `gantry-cage` command has no `check`, and `gantry cage -- check` runs a command named `check`.
+`cage check` lists every path changed by the commits in `base..head` (`--head` defaults to `HEAD`) and classifies it with the [protected-path rules](protected-paths.md). It is in the full package, `@jeger-ai/opengantry`, so run it as `npx -p @jeger-ai/opengantry@5 gantry cage check …` or install the package. The slim `gantry-cage` command has no `check`, and `gantry cage -- check` runs a command named `check`.
 
 ## Where to run it
 
@@ -22,7 +22,7 @@ gantry cage check --base <ref> [--head <ref>] [--lock-deps] [--allow-only <glob>
   with: { fetch-depth: 0 }   # the base commit must be present
 - uses: actions/setup-node@v4
   with: { node-version: 24 }
-- run: npx -y -p @jeger-ai/opengantry gantry cage check --base ${{ github.event.pull_request.base.sha }}
+- run: npx -y -p @jeger-ai/opengantry@5 gantry cage check --base ${{ github.event.pull_request.base.sha }}
 ```
 
 A failing check blocks the merge only when you make it a required status in branch protection; otherwise it is a signal a human reviews.
