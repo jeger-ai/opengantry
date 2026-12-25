@@ -2362,3 +2362,5 @@ Review of #537 (owner decision in chat, 2026-12-25): a merge after the run recor
 MSN-0518 at 51979a1e, second of three missions from the third review before 5.0.1 is published. Of cages started at the same moment one runs: a lock covers recovery, baseline and journal. The journal stays when a restore failed, and the next run stops until the file is back. With a scope, `git replace` cannot fake a restore and a private file stays private. Recovery says when a newer `.cage.yaml` was replaced, and a session warns when `HEAD` moved while it restored files. `gantry ledger import` refuses a run record whose check failed. The new cage tests fail on the old code.
 
 Review of #538: `cage watch` keeps the journal only when a protected file still differs at the end, not for a failure that was put right; a file held by a rule gets back its whole mode; the pages say where the old content is and what the mode rule promises.
+
+Second review of #538: a trusted host records the whole file mode, so its scope restores it whole; the mask is for git blobs only.

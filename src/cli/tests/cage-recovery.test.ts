@@ -291,7 +291,7 @@ test("of cages started at the same moment one runs, and its journal stays until 
     child.stderr.on("data", (d) => void (err += String(d)));
     return new Promise<{ code: number | null; err: string }>((resolve) => child.once("close", (code) => (left--, resolve({ code, err }))));
   });
-  for (let i = 0; i < 400 && left > 1; i++) await new Promise((r) => setTimeout(r, 50));
+  for (let i = 0; i < 400 && (left > 1 || !fs.existsSync(path.join(dest, "started"))); i++) await new Promise((r) => setTimeout(r, 50));
   const kept = [left, fs.existsSync(path.join(dir, "journal.json"))];
   fs.writeFileSync(path.join(dest, "go"), "");
   const done = await Promise.all(runs);
@@ -410,4 +410,24 @@ test("cage watch: a restore that failed and then worked leaves no journal; one t
     assert.equal(read(root, ".env"), repaired ? "TOKEN=before\n" : "TOKEN=changed\n");
     assert.equal(fs.existsSync(await runTest(resolveCageJournalDirEffect(root), PlatformLive)), !repaired);
   }
+});
+
+test("a trusted host's scope restores the whole mode it recorded (MSN-0518)", { skip: process.platform !== "linux" }, () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-host-mode-")));
+  const [root, stateDir, hooksDir] = ["root", "state", "hooks"].map((d) => path.join(base, d)) as [string, string, string];
+  for (const d of [root, stateDir, hooksDir]) fs.mkdirSync(d, { mode: 0o700 });
+  const git = (...args: string[]): void => assert.equal(spawnSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.org", "-c", "commit.gpgsign=false", ...args], { cwd: root, env: gitChildEnv() }).status, 0, args.join(" "));
+  git("init", "-q");
+  git("config", "core.hooksPath", hooksDir);
+  fs.writeFileSync(path.join(root, "a.txt"), "old\n");
+  fs.writeFileSync(path.join(root, ".cage.yaml"), "allow_only: ['src/**']\n");
+  git("add", "-A");
+  git("commit", "-qm", "base");
+  fs.writeFileSync(path.join(stateDir, "identity.json"), JSON.stringify({ root, commonDir: path.join(root, ".git"), worktreeGitDir: path.join(root, ".git"), hooksDir }), { mode: 0o600 });
+  git("clone", "-q", "--bare", "--no-local", root, path.join(stateDir, "git"));
+  git(`--git-dir=${path.join(stateDir, "git")}`, `--work-tree=${root}`, "read-tree", "HEAD");
+  fs.chmodSync(path.join(root, "a.txt"), 0o664);
+  const r = cage(root, ["--", "sh", "-c", "echo new > a.txt; chmod 600 a.txt"], { GANTRY_CAGE_HOST_STATE: stateDir });
+  assert.equal(r.status, 3, r.stderr);
+  assert.deepEqual([read(root, "a.txt"), fs.statSync(path.join(root, "a.txt")).mode & 0o777], ["old\n", 0o664]);
 });
