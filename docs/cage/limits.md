@@ -27,12 +27,13 @@ Every form of the cage prints its limits in its report. Read them before you rel
 ## The session cage restores; it does not block
 
 - A change to a protected file can be committed or used in the gap before the next check, about one second by default. The halt ends a session after the fact; it does not prevent the write.
+- **Do not pull, merge, rebase or switch branches inside a session.** The cage takes the new version of a protected file for an edit and puts the old one back, so the next `git commit -a` would undo the change that came in. Update the branch first, then start the cage. If it happened, the cage says that `HEAD` moved: look at `git diff HEAD` before you commit. The same holds for `cage watch`, which asks you, but does not say so.
 - The push guard only covers `git push` run inside the session, and `git push --no-verify` skips it.
 - The session cage restores the working tree, not commits or a remote. A refused or committed change stays in local history; `cage check` in CI is what catches it there.
 - With `--no-watch`, writes are detected only after the command exits, and background processes that outlive the command can still write after that check.
 - A background process that outlives the command can still write after the last check, also with the watch on.
 - A protected link is restored as a link. The file it points to is protected only if a rule names that file: with `.git/hooks/pre-commit` linked to `scripts/pre-commit`, protect `scripts/pre-commit` in `.cage.yaml`.
-- The cage restores nothing through a link that leads out of the repository. When a protected folder is replaced by such a link, or was one from the start, the change is reported as `revert_failed` (`ELOOP`), and you put it back.
+- The cage restores nothing through a link that leads out of the repository. When a protected folder is replaced by such a link, or was one from the start, the change is reported as `revert_failed` (`ELOOP`), and you put it back. The old content is in the [journal](report.md#interrupted-sessions), which stays until then.
 - The git folders of submodules (`.git/modules/`) are not protected, and a scope does not look into submodules or other nested repositories.
 - After `kill -9` on the cage, the tampered files and the agent's processes stay as they are until the next session in that repository cleans them up ([Session report](report.md#interrupted-sessions)).
 
@@ -46,7 +47,7 @@ Every form of the cage prints its limits in its report. Read them before you rel
 ## A scope guards one area, nothing more
 
 - While git cannot list the working tree, for example because of a file it may not read, only the rule-held files (`.env`, CI configs, git hooks) are restored. The cage says so once, and the session ends with exit `2`.
-- Files are restored as git checks them out: with `core.autocrlf` or a clean filter, line endings or filtered content can differ from what was on disk.
+- Files are restored as git checks them out: with `core.autocrlf` or a clean filter, line endings or filtered content can differ from what was on disk. Git knows of the file mode only whether a file is executable: a restore never makes a file more readable than it is at that moment, but a change of the other mode bits is not seen.
 - Gitignored files are outside its view. Changing the root `.gitignore` is itself an out-of-scope change and is restored, after which the file it hid is caught, but a file hidden through `.git/info/exclude` or a global excludes file is not.
 - Untracked files are hashed into the repository's object store for the baseline. They stay there, unreferenced, until `git gc` prunes them.
 - It is not a mission: nobody approved the area, imports are not checked, and nothing records evidence for a reviewer.

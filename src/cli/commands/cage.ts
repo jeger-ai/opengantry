@@ -16,6 +16,7 @@ import { CAGE_CONFIG_FILE } from "#cage/cage-config.js";
 import { parseVerifyContract } from "#verify/contract.js";
 import { formatCageCheckReport, runCageCheckEffect } from "#cage/cage-check.js";
 import { formatCageWatchReport, runCageWatchEffect } from "#cage/cage-watch-run.js";
+import { keptNotice } from "#cage/cage-journal.js";
 import { readGuard } from "#cage/read-guard.js";
 
 export interface CageCliOptions {
@@ -209,7 +210,7 @@ export function runCageWatchCommand(options: CageWatchCliOptions): CommandEffect
         lockDeps: options.lockDeps,
         allowOnly: options.allowOnly,
         onRecovery: (r) =>
-          console.error(`cage watch: recovered an interrupted session (pid ${String(r.previousPid)}): restored ${String(r.restored.length)} protected path(s)${r.keptIn ? `; what it replaced is kept in ${r.keptIn}` : ""}`),
+          console.error(`cage watch: recovered an interrupted session (pid ${String(r.previousPid)}): restored ${String(r.restored.length)} protected path(s)${keptNotice(r)}`),
       }), CagePlatformLive);
       if (options.json) emitCliJson(report);
       else for (const line of formatCageWatchReport(report)) console.error(line);

@@ -77,7 +77,7 @@ const gitFailed = (what: string, reason: string): Refusal =>
 function git(root: string, args: string[], opts: { indexFile?: string } = {}): Effect.Effect<Buffer, Refusal, GitService> {
   return Effect.gen(function* () {
     const r = yield* (yield* GitService)
-      .runBytes(root, args, { maxBuffer: MAX_BUFFER, ...(opts.indexFile ? { indexFile: opts.indexFile } : {}) })
+      .runBytes(root, ["--no-replace-objects", ...args], { maxBuffer: MAX_BUFFER, ...(opts.indexFile ? { indexFile: opts.indexFile } : {}) })
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: git that cannot run (spawn, maxBuffer) is the scope's git refusal, as before
       .pipe(Effect.mapError((e) => gitFailed(`git ${args[0] ?? ""}`, e.message.split("\n")[0] ?? "")));
     if (!r.ok) return yield* Effect.fail(gitFailed(`git ${args[0] ?? ""}`, r.stderr.trim().split("\n")[0] || `exit ${String(r.status)}`));

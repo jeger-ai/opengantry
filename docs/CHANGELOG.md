@@ -126,6 +126,13 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
 - **Verify refuses options it would ignore (ADR-0064, MSN-0511):** an empty `--allowed-signers`, `--certificate-identity` or `--certificate-oidc-issuer` (an unset CI variable) skipped the signature check of `--contract`. With a mission, `--base`, `--check-result`, `--allowed-signers` and the other options of `--contract` did nothing.
 - **`gantry ledger list` and `ledger export` exit 1 when the chain is broken (ADR-0064, MSN-0511)** and name the errors. The files are still written.
 - **A test about "skip" is not a skipped test (ADR-0064, MSN-0511):** the test check counted any `skip: "…"` or `only: "…"` in a test file as a marker. A reason counts in the arguments of a test call only, not in the body of the test.
+- **The cage loses no old content (ADR-0064, MSN-0518):** most of these were in 4.x too.
+  - Of cages started at the same moment one runs. Before, all did, and the first to end removed the journal of the others, the copy a crashed session is recovered from.
+  - When a restore fails, the journal stays, for it can hold the only copy of the old content. The next run tries again and does not start its command before the file is back or you remove the journal.
+  - With a scope, `git replace` no longer makes the cage report a file as restored that still has the new content, and a private file (`0600`) no longer comes back readable for others.
+  - Recovery says when a newer `.cage.yaml` of yours was replaced and does not apply, and names the folder with the copies also when it stops half-way. A `--report-only` session no longer announces a restore.
+  - **Do not pull or switch branches inside a session:** the cage puts protected files back, and the next commit undoes what came in. It now warns when `HEAD` moved ([Limits](cage/limits.md)). New in 5 is that this also concerns `pyproject.toml` and other test-runner config.
+  - `gantry ledger import` refuses a run record whose gate did not pass, as verify does since MSN-0517.
 - **Fewer wrong verdicts (ADR-0064, MSN-0517):** most of these were in 4.x too.
   - Library: `ci: true` in `verifyMissionEffect` now asks for the interrogation answers, as `gantry verify --ci` does. A gate adapter of your own that reports exit code 1 without findings no longer passes, and a run record whose gate did not exit 0 is refused. The options no longer take `mission`, `breakGlass` and `auditCommit`, which did nothing there.
   - An empty `--check-result` (an unset CI variable) ran the checks of the contract and could pass. It is refused, as are options of a mission together with `--contract`.
@@ -162,7 +169,7 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - `gantry doctor` names the full upgrade command, and a machine without git gets that message instead of "not inside a git repository".
 - **Upgrade evidence (ADR-0064, MSN-0508):** `gantry upgrade apply` names the `verify --record` step that the pull request check asks for.
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
-- **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,700 lines over 4.1.0, the limit the owner signed.
+- **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,740 lines over 4.1.0, the limit the owner signed.
 
 ### From v5.0.0-next.1 (the CLI on Effect, breaking changes, prerelease — v5.0.0-next.3)
 

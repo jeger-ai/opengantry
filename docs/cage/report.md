@@ -88,11 +88,13 @@ A journal stays when the cage is killed with `kill -9`, or when its last check f
 
 A file that cannot be copied stays as it is, and so does the journal: the run stops with exit `2` and names the file.
 
+The journal also stays when a session could not restore a file (`revert_failed`): it holds the old content, under `blobs/`. The next run tries again and does not start its command before the file is back. A `.cage.yaml` you changed after the interrupted session is replaced too; the cage says so, and your version is in the folder with the copies.
+
 To keep the files as they are, remove the journal folder before the next run. Delete the kept copies yourself when you no longer need them: they can hold secrets.
 
 Recovery removes an added file only where the interrupted session's own rules covered it. A file that only today's rules cover, or that the session could not read when it started, stays and is listed as `kept`.
 
-It refuses to start while the earlier cage is still running (`GXT_CAGE_SESSION_ACTIVE`, exit `2`). On any hash mismatch or missing blob it restores nothing from the untrusted journal and keeps it for inspection (`GXT_CAGE_JOURNAL_CORRUPT`, exit `2`); remove the directory to continue.
+It refuses to start while the earlier cage is still running (`GXT_CAGE_SESSION_ACTIVE`, exit `2`), and while another one is starting. If a cage was killed in that moment, the message names the lock file to remove. On any hash mismatch or missing blob it restores nothing from the untrusted journal and keeps it for inspection (`GXT_CAGE_JOURNAL_CORRUPT`, exit `2`); remove the directory to continue.
 
 ## Options
 

@@ -3,7 +3,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import { ProcService, type FsError, type FsService, type GitService } from "#git/services.js";
 import { hostCageLock } from "./cage-host-git.js";
-import { journalLeft, recoverCageJournalEffect, resolveCageJournalDirEffect, writeCageJournalEffect, type CageJournal, type CageRecovery } from "./cage-journal.js";
+import { journalLeft, recoverCageJournalEffect, startCageAlone, resolveCageJournalDirEffect, writeCageJournalEffect, type CageJournal, type CageRecovery } from "./cage-journal.js";
 import { cageScopeReport, cageStartSuffix } from "./cage-report.js";
 import { buildCagePlanEffect, type CagePlan } from "./cage-rules.js";
 import { assertCageScopeGitRoot, cageScopeIndex, type CageScopeIo } from "./cage-scope.js";
@@ -138,18 +138,21 @@ function watchSession(opts: CageWatchRunOptions): Effect.Effect<CageWatchReport,
       maxTotalBytes: CAGE_DEFAULT_MAX_TOTAL_BYTES,
     };
     const journalDir = yield* resolveCageJournalDirEffect(root);
-    const recovery = yield* recoverCageJournalEffect(root, journalDir, snap);
-    if (recovery) opts.onRecovery?.(recovery);
-    const plan = yield* buildCagePlanEffect(root, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
-    if (plan.scope) {
-      yield* assertCageScopeGitRoot(root);
-      snap.scopeIndex = yield* cageScopeIndex(root);
-    }
-    const baseline = yield* takeCageSnapshotEffect(plan, snap);
-    // Opened before the journal is written: a session that cannot start leaves none.
-    const log = yield* openCageSessionLogEffect();
-    const journal = yield* writeCageJournalEffect(journalDir, root, baseline, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
-    return yield* watchWithPlan(opts, input, { root, plan, snap, baseline, log, journal, recovery });
+    const start = Effect.gen(function* () {
+      const recovery = yield* recoverCageJournalEffect(root, journalDir, snap);
+      if (recovery) opts.onRecovery?.(recovery);
+      const plan = yield* buildCagePlanEffect(root, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+      if (plan.scope) {
+        yield* assertCageScopeGitRoot(root);
+        snap.scopeIndex = yield* cageScopeIndex(root);
+      }
+      const baseline = yield* takeCageSnapshotEffect(plan, snap);
+      // Opened before the journal is written: a session that cannot start leaves none.
+      const log = yield* openCageSessionLogEffect();
+      const journal = yield* writeCageJournalEffect(journalDir, root, baseline, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+      return { root, plan, snap, baseline, log, journal, recovery };
+    });
+    return yield* watchWithPlan(opts, input, yield* startCageAlone(journalDir, start));
   });
 }
 
@@ -221,7 +224,8 @@ function watchWithPlan(opts: CageWatchRunOptions, input: CageWatchInput, w: Watc
       `cage watch: watching ${String(baseline.entries.size)} protected file(s) in ${root}${cageStartSuffix(plan.dependencies, plan.scope)}; answer prompts here with a or r (unanswered: restored after ${String(timeoutS)}s); Ctrl-C stops; live events: ${log.path}`,
     );
     const stopped = yield* Deferred.make<string | null>();
-    const finish = Effect.andThen(lock.withPermits(1)(engine.stopEffect()), (summary) => Effect.as(journal.dispose, summary));
+    const finish = Effect.andThen(lock.withPermits(1)(engine.stopEffect()), (summary) =>
+      Effect.as(summary.decisions.some((d) => d.error_code) ? Effect.sync(() => journalLeft(journal.dir, journal.startedAt)) : journal.dispose, summary));
     const trapped = yield* Effect.scoped(
       Effect.gen(function* () {
         yield* listen(input, stopped, (key) => void run(step(engine.answerEffect(key))));
