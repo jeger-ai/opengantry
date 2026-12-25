@@ -46,6 +46,7 @@ import {
   mergePrettierignoreFromTemplate,
 } from "#missions/file-merge-gxt.js";
 import { ensureSubstrateVersionOnInit } from "#missions/substrate-version.js";
+import { zonesPresent } from "#missions/trusted-automation.js";
 import { ensurePlannerAllowlistOnInit } from "#missions/planner-identity.js";
 
 export interface InitOptions {
@@ -259,8 +260,7 @@ function scaffoldSubstrate(
     yield* applyInitWrites(allWrites);
     const manifest = allWrites.find((w) => path.relative(repoRoot, w.absoluteTarget) === path.normalize(REL_MANIFEST_YAML));
     if (manifest) {
-      const zones = new Set(Object.values(parseManifestSource({ kind: "yaml", rel: REL_MANIFEST_YAML, text: manifest.body }).skills).flatMap((s) => s.forbidden_zones));
-      const there = yield* Effect.filter([...zones].filter((z) => !z.startsWith(".gitagent/")), (z) => exists(path.join(repoRoot, z)));
+      const there = yield* zonesPresent(repoRoot, parseManifestSource({ kind: "yaml", rel: REL_MANIFEST_YAML, text: manifest.body }));
       if (there.length > 0) logInfo(`${CLI_NAME} init: the starter manifest forbids ${there.join(", ")}, which this repository has: every change there needs a mission. If you do not want that, edit forbidden_zones in ${REL_MANIFEST_YAML} before the first commit.`);
     }
     yield* ensureSubstrateVersionOnInit(repoRoot, templatesRoot);

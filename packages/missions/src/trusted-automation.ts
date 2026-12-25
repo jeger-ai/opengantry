@@ -2,6 +2,7 @@
  * Trusted automation loader (ADR-0052 step 5b): reads `.gitagent/config.yaml` (or the 3.x config.json), the manifest and git, and asks the core
  * evaluator whether a commit or a PR range may pass without a mission.
  */
+import path from "node:path";
 import YAML from "yaml";
 import {
   evaluateTrustedAutomation,
@@ -19,7 +20,7 @@ import {
 } from "#core/trusted-automation.js";
 import { dependencyFileKind, lockfileUpdateProblem, manifestUpdateProblem } from "#core/dependency-update.js";
 import type { Manifest } from "#core/manifest.js";
-import { CLI_NAME, REL_MANIFEST_YAML } from "#core/constants.js";
+import { CLI_NAME } from "#core/constants.js";
 import { patternCoversPath } from "#core/path-glob.js";
 import { Effect } from "effect";
 import { GXT_ERROR } from "#core/error-codes.js";
@@ -30,7 +31,7 @@ import type { PathLaw } from "#core/path-law.js";
 import { resolveOrgPolicyOrThrow } from "#plane/policy-resolve.js";
 import { perimeterLawFor } from "./perimeter.js";
 import { LAW_FILES, parseLawFileDocument, selectLawFileSource } from "#core/law-file.js";
-import { gitOutput, gitRunOk } from "./git-io.js";
+import { exists, gitOutput, gitRunOk } from "./git-io.js";
 
 /** The trusted-automation reads (MSN-0462): a failed git read refuses GXT_VERIFY_GIT_FAILED at exit 1, as the CI checks gave. */
 type Trust<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
@@ -65,8 +66,13 @@ export function zoneNotes(manifest: Manifest, files: readonly string[]): string[
   const elsewhere = msnEnforcedLaw(msnEnforcedPrefixes(Object.values(manifest.skills).map((s) => s.tmvc_roots)));
   const only = files.filter((f) => !isMsnEnforcedPath(f, elsewhere));
   const zones = new Set(Object.values(manifest.skills).flatMap((s) => s.forbidden_zones).filter((z) => only.some((f) => patternCoversPath(z, f))));
-  return [...zones].map((z) => `  ${z} is a forbidden zone in ${REL_MANIFEST_YAML}: a change there needs a mission under a skill that does not forbid it, such as substrate`);
+  return [...zones].map((z) => `  ${z} is a forbidden zone of the manifest (.gitagent/foreman/): a change there needs a mission under a skill that does not forbid it, such as substrate`);
 }
+
+/** The manifest's zones that the repository has, `.gitagent/` left out (gantry init); one that cannot be read is not named. */
+export const zonesPresent = (root: string, manifest: Manifest): Effect.Effect<string[], never, FsService> =>
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a notice only, which must not stop init
+  Effect.filter([...new Set(Object.values(manifest.skills).flatMap((s) => s.forbidden_zones))].filter((z) => !z.startsWith(".gitagent/")), (z) => Effect.orElseSucceed(exists(path.join(root, z)), () => false));
 
 /** Git reads here decide eligibility: a failed or cut-short read throws, never "no files" or "0 lines" (MSN-0389). */
 function lines(root: string, args: string[]): Trust<string[]> {

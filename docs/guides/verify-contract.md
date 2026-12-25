@@ -171,7 +171,7 @@ Without `--worktree`, verify judges the committed state and fails when the tree 
 
 ### A failing suite you inherited
 
-When a check already fails at the base, run `--baseline` there and commit `verify-baseline.json` with the contract. Later runs accept the failures the baseline names (matched by `failures`) and fail on any other, or when none matches. An error the pattern misses beside a known one passes, so cover every form your tool reports. A committed baseline is read from the base commit, so a branch cannot accept its own new failures. After changing the contract, run `--baseline` again; until then the run stops (`GXT_VERIFY_BASELINE_STALE`).
+When a check with `expect: exit0` already fails at the base, run `--baseline` there and commit `verify-baseline.json` with the contract. Later runs accept the failures the baseline names (matched by `failures`) and fail on any other, or when none matches. An error the pattern misses beside a known one passes, so cover every form it reports. A committed baseline is read from the base commit, so a branch cannot accept its own new failures. After changing the contract, run `--baseline` again; until then verify stops (`GXT_VERIFY_BASELINE_STALE`).
 
 ## Exit codes
 

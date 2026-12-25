@@ -57,11 +57,19 @@ jobs:
         run: npm install -g @jeger-ai/opengantry@^5
 
       # The checks read a pinned org policy from its cache, which is not committed. A private policy repository needs
-      # git credentials here.
+      # git credentials here. A pull request may move the pin, but not send this job to another address.
       - name: Fetch the pinned org policy
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          if gantry policy status >/dev/null 2>&1; then exit 0; fi # nothing pinned
+          no_pin() { grep -vE '^ *"?(pinned_commit|bundle_sha256)"?: *"?[0-9a-f]*"?,?$'; }
           for f in .gitagent/foreman/POLICY.pointer.yaml .gitagent/foreman/POLICY.pointer.json; do
-            grep -Eqs 'pinned_commit"?: *"?[0-9a-f]{40}' "$f" || continue
+            [ -f "$f" ] || continue
+            if [ -n "$BASE_SHA" ] && [ "$(git show "$BASE_SHA:$f" | no_pin)" != "$(no_pin < "$f")" ]; then
+              echo "::error file=$f::This pull request changes where the org policy comes from, so it is not fetched."
+              exit 1
+            fi
             gantry policy pull
             git checkout -q -- "$f" # judge by the pin as committed
             break
@@ -99,11 +107,19 @@ jobs:
         run: npm install -g @jeger-ai/opengantry@^5
 
       # The checks read a pinned org policy from its cache, which is not committed. A private policy repository needs
-      # git credentials here.
+      # git credentials here. A pull request may move the pin, but not send this job to another address.
       - name: Fetch the pinned org policy
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          if gantry policy status >/dev/null 2>&1; then exit 0; fi # nothing pinned
+          no_pin() { grep -vE '^ *"?(pinned_commit|bundle_sha256)"?: *"?[0-9a-f]*"?,?$'; }
           for f in .gitagent/foreman/POLICY.pointer.yaml .gitagent/foreman/POLICY.pointer.json; do
-            grep -Eqs 'pinned_commit"?: *"?[0-9a-f]{40}' "$f" || continue
+            [ -f "$f" ] || continue
+            if [ -n "$BASE_SHA" ] && [ "$(git show "$BASE_SHA:$f" | no_pin)" != "$(no_pin < "$f")" ]; then
+              echo "::error file=$f::This pull request changes where the org policy comes from, so it is not fetched."
+              exit 1
+            fi
             gantry policy pull
             git checkout -q -- "$f" # judge by the pin as committed
             break
@@ -135,11 +151,19 @@ jobs:
         run: npm install -g @jeger-ai/opengantry@^5
 
       # The checks read a pinned org policy from its cache, which is not committed. A private policy repository needs
-      # git credentials here.
+      # git credentials here. A pull request may move the pin, but not send this job to another address.
       - name: Fetch the pinned org policy
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          if gantry policy status >/dev/null 2>&1; then exit 0; fi # nothing pinned
+          no_pin() { grep -vE '^ *"?(pinned_commit|bundle_sha256)"?: *"?[0-9a-f]*"?,?$'; }
           for f in .gitagent/foreman/POLICY.pointer.yaml .gitagent/foreman/POLICY.pointer.json; do
-            grep -Eqs 'pinned_commit"?: *"?[0-9a-f]{40}' "$f" || continue
+            [ -f "$f" ] || continue
+            if [ -n "$BASE_SHA" ] && [ "$(git show "$BASE_SHA:$f" | no_pin)" != "$(no_pin < "$f")" ]; then
+              echo "::error file=$f::This pull request changes where the org policy comes from, so it is not fetched."
+              exit 1
+            fi
             gantry policy pull
             git checkout -q -- "$f" # judge by the pin as committed
             break

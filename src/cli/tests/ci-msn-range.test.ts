@@ -141,7 +141,7 @@ test("ci: a change in a forbidden zone needs a mission, whichever skill or polic
       assert.match(r.subjects.out, /MSN check FAILED/);
       assert.equal(r.missions.status, 1, r.missions.out);
       assert.match(r.missions.out, /no mission file under \.gitagent\/missions/);
-      const named = file.startsWith("infra/") ? /MSN-enforced/ : /is a forbidden zone in \.gitagent\/foreman\/MANIFEST\.yaml/; // infra/ is the policy's
+      const named = file.startsWith("infra/") ? /MSN-enforced/ : /is a forbidden zone of the manifest/; // infra/ is the policy's
       for (const out of [r.subjects.out, r.missions.out]) assert.match(out, named);
     });
   }

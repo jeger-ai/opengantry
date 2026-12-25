@@ -421,6 +421,8 @@ test("init names a zone of the starter manifest that the repository has, and onl
   assert.doesNotMatch(r.gantry("init", "--yes", "--no-ci").out, /starter manifest forbids/, "none of them exists");
   fs.rmSync(path.join(r.root, ".gitagent/foreman/MANIFEST.yaml"));
   r.write("src/core/a.mjs", "export {};\n");
+  fs.mkdirSync(path.join(r.root, "src/db"), { recursive: true });
+  fs.symlinkSync("schema", path.join(r.root, "src/db/schema")); // a link to itself cannot be read
   r.write(".gitagent/foreman/MANIFEST.json", '{"schema_version":"3.x"}\n'); // an old manifest beside it is no reason to fail
   const first = r.gantry("init", "--yes", "--no-ci");
   ok(first);

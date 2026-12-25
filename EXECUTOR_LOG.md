@@ -2368,3 +2368,5 @@ Second review of #538: a trusted host records the whole file mode, so its scope 
 ## MSN-0519 — First steps, CI template and hints (issue #400)
 
 MSN-0519 at 5294fe3e, last of three missions from the third review before 5.0.1 is published. Both CI checks name the forbidden zone and the manifest behind a refusal, and `gantry init` names a starter zone the repository has. The shipped `gxt-validate.yml` takes pull requests into `release/*`, sets the default branch and fetches a pinned org policy. Hints that led nowhere name the way out. The README warns people who come from 4.x, `npx` examples carry `@5`, and what library code has to change is a page of its own.
+
+Review of #539 (owner decision in chat, 2026-12-25): the shipped workflow fetches a pinned org policy only when a pull request leaves the pointer as it is or moves the pin; one that changes the address is stopped before the fetch. The zone lookup of `gantry init` lives in the missions package and cannot stop init. The owner approved the raise of missions to 17,607 lines and 537 exports.
