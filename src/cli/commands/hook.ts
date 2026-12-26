@@ -167,6 +167,12 @@ export const runHookPrePush = (target: { remote?: string; url?: string } = {}): 
         return;
       }
       for (const range of ranges) {
+        // Everything below reads the checkout: of another commit it would say nothing, or something wrong (MSN-0523).
+        const [pushed, checkedOut] = lines(yield* gitRunOk(root, ["rev-parse", `${range.head}^{commit}`, "HEAD"]));
+        if (pushed !== checkedOut) {
+          logWarn(`pre-push: ${range.head.slice(0, 12)} is not checked out, so nothing is checked here; CI checks it`);
+          continue;
+        }
         if (!(yield* verifyRangeMissions(root, range, target.remote ?? "origin"))) return;
         const changed = yield* changedPaths(root, range);
         yield* governanceAdvisory(root, range, changed);

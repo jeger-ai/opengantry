@@ -86,6 +86,21 @@ test("images and archives still count no lines, and a new link that leads nowher
   assert.equal((await r.verify("worktree")).status, "pass");
 });
 
+test("a line is the same line whatever ends it: \\n, \\r\\n or \\r (MSN-0523)", async () => {
+  const rules = 'rules: [{name: end, files: ["*.js"], forbid: "debugger;$"}, {name: start, files: ["*.js"], forbid: "^evil"}, {name: blank, files: ["*.md"], forbid: "^$"}, {name: cr, files: ["*.txt"], forbid: "\\r$"}]\n';
+  const found = async (body: string, file = "a.js"): Promise<string[]> => {
+    const r = new Repo(rules);
+    r.commit({ [file]: body });
+    return (await r.verify()).rules.filter((x) => x.violations.length > 0).map((x) => `${x.name}:${x.violations.map((v) => v.line).join(",")}`);
+  };
+  for (const end of ["\n", "\r\n", "\r"]) assert.deepEqual(await found(`a();${end}debugger;${end}evil();${end}`), end === "\r" ? ["end:1", "start:1"] : ["end:2", "start:3"], JSON.stringify(end));
+  assert.deepEqual(await found("debugger; // later\r\nnot evil\r\n"), []);
+  // The end of a line is no empty line, and a rule may still ask for the carriage return itself.
+  assert.deepEqual(await found("one\r\ntwo\r\n", "a.md"), []);
+  assert.deepEqual(await found("one\r\n\r\n", "a.md"), ["blank:2"]);
+  assert.deepEqual([await found("one\r\n", "a.txt"), await found("one\n", "a.txt")], [["cr:1"], []]);
+});
+
 test("a route with brackets is judged for its own lines, not for its neighbour's", async () => {
   const r = new Repo('size: {max_added_lines: 1, exclude: ["pages/i.ts"]}\nrules: [{name: no debug, files: ["pages/*id*.ts"], forbid: "console.log"}]\n');
   r.commit({ "pages/[id].ts": "export const page = 1;\n", "pages/i.ts": 'console.log("debug");\n' });

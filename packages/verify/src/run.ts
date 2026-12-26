@@ -276,7 +276,7 @@ function judgeRules(p: Prepared, changed: string[], worktree: boolean, problems:
     const files = changed.filter((f) => rule.files.some((x) => patternCoversPath(x, f)));
     const forbid = new RegExp(rule.forbid);
     return Effect.map(addedLinesOf(p.root, p.base, files, worktree), (lines) => {
-      const violations = lines.filter(({ text }) => forbid.test(text)).map(({ file, line }) => ({ file, line }));
+      const violations = lines.filter(({ text }) => text.replace(/\r$/, "").split("\r").some((l) => forbid.test(l)) || forbid.test(text)).map(({ file, line }) => ({ file, line }));
       if (violations.length > 0) {
         const why = rule.why ? ` (${rule.why})` : "";
         problems.push(`rule "${rule.name}"${why}: ${violations.map((v) => `${v.file}:${String(v.line)}`).join(", ")}`);

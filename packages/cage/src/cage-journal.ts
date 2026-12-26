@@ -419,18 +419,34 @@ export const journalLeft = (dir: string, startedAt: string, reportOnly = false):
   void process.stderr.write(`cage: the last check failed, so protected changes may be left in place. ${reportOnly ? "This session only reports: the next cage run restores nothing" : `The next cage run in this repository puts back the state of ${startedAt} and keeps copies of what it replaces. To keep the files as they are now, remove ${dir} first`}.\n`);
 
 /**
+ * Remove a start lock whose process is gone (MSN-0523). One process at a time clears a given lock, and only while the file
+ * still holds what it read: so two cages that start now never remove each other's. Whatever goes wrong leaves the lock.
+ */
+const clearAbandonedLock = (lock: string): Effect.Effect<void, never, FsService | ProcService> =>
+  Effect.gen(function* () {
+    const fsys = yield* FsService;
+    const text = yield* fsys.readText(lock);
+    const { token, pid } = yield* Effect.try(() => JSON.parse(text) as { token: string; pid: number });
+    if (!Number.isInteger(pid) || pid <= 0 || !/^[\w-]+$/.test(token) || (yield* isTrackedAlive({ pid, start: null }))) return;
+    yield* fsys.lockScoped(`${lock}.${token}`);
+    if ((yield* fsys.readText(lock)) === text) yield* fsys.remove(lock);
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the lock that stays is refused right after this, by name
+  }).pipe(Effect.scoped, Effect.ignore);
+
+/**
  * Recovery, baseline and journal of one session at a time: two that start together would each miss the other's journal,
  * and the first to end would remove it (MSN-0518). What `start` opens lives on in the caller's scope.
  */
-export function startCageAlone<A, E, R>(dir: string, start: Effect.Effect<A, E, R | Scope.Scope>): Effect.Effect<A, E | Refusal | FsError, R | FsService | Scope.Scope> {
+export function startCageAlone<A, E, R>(dir: string, start: Effect.Effect<A, E, R | Scope.Scope>): Effect.Effect<A, E | Refusal | FsError, R | FsService | ProcService | Scope.Scope> {
   const lock = `${dir}.lock`;
   return Effect.gen(function* () {
     const fsys = yield* FsService;
     const session = yield* Effect.scope;
     yield* fsys.makeDirectory(path.dirname(dir), { mode: 0o700 });
+    yield* clearAbandonedLock(lock);
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: only the lock's own failure, which becomes the refusal
     const held = Effect.catchTag(fsys.lockScoped(lock), "Locked", () =>
-      Effect.fail(refusal(GXT_ERROR.CAGE_SESSION_ACTIVE, `cage: another cage session is starting here; try again in a moment. If none is running, one was killed while it started: remove ${lock}`, { exitCode: 2 })),
+      Effect.fail(refusal(GXT_ERROR.CAGE_SESSION_ACTIVE, `cage: another cage session is starting here; try again in a moment. If none is running, remove ${lock}`, { exitCode: 2 })),
     );
     return yield* Effect.scoped(Effect.andThen(held, Scope.provide(start, session)));
   });

@@ -107,10 +107,10 @@ function parseStatement(stmt: string, line: number): PythonImport[] {
   return [{ line, module, level, names: names(from[3]!) }];
 }
 
-/** Every import statement in a Python source file, in order. */
+/** Every import statement in a Python source file, in order. Python ends a line at \n, \r\n and \r alike. */
 export function extractPythonImports(source: string): PythonImport[] {
   const out: PythonImport[] = [];
-  for (const { line, text } of logicalLines(blankPython(source))) {
+  for (const { line, text } of logicalLines(blankPython(source.replace(/\r\n?/g, "\n")))) {
     for (const stmt of text.split(";")) out.push(...parseStatement(stmt, line));
   }
   return out;

@@ -91,7 +91,7 @@ git config core.hooksPath .githooks
 |------|------|
 | `post-checkout` | Creates `EXECUTOR_LOG.md` on a new branch when it is missing and a mission has trace rows, which quote it |
 | `pre-commit` | `gantry hook pre-commit`: warns about staged files outside the pinned mission's scope (advisory; set `GANTRY_TMVC_GUARD_STRICT=1` or run `gantry hook install` to block). Skipped when no mission is pinned |
-| `pre-push` | `gantry verify --pre-push` for mission files changed on the branch, so a mission is Planner-approved before it is handed off |
+| `pre-push` | `gantry verify --pre-push` for mission files changed on the branch, so a mission is Planner-approved before it is handed off. Of a commit that is not checked out it checks nothing and says so |
 
 The hooks run the `gantry` installed on your `PATH` outside the repository, never a build or package inside it (`dist/`, `node_modules/.bin`), because an agent can write those. That `gantry` must have the same major version as the one `.gitagent/foreman/SUBSTRATE.version.json` pins, which `gantry init` and `gantry upgrade apply` write, and be at least that version; otherwise the hook refuses before running it and names the version to install. One global install therefore serves every repository that pins its major. The Cursor MCP launcher (`scripts/mcp-launcher.sh`), the Cursor `sessionStart` hook and `scripts/gxt-runtime-env.sh` choose `gantry` by the same rule (their opt-in for a local build is `GANTRY_MCP_LOCAL_BUILD`, which the git hooks ignore). Source `scripts/gxt-runtime-env.sh` from bash only.
 

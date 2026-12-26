@@ -55,6 +55,9 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ### Next release (5.0.2)
 
+- **A rule holds whatever ends the line (ADR-0064, MSN-0523):** with Windows line ends (`\r\n`), a rule of `verify.yaml` whose `forbid` ends in `$` let the forbidden line pass, and so did a `\r` in the middle of a line. Forbidden Python imports written over several lines passed in such files too. In 4.x as well. **A change that passed before can fail now, rightly.** Import rules for JavaScript and the test checks were not concerned.
+- **The `pre-push` hook no longer judges the wrong files (ADR-0064, MSN-0523):** when you push a commit that is not checked out, it judged the files in your folder, or skipped a mission that was not there without a word. It now says that it checks nothing, and lets the push pass; CI checks the commit. In 4.x too.
+- **A cage killed while it started no longer blocks the next one (ADR-0064, MSN-0523):** a lock whose process is gone is cleared. One that names no process still has to be removed by hand.
 - **A new branch has no stray `EXECUTOR_LOG.md` (ADR-0064, MSN-0522):** the `post-checkout` hook created the file, and `git add -A` put it into commits without a mission, which `gantry ci msn-range` then refused; in 4.x too. The hook creates it only when a mission in the checkout has trace rows, which quote the log. Delete an untracked `EXECUTOR_LOG.md` that no mission of yours quotes.
 - **`gantry upgrade plan` warns about a signing key that CI will refuse (ADR-0064, MSN-0522):** when `.gitagent/foreman/PLANNER.signing.pub` does not list the key of the newest signed Planner commit. 4.x accepted such a commit; 5 does not, and it also refuses the pull request that corrects the file. It reads the newest 50 commits and SSH signatures only, so no warning is no proof, and it changes no result.
 - **The upgrade guide has one block per step (MSN-0522),** and [Install](start/install.md#planner-identity) says how to change a signing key.
@@ -188,7 +191,7 @@ Every single change is in the two prerelease sections below, `v5.0.0-next.3` and
   - `gantry doctor` names the full upgrade command, and a machine without git gets that message instead of "not inside a git repository".
 - **Upgrade evidence (ADR-0064, MSN-0508):** `gantry upgrade apply` names the `verify --record` step that the pull request check asks for.
 - **Security fixes ship for 5.x only ([Security policy](SECURITY.md)):** 4.x gets no backports unless an advisory says so.
-- **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,780 lines over 4.1.0, the limit the owner signed.
+- **This repository (ADR-0064, MSN-0497):** `npm run validate` fails when the production code grows by more than 3,810 lines over 4.1.0, the limit the owner signed.
 
 ### From v5.0.0-next.1 (the CLI on Effect, breaking changes, prerelease — v5.0.0-next.3)
 

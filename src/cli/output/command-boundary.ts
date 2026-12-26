@@ -1,6 +1,5 @@
 import { Cause, Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
-import { CLI_NAME } from "#core/constants.js";
 import { isRefusal } from "#core/refusal.js";
 import { errorMessage } from "#core/user-error.js";
 import { logError, logInfo, setExitCode, writeStdout } from "./cli-io.js";
@@ -128,7 +127,7 @@ export const repoRootAtBoundary = (cwd: string = process.cwd()): Effect.Effect<s
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure is logged here and sets exit 2
     Effect.catch(git.repoRoot(cwd), (e) =>
       Effect.sync(() => {
-        logError(e.message.replace(`${CLI_NAME}: `, ""));
+        logError(e.message);
         setExitCode(EXIT_CODE.USAGE);
         return null;
       }),

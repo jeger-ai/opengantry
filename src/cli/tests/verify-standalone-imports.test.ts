@@ -75,6 +75,13 @@ test("python imports: every statement form; comments and strings are not imports
   );
 });
 
+test("python imports: a statement over several lines is read with every line end Python knows (MSN-0523)", () => {
+  const source = "a = 1\nfrom evil import (\n  x,\n  y,\n)\nimport os, \\\n  sys\n";
+  const read = (text: string): string[] => extractPythonImports(text).map((i) => `${String(i.line)} ${i.module} ${i.names.join(",")}`);
+  assert.deepEqual(read(source), ["2 evil x,y", "6 os ", "6 sys "]);
+  for (const end of ["\r\n", "\r"]) assert.deepEqual(read(source.replaceAll("\n", end)), read(source), JSON.stringify(end));
+});
+
 test("verify contract: imports, layers, path_aliases and python_paths are validated strictly (MSN-0279 DoD 4, 5)", async () => {
   const bad: [string, RegExp][] = [
     ["layers: [{ name: a, paths: [x], may_not_import: [b] }]", /may_not_import names unknown layer "b"/],
