@@ -1,0 +1,179 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0522]. Executor must not run until the [MSN-0522] legislation commit + pin.
+#
+# Legislated intent: the first hour after an upgrade to version 5 has no traps (issue 400, for 5.0.2): a new branch gets no
+# stray log file, the upgrade plan names a signing key that CI will not know, and the upgrade guide, the rules text and the
+# messages say what to do.
+#
+# Owner request (2026-12-26). No trace rows: the evidence is .gitagent/runs/MSN-0522.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0522
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 18377d44c5d2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0055. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0055 before
+      legislation proceeds.
+    operator_answer: Reject applicability. Keyless signatures of verify results are
+      not concerned.
+    adr_refs:
+      - ADR-0052
+      - ADR-0055
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Reject applicability. The overlap is by wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 5c3ad2b2a9a3
+    kind: adr_conflict
+    question: Intent may relate to ADR-0023. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0023 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The warning of gantry upgrade plan reads
+      signatures and changes no rule.
+    adr_refs:
+      - ADR-0052
+      - ADR-0023
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/DEVELOPMENT.md, docs/guides/upgrade-5.md,
+      docs/reference/release-notes.md, docs/start/install.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0522.first-hour.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/planner/RULES.md, .gitagent/runs/MSN-0522.json,
+      packages/git/src/git-service.ts, src/cli/commands/hook.ts,
+      src/cli/commands/tmvc-guard.ts, src/cli/commands/upgrade.ts,
+      src/cli/tests/cli-root.test.ts, src/cli/tests/daily-use.test.ts,
+      src/cli/tests/docs-commands.test.ts, src/cli/tests/hook.test.ts,
+      src/cli/tests/upgrade.test.ts, templates/.gitagent/planner/RULES.md.
+      Changed: src/cli/commands/hook.ts (post-checkout creates EXECUTOR_LOG.md
+      only when a mission has trace rows), src/cli/commands/upgrade.ts (a
+      warning when PLANNER.signing.pub does not list the key of the newest
+      signed Planner commit), src/cli/commands/tmvc-guard.ts (an OK is no
+      warning), packages/git/src/git-service.ts (one gantry: prefix outside a
+      repository), their tests and docs-commands.test.ts and daily-use.test.ts,
+      both RULES.md (six links to decision records become web links), docs
+      (CHANGELOG, DEVELOPMENT, guides/upgrade-5, start/install,
+      reference/release-notes), ADR-0064, ARCH_BASELINE.json. Not changed: which
+      checks pass or fail, options, exit codes, JSON reports, the conformance
+      goldens, workflows. Owner decisions (2026-12-26, approved in chat): (1)
+      the hook creates EXECUTOR_LOG.md only when a mission in the checkout still
+      quotes the log, so that the invariant conformance case stays as it is; (2)
+      gantry upgrade plan warns about a signing key that is not listed, and
+      changes no result; (3) the baseline raise of the command layer from 3,103
+      to 3,118 lines; (4) GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for
+      MSN-0522 only; it is never exported; (5) pull requests may merge without
+      cage (macos-latest), and this one only on the owner's word. ADR stamp
+      (2026-12-26, approved in chat): ADR-0064 accept and amend, ADR-0023 accept
+      unchanged, ADR-0037, ADR-0055 and ADR-0059 not applicable. No trace rows:
+      the evidence is .gitagent/runs/MSN-0522.json written by gantry verify
+      --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Reject applicability. No plan adapter changes; the match is by wording.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: b3afee957a60145d8c16c5d8b2bb7747d1c9a809ccd782fa7dd2c4762dfed207
+declared_paths:
+  - .gitagent/missions/MSN-0522.first-hour.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/planner/RULES.md
+  - .gitagent/runs/MSN-0522.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - docs/guides/upgrade-5.md
+  - docs/reference/release-notes.md
+  - docs/start/install.md
+  - packages/git/src/git-service.ts
+  - src/cli/commands/hook.ts
+  - src/cli/commands/tmvc-guard.ts
+  - src/cli/commands/upgrade.ts
+  - src/cli/tests/cli-root.test.ts
+  - src/cli/tests/daily-use.test.ts
+  - src/cli/tests/docs-commands.test.ts
+  - src/cli/tests/hook.test.ts
+  - src/cli/tests/upgrade.test.ts
+  - templates/.gitagent/planner/RULES.md
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0522.first-hour.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/planner/RULES.md
+    - .gitagent/runs/MSN-0522.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - docs/guides/upgrade-5.md
+    - docs/reference/release-notes.md
+    - docs/start/install.md
+    - packages/git/src/git-service.ts
+    - src/cli/commands/hook.ts
+    - src/cli/commands/tmvc-guard.ts
+    - src/cli/commands/upgrade.ts
+    - src/cli/tests/cli-root.test.ts
+    - src/cli/tests/daily-use.test.ts
+    - src/cli/tests/docs-commands.test.ts
+    - src/cli/tests/hook.test.ts
+    - src/cli/tests/upgrade.test.ts
+    - templates/.gitagent/planner/RULES.md
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 287786ae1559cd6a70fbc117ebf563365c933f6cb5970b73de8921f0fb00d532
