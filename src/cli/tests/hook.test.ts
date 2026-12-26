@@ -99,6 +99,28 @@ test("gantry hook pre-push: a ref deletion exits 0 without verifying; a range wi
   assert.equal(update.status, 0, update.out);
 });
 
+test("gantry hook pre-push says that a commit which is not checked out is not checked here, and lets it pass (MSN-0523)", () => {
+  const dir = tempRepo();
+  const git = (cmd: string): string => execSync(`git ${cmd}`, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const base = sha(dir, "HEAD");
+  // The mission of the pushed branch would fail, and the manifest it changes is not the checkout's.
+  git("switch -qc other");
+  fs.mkdirSync(path.join(dir, ".gitagent/missions"), { recursive: true });
+  fs.writeFileSync(path.join(dir, ".gitagent/missions/MSN-0001.x.yaml"), "msn_id: MSN-0001\n");
+  git("add -A");
+  git("commit -qm x");
+  const other = sha(dir, "HEAD");
+  git("-c tag.gpgSign=false tag -a v1 -m v1");
+  const push = (local: string) => cli(dir, ["hook", "pre-push", "origin", "x"], `refs/heads/other ${local} refs/heads/other ${base}\n`);
+  assert.notEqual(push(other).status, 0, "control: checked out, the mission is judged and fails");
+  assert.notEqual(push(git("rev-parse v1")).status, 0, "a tag on the checked-out commit is that commit");
+  git(`switch -q --detach ${base}`);
+  const r = push(other);
+  assert.equal(r.status, 0, r.out);
+  assert.ok(r.out.includes(`${other.slice(0, 12)} is not checked out, so nothing is checked here; the checks of its pull request do that`), r.out);
+  assert.doesNotMatch(r.out, /gantry verify/);
+});
+
 test("gantry hook pre-commit without a pinned mission is a no-op that exits 0", () => {
   const dir = tempRepo();
   const r = cli(dir, ["hook", "pre-commit"]);

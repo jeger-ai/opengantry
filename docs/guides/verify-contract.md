@@ -22,7 +22,7 @@ scope:
 size:
   max_added_lines: 400               # added lines outside size.exclude; deletions never count
   exclude: ["tests/**", "**/*.md"]
-rules:                               # no added line in the matching files may match `forbid`
+rules:                               # no added line in the matching files may match `forbid`, whatever ends the line
   - name: routes do not query the database
     files: ["src/billing/api/**/*.py"]
     forbid: "\\.query\\(|\\bselect\\("
