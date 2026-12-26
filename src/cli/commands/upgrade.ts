@@ -6,7 +6,7 @@ import { gitRunOk } from "#missions/git-io.js";
 import { resolvePlannerEmails } from "#missions/planner-identity.js";
 import { plannerSignerArgs } from "#missions/planner-signature.js";
 import { REL_UPGRADE_TMP, type UpgradePlanResult } from "#missions/upgrade/upgrade-plan-types.js";
-import { type CommandEffect, emitCliJson, reportCommandError, reportedBy, repoRootAtBoundary, runCommandEffect } from "../output/command-boundary.js";
+import { type CommandEffect, emitCliJson, reportCommandError, reportedBy, repoRootAtBoundary, runCommandEffect, settled } from "../output/command-boundary.js";
 import { resolveTemplateRootFromModule } from "../init/templates-root.js";
 import { NPM_PACKAGE_NAME } from "../version.gen.js";
 import { upgradeCommand } from "#missions/substrate-version.js";
@@ -52,7 +52,7 @@ export const runUpgrade = (options: UpgradeOptions = {}): CommandEffect =>
         emitCliJson(yield* toStableUpgradePlanPayloadV1(result));
       } else if (result.status === "planned") {
         printUpgradePlanSummary(result, options.dryRun === true, templatesRoot);
-        yield* warnOfUnlistedKey(repoRoot);
+        yield* Effect.map(settled(warnOfUnlistedKey(repoRoot)), (r) => r.ok || logWarn(`Whether CI knows your Planners' signing key could not be checked: ${r.error instanceof Error ? r.error.message : String(r.error)}`));
       }
 
       if (result.status === "downgrade_blocked") {

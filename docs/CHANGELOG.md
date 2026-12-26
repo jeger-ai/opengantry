@@ -56,7 +56,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 ### Next release (5.0.2)
 
 - **A new branch has no stray `EXECUTOR_LOG.md` (ADR-0064, MSN-0522):** the `post-checkout` hook created the file, and `git add -A` put it into commits without a mission, which `gantry ci msn-range` then refused; in 4.x too. The hook creates it only when a mission in the checkout has trace rows, which quote the log. Delete an untracked `EXECUTOR_LOG.md` that no mission of yours quotes.
-- **`gantry upgrade plan` warns about a signing key that CI will refuse (ADR-0064, MSN-0522):** when `.gitagent/foreman/PLANNER.signing.pub` does not list the key of the newest signed Planner commit. 4.x accepted such a commit; 5 does not, and it also refuses the pull request that corrects the file. The warning changes no result.
+- **`gantry upgrade plan` warns about a signing key that CI will refuse (ADR-0064, MSN-0522):** when `.gitagent/foreman/PLANNER.signing.pub` does not list the key of the newest signed Planner commit. 4.x accepted such a commit; 5 does not, and it also refuses the pull request that corrects the file. It reads the newest 50 commits and SSH signatures only, so no warning is no proof, and it changes no result.
 - **The upgrade guide has one block per step (MSN-0522),** and [Install](start/install.md#planner-identity) says how to change a signing key.
 - **Small texts (MSN-0522):** outside a git repository the message has one `gantry:` prefix, "tmvc guard: OK" is no warning, and `RULES.md` links to the decision records on the web. `gantry upgrade` does not touch your `RULES.md`.
 

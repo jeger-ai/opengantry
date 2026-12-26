@@ -308,6 +308,14 @@ test("gantry upgrade plan: warns when the Planner signs with a key that PLANNER.
   assert.doesNotMatch(plan(), /signed Planner commit/);
   list(pub("other"), true);
   assert.match(plan(), warned);
+  // A git directory that cannot be written costs the warning, not the plan.
+  if (process.platform !== "win32" && process.getuid?.() !== 0) {
+    fs.chmodSync(path.join(dest, ".git"), 0o555);
+    const readOnly = spawnSync(process.execPath, [path.join(ogRoot, "dist/cli/index.js"), "upgrade", "plan"], { cwd: dest, encoding: "utf8", env: { ...process.env, GANTRY_PLANNER_EMAILS: PLANNER_EMAIL } });
+    fs.chmodSync(path.join(dest, ".git"), 0o755);
+    assert.equal(readOnly.status, 0, readOnly.stderr);
+    assert.match(readOnly.stderr, /warning: Whether CI knows your Planners' signing key could not be checked: /);
+  }
   // Unsigned commits on top change nothing; the right key in the file does.
   list(pub("other"), false);
   assert.match(plan(), warned);
