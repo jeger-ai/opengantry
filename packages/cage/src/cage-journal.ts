@@ -420,15 +420,15 @@ export const journalLeft = (dir: string, startedAt: string, reportOnly = false):
 
 /**
  * Remove a start lock whose process is gone (MSN-0523). One process at a time clears a given lock, and only while the file
- * still holds what it read: so two cages that start now never remove each other's. Whatever goes wrong leaves the lock.
+ * still holds what it read: so two cages that start now never remove each other's. One killed while it cleared is cleared too.
  */
 const clearAbandonedLock = (lock: string): Effect.Effect<void, never, FsService | ProcService> =>
   Effect.gen(function* () {
     const fsys = yield* FsService;
     const text = yield* fsys.readText(lock);
     const { token, pid } = yield* Effect.try(() => JSON.parse(text) as { token: string; pid: number });
-    if (!Number.isInteger(pid) || pid <= 0 || !/^[\w-]+$/.test(token) || (yield* isTrackedAlive({ pid, start: null }))) return;
-    yield* fsys.lockScoped(`${lock}.${token}`);
+    if (!Number.isInteger(pid) || pid <= 0 || typeof token !== "string" || !/^[\w-]+$/.test(token) || (yield* isTrackedAlive({ pid, start: null }))) return;
+    yield* Effect.andThen(clearAbandonedLock(`${lock}.${token}`), fsys.lockScoped(`${lock}.${token}`));
     if ((yield* fsys.readText(lock)) === text) yield* fsys.remove(lock);
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the lock that stays is refused right after this, by name
   }).pipe(Effect.scoped, Effect.ignore);

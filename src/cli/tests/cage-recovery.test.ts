@@ -303,7 +303,7 @@ test("of cages started at the same moment one runs, and its journal stays until 
   assert.deepEqual(fs.readdirSync(path.dirname(dir)).filter((f) => f.startsWith("gantry-cage")), []);
 
   // A lock that names no process, or one that runs, is left for the person.
-  for (const text of ["", `${JSON.stringify({ token: "t-1", pid: process.pid })}\n`, `${JSON.stringify({ token: "../t", pid: 1 << 30 })}\n`]) {
+  for (const text of ["", `${JSON.stringify({ token: "t-1", pid: process.pid })}\n`, `${JSON.stringify({ token: "../t", pid: 1 << 30 })}\n`, `${JSON.stringify({ token: { toString: 1 }, pid: 1 << 30 })}\n`]) {
     fs.writeFileSync(`${dir}.lock`, text);
     const locked = cage(dest, ["--", process.execPath, "-e", ""]);
     assert.deepEqual([locked.status, locked.stderr.includes(`remove ${dir}.lock`)], [2, true], locked.stderr);
@@ -323,14 +323,24 @@ test("the lock of a cage killed while it started is cleared, and of several that
   assert.equal(cage(dest, ["--", process.execPath, "-e", ""]).status, 0);
   assert.deepEqual(beside(), []);
 
+  // The process that cleared it was killed as well: its own lock is cleared the same way.
+  fs.writeFileSync(`${dir}.lock`, abandoned);
+  fs.writeFileSync(`${dir}.lock.0-gone`, `${JSON.stringify({ token: "1-gone", pid: gone })}\n`);
+  assert.equal(cage(dest, ["--", process.execPath, "-e", ""]).status, 0);
+  assert.deepEqual(beside(), []);
+
+  const waitForGo = "const fs = require('fs'); fs.appendFileSync('ran', 'x'); const t = setInterval(() => { if (fs.existsSync('go')) clearInterval(t); }, 25)";
   for (let round = 0; round < 4; round++) {
     fs.writeFileSync(`${dir}.lock`, abandoned);
-    fs.rmSync(path.join(dest, "ran"), { force: true });
-    const runs = await Promise.all(Array.from({ length: 5 }, () => new Promise<number | null>((resolve) => {
-      spawn(process.execPath, [CLI, "cage", "--no-watch", "--", process.execPath, "-e", "require('fs').appendFileSync('ran', 'x'); setTimeout(() => {}, 2500)"], { cwd: dest, env: gitChildEnv(), stdio: "ignore" }).once("close", resolve);
-    })));
-    // All start within the first one's 2.5 seconds, so exactly one ran and the others were refused.
-    assert.deepEqual([runs.sort(), read(dest, "ran")], [[0, 2, 2, 2, 2], "x"], `round ${String(round)}`);
+    for (const f of ["ran", "go"]) fs.rmSync(path.join(dest, f), { force: true });
+    let left = 5;
+    const runs = Array.from({ length: left }, () => new Promise<number | null>((resolve) => {
+      spawn(process.execPath, [CLI, "cage", "--no-watch", "--", process.execPath, "-e", waitForGo], { cwd: dest, env: gitChildEnv(), stdio: "ignore" }).once("close", (code) => (left--, resolve(code)));
+    }));
+    // The one that runs goes on until the other four have ended, however slow the machine is.
+    for (let i = 0; i < 1200 && left > 1; i++) await new Promise((done) => setTimeout(done, 50));
+    fs.writeFileSync(path.join(dest, "go"), "");
+    assert.deepEqual([(await Promise.all(runs)).sort(), read(dest, "ran")], [[0, 2, 2, 2, 2], "x"], `round ${String(round)}`);
     assert.deepEqual(beside(), []);
   }
 });

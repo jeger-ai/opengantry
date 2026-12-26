@@ -117,7 +117,7 @@ test("gantry hook pre-push says that a commit which is not checked out is not ch
   git(`switch -q --detach ${base}`);
   const r = push(other);
   assert.equal(r.status, 0, r.out);
-  assert.ok(r.out.includes(`${other.slice(0, 12)} is not checked out, so nothing is checked here; CI checks it`), r.out);
+  assert.ok(r.out.includes(`${other.slice(0, 12)} is not checked out, so nothing is checked here; the checks of its pull request do that`), r.out);
   assert.doesNotMatch(r.out, /gantry verify/);
 });
 
