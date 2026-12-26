@@ -22,6 +22,8 @@ Missions, contracts, run records and signatures from 4.x stay valid.
 - **A pull request cannot change what judges it:** the approval seals what the Planner decided (scope, skill, gate, answers) and counts for one pull request, and the rules and the Planner's keys come from the base branch.
 - **The first mission works as documented:** `gantry legislate` prints the answers it needs, new missions are proven by a run record instead of copied log quotes, and `gantry init --tutorial` runs to the end. The guide's commands are tested with every release.
 - **Stopping gantry stops what it started:** Ctrl-C, SIGTERM and a closed terminal end the gate, the agent or the npm run, and temporary folders are removed.
+- **The cage loses no old content:** when a file cannot be put back, its old content stays in the journal. Of two cages started in the same repository, one runs, and one killed while it wrote its journal is recovered.
+- **Fewer wrong verdicts:** `gantry ci verify-missions` reads its evidence from the commit it judges, a forced push cannot undo a protected change, a contract behind a link in the repository is refused, and a worse exit code is not covered by a baseline of known failures.
 - **Safer upgrades:** `npx @jeger-ai/opengantry@5` works, an interrupted `gantry upgrade apply` can be run again, and it writes the managed files only as the Planner approved them. The plan names your own files that differ from the new version.
 - **Fewer dependencies:** the cage package has none at run time, the verify package two. `zod`, `commander` and `@clack/prompts` are no longer direct dependencies; the MCP SDK still brings `zod`.
 - **For factories:** `verifyFactoryCandidateEffect` reads structured test evidence and reports `gate_no_tests`, `test_count_drop` and `test_count_unknown`. A release branch into the default branch is judged merge by merge.
@@ -35,20 +37,13 @@ Breaking changes:
 
 ## 5.0.0-next.3 (prerelease)
 
-Install with `npm install -g @jeger-ai/opengantry@next`; the `latest` tag stays on 4.1.1. Coming from 4.x, read [Upgrade from 4.x to 5](../guides/upgrade-5.md). 5.0.0-next.2 was tagged but never published.
+5.0.0-next.2 was tagged but never published.
 
-- **Breaking, command line:** `gantry cage` and `gantry-cage` need `--` before the command (`gantry cage -- npm test`). Every usage error exits 2. Unused flags of `verify`, `runtime exec` and `init` are gone, and `--help` has a new layout.
-- **Breaking, libraries:** `verifyMission` and `loadGovernanceBundle` from `@jeger-ai/opengantry/kernel` return Effects, and `isRefusal(e)` replaces `e instanceof GantryUserError` in `@jeger-ai/opengantry-verify`.
-- **Signals:** SIGINT and SIGTERM stop what `gantry verify`, `runtime exec`, `npm ci`, `mcp serve` and `admission probe` started, and temporary folders are removed.
-- **Cage:** the built-in `runner_config` rule protects test-runner config such as `pytest.ini`, `conftest.py` and `jest.config.*`. The cage stops when it cannot read the manifest's directory.
-- **Upgrades:** the package has the command `opengantry`, so `npx` finds it. An interrupted `gantry upgrade apply` can be run again. A repository that has the attest workflow gets its new version.
-- **Mission check:** a release branch into the default branch is judged merge by merge.
-- **Fewer dependencies:** `commander` and `@clack/prompts` are gone, and `@jeger-ai/opengantry-cage` has no runtime dependencies.
+The breaking changes of the command line and the libraries, the signals, the protected test-runner config, the safer upgrades and the smaller packages are described under [5.0.1](#501); every single change is in the [changelog](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).
+
 - **Examples:** four parked examples that no longer built are removed; they stay readable at the tag `v4.1.1`.
 
 ## 5.0.0-next.1 (prerelease)
-
-Install with `npm install -g @jeger-ai/opengantry@next`; the `latest` tag stays on 4.1.1.
 
 - **Effect Schema replaces zod:** missions, org policy, admission records, dependency files, the factory verifier's input and the MCP tools validate with Effect Schema, with the same verdicts and issue paths as zod (checked against verdicts frozen before each change). Error messages use Effect's wording; codes and exit codes are unchanged.
 - **Breaking for library users:** `verifyInput` from `@jeger-ai/opengantry-verify` is an Effect Schema; decode with `Schema.decodeUnknownSync(verifyInput)`. The package depends on `effect` for its types and no longer on `zod`.

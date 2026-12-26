@@ -82,7 +82,9 @@ test("effect/cli root: --audience anywhere, then GANTRY_AUDIENCE; an invalid --a
   // Outside a repository doctor fails; the platform audience gets the next-step section, the verifier none.
   const plain = gantry(["doctor"], {}, dir);
   assert.equal(plain.status, 1);
-  assert.match(plain.stdout + plain.stderr, /fail: gantry: not inside a git repository/);
+  assert.match(plain.stdout + plain.stderr, /fail: not inside a git repository/);
+  // One prefix, not two (MSN-0522).
+  assert.equal(gantry(["policy", "status"], {}, dir).stderr.split("\n")[0], "gantry: not inside a git repository");
   const flag = gantry(["doctor", "--audience", "verifier"], { GANTRY_AUDIENCE: "platform" }, dir);
   const env = gantry(["doctor"], { GANTRY_AUDIENCE: "verifier" }, dir);
   assert.equal(flag.status, 1);

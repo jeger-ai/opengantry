@@ -19,7 +19,7 @@ import {
   pathsChangedByUnpushedCommits,
   type PushRange,
 } from "#missions/git/git-hooks.js";
-import { resolvePinnedMission } from "#missions/mission/resolution.js";
+import { listMissionFiles, resolvePinnedMission } from "#missions/mission/resolution.js";
 import { checkPerimeter } from "#missions/perimeter.js";
 import { loadWorkspaceEffect, loadWorkspaceWithSkillSync } from "#missions/workspace.js";
 import { runVerifyCore } from "../flows/verify-run.js";
@@ -175,7 +175,7 @@ export const runHookPrePush = (target: { remote?: string; url?: string } = {}): 
     }),
   );
 
-/** post-checkout: an EXECUTOR_LOG.md from the template on the first checkout of a feature branch; nothing outside a repository. */
+/** post-checkout: an EXECUTOR_LOG.md on a feature branch, only when a mission has trace rows to quote it (MSN-0522); nothing outside a repository. */
 export const runHookPostCheckout = (args: { prev?: string; next?: string; flag?: string }): CommandEffect =>
   runCommandEffect(
     {},
@@ -189,6 +189,8 @@ export const runHookPostCheckout = (args: { prev?: string; next?: string; flag?:
       if (!name || name === "main" || name === "master") return;
       const logFile = path.join(root, "EXECUTOR_LOG.md");
       if (yield* exists(logFile)) return;
+      const missions = yield* Effect.forEach(yield* listMissionFiles(root), (file) => Effect.flatMap(FsService, (fsys) => fsys.readText(file)));
+      if (!missions.some((text) => /^trace_rows:\s*\n\s*- /m.test(text))) return;
       const template = path.join(root, ".gitagent", "planner", "EXECUTOR_LOG.template.md");
       const text = (yield* exists(template)) ? yield* (yield* FsService).readText(template) : "# EXECUTOR_LOG\n\n";
       yield* writeTextInPlace(logFile, text);

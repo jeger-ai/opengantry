@@ -7,45 +7,75 @@ order: 16
 
 # Upgrade from 4.x to 5
 
-**Do not wait with this upgrade if you use the session cage or `cage watch` with a scope** (`--allow-only`, or `allow_only:` in `.cage.yaml`). In every 4.x version they can delete files of yours: when the agent removes a line from `.gitignore`, the cage takes the files that line had hidden, for example a local database, `data/` or `*.key`, for new ones and deletes them. Git has no copy of ignored files. Without a scope there is a rarer loss in 4.x: a protected file the cage could not read when it started, such as a `.env` without read permission, is deleted when it becomes readable during the run. After a killed session, the next run overwrites your later edits of protected files. Fixes ship for 5.x only. Until you upgrade, run 4.x without a scope and keep a backup of ignored and protected files.
+**Do not wait with this upgrade: 4.x can delete files of yours.** Until you upgrade, run the session cage and `cage watch` without a scope (`--allow-only`, or `allow_only:` in `.cage.yaml`), and keep a backup of ignored and protected files. Fixes ship for 5.x only. All 4.x versions have these losses:
 
-**If you use only the cage,** in a repository without `.gitagent/`, the repository needs no upgrade: run version 5 (`npx @jeger-ai/opengantry-cage@5 -- <cmd>`, or `npm install -g @jeger-ai/opengantry-cage@5`) and put `--` before the command.
+- **With a scope,** when the agent removes a line from `.gitignore`, the cage takes the files that line had hidden, such as a local database or `*.key`, for new ones and deletes them. Git has no copy of ignored files.
+- **Without a scope,** a protected file the cage could not read when it started, such as a `.env` without read permission, is deleted once it becomes readable during the run.
+- **After a killed session,** the next run overwrites your later edits of protected files.
 
-Missions, contracts, run records and signatures from 4.x stay valid. What changes is how you call the cage, a few removed flags, the exit code of usage errors, and the library API. Upgrade the repository first, then adapt your scripts.
+**If you use only the cage,** in a repository without `.gitagent/`, just run version 5 (`npx @jeger-ai/opengantry-cage@5 -- <cmd>`, or `npm install -g @jeger-ai/opengantry-cage@5`) and put `--` before the command.
+
+Missions, contracts, run records and signatures from 4.x stay valid. How you call the cage, a few flags, the exit code of usage errors and the library API change. Upgrade the repository first, then your scripts.
 
 ## Upgrade the repository
 
-The git hooks of a 4.1 repository refuse gantry 5, and those of a 5.x repository refuse gantry 4 (the hooks of 4.0 run any version). Work on a new branch, keep 4.x installed until step 4 and run the new version through `npx`:
+The git hooks of a 4.1 repository refuse gantry 5, and those of a 5.x repository refuse gantry 4 (the hooks of 4.0 run any version). Work on a new branch, keep 4.x installed until step 4, and run one step at a time. The examples say `MSN-9000`; use the name that step 1 prints.
+
+### 1. Stage the new files
 
 ```bash
-# 1. Stage the new files and draft the upgrade mission
 npx -y @jeger-ai/opengantry@5 upgrade plan --stage
+```
 
-# 2. Review .gitagent/.upgrade-tmp/, then approve: a Planner commit of the mission file only
+**Does it warn about a signing key?** Then `.gitagent/foreman/PLANNER.signing.pub` does not list the key your Planners sign with. 4.x let that pass; 5 does not. Correct the file first, in a pull request of its own, while CI still runs 4.x ([how to change a key](../start/install.md#planner-identity)).
+
+### 2. Review and approve
+
+Compare `.gitagent/.upgrade-tmp/` with your files. Then a Planner commits the mission file, and nothing else:
+
+```bash
 git add .gitagent/missions/MSN-9000.upgrade-v5.0.1.yaml
 git commit -m "[MSN-9000] approve substrate upgrade to v5.0.1"
+```
 
-# 3. Write the files; the version pin moves last
+### 3. Write the files
+
+```bash
 npx -y @jeger-ai/opengantry@5 upgrade apply --mission .gitagent/missions/MSN-9000.upgrade-v5.0.1.yaml
+```
 
-# 4. Install 5 before the next commit
+### 4. Install version 5
+
+The new hooks refuse 4.x:
+
+```bash
 npm install -g @jeger-ai/opengantry@5
+```
 
-# 5. Commit the upgrade; the mission pin is ignored from now on, so stop tracking one that 4.x committed
+### 5. Commit the upgrade
+
+The first line stops tracking a mission pin 4.x committed:
+
+```bash
 git rm -q --cached --ignore-unmatch .gitagent/missions/.active-mission
 git add -A
 git commit -m "[MSN-9000] apply substrate upgrade to v5.0.1"
 gantry doctor
+```
 
-# 6. Record the check, before you open the pull request
+### 6. Record the check
+
+Before you open the pull request:
+
+```bash
 gantry verify --mission .gitagent/missions/MSN-9000.upgrade-v5.0.1.yaml --record
 git add .gitagent/runs/MSN-9000.json
 git commit -m "[MSN-9000] Run record"
 ```
 
-The mission takes the first free id from 9000 on; the plan prints its real name and the next command.
+### Good to know
 
-- **A commit before step 4 is refused.** The hook names the version to install. If 5 is already your global version, `gantry upgrade plan` of 4.1 having told you to install it, go back with `npm install -g @jeger-ai/opengantry@4.1.1` and start at step 1.
+- **A commit before step 4 is refused.** If 5 is already your global version, `gantry upgrade plan` of 4.1 having told you to install it, go back with `npm install -g @jeger-ai/opengantry@4.1.1` and start at step 1.
 - **`apply` writes what the Planner approved.** It refuses when the list of files in the mission, or a staged file, has changed since that commit. If you run the plan again, it uses the same mission file; when the file changed, the Planner commits it once more.
 - **If `apply` is interrupted or fails, run it again.** The staged files stay until the pin is written.
 - **Your global install serves every repository.** After step 4 the hooks of repositories still on 4.x refuse until you upgrade those too ([Install](../start/install.md#upgrade-the-substrate)).

@@ -105,14 +105,19 @@ test("gantry hook pre-commit without a pinned mission is a no-op that exits 0", 
   assert.match(r.out, /no pinned mission/);
 });
 
-test("gantry hook post-checkout creates EXECUTOR_LOG.md on a feature branch and leaves main alone", () => {
-  const feature = tempRepo();
-  assert.equal(cli(feature, ["hook", "post-checkout", "0".repeat(40), sha(feature, "HEAD"), "1"]).status, 0);
-  assert.ok(fs.existsSync(path.join(feature, "EXECUTOR_LOG.md")));
-  const onMain = tempRepo("main");
-  assert.equal(cli(onMain, ["hook", "post-checkout", "0".repeat(40), sha(onMain, "HEAD"), "1"]).status, 0);
-  assert.ok(!fs.existsSync(path.join(onMain, "EXECUTOR_LOG.md")));
-  const fileCheckout = tempRepo();
-  assert.equal(cli(fileCheckout, ["hook", "post-checkout", "0".repeat(40), sha(fileCheckout, "HEAD"), "0"]).status, 0);
-  assert.ok(!fs.existsSync(path.join(fileCheckout, "EXECUTOR_LOG.md")));
+test("gantry hook post-checkout creates EXECUTOR_LOG.md only for a mission with trace rows, on a feature branch (MSN-0522)", () => {
+  const created = (branch: string | undefined, rows: string | null, flag = "1"): boolean => {
+    const repo = tempRepo(branch);
+    if (rows !== null) {
+      fs.mkdirSync(path.join(repo, ".gitagent/missions"), { recursive: true });
+      fs.writeFileSync(path.join(repo, ".gitagent/missions/m.yaml"), `msn_id: MSN-0001\ntrace_rows:${rows}\n`);
+    }
+    assert.equal(cli(repo, ["hook", "post-checkout", "0".repeat(40), sha(repo, "HEAD"), flag]).status, 0);
+    return fs.existsSync(path.join(repo, "EXECUTOR_LOG.md"));
+  };
+  const quoted = '\n  - dod_id: "1"\n    status: PENDING';
+  // No mission, or one proven by a run record: `git add -A` on a new branch finds nothing of gantry's.
+  assert.deepEqual([created(undefined, null), created(undefined, " []")], [false, false]);
+  assert.equal(created(undefined, quoted), true);
+  assert.deepEqual([created("main", quoted), created(undefined, quoted, "0")], [false, false]);
 });

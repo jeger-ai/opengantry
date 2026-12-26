@@ -75,6 +75,8 @@ you@example.com ssh-ed25519 AAAA…
 
 `gantry init` does not write this file.
 
+**To change the key,** add the line of the new key in a commit signed with the old one and merge it. From then on both count; remove the old line later, in a commit signed with either. When the old key is lost or its line was wrong, no pull request can pass the signature check: let a second person compare the fingerprint of the new key (`ssh-keygen -lf <key>.pub`), and merge a pull request that changes nothing but this file with that check red.
+
 ## Land the setup first
 
 The commit that adds OpenGantry cannot pass the pull request checks it brings: it has no mission, and nobody has approved the rules it is judged by. Read `forbidden_zones` in the manifest before that commit: the starter forbids `src/core/`, `src/auth/` and `src/db/schema/`, and every pull request that changes one of them then needs a mission. Remove what you do not want now; later it takes a mission and a signed commit. Put `PLANNER.allowlist` and, if your Planners sign with SSH, `PLANNER.signing.pub` into the same commit. Push it to the default branch, or merge its pull request once with the red checks of `gxt-validate.yml`; then make the checks required. From there on every mission comes in a pull request and passes them. A key file that comes later lands the same way, before the first change that needs a signature.
@@ -87,7 +89,7 @@ git config core.hooksPath .githooks
 
 | Hook | Does |
 |------|------|
-| `post-checkout` | Creates `EXECUTOR_LOG.md` on feature branches when it is missing |
+| `post-checkout` | Creates `EXECUTOR_LOG.md` on a new branch when it is missing and a mission has trace rows, which quote it |
 | `pre-commit` | `gantry hook pre-commit`: warns about staged files outside the pinned mission's scope (advisory; set `GANTRY_TMVC_GUARD_STRICT=1` or run `gantry hook install` to block). Skipped when no mission is pinned |
 | `pre-push` | `gantry verify --pre-push` for mission files changed on the branch, so a mission is Planner-approved before it is handed off |
 

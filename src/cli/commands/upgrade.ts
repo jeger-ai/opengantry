@@ -1,7 +1,10 @@
 import { Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { logError, logInfo, logWarn, reportMerged, setExitCode } from "../output/cli-io.js";
-import { CLI_NAME } from "#core/constants.js";
+import { CLI_NAME, REL_PLANNER_SIGNING_PUB } from "#core/constants.js";
+import { gitRunOk } from "#missions/git-io.js";
+import { resolvePlannerEmails } from "#missions/planner-identity.js";
+import { plannerSignerArgs } from "#missions/planner-signature.js";
 import { REL_UPGRADE_TMP, type UpgradePlanResult } from "#missions/upgrade/upgrade-plan-types.js";
 import { type CommandEffect, emitCliJson, reportCommandError, reportedBy, repoRootAtBoundary, runCommandEffect } from "../output/command-boundary.js";
 import { resolveTemplateRootFromModule } from "../init/templates-root.js";
@@ -49,6 +52,7 @@ export const runUpgrade = (options: UpgradeOptions = {}): CommandEffect =>
         emitCliJson(yield* toStableUpgradePlanPayloadV1(result));
       } else if (result.status === "planned") {
         printUpgradePlanSummary(result, options.dryRun === true, templatesRoot);
+        yield* warnOfUnlistedKey(repoRoot);
       }
 
       if (result.status === "downgrade_blocked") {
@@ -60,6 +64,15 @@ export const runUpgrade = (options: UpgradeOptions = {}): CommandEffect =>
       }
     }),
   );
+
+/** 4.x accepted a Planner commit signed by a key nobody lists, `perimeter --ci` of 5 refuses it: say so before the upgrade (MSN-0522). */
+const warnOfUnlistedKey = (repoRoot: string) =>
+  Effect.gen(function* () {
+    const { emails } = yield* resolvePlannerEmails(repoRoot);
+    const log = yield* gitRunOk(repoRoot, [...(yield* plannerSignerArgs(repoRoot, ["HEAD"])), "log", "-50", "--format=%G?%x1f%GK%x1f%h%x1f%ae"]);
+    const newest = log.stdout.split("\n").map((line) => line.split("\x1f")).find((c) => c[1]?.startsWith("SHA256:") && emails.includes(c[3]!.trim().toLowerCase()));
+    if (newest?.[0] === "U") logWarn(`The newest signed Planner commit (${newest[2]!}) is signed by ${newest[1]!}, a key that ${REL_PLANNER_SIGNING_PUB} does not list. CI refuses such commits from version 5 on: correct the file on the default branch before the upgrade.`);
+  });
 
 function printYours({ skipped_scaffold_only: yours = [] }: UpgradePlanResult, templatesRoot: string): void {
   if (yours.length > 0) logInfo(`Not changed, because they are yours; compare them with ${templatesRoot}/:\n${yours.map((f) => `  - ${f}`).join("\n")}`);

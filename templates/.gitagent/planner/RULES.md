@@ -24,7 +24,7 @@ Normative keywords **MUST**, **MUST NOT**, and **SHOULD** follow RFC 2119.
 
 ## 4. Dynamic TMVC (roots + context requests)
 
-- TMVC is anchored by **tmvc_roots** from [`.gitagent/foreman/MANIFEST.yaml`](.gitagent/foreman/MANIFEST.yaml) unless the Planner narrows scope further in the mission **`contract.tmvc_roots`** ([ADR-0045](../out-of-scope/ADR-0045-mission-contracts.md)).
+- TMVC is anchored by **tmvc_roots** from [`.gitagent/foreman/MANIFEST.yaml`](.gitagent/foreman/MANIFEST.yaml) unless the Planner narrows scope further in the mission **`contract.tmvc_roots`** ([ADR-0045](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0045-mission-contracts.md)).
 - The mission `contract` block is **Planner law** under §2. Executors MUST NOT edit `contract` or `contract_sha256`. Drift versus the Planner stamp commit is **Evidence Tampering** under §3 (`GXT_CONTRACT_TAMPERED`). The same holds for the mission's skill, gate, interrogation, declared paths and dependencies, and for trace rows added to a mission stamped without them (its evidence is the run record, §3).
 - Effective TMVC = `contract.tmvc_roots` when present, else the skill roots. Effective forbidden zones and banned imports are the **union** of skill, contract, and org policy (tighten-only; §8). `contract.tmvc_roots` MUST be a subset of skill roots (empty skill roots accept Planner-declared roots).
 - Executors MAY discover and edit files only under the **effective** TMVC roots (recursive within each root) unless the mission explicitly allows expansion steps.
@@ -71,22 +71,22 @@ Normative keywords **MUST**, **MUST NOT**, and **SHOULD** follow RFC 2119.
 
 ## 8. Organization policy floor (v3.3.0)
 
-- When `.gitagent/foreman/POLICY.pointer.yaml` is present, Executors and Verifiers MUST treat the cached org policy bundle as a **tighten-only floor** ([ADR-0042](../out-of-scope/ADR-0042-org-policy-bundle.md)): sets are unioned, risk tiers take the maximum, signature and telemetry tiers take the stricter value. Policy MUST NOT loosen local law.
+- When `.gitagent/foreman/POLICY.pointer.yaml` is present, Executors and Verifiers MUST treat the cached org policy bundle as a **tighten-only floor** ([ADR-0042](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0042-org-policy-bundle.md)): sets are unioned, risk tiers take the maximum, signature and telemetry tiers take the stricter value. Policy MUST NOT loosen local law.
 - **`gantry policy pull`** is the only network path for policy. **`gantry doctor`** and **`gantry verify`** MUST read the pointer plus `.gitagent/history/policy/` cache only — no sockets.
 - A present pointer with missing cache, sha mismatch, or invalid signer is fail-closed (`GXT_POLICY_*`). A missing pointer is opt-in (no failure).
-- The committed run record is the only receipt ([ADR-0061](../out-of-scope/ADR-0061-simplify-before-4-0.md)); policy digests belong in ledger entries ([ADR-0043](../out-of-scope/ADR-0043-compliance-ledger-git-ref.md)). A bundle that still sets `config_floor.receipt_signature` is refused (`GXT_POLICY_DRIFT`).
+- The committed run record is the only receipt ([ADR-0061](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0061-simplify-before-4-0.md)); policy digests belong in ledger entries ([ADR-0043](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0043-compliance-ledger-git-ref.md)). A bundle that still sets `config_floor.receipt_signature` is refused (`GXT_POLICY_DRIFT`).
 
 ## 9. Compliance ledger (v3.3.0)
 
-- When `.gitagent/config.yaml` `ledger.mode` is `local`, verify, break-glass, and policy-pull MUST append a digest-only entry to **`refs/gxt/ledger`** ([ADR-0043](../out-of-scope/ADR-0043-compliance-ledger-git-ref.md)). A passing verify appends a `receipt` entry `{verify_status: passed, run_record_sha256}`; the digest (sha256 of the canonical record) names the mission's run record when it has one. Entries carry no org id or repository hash, so append needs no org configuration; dependency checks are reported by verify, not appended. Pre-4.0 entries, with their org fields and payloads, stay valid in the chain.
+- When `.gitagent/config.yaml` `ledger.mode` is `local`, verify, break-glass, and policy-pull MUST append a digest-only entry to **`refs/gxt/ledger`** ([ADR-0043](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0043-compliance-ledger-git-ref.md)). A passing verify appends a `receipt` entry `{verify_status: passed, run_record_sha256}`; the digest (sha256 of the canonical record) names the mission's run record when it has one. Entries carry no org id or repository hash, so append needs no org configuration; dependency checks are reported by verify, not appended. Pre-4.0 entries, with their org fields and payloads, stay valid in the chain.
 - Append MUST use compare-and-swap `git update-ref` with bounded retries and jitter. Exhaustion MUST fail closed (`GXT_LEDGER_CAS_EXHAUSTED`) so parallel CI jobs never fork the chain.
 - Unsigned ledger entries are checksums, not proofs. `ledger.signature` `require` demands `git commit -S`.
-- A break-glass bypass with no `break_glass` ledger row is a failed control ([ADR-0021](../out-of-scope/ADR-0021-break-glass-protocol.md)).
+- A break-glass bypass with no `break_glass` ledger row is a failed control ([ADR-0021](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0021-break-glass-protocol.md)).
 - Ledger payloads MUST NOT contain source bodies or gate stdout.
 
 ## 10. Cross-repository mission dependencies (v3.3.0)
 
-- Optional mission `depends_on[]` is resolved **offline** from fetched `refs/gxt/deps/<slug>` ([ADR-0044](../out-of-scope/ADR-0044-cross-repo-mission-dependencies.md)).
+- Optional mission `depends_on[]` is resolved **offline** from fetched `refs/gxt/deps/<slug>` ([ADR-0044](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0044-cross-repo-mission-dependencies.md)).
 - **`gantry deps fetch`** is the only network path. Verify's `dependencies` phase, `gantry deps check`, and doctor MUST NOT fetch.
 - Fetch access to the dependency's ledger ref shows read access to that ref, not organization membership or authorization; when the producer's identity matters, set `require.signed`. `require.signed` means the receipt entry's commit carries a good signature from a key the consumer repository trusts (`%G?` is `G`); unsigned or unverifiable is `GXT_DEPENDENCY_UNSIGNED`.
 - Unfetched, unsatisfied, unsigned (when required), or stale entries MUST fail closed (`GXT_DEPENDENCY_*`). Cross-repo *trigger* (workflow dispatch) is advisory glue, not enforcement.
