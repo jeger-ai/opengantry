@@ -237,7 +237,7 @@ Adopters receive the runtime helpers from the init catalog, not the specimen-onl
 
 - **pre-commit** — `gantry hook pre-commit`: the TMVC guard on the staged index for the pinned mission (blocks when `gantry hook install` armed strict mode or `GANTRY_TMVC_GUARD_STRICT=1`), then an advisory `contract check` over staged sources.
 - **pre-push** — `gantry hook pre-push` reads the ref lines git passes on stdin: a ref deletion verifies nothing, a new branch compares with the newest merge-base among its upstream, the pushed remote's `HEAD`, `main` and `master` remote-tracking branches and local `main`, `master` (else the parent), so a local `main` behind its remote does not pull already-merged missions into the range; an update compares `remote..local`, or, when the branch merged the remote's `main` since, the newest of those merge-bases, so the missions `main` brought are not verified again. Per range: `gantry verify --pre-push` for changed missions (legislative stubs pass after git-proof; a rowless mission with a run record is verified in full); advisory `gantry perimeter` when governance files change; the manifest + skills sync if manifest/skills changed. The hook no longer runs `scripts/check-changed-code.sh`: it is checkout code an agent can write (MSN-0381), so CI runs it, and you can run it by hand. Verify still runs each changed mission's `gate_command`, which is checkout code by design; the hook is not a boundary.
-- **post-checkout** — `gantry hook post-checkout`: `EXECUTOR_LOG.md` from the template on the first checkout of a feature branch.
+- **post-checkout** — `gantry hook post-checkout`: `EXECUTOR_LOG.md` from the template on the first checkout of a feature branch, when a mission in the checkout has trace rows (MSN-0522).
 
 ## Releasing
 

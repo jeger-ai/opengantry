@@ -79,7 +79,8 @@ const ok = (r: { code: number | null; out: string }): void => assert.equal(r.cod
 test("a mission on a new branch: the record is written, committed under the strict hook, and passes the cage and a second plan", () => {
   const r = repo();
   r.git("checkout", "-qb", "task");
-  assert.ok(fs.existsSync(path.join(r.root, "EXECUTOR_LOG.md")), "the checkout hook made the log");
+  assert.ok(!fs.existsSync(path.join(r.root, "EXECUTOR_LOG.md")), "a new branch has no stray log (MSN-0522)");
+  r.write("EXECUTOR_LOG.md", "as the hook of 5.0.1 left it\n");
   r.plan(1);
   r.git("rm", "-q", "--cached", "--ignore-unmatch", "EXECUTOR_LOG.md");
   r.git("commit", "-q", "--amend", "--no-edit");

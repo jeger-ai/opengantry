@@ -8,6 +8,7 @@ import path from "node:path";
 import { execSync, spawnSync } from "node:child_process";
 import { ZERO_SHA, parsePrePushRefLines, pushRangesFromRefLines } from "#missions/git/git-hooks.js";
 import { getRepoRoot } from "./test-git.js";
+import { copyMissionSchema } from "./test-fixtures.js";
 
 const CLI = path.join(getRepoRoot(), "dist", "cli", "index.js");
 
@@ -105,14 +106,24 @@ test("gantry hook pre-commit without a pinned mission is a no-op that exits 0", 
   assert.match(r.out, /no pinned mission/);
 });
 
-test("gantry hook post-checkout creates EXECUTOR_LOG.md on a feature branch and leaves main alone", () => {
-  const feature = tempRepo();
-  assert.equal(cli(feature, ["hook", "post-checkout", "0".repeat(40), sha(feature, "HEAD"), "1"]).status, 0);
-  assert.ok(fs.existsSync(path.join(feature, "EXECUTOR_LOG.md")));
-  const onMain = tempRepo("main");
-  assert.equal(cli(onMain, ["hook", "post-checkout", "0".repeat(40), sha(onMain, "HEAD"), "1"]).status, 0);
-  assert.ok(!fs.existsSync(path.join(onMain, "EXECUTOR_LOG.md")));
-  const fileCheckout = tempRepo();
-  assert.equal(cli(fileCheckout, ["hook", "post-checkout", "0".repeat(40), sha(fileCheckout, "HEAD"), "0"]).status, 0);
-  assert.ok(!fs.existsSync(path.join(fileCheckout, "EXECUTOR_LOG.md")));
+test("gantry hook post-checkout creates EXECUTOR_LOG.md only for a mission with trace rows, on a feature branch (MSN-0522)", () => {
+  const created = (mission: string | null, { branch, flag = "1", name = "m.yaml" }: { branch?: string; flag?: string; name?: string } = {}): boolean => {
+    const repo = tempRepo(branch);
+    if (mission !== null) {
+      fs.mkdirSync(path.join(repo, ".gitagent/missions"), { recursive: true });
+      fs.writeFileSync(path.join(repo, ".gitagent/missions", name), mission);
+      copyMissionSchema(path.join(getRepoRoot(), ".gitagent/planner"), path.join(repo, ".gitagent/planner"));
+    }
+    const r = cli(repo, ["hook", "post-checkout", "0".repeat(40), sha(repo, "HEAD"), flag]);
+    assert.equal(r.status, 0, r.out);
+    return fs.existsSync(path.join(repo, "EXECUTOR_LOG.md"));
+  };
+  const yaml = (rows: string): string => `msn_id: MSN-0001\nskill_key: ui\ngate_command: echo OK\ntrace_rows:${rows}\n`;
+  const row = '\n  - dod_id: "1"\n    trace_quote: q\n    anchor: "1"\n    status: PASS';
+  // No mission, one proven by a run record, or one that does not parse: `git add -A` finds nothing of gantry's.
+  for (const mission of [null, yaml(" []"), "trace_rows: [\n"]) assert.equal(created(mission), false, String(mission));
+  // Every form the mission parser reads.
+  for (const rows of [row, ` # from 4.x${row}`, ' [{ dod_id: "1", trace_quote: q, anchor: "1", status: PASS }]']) assert.equal(created(yaml(rows)), true, rows);
+  assert.equal(created("# [MSN-0001]\n\n| DoD # | Quote | Anchor | Status |\n|---|---|---|---|\n| 1 | q | 1 | PASS |\n", { name: "m.md" }), true);
+  assert.deepEqual([created(yaml(row), { branch: "main" }), created(yaml(row), { flag: "0" })], [false, false]);
 });

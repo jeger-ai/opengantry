@@ -93,7 +93,7 @@ test("docs: gantry init writes every file its own instructions send an agent to"
   assert.equal(init.status, 0, init.out);
   const missing: string[] = [];
   for (const file of paste("git ls-files -o --exclude-standard").stdout.trim().split("\n")) {
-    for (const [rel] of fs.readFileSync(path.join(root, file), "utf8").matchAll(/(?:\.gitagent|docs|scripts)\/[\w./-]+\.(?:md|sh)\b/g)) {
+    for (const [rel] of fs.readFileSync(path.join(root, file), "utf8").matchAll(/(?<!\/blob\/main\/)(?:\.gitagent|docs|scripts)\/[\w./-]+\.(?:md|sh)\b/g)) {
       // The refusal of the shims names this repository's own page, and gantry writes the Aider note later.
       if (rel === "docs/DEVELOPMENT.md" || rel.startsWith(".gitagent/tmp/")) continue;
       if (!fs.existsSync(path.join(root, rel))) missing.push(`${file}: ${rel}`);
@@ -115,7 +115,7 @@ test("docs: the upgrade guide works on a 4.1 repository, and a mission that was 
   run(`git switch -qc open && printf 'msn_id: MSN-0001\\nskill_key: logic\\ngate_command: echo OK\\ntrace_rows: []\\n' > .gitagent/missions/MSN-0001.open.yaml && git add -A && git commit -qm "[MSN-0001] plan"`);
   run('echo "export {};" > src/lib/a.mjs && git add -A && git commit -qm "[MSN-0001] work" && git switch -q main && git switch -qc upgrade');
 
-  run('npx() { [ "$1 $2" = "-y @jeger-ai/opengantry@5" ] || return 1; shift 2; gantry "$@"; }\n' + blocks("docs/guides/upgrade-5.md")[0]!);
+  run('npx() { [ "$1 $2" = "-y @jeger-ai/opengantry@5" ] || return 1; shift 2; gantry "$@"; }\n' + blocks("docs/guides/upgrade-5.md").slice(0, 6).join("\n")); // steps 1 to 6
   assert.equal(run("git status --porcelain"), "");
   assert.equal(run("git ls-files .gitagent/missions/.active-mission"), "", "the pin is no longer tracked");
   for (const check of ["ci verify-missions --base main --head HEAD", "ci msn-range --base main --head HEAD", "perimeter --ci --base-ref main"]) run(`gantry ${check}`);

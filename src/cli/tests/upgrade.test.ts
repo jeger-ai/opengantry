@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
-import { execSync } from "node:child_process";
+import { execFileSync, execSync, spawnSync } from "node:child_process";
 import YAML from "yaml";
 import { getRepoRoot } from "./test-git.js";
 import { runInit } from "../commands/init.js";
@@ -283,4 +283,44 @@ test("gantry upgrade plan: names the user's files also when no managed file chan
   gitInitCommit(dest, "init", PLANNER_EMAIL);
   const out = execSync(`"${process.execPath}" "${path.join(ogRoot, "dist/cli/index.js")}" upgrade plan 2>&1`, { cwd: dest, encoding: "utf8" });
   assert.match(out, /no managed_strict asset changes detected[\s\S]*they are yours[\s\S]*- \.gitagent\/planner\/RULES\.md/);
+});
+
+test("gantry upgrade plan: warns when the Planner signs with a key that PLANNER.signing.pub does not list (MSN-0522)", { skip: spawnSync("ssh-keygen", ["-?"]).error ? "ssh-keygen not available" : false }, async () => {
+  const dest = await seedUpgradeRepo();
+  gitInitCommit(dest, "init", PLANNER_EMAIL);
+  const keys = fs.mkdtempSync(path.join(os.tmpdir(), "og-upgrade-keys-"));
+  const pub = (name: string): string => fs.readFileSync(path.join(keys, `${name}.pub`), "utf8").split(" ").slice(0, 2).join(" ");
+  for (const name of ["mine", "other"]) execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", path.join(keys, name)]);
+  const file = ".gitagent/foreman/PLANNER.signing.pub";
+  const list = (key: string, sign: boolean): void => {
+    fs.writeFileSync(path.join(dest, file), `${PLANNER_EMAIL} ${key}\n`);
+    execFileSync("git", ["add", "-A"], { cwd: dest });
+    const signing = ["-c", "gpg.format=ssh", "-c", `user.signingkey=${path.join(keys, "mine")}`, "-c", `commit.gpgsign=${String(sign)}`, "-c", "user.name=P", "-c", `user.email=${PLANNER_EMAIL}`];
+    execFileSync("git", [...signing, "commit", "-q", "--allow-empty", "-m", "keys"], { cwd: dest });
+  };
+  const plan = (): string => {
+    const ran = spawnSync(process.execPath, [path.join(ogRoot, "dist/cli/index.js"), "upgrade", "plan"], { cwd: dest, encoding: "utf8", env: { ...process.env, GANTRY_PLANNER_EMAILS: PLANNER_EMAIL } });
+    return ran.stdout + ran.stderr;
+  };
+  const warned = /warning: The newest signed Planner commit \([0-9a-f]+\) is signed by SHA256:\S+, a key that \.gitagent\/foreman\/PLANNER\.signing\.pub does not list/;
+  // Nobody signed yet: nothing to say, whatever the file lists.
+  list(pub("other"), false);
+  assert.doesNotMatch(plan(), /signed Planner commit/);
+  list(pub("other"), true);
+  assert.match(plan(), warned);
+  // A git directory that cannot be written costs the warning, not the plan.
+  if (process.platform !== "win32" && process.getuid?.() !== 0) {
+    fs.chmodSync(path.join(dest, ".git"), 0o555);
+    const readOnly = spawnSync(process.execPath, [path.join(ogRoot, "dist/cli/index.js"), "upgrade", "plan"], { cwd: dest, encoding: "utf8", env: { ...process.env, GANTRY_PLANNER_EMAILS: PLANNER_EMAIL } });
+    fs.chmodSync(path.join(dest, ".git"), 0o755);
+    assert.equal(readOnly.status, 0, readOnly.stderr);
+    assert.match(readOnly.stderr, /warning: Whether CI knows your Planners' signing key could not be checked: /);
+  }
+  // Unsigned commits on top change nothing; the right key in the file does.
+  list(pub("other"), false);
+  assert.match(plan(), warned);
+  list(pub("mine"), false);
+  const last = plan();
+  assert.match(last, /mission:/);
+  assert.doesNotMatch(last, /signed Planner commit/);
 });

@@ -59,9 +59,9 @@ export const GitServiceLive = Layer.effect(
       });
 
     const repoRoot = (cwd: string) => {
-      const notRepo = new NotARepository({ cwd, message: `${CLI_NAME}: not inside a git repository` });
+      const notRepo = new NotARepository({ cwd, message: "not inside a git repository" });
       return proc.run("git", ["rev-parse", "--show-toplevel"], { cwd, env: gitChildEnv() }).pipe(
-        Effect.mapError((e) => new NotARepository({ cwd, message: `${CLI_NAME}: cannot run git in ${cwd}: ${e.message}` })),
+        Effect.mapError((e) => new NotARepository({ cwd, message: `cannot run git in ${cwd}: ${e.message}` })),
         Effect.flatMap((r) => {
           const out = text(r.stdout).trim();
           return r.status === 0 && out ? Effect.succeed(path.resolve(cwd, out)) : Effect.fail(notRepo);

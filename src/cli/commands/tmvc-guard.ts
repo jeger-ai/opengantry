@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { EXIT_CODE } from "#core/exit-codes.js";
-import { logWarn, setExitCode } from "../output/cli-io.js";
+import { logInfo, logWarn, setExitCode } from "../output/cli-io.js";
 import { type CommandEffect, runCommandEffect } from "../output/command-boundary.js";
 import { resolveRuntimeEnv } from "#missions/runtime-env.js";
 import {
@@ -24,7 +24,7 @@ export const runTmvcGuard = (options: { mission: string; strict?: boolean }): Co
         scope: resolved.scope,
         own: missionOwnPaths(resolved.mission_file, resolved.msn_id),
       });
-      for (const line of formatStagedTmvcAdvisory(result)) logWarn(line);
+      for (const line of formatStagedTmvcAdvisory(result)) (result.ok && !result.skipped ? logInfo : logWarn)(line);
       const strict = options.strict === true || process.env.GANTRY_TMVC_GUARD_STRICT === "1";
       if (!result.skipped && !result.ok && strict) setExitCode(EXIT_CODE.FAILURE);
     }),
