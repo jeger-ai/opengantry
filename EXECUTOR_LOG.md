@@ -2392,3 +2392,5 @@ MSN-0524 at 926d58bc. The version is 5.0.2 at the same sites as in MSN-0516; the
 MSN-0525 at 81b76ef9. git quotes a name with an umlaut, a quote or a tab unless it is asked with -z, and six places judged the quoted form. With no roots in the contract and the skill, a banned import in such a file was missed; the strict staged guard refused such a file inside the roots; pre-push skipped such a mission. The six new test cases fail on 5.0.2 and pass here; each has a control with a plain name. `npm run validate` as a mission's gate ends now (#426).
 
 MSN-0526 at aabc619a. The version is 5.0.3 at the sites of MSN-0524; the number was free in the npm history of all three packages. 5.0.3 carries MSN-0525 and no other product change.
+
+MSN-0527 at cc758158. A tag published to npm at once, and beside each pull request a push run reported pr_governance, code_quality, msn_commits and mission_verify as skipped, which a required check takes as passed. The environment npm was created on GitHub first. The publish job builds the packages itself: with a root package that is on npm already, the workspaces would have gone out without dist/.

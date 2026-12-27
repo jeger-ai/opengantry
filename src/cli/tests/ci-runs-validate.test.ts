@@ -70,6 +70,16 @@ test("every step of npm run validate also runs on a pull request", () => {
   step.if = condition;
 });
 
+test("a mission branch is checked by its pull request only, so no skipped job shares a required check's name (MSN-0527)", () => {
+  const { on, jobs } = YAML.parse(read(".github/workflows/gxt-validate.yml")) as { on: { push: { branches: string[] }; pull_request: unknown }; jobs: Workflow["jobs"] };
+  assert.deepEqual(on.push.branches, ["main", "release/**"]);
+  assert.ok("pull_request" in on);
+  assert.equal(on.pull_request, null, "every pull request, whatever it changes: a required check that never starts blocks it for good");
+  // The checks that the ruleset of main requires, with the Node lines of the two matrix jobs.
+  assert.deepEqual(Object.keys(jobs).sort(), ["code_quality", "manifest", "mission_verify", "msn_commits", "npm_pack", "pr_governance"]);
+  for (const name of ["manifest", "npm_pack"]) assert.deepEqual((jobs[name] as unknown as { strategy: { matrix: { node: string[] } } }).strategy.matrix.node, ["24.15", "24", "26"]);
+});
+
 test("npm run validate as a mission's gate ends: the run its mission step starts leaves that step out (#426, MSN-0525)", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-validate-"));
   const put = (rel: string, text: string): void => {

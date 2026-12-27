@@ -207,13 +207,41 @@ interface WorkflowStep {
   env?: Record<string, string>;
 }
 
-function loadWorkflow(): { on: Record<string, unknown>; steps: WorkflowStep[] } {
+interface WorkflowJob {
+  needs?: string;
+  if?: string;
+  environment?: string;
+  permissions?: Record<string, string>;
+  steps: WorkflowStep[];
+}
+
+/** `steps` are those of both jobs in the order they run: `check`, then `publish` (MSN-0527). */
+function loadWorkflow(): { on: Record<string, unknown>; permissions: Record<string, string>; jobs: Record<string, WorkflowJob>; steps: WorkflowStep[] } {
   const doc = YAML.parse(fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "npm-publish.yml"), "utf8")) as {
     on: Record<string, unknown>;
-    jobs: { publish: { steps: WorkflowStep[] } };
+    permissions: Record<string, string>;
+    jobs: Record<string, WorkflowJob>;
   };
-  return { on: doc.on, steps: doc.jobs.publish.steps };
+  return { ...doc, steps: [...doc.jobs.check!.steps, ...doc.jobs.publish!.steps] };
 }
+
+test("npm-publish.yml: a person approves after the validation, and only that job may ask npm for a token (MSN-0527)", () => {
+  const { permissions, jobs } = loadWorkflow();
+  assert.deepEqual(Object.keys(jobs), ["check", "publish"]);
+  const { check, publish } = jobs as { check: WorkflowJob; publish: WorkflowJob };
+  assert.deepEqual(permissions, { contents: "read" });
+  assert.equal(check.permissions, undefined, "the job that runs the validation gets no token of npm's");
+  assert.deepEqual(publish.permissions, { contents: "read", "id-token": "write" }, "OIDC needs id-token: write");
+  assert.equal(publish.environment, "npm", "the environment that waits for the approval; npmjs.com names it too");
+  assert.equal(publish.needs, "check");
+  assert.equal(publish.if, undefined, "a condition such as always() would publish after a failed check");
+  assert.ok(check.steps.some((s) => s.name === "Validate stack"));
+  assert.ok(!check.steps.some((s) => /publish-if-new/.test(s.run ?? "")), "nothing is published before the approval");
+  // The root package may be on npm already and be skipped: its prepublishOnly then builds nothing for the workspaces.
+  const build = publish.steps.findIndex((s) => s.run === "npm run build");
+  assert.ok(build >= 0 && build < publish.steps.findIndex((s) => s.name?.startsWith("Publish ")), "the packages are built in the job that publishes them");
+  for (const s of [...check.steps, ...publish.steps]) assert.equal((s as { "continue-on-error"?: unknown })["continue-on-error"], undefined, s.name);
+});
 
 test("npm-publish.yml: tag pushes and a guarded workflow_dispatch; both publishes go through the script (MSN-0257 DoD 2, DoD 3)", () => {
   const { on, steps } = loadWorkflow();
@@ -308,12 +336,11 @@ test("npm-publish.yml guard: passes only when the published inputs on HEAD equal
 test("npm-publish.yml: trusted publishing only, no npm token or secret anywhere (MSN-0259 DoD 1, DoD 4)", () => {
   const text = fs.readFileSync(path.join(REPO_ROOT, ".github", "workflows", "npm-publish.yml"), "utf8");
   assert.ok(!/\bsecrets\./.test(text), "no secrets.* reference remains");
-  const doc = YAML.parse(text) as { permissions: Record<string, string>; jobs: { publish: { steps: WorkflowStep[] } } };
-  assert.deepEqual(doc.permissions, { contents: "read", "id-token": "write" }, "OIDC needs id-token: write");
-  const steps = doc.jobs.publish.steps;
+  const { steps } = loadWorkflow();
   for (const s of steps) assert.ok(!s.env || !("NODE_AUTH_TOKEN" in s.env), `${s.name ?? s.uses ?? ""} sets no NODE_AUTH_TOKEN`);
-  const setupNode = steps.find((s) => s.uses?.startsWith("actions/setup-node@"))!;
-  assert.equal(setupNode.with?.["registry-url"], undefined, "no .npmrc token placeholder from setup-node");
+  const setupNode = steps.filter((s) => s.uses?.startsWith("actions/setup-node@"));
+  assert.equal(setupNode.length, 2);
+  for (const s of setupNode) assert.equal(s.with?.["registry-url"], undefined, "no .npmrc token placeholder from setup-node");
 
   const npmCheck = steps.findIndex((s) => s.name === "Require npm with trusted publishing (>= 11.5.1)");
   const firstPublish = steps.findIndex((s) => s.name?.startsWith("Publish "));
