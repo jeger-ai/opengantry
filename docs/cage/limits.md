@@ -42,6 +42,7 @@ Every form of the cage prints its limits in its report. Read them before you rel
 - Reads are not detected by the cage. For Claude Code and Cursor, the [read guard](read-guard.md) refuses tool calls that would read `.env`, git credentials, SSH keys and cloud credentials; for other agents, deny those reads in the agent tool's permissions.
 - Network and API side effects are not detected.
 - Writes outside the protected set, and outside the repository, are not checked.
+- A backslash in a file name counts as a slash, in the cage, in missions and in CI: a file `src\x.ts` in the repository's root is judged as if it were in `src/`.
 - Commands are not blocked. With dependencies frozen, an install the agent runs still executes its install scripts (`postinstall`, build scripts) before the cage restores `package.json` or the lockfile; the freeze keeps the dependency out of the working tree, commits and pull requests, not off your machine. Use your package manager's own controls, such as `ignore-scripts` or a frozen install like `npm ci`, or deny install commands in your agent tool's permissions.
 
 ## A scope guards one area, nothing more

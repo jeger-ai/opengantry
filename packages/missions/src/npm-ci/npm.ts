@@ -90,8 +90,8 @@ export function resolveNpm(o: { execPath?: string; pathEnv?: string; repo?: stri
   return null;
 }
 
-/** PATH for npm: the running node's folder first, then only trusted absolute entries. */
-function cleanPath(pathEnv: string, repo: string | null, execPath: string = process.execPath): string {
+/** PATH for npm and for the broker's git: the running node's folder first, then only trusted absolute entries. */
+export function cleanPath(pathEnv: string, repo: string | null, execPath: string = process.execPath): string {
   const dirs = [path.dirname(execPath), ...pathEnv.split(path.delimiter).filter((d) => d && trustedDir(d, repo))];
   return [...new Set(dirs)].join(path.delimiter);
 }

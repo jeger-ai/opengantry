@@ -2394,3 +2394,5 @@ MSN-0525 at 81b76ef9. git quotes a name with an umlaut, a quote or a tab unless 
 MSN-0526 at aabc619a. The version is 5.0.3 at the sites of MSN-0524; the number was free in the npm history of all three packages. 5.0.3 carries MSN-0525 and no other product change.
 
 MSN-0527 at cc758158. A tag published to npm at once, and beside each pull request a push run reported pr_governance, code_quality, msn_commits and mission_verify as skipped, which a required check takes as passed. The environment npm was created on GitHub first. The publish job builds the packages itself: with a root package that is on npm already, the workspaces would have gone out without dist/.
+
+MSN-0528 at 9344d66a. Six points of the reviews before 5.0.1 that were kept private. Five are fixed, each with a test that fails on 13d47b11: a git planted on PATH read the broker's token, a damaged credential file printed about ten characters around the fault, arch fetch read 300 MB before its 2 MB limit, a committed envelope.json could be sent, and msn-range passed a range that a shallow clone cut. The sixth, a backslash that counts as a slash, is documented.

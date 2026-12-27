@@ -60,6 +60,12 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
   - The strict `pre-commit` hook refused such a file in an allowed folder. A file in a forbidden folder was refused before and is now named as forbidden.
   - The `pre-push` hook skipped a changed mission file with such a name without a word. It verifies it now, as CI did already.
   - A release branch that carries such a mission file is accepted, and messages show the name as it is.
+- **Five small security fixes (ADR-0064, MSN-0528),** all in 4.x too:
+  - The experimental admission broker looks for `git` only in trusted folders of `PATH`: none in the repository and no `node_modules/.bin`. A planted `git` could read the broker's GitHub token.
+  - A damaged architecture credential file is refused without quoting it. The message showed about ten characters around the fault, which could be a part of the token.
+  - `gantry arch fetch` stops reading at 2 MB and after 30 seconds. It read the whole answer first and had no time limit.
+  - `gxt-attest-ingest.yml` removes an `envelope.json` that the pull request committed before it writes its own. It could be sent to the control plane or added to the ledger. `gantry upgrade` brings the new file.
+  - `gantry ci msn-range` refuses when a shallow clone ends inside the range. **A CI job that fetches too little history can fail now, rightly:** set `fetch-depth: 0`. The shipped workflow has it.
 
 ### From v5.0.1 (the right verdict, the first hour with version 5 — v5.0.2)
 

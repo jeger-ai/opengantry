@@ -6,7 +6,7 @@ import { EXIT_CODE } from "#core/exit-codes.js";
 import { refusal, type RefusalOf } from "#core/refusal.js";
 import { type FsError, FsService } from "#git/services.js";
 
-export type ArchitectureCredentialKind = "bearer" | "api_key" | "basic" | "custom";
+type ArchitectureCredentialKind = "bearer" | "api_key" | "basic" | "custom";
 
 export interface ArchitectureCredentialRecord {
   schema_version: "0.1.0";
@@ -74,11 +74,8 @@ export function loadArchitectureCredential(repoRoot: string, slot: string): Stor
     const fsys = yield* FsService;
     const abs = yield* architectureCredentialPath(repoRoot, slot);
     if ((yield* fsys.stat(abs, { follow: true })) === null) return null;
-    const text = yield* fsys.readText(abs);
-    // A file that is not JSON stays the parser's own error (a defect), as it was.
-    const parsed = yield* Effect.sync(() => JSON.parse(text) as ArchitectureCredentialRecord);
-    yield* validateArchitectureCredentialRecord(parsed, slot);
-    return parsed;
+    // The parser's own error would quote the file, and with it a part of the credential.
+    return yield* validateArchitectureCredentialRecord(jsonOf(yield* fsys.readText(abs)), slot);
   });
 }
 
