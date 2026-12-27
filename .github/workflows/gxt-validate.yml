@@ -12,9 +12,11 @@
 
 name: GXT validate
 
+# A mission branch is judged by its pull request only (MSN-0527). A push run beside it would report the four jobs that
+# are for pull requests as skipped under the same names, and a required check takes a skipped job as passed.
 on:
   push:
-    branches: ["**"]
+    branches: [main, "release/**"]
   pull_request:
 
 permissions:

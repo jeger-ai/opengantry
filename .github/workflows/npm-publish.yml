@@ -14,6 +14,10 @@ name: npm publish
 # short-lived publish token and adds provenance. No npm token or secret is used. Each package needs a
 # trusted publisher on npmjs.com (GitHub Actions, repository jeger-ai/opengantry, workflow npm-publish.yml);
 # without one the publish fails with an auth error instead of silently falling back to a stored token.
+#
+# Two jobs (MSN-0527). `check` compares the tag and runs the full validation; it cannot ask npm for a token. `publish`
+# starts when it is green and waits in the environment `npm` until a person approves (Settings > Environments). An
+# environment that does not exist is created by GitHub without any protection, so never rename it here alone.
 
 on:
   push:
@@ -27,10 +31,9 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  publish:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -41,18 +44,7 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          # No registry-url: it would write an .npmrc that sends NODE_AUTH_TOKEN (a placeholder without a
-          # secret) with every request, including the anonymous `npm view` checks. npm's default registry
-          # is npmjs.org, and trusted publishing needs no .npmrc token.
-
-      - name: Require npm with trusted publishing (>= 11.5.1)
-        run: |
-          v="$(npm --version)"
-          if ! node -e 'const [a,b,c]=process.argv[1].split(".").map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$v"; then
-            echo "::error::npm $v cannot use trusted publishing; need npm >= 11.5.1"
-            exit 1
-          fi
-          echo "npm $v supports trusted publishing"
+          # No registry-url, as in `publish` below.
 
       - name: The tag names the version of all three packages
         env:
@@ -113,6 +105,48 @@ jobs:
         env:
           BASE: ${{ steps.base.outputs.ref }}
         run: npm run validate -- "$BASE"
+
+  publish:
+    needs: check
+    # The approval. The trusted publishers on npmjs.com name this environment too.
+    environment: npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          # No registry-url: it would write an .npmrc that sends NODE_AUTH_TOKEN (a placeholder without a
+          # secret) with every request, including the anonymous `npm view` checks. npm's default registry
+          # is npmjs.org, and trusted publishing needs no .npmrc token.
+
+      - name: Require npm with trusted publishing (>= 11.5.1)
+        run: |
+          v="$(npm --version)"
+          if ! node -e 'const [a,b,c]=process.argv[1].split(".").map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$v"; then
+            echo "::error::npm $v cannot use trusted publishing; need npm >= 11.5.1"
+            exit 1
+          fi
+          echo "npm $v supports trusted publishing"
+
+      - name: Install Node deps
+        run: npm ci
+
+      # npm builds before it publishes the root package only. When that one is on npm already and is skipped, the two
+      # workspaces would go out without their dist/.
+      - name: Build all three packages
+        run: npm run build
+
+      # npm runs prepublishOnly (build and unit tests) for the root package, and the tests need rg.
+      - name: Install ripgrep
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
 
       - name: Publish @jeger-ai/opengantry to npm (skipped if this version is already published)
         run: ./scripts/npm-publish-if-new.sh
