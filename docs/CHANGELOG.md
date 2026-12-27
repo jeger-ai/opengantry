@@ -62,7 +62,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 - **`gantry upgrade plan` warns about a signing key that CI will refuse (ADR-0064, MSN-0522):** when `.gitagent/foreman/PLANNER.signing.pub` does not list the key of the newest signed Planner commit. 4.x accepted such a commit; 5 does not, and it also refuses the pull request that corrects the file. It reads the newest 50 commits and SSH signatures only, so no warning is no proof, and it changes no result.
 - **The upgrade guide has one block per step (MSN-0522),** and [Install](start/install.md#planner-identity) says how to change a signing key.
 - **Small texts (MSN-0522):** outside a git repository the message has one `gantry:` prefix, "tmvc guard: OK" is no warning, and `RULES.md` links to the decision records on the web. `gantry upgrade` does not touch your `RULES.md`.
-- **CI no longer runs on macOS (MSN-0524):** the cage suites were tested there up to 5.0.1. The cage still runs on macOS, and no platform code was removed.
+- **CI no longer tests the cage on macOS (MSN-0524):** the cage suites ran there up to 5.0.1. The cage still runs on macOS, and no platform code was removed.
 
 ### From v4.1.x (OpenGantry on Effect — v5.0.1)
 

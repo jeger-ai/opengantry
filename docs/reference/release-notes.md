@@ -14,11 +14,11 @@ Install the latest release with `npm install -g @jeger-ai/opengantry`, or pin a 
 Install with `npm install -g @jeger-ai/opengantry`. A repository on 5.0.1 needs no migration.
 
 - **Fixes a wrong pass:** in a file with Windows line ends (`\r\n`), a rule of `verify.yaml` whose `forbid` ends in `$` let the forbidden line through. So did forbidden Python imports written over several lines. 4.x and 5.0.1 have this. A change that passed before can fail now, rightly.
-- **The `pre-push` hook judges only what is checked out:** for any other commit it says that it checks nothing and lets the push pass. The checks of the pull request judge that commit.
-- **A cage killed while it started no longer blocks the next one.**
-- **A new branch has no stray `EXECUTOR_LOG.md`:** the hook creates the file only when a mission needs it. Delete an untracked one that no mission of yours quotes.
-- **Easier upgrades from 4.x:** `gantry upgrade plan` warns when CI will refuse your signing key, and [the upgrade guide](../guides/upgrade-5.md) has one block per step.
-- **CI no longer runs on macOS.** The cage was tested there up to 5.0.1 and still runs there.
+- **The `pre-push` hook judges only what is checked out:** any other commit passes with a note; the pull request's checks judge it.
+- **A cage killed while it started no longer blocks the next one,** if its lock names a process. Otherwise remove the file the message names.
+- **A new branch has no stray `EXECUTOR_LOG.md`:** the hook creates it only when a mission needs it. Delete an untracked one that no mission quotes.
+- **Easier upgrades from 4.x:** `gantry upgrade plan` warns when a Planner commit among the newest 50 has an SSH key that CI will refuse; no warning is no proof. [The upgrade guide](../guides/upgrade-5.md) has one block per step.
+- **CI no longer tests the cage on macOS.** It did up to 5.0.1.
 
 ## 5.0.1
 
