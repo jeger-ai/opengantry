@@ -34,14 +34,14 @@ npx -y @jeger-ai/opengantry@5 upgrade plan --stage
 Compare `.gitagent/.upgrade-tmp/` with your files. Then a Planner commits the mission file, and nothing else:
 
 ```bash
-git add .gitagent/missions/MSN-9000.upgrade-v5.0.2.yaml
-git commit -m "[MSN-9000] approve substrate upgrade to v5.0.2"
+git add .gitagent/missions/MSN-9000.upgrade-v5.0.3.yaml
+git commit -m "[MSN-9000] approve substrate upgrade to v5.0.3"
 ```
 
 ### 3. Write the files
 
 ```bash
-npx -y @jeger-ai/opengantry@5 upgrade apply --mission .gitagent/missions/MSN-9000.upgrade-v5.0.2.yaml
+npx -y @jeger-ai/opengantry@5 upgrade apply --mission .gitagent/missions/MSN-9000.upgrade-v5.0.3.yaml
 ```
 
 ### 4. Install version 5
@@ -59,7 +59,7 @@ The first line stops tracking a mission pin 4.x committed:
 ```bash
 git rm -q --cached --ignore-unmatch .gitagent/missions/.active-mission
 git add -A
-git commit -m "[MSN-9000] apply substrate upgrade to v5.0.2"
+git commit -m "[MSN-9000] apply substrate upgrade to v5.0.3"
 gantry doctor
 ```
 
@@ -68,7 +68,7 @@ gantry doctor
 Before you open the pull request:
 
 ```bash
-gantry verify --mission .gitagent/missions/MSN-9000.upgrade-v5.0.2.yaml --record
+gantry verify --mission .gitagent/missions/MSN-9000.upgrade-v5.0.3.yaml --record
 git add .gitagent/runs/MSN-9000.json
 git commit -m "[MSN-9000] Run record"
 ```

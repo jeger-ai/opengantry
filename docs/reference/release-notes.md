@@ -9,6 +9,13 @@ order: 6
 
 Install the latest release with `npm install -g @jeger-ai/opengantry`, or pin a version listed here. Upgrade steps and behaviour changes for each version are in [`CHANGELOG.md`](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).
 
+## 5.0.3
+
+Install with `npm install -g @jeger-ai/opengantry`. A repository on 5.0.2 needs no migration.
+
+- **Fixes a wrong pass:** a mission's import check missed a banned import in a file whose name has an umlaut, a quote or a tab, when neither the mission nor its skill names folders. 4.x and earlier 5.0 releases have this. A mission that passed before can fail now, rightly.
+- **The hooks read such names too:** the strict `pre-commit` hook no longer refuses such a file in an allowed folder, and the `pre-push` hook no longer skips such a mission file.
+
 ## 5.0.2
 
 Install with `npm install -g @jeger-ai/opengantry`. A repository on 5.0.1 needs no migration.
@@ -73,10 +80,10 @@ Breaking changes:
 
 ## 4.0
 
-- **4.0.3** Every `gantry verify --contract` result carries a criticality verdict: a `criticality` section in `verify.yaml` sorts the changed paths into classes, marks some `never_auto`, and can ask a classifier command; the verdict is signed with the result and never fails a run, and `--criticality-record <dir>` keeps the verdict, with the classifier's input when a classifier ran, for contracts that have the section. The JSON gate contract's schema is now `opengantry.gate.v1`; `commitly.gate.v1` is still read, but the result's `contract.format` is now `gate` for both names (was `commitly_gate`), so a tool that matches the old value must accept the new one. Both work in `@jeger-ai/opengantry-verify` too.
+- **4.0.3** Every `gantry verify --contract` result carries a criticality verdict: a `criticality` section in `verify.yaml` sorts the changed paths into classes, marks some `never_auto`, and can ask a classifier command; the verdict is signed with the result and never fails a run, and `--criticality-record <dir>` keeps the verdict, with the classifier's input when a classifier ran, for contracts that have the section. The JSON gate contract's schema is now `opengantry.gate.v1`; `commitly.gate.v1` is still read, but the result's `contract.format` is now `gate` for both names (was `commitly_gate`); a tool that matches the old value must accept the new one. Both work in `@jeger-ai/opengantry-verify` too.
 - **4.0.2** `gantry cage policy --agent claude-code` prints Claude Code sandbox and permission settings built from the cage's rules and the read guard's secret list, for you to review and merge into `.claude/settings.json`; `--contract` adds a verify contract's forbidden paths. Full package only. Details: [Agent sandbox settings](../cage/policy.md).
 - **4.0.1** The CI workflow `gantry init --ci` and `gantry upgrade` install works in your repository: it installs `@jeger-ai/opengantry` from npm and runs only `gantry` commands, with the job names `pr_governance`, `manifest`, `msn_commits` and `mission_verify`. 4.0.0 shipped a copy of this repository's own CI, which built the CLI from source and failed elsewhere. If `gantry upgrade` already installed it, `gantry upgrade plan --stage` and `gantry upgrade apply` replace it. The `gxt-attest-ingest.yml` template is fixed the same way.
-- **4.0.0** The major the rewrite record announced: the same commands, flags, exit codes and `GXT_*` error codes; the deprecated names gone; law files in YAML.
+- **4.0.0** The same commands, flags, exit codes and `GXT_*` error codes; the deprecated names gone; law files in YAML.
   - **Fewer commands.** `report`, `metrics`, `audit-rigor`, `context-feed`, `scan` (with the KPI gate), `blueprint`, `init --discover`, `domains`, `register`, `check-imports`, `triage`, `start`, `status` and `check` are gone; `pin`/`unpin`, `hooks` and `release check` moved under `mission`, `hook` and `deps check --since`; MCP keeps 12 tools, and `gantry upgrade plan --stage` stages a substrate upgrade from the CLI ([upgrade notes](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md) name the replacements).
   - **One env prefix.** Every `GXT_*` session variable is `GANTRY_*` (`GXT_TMVC_ROOTS` is `GANTRY_TMVC_ROOTS_ABSOLUTE`); the legacy CLI alias bin, its env and git-config fallbacks and its skill alias are removed (`gantry`, `GANTRY_*`, `gantry.*` only); `verifyMissionAsync` is removed.
   - **YAML law files.** `gantry init` writes `MANIFEST.yaml`, `config.yaml`, `ARCHITECTURE.pointer.yaml` and `POLICY.pointer.yaml`; the 3.x JSON files are still read; `gantry migrate <file>` converts them and `gantry doctor` says when to.
@@ -97,15 +104,15 @@ Breaking changes:
 
 ## 3.9
 
-- **3.9.0** Two new cage commands bring the cage to every agent: `gantry cage check` checks commits and `gantry cage watch` asks you about every change to a protected file on disk.
-  - **`gantry cage check`** checks the commits in `base..head` against the cage rules and exits `3` when one changes a protected path, so the cage reaches every agent whose work ends in a commit, including IDE, desktop and cloud agents that cannot be wrapped. The rules come from the base commit, every commit in the range counts, and `--json` emits a digest-only report. Full package only. The docs now lead with the check in CI and keep the session cage for scripted, non-interactive runs.
+- **3.9.0** Two new cage commands:
+  - **`gantry cage check`** checks the commits in `base..head` against the cage rules and exits `3` when one changes a protected path, also for IDE, desktop and cloud agents that cannot be wrapped. The rules come from the base commit, every commit in the range counts, and `--json` emits a digest-only report. Full package only.
   - **`gantry cage watch`** watches the protected files on disk in its own terminal, gitignored `.env` and `.git` hooks included, and asks you to accept or reject every change; no answer within 20 seconds restores it, accept applies only to the content shown, and a path rejected three times is restored without asking. Full package only.
   - **Session push guard** also refuses a push whose commits rename a protected file away or edit a protected path inside a merge commit.
-  - **Documentation reorganized** into cage, start, guides, concepts and reference sections, with navigation built from frontmatter and a structure check in validate. Old page paths remain as pointers.
-  - **Cage on macOS.** The cage resolves its root to the real path, so a root reached through a symlink, as every macOS temp directory is, keeps its git control rules. A macOS CI job runs every cage test. Linux and macOS are the tested platforms; Windows is not supported yet.
+  - **Documentation reorganized** into cage, start, guides, concepts and reference, led by the check in CI. Old paths remain as pointers.
+  - **Cage on macOS.** A root reached through a symlink, as every macOS temp directory is, keeps its git control rules. A macOS CI job runs every cage test. Linux and macOS are the tested platforms; Windows is not supported yet.
   - **Shipped CI** installs the iii integration example's dependencies before verifying missions, and skips the example's steps in repositories that do not have it.
   - **Dependencies:** yaml 2.9.1 and `@modelcontextprotocol/sdk` 1.32.1 (lockfile only), `@eslint/js` 10.0.1 for development, and TypeScript 7.0.2 in the iii integration example.
-  - **Gates in linked worktrees.** Gate commands and test processes no longer inherit repository-locating `GIT_*` variables from hooks, so a gate run from a hook in a linked worktree acts on the repository at its working directory.
+  - **Gates in linked worktrees.** A gate that a hook runs in a linked worktree acts on that worktree, because it no longer inherits the hook's `GIT_*` variables.
 
 ## 3.8
 
