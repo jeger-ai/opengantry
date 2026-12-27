@@ -178,3 +178,19 @@ test("ci template: release branches are a base, the default branch is named, a p
     }
   }
 });
+
+test("attest workflow: an envelope that the pull request committed is removed before the step that writes one (MSN-0528)", () => {
+  for (const file of [path.join("templates", ".github", "workflows", "gxt-attest-ingest.yml"), path.join(".github", "workflows", "gxt-attest-ingest.yml")]) {
+    const doc = YAML.parse(fs.readFileSync(path.join(REPO_ROOT, file), "utf8")) as { jobs: Record<string, { steps: { name?: string; if?: string; run?: string }[] }> };
+    const steps = Object.values(doc.jobs).flatMap((j) => j.steps);
+    const write = steps.findIndex((s) => /--export envelope\.json/.test(s.run ?? ""));
+    const commands = steps[write]!.run!.split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
+    assert.equal(commands[0], "rm -f envelope.json", file);
+    const senders = steps.map((s, i) => [i, s] as const).filter(([, s]) => /envelope\.json/.test(`${s.if ?? ""}${s.run ?? ""}`) && !/--export/.test(s.run ?? ""));
+    assert.ok(senders.length >= 2, file);
+    for (const [i, s] of senders) {
+      assert.ok(i > write, `${file}: ${String(s.name)} runs after it`);
+      assert.ok(s.if!.includes("steps.mission.outputs.path != ''"), `${file}: ${String(s.name)} runs only when that step did`);
+    }
+  }
+});

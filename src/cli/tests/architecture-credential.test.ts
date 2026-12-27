@@ -16,6 +16,13 @@ import {
   writeArchitectureCredential,
 } from "#missions/arch/external/architecture-credential.js";
 
+/** The one credential file under `root`, wherever the store keeps it. */
+function findCredential(root: string): string {
+  const hit = (fs.readdirSync(root, { recursive: true }) as string[]).find((f) => f.endsWith(".json") && fs.readFileSync(path.join(root, f), "utf8").includes("tok-SECRET"));
+  assert.ok(hit, "the credential file");
+  return path.join(root, hit);
+}
+
 const sync = async <A, E>(effect: Effect.Effect<A, E, Platform>): Promise<A> => runTest(effect, PlatformLive);
 
 test("validateCredentialSlot: accepts architecture/confluence", async () => {
@@ -46,4 +53,21 @@ test("parseCredentialValuesFromStdin: basic parses JSON", async () => {
     username: "a",
     password: "b",
   });
+});
+
+test("loadArchitectureCredential: a damaged file is refused without a word of what it holds (MSN-0528)", async () => {
+  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-arch-cred-"));
+  await sync(writeArchitectureCredential(dest, "architecture/wiki", "bearer", { token: "tok-SECRET-value" }));
+  const file = findCredential(dest);
+  const text = fs.readFileSync(file, "utf8");
+  // The parser's message quotes the place of the fault: once in the middle of the token, once right behind it.
+  for (const damaged of [text.replace('"tok-SECRET', "tok-SECRET"), text.replace('SECRET-value"', "SECRET-value")]) {
+    assert.notEqual(damaged, text);
+    fs.writeFileSync(file, damaged);
+    await assert.rejects(async () => sync(loadArchitectureCredential(dest, "architecture/wiki")), (e: Error) => {
+      assert.match(e.message, /architecture credential must be a JSON object/);
+      assert.doesNotMatch(`${e.message} ${String((e as { stack?: string }).stack)}`, /tok-|SECRET|value"/);
+      return true;
+    });
+  }
 });

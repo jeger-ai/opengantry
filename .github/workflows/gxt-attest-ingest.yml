@@ -74,6 +74,8 @@ jobs:
         env:
           MISSION: ${{ steps.mission.outputs.path }}
         run: |
+          # The steps below send this file: never one that the pull request committed.
+          rm -f envelope.json
           extra=()
           # Only a mission judged by its committed run record (no trace rows) has an envelope; trace-row missions are
           # verified without one, even when a record file exists.

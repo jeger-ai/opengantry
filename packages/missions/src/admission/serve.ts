@@ -216,7 +216,7 @@ const planBroker = (opts: ServeOptions): Effect.Effect<BrokerPlan, Refusal, GitS
  * strict schema, and the credential's own checks (the App key's location and mode) at start, so a misplaced or loose
  * key refuses the broker instead of the first push. `adminDir` is `<state root>/admission`, where the key must live.
  */
-export const loadHostBrokers = (file: string, adminDir: string): Effect.Effect<Omit<HostBrokerContext, "gitDir">, BrokerSetupError> =>
+export const loadHostBrokers = (file: string, adminDir: string): Effect.Effect<Omit<HostBrokerContext, "gitDir" | "root">, BrokerSetupError> =>
   Effect.suspend(() => githubHostBrokers(readHostConfiguration(file), adminDir));
 
 function readHostConfiguration(file: string): unknown {
@@ -231,7 +231,7 @@ function readHostConfiguration(file: string): unknown {
   return value;
 }
 
-function githubHostBrokers(value: unknown, adminDir: string): Effect.Effect<Omit<HostBrokerContext, "gitDir">, BrokerSetupError> {
+function githubHostBrokers(value: unknown, adminDir: string): Effect.Effect<Omit<HostBrokerContext, "gitDir" | "root">, BrokerSetupError> {
   const config = decodeStrict(hostConfigSchema, value);
   if (config === null) throw new BrokerSetupError("config", `the host config (opengantry.admission-host.v1): ${formatSchemaProblems(schemaProblems(hostConfigSchema, value) ?? [])}`);
   const c = config.github.credential;
@@ -263,7 +263,7 @@ function dispatchConfiguration(plan: BrokerPlan): Effect.Effect<Pick<BrokerConfi
     if (!stat?.isFile() || stat.uid !== process.getuid?.() || (stat.mode & 0o022) !== 0) throw new BrokerSetupError("config", "dependency.bundle must be an operator-owned regular file outside the worktree");
     return Effect.succeed({ dependency: { base: parsed.base, bundle } });
   }
-  return Effect.map(githubHostBrokers(value, path.dirname(plan.stateDir)), (host) => ({ hostBrokers: { ...host, gitDir: plan.gitDir } }));
+  return Effect.map(githubHostBrokers(value, path.dirname(plan.stateDir)), (host) => ({ hostBrokers: { ...host, gitDir: plan.gitDir, root: plan.root } }));
 }
 
 /**

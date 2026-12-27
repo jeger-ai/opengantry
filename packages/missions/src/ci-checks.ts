@@ -44,6 +44,13 @@ export function checkMsnRange(root: string, manifest: Manifest, baseSha: string,
     const out: string[] = [];
     // The Planner keys a bypass note must be signed with come from the base, never from the range under check.
     const signers = yield* gitRunOk(root, ["cat-file", "blob", `${baseSha}:${REL_PLANNER_SIGNING_PUB}`]);
+    // Where a shallow clone cuts the range, its last commit has no parent: what lies behind it would go unjudged.
+    const shallow = (yield* lines(root, ["rev-parse", "--is-shallow-repository"]))[0] === "true";
+    const cut = shallow ? (yield* lines(root, ["rev-list", "--max-parents=0", `${baseSha}..${headSha}`]))[0] : undefined;
+    if (cut !== undefined) {
+      const failure = `MSN check FAILED: this shallow clone ends inside the range, at ${cut}; the commits behind it cannot be judged\n  hint: fetch the whole range (git fetch --unshallow, or fetch-depth: 0 for actions/checkout)`;
+      return { ok: false, lines: [failure], failures: [failure] };
+    }
     for (const commit of yield* lines(root, ["rev-list", "--no-merges", `${baseSha}..${headSha}`])) {
       const touched = yield* lines(root, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-z", "-r", commit]);
       if (!touched.some((f) => isMsnEnforcedPath(f, enforced))) continue;

@@ -24,21 +24,23 @@ export class ArchFetchFailed extends Data.TaggedError("ArchFetchFailed")<{ reado
 export type HttpFetcher = (url: string, init?: RequestInit) => Effect.Effect<{ status: number; body: string; contentType: string | null }, ArchFetchFailed>;
 
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
+const TIMEOUT_MS = 30_000;
 
 const defaultHttpFetcher: HttpFetcher = (url, init) =>
   Effect.tryPromise({
     try: async () => {
-      const response = await fetch(url, { ...init, redirect: "error" }); // a redirect would carry the credential to another host
-      return { status: response.status, buf: await response.arrayBuffer(), contentType: response.headers.get("content-type") };
+      // A redirect would carry the credential to another host. The timeout covers the body too.
+      const response = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      for await (const chunk of response.body ?? []) {
+        if ((size += chunk.byteLength) > DEFAULT_MAX_BYTES) throw new Error(`response exceeds ${String(DEFAULT_MAX_BYTES)} byte limit`);
+        chunks.push(chunk);
+      }
+      return { status: response.status, body: new TextDecoder("utf-8", { fatal: false }).decode(Buffer.concat(chunks)), contentType: response.headers.get("content-type") };
     },
     catch: (e) => new ArchFetchFailed({ message: e instanceof Error ? e.message : String(e) }),
-  }).pipe(
-    Effect.flatMap(({ status, buf, contentType }) =>
-      buf.byteLength > DEFAULT_MAX_BYTES
-        ? Effect.fail(new ArchFetchFailed({ message: `response exceeds ${String(DEFAULT_MAX_BYTES)} byte limit` }))
-        : Effect.succeed({ status, body: new TextDecoder("utf-8", { fatal: false }).decode(buf), contentType }),
-    ),
-  );
+  });
 
 function isHttpUrl(location: string): boolean {
   return /^https?:\/\//i.test(location.trim());

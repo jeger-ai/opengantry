@@ -179,6 +179,7 @@ export async function openHostBroker(repo: HostRepo, policyFile: string, host: P
     hostBrokers: {
       config: host.config ?? hostConfig(),
       gitDir: path.dirname(path.dirname(path.dirname(journalFile))),
+      root: fs.realpathSync(repo.root),
       git: host.git ?? { binary: repo.shim, transport: () => repo.bare, allowFileTransport: true },
       ...host,
     },

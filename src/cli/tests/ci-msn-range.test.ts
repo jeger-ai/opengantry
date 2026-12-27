@@ -172,3 +172,31 @@ test("MSN-enforced paths: the zone ./ is the whole repository, like . (MSN-0515)
     assert.ok(isMsnEnforcedPath("docs/a.md", law), zone);
   }
 });
+
+test("ci msn-range: a shallow clone that ends inside the range is refused; one that holds the whole range is judged (MSN-0528)", () => {
+  const origin = repoWithManifest("og-ci-shallow-");
+  const baseSha = head(origin);
+  // The bad commit is the oldest of three, so a clone of depth 2 does not hold it.
+  fs.writeFileSync(path.join(origin, ".gitagent", "touch.txt"), "x\n", "utf8");
+  gitCommit(origin, "no mission", PLANNER_EMAIL);
+  for (const n of ["one", "two"]) {
+    fs.writeFileSync(path.join(origin, "README.md"), `${n}\n`, "utf8");
+    gitCommit(origin, `docs ${n}`, PLANNER_EMAIL);
+  }
+  const range = (depth: number): { status: number | null; out: string } => {
+    const dest = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "og-ci-shallow-clone-")), "c");
+    execSync(`git clone -q --depth ${String(depth)} file://${origin} ${dest}`, { stdio: "pipe" });
+    // As actions/checkout does for a base it is given: the commit is there, the way to it is not.
+    execSync(`git fetch -q --depth 1 origin ${baseSha}`, { cwd: dest, stdio: "pipe" });
+    return cli(dest, ["ci", "msn-range", "--base", baseSha, "--head", head(origin)]);
+  };
+  execSync("git config uploadpack.allowAnySHA1InWant true", { cwd: origin, stdio: "pipe" });
+  const cut = range(2);
+  assert.equal(cut.status, 1, cut.out);
+  assert.match(cut.out, /this shallow clone ends inside the range, at [0-9a-f]{40}/);
+  assert.match(cut.out, /git fetch --unshallow/);
+  const whole = range(4);
+  assert.equal(whole.status, 1, whole.out);
+  assert.match(whole.out, /touches MSN-enforced paths but subject does not start with/, "judged, and the bad commit is found");
+  assert.doesNotMatch(whole.out, /shallow clone ends/);
+});

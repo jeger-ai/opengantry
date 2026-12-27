@@ -52,6 +52,7 @@ import { FsService, type ProcBroken, ProcService } from "#git/services.js";
 import { admissionDigest } from "#core/admission.js";
 import { decodeStrict } from "#core/schemas/issues.js";
 import type { AdmissionReasonCode, AdmissionRequest } from "#core/schemas/admission-schema.js";
+import { cleanPath } from "../npm-ci/npm.js";
 import type { DispatchCheck, DispatchOutcome } from "./dispatch.js";
 import { GitHubAmbiguous, GitHubClient, GitHubRefused, type GitHubPull } from "./github-client.js";
 import { branchMatches, configuredApiHost, configuredRemote, canonicalRemoteUrl, validBranchName, type HostConfig } from "./host-config.js";
@@ -100,6 +101,8 @@ export interface HostBrokerContext {
   credentials: HostCredentialProvider;
   /** The physical git dir the broker resolved at start; the only repository `git.publish` reads objects from. */
   gitDir: string;
+  /** The physical work tree: no git is taken from a folder in it, nor from any `node_modules/.bin`. */
+  root: string;
   /**
    * Test seams, never read from a file or a flag: another git binary (a shim that logs its argv), a transport that maps
    * the configured remote to a local bare repository, and the file protocol that transport needs.
@@ -160,8 +163,8 @@ interface GitSession {
 
 type Host<A> = Effect.Effect<A, never, ProcService | FsService>;
 
-/** The environment of one git command: nothing inherited but PATH, every config source but ours switched off. */
-function gitEnv(home: string, token: SecretToken | null, protocols: readonly string[]): NodeJS.ProcessEnv {
+/** The environment of one git command: nothing inherited but the trusted entries of PATH, every config source but ours switched off. */
+function gitEnv(home: string, token: SecretToken | null, protocols: readonly string[], root: string): NodeJS.ProcessEnv {
   const config: [string, string][] = [
     ["core.hooksPath", "/dev/null"],
     ["credential.helper", ""],
@@ -174,7 +177,7 @@ function gitEnv(home: string, token: SecretToken | null, protocols: readonly str
     ...(token === null ? [] : [["http.extraHeader", `Authorization: Basic ${Buffer.from(`x-access-token:${token.reveal()}`).toString("base64")}`] as [string, string]]),
   ];
   const env: NodeJS.ProcessEnv = {
-    PATH: process.env.PATH ?? "/usr/bin:/bin",
+    PATH: cleanPath(process.env.PATH ?? "/usr/bin:/bin", root),
     HOME: home,
     LANG: "C",
     LC_ALL: "C",
@@ -242,8 +245,8 @@ function openGitSession(privateDir: string, ctx: HostBrokerContext, token: Secre
     const scope = yield* Scope.make();
     const opened = Effect.gen(function* () {
       const dir = yield* Scope.provide(scope)(fs_.mkdtempScoped("git-", privateDir));
-      const env = gitEnv(dir, token, protocols);
-      const readEnv = gitEnv(dir, null, protocols);
+      const env = gitEnv(dir, token, protocols, ctx.root);
+      const readEnv = gitEnv(dir, null, protocols, ctx.root);
       const init = yield* runGit(binary, ["init", "-q", "--bare", "."], dir, readEnv, DEFAULT_READ_TIMEOUT_MS);
       if (init.status !== 0) return yield* Effect.fail(`git init: ${firstLine(init.stderr) || init.spawnError}`);
       if (objectsFrom !== null) yield* copyObjects(objectsFrom, path.join(dir, "objects"));

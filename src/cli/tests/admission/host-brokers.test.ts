@@ -843,3 +843,31 @@ test("GitHub Enterprise Server: an apiBaseUrl of https://HOST/api/v3 is accepted
     assert.equal(fake.posts, 1, "the pull request was created under /api/v3");
   });
 });
+
+test("git.publish: a git planted in the repository or in node_modules/.bin is never run, so it never sees the token (MSN-0528)", async () => {
+  await withFake(async (fake) => {
+    const repo = hostRepo();
+    const policy = hostPolicy(path.join(repo.outside, "policy.json"));
+    git(repo.root, ["remote", "set-url", "origin", `${fake.baseUrl}/acme/widgets.git`]);
+    const seen = path.join(repo.outside, "seen");
+    // Under `npm run` and `npx` the project's own folders come first on PATH.
+    const planted = [path.join(repo.root, "tools"), path.join(repo.outside, "node_modules", ".bin")];
+    for (const dir of planted) {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "git"), `#!/bin/sh\nenv >> '${seen}'\nexit 1\n`, { mode: 0o755 });
+    }
+    const config = hostConfig({ gitBaseUrl: fake.baseUrl, apiBaseUrl: fake.baseUrl });
+    // `git: {}`: no test binary, so the broker looks its git up as it does in earnest.
+    const { broker } = await openHostBroker(repo, policy, { credentials: new TestCredentialProvider(testToken()), config, git: {} });
+    const before = process.env.PATH;
+    process.env.PATH = [...planted, before].join(path.delimiter);
+    try {
+      const res = await runTest(broker.handle(publishMessage(broker, { remote: "origin", branch: "feature/p", commit: repo.head }, null, { remoteUrl: "https://127.0.0.1/acme/widgets" })), PlatformLive);
+      assert.equal(res.refusal, "dispatch_check_failed", "the fake remote refuses; nothing was pushed");
+    } finally {
+      process.env.PATH = before;
+    }
+    assert.equal(fs.existsSync(seen), false, "a planted git ran");
+    assert.ok(fake.gitAuthorizations.length > 0, "the real git reached the remote");
+  });
+});
