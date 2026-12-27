@@ -1,0 +1,173 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0528]. Executor must not run until the [MSN-0528] legislation commit + pin.
+#
+# Legislated intent: five small holes (issue 400, for 5.0.3): the broker runs the system's git, a damaged credential file
+# and a large answer stay quiet and bounded, the attest workflow sends only its own envelope, and ci msn-range refuses a
+# range that a shallow clone cuts.
+#
+# Owner request (2026-12-27). No trace rows: the evidence is .gitagent/runs/MSN-0528.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0528
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The ingestion contract stays; the workflow
+      sends only the envelope it wrote.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No assertion is weakened; five tests are added.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: bbbb95bd011b
+    kind: adr_conflict
+    question: Intent may relate to ADR-0063. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0063 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No capability level changes; the broker
+      stays experimental.
+    adr_refs:
+      - ADR-0052
+      - ADR-0063
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/cage/limits.md, docs/CHANGELOG.md, docs/reference/release-notes.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0528.small-holes.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0528.json, .github/workflows/gxt-attest-ingest.yml,
+      packages/missions/src/admission/host-dispatch.ts,
+      packages/missions/src/admission/serve.ts,
+      packages/missions/src/arch/external/architecture-credential.ts,
+      packages/missions/src/arch/external/architecture-fetch.ts,
+      packages/missions/src/ci-checks.ts, packages/missions/src/npm-ci/npm.ts,
+      src/cli/tests/admission/host-brokers.test.ts,
+      src/cli/tests/admission/host-fixtures.ts,
+      src/cli/tests/architecture-credential.test.ts,
+      src/cli/tests/architecture-fetch.test.ts,
+      src/cli/tests/ci-msn-range.test.ts,
+      src/cli/tests/ci-template-adopter.test.ts,
+      templates/.github/workflows/gxt-attest-ingest.yml. Changed:
+      packages/missions/src/admission/host-dispatch.ts, admission/serve.ts and
+      npm-ci/npm.ts (the broker's git from trusted folders only),
+      arch/external/architecture-credential.ts and architecture-fetch.ts,
+      ci-checks.ts, both gxt-attest-ingest.yml, their tests, docs (CHANGELOG,
+      release notes, cage/limits), ADR-0064, ARCH_BASELINE.json. Not changed:
+      options, error codes, JSON reports, the conformance goldens, the path law,
+      the version. Owner decisions (2026-12-27, approved in chat): (1) the five
+      fixes go into 5.0.3, which has no tag yet; (2) gantry ci msn-range refuses
+      a shallow clone that ends inside the range, so a CI job can fail that
+      passed before; (3) a backslash in a file name keeps counting as a slash
+      and is documented as a limit; (4) a raise of net.lines to 3,825 and of the
+      missions baseline by at most 15 lines was approved; only the baseline
+      raise of missions (17,607 to 17,616 lines) is used; (5)
+      GANTRY_HOOK_LOCAL_BUILD=1 is approved per command for MSN-0528 only; it is
+      never exported; (6) the pull request merges once all checks are green. ADR
+      stamp (2026-12-27, approved in chat): ADR-0037, ADR-0058 and ADR-0063
+      accept unchanged, ADR-0064 accept and amend. No trace rows: the evidence
+      is .gitagent/runs/MSN-0528.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 9ea3b8b1009bd7800d9fccd86d09845fc1e00ccb4eab4c4f61ff20ad0ec29b46
+declared_paths:
+  - .gitagent/missions/MSN-0528.small-holes.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0528.json
+  - .github/workflows/gxt-attest-ingest.yml
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/cage/limits.md
+  - docs/reference/release-notes.md
+  - packages/missions/src/admission/host-dispatch.ts
+  - packages/missions/src/admission/serve.ts
+  - packages/missions/src/arch/external/architecture-credential.ts
+  - packages/missions/src/arch/external/architecture-fetch.ts
+  - packages/missions/src/ci-checks.ts
+  - packages/missions/src/npm-ci/npm.ts
+  - src/cli/tests/admission/host-brokers.test.ts
+  - src/cli/tests/admission/host-fixtures.ts
+  - src/cli/tests/architecture-credential.test.ts
+  - src/cli/tests/architecture-fetch.test.ts
+  - src/cli/tests/ci-msn-range.test.ts
+  - src/cli/tests/ci-template-adopter.test.ts
+  - templates/.github/workflows/gxt-attest-ingest.yml
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0528.small-holes.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0528.json
+    - .github/workflows/gxt-attest-ingest.yml
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/cage/limits.md
+    - docs/reference/release-notes.md
+    - packages/missions/src/admission/host-dispatch.ts
+    - packages/missions/src/admission/serve.ts
+    - packages/missions/src/arch/external/architecture-credential.ts
+    - packages/missions/src/arch/external/architecture-fetch.ts
+    - packages/missions/src/ci-checks.ts
+    - packages/missions/src/npm-ci/npm.ts
+    - src/cli/tests/admission/host-brokers.test.ts
+    - src/cli/tests/admission/host-fixtures.ts
+    - src/cli/tests/architecture-credential.test.ts
+    - src/cli/tests/architecture-fetch.test.ts
+    - src/cli/tests/ci-msn-range.test.ts
+    - src/cli/tests/ci-template-adopter.test.ts
+    - templates/.github/workflows/gxt-attest-ingest.yml
+  forbidden_zones:
+    - .gitagent/foreman/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 82e8a8456a9046a110b7551330b064f8529d6458f7cdf42f64f212af612391cb
