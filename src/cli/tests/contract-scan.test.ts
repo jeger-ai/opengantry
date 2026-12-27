@@ -181,3 +181,19 @@ test("empty-roots scan: fresh repo staged-then-deleted path is dropped, not read
   assert.deepEqual(await runTest(listChangedSourceFiles(dest), PlatformLive), ["kept.ts"]);
   await assert.doesNotReject(async () => runTest(scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] })), PlatformLive));
 });
+
+test("empty-roots scan: a banned import is found whatever the file is called (MSN-0525)", async () => {
+  const names = ["plain", "prüfung", 'a"b', "a\tb", " lead"].map((n) => `src/${n}.ts`);
+  const source = `import x from "banned-pkg";\n`;
+  const found = async (dest: string): Promise<string[]> => (await runTest(scanContractImports(dest, scope({ tmvcRoots: [], bannedImports: ["banned-pkg"] })), PlatformLive)).map((v) => v.file).sort();
+  // Staged without a commit, changed since the commit, and untracked: three lists of git's.
+  const fresh = tmpRepo(Object.fromEntries(names.map((n) => [n, source])));
+  gitInitStaged(fresh, "planner@example.com");
+  assert.deepEqual(await found(fresh), [...names].sort());
+  const committed = tmpRepo(Object.fromEntries(names.map((n) => [n, "export {};\n"])));
+  gitInitCommit(committed, "init", "planner@example.com");
+  assert.deepEqual(await found(committed), []);
+  for (const n of names) fs.writeFileSync(path.join(committed, n), source);
+  for (const n of names) fs.writeFileSync(path.join(committed, n.replace("src/", "src/new-")), source);
+  assert.deepEqual(await found(committed), [...names, ...names.map((n) => n.replace("src/", "src/new-"))].sort());
+});

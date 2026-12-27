@@ -19,7 +19,11 @@ HEAD_REF="${2:-HEAD}"
 echo "dev-validate: net production lines since v4.1.0 (#400 G2, limit signed in ADR-0064)"
 node scripts/arch-net-sum.mjs v4.1.0 --signed
 
-if git rev-parse --verify "${BASE_REF}^{commit}" >/dev/null 2>&1; then
+# A mission whose gate is `npm run validate` starts this script again from the step below; that run leaves the step out (#426).
+if [[ "${OG_DEV_VALIDATE_RUNNING:-}" == "1" ]]; then
+  echo "dev-validate: started by the PR mission verify of another dev-validate; not verifying the missions again"
+elif git rev-parse --verify "${BASE_REF}^{commit}" >/dev/null 2>&1; then
+  export OG_DEV_VALIDATE_RUNNING=1
   echo "dev-validate: PR mission verify (${BASE_REF}...${HEAD_REF})"
   node dist/cli/index.js ci verify-missions --base "${BASE_REF}" --head "${HEAD_REF}"
 fi

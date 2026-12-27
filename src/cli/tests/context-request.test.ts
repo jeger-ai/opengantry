@@ -123,6 +123,30 @@ test("staged-tmvc-guard: governance files never violate", async () => {
   assert.equal((await runTest(gitStagedNameOnly(dest), PlatformLive)).length, 2);
 });
 
+/** Names git quotes unless it is asked with -z. */
+const ODD_NAMES = ["plain.ts", "prüfung.ts", 'a"b.ts', "a\tb.ts", " lead.ts"];
+
+test("staged-tmvc-guard: a file is judged by its name as it is: umlaut, quote, tab (MSN-0525)", async () => {
+  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-guard-names-"));
+  initGitRepo(dest);
+  writeWave3Repo(dest, process.cwd());
+  const put = (rel: string): void => {
+    fs.mkdirSync(path.dirname(path.join(dest, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dest, rel), "export {};\n");
+  };
+  const allowed = ODD_NAMES.map((n) => `src/cli/${n}`);
+  const forbidden = ODD_NAMES.map((n) => `.gitagent/foreman/${n}`);
+  const outside = "prüfung.md";
+  [...allowed, ...forbidden, outside].forEach(put);
+  execSync("git add src .gitagent/foreman/*.ts prüfung.md", { cwd: dest, stdio: "pipe" });
+  const manifest = await runTest(loadManifestEffect(dest), PlatformLive);
+  const { violations, stagedPaths } = await runTest(evaluateStagedTmvcGuard({ repoRoot: dest, manifest, skillKey: "gantry" }), PlatformLive);
+  assert.deepEqual([...stagedPaths].sort(), [...allowed, ...forbidden, outside].sort());
+  const of = (kind: string): string[] => violations.filter((v) => v.classification === kind).map((v) => v.path).sort();
+  assert.deepEqual(of("forbidden_zone"), [...forbidden].sort());
+  assert.deepEqual(of("outside_tmvc"), [outside]);
+});
+
 test("staged-tmvc-guard: advisory formatting", () => {
   const lines = formatStagedTmvcAdvisory({
     ok: false,
