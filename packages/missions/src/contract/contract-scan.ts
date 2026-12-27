@@ -60,8 +60,8 @@ function addGitNames(repoRoot: string, args: string[], out: Set<string>): Scan<v
   return Effect.gen(function* () {
     const git = yield* GitService;
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed listing is the git refusal, with git's message
-    const text = yield* Effect.catch(git.output(repoRoot, [...args, "--"]), (e) => gitFailed(e.message));
-    for (const line of text.split(/\r?\n/)) if (line.trim()) out.add(line.trim());
+    const text = yield* Effect.catch(git.output(repoRoot, [...args, "-z", "--"]), (e) => gitFailed(e.message));
+    for (const name of text.split("\0")) if (name) out.add(name);
   });
 }
 

@@ -76,9 +76,9 @@ function conflicted(dir: string): void {
 }
 
 /** A second pull request for MSN-0001 that changes its mission file, by `author`, with a record of its own. */
-function followUp(dir: string, author: string, rename = false): void {
+function followUp(dir: string, author: string, rename?: string): void {
   git(dir, "checkout", "-q", "-b", "pr-follow-up", "release/9.0");
-  const rel = rename ? ".gitagent/missions/MSN-0001.renamed.yaml" : missionRel("MSN-0001");
+  const rel = rename ? `.gitagent/missions/MSN-0001.${rename}.yaml` : missionRel("MSN-0001");
   if (rename) git(dir, "mv", missionRel("MSN-0001"), rel);
   fs.appendFileSync(path.join(dir, rel), "# more\n");
   const head = commit(dir, "[MSN-0001] more", author);
@@ -142,6 +142,8 @@ const BAD: [name: string, build: (dir: string) => void, problem: RegExp][] = [
   ["a record of a commit outside the merge", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, head: git(d, "rev-parse", "main") }) }), /names a commit outside its pull request/],
   ["a record of another tree", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, tree: git(d, "rev-parse", "main^{tree}") }) }), /names another tree than its commit/],
   ["code changed after the record", (d) => pullRequest(d, "MSN-0002", { after: (r) => (write(r, "src/late.txt", "x\n"), void commit(r, "[MSN-0002] late")) }), /\[MSN-0002\] changed after its run record: src\/late\.txt/],
+  ["code changed after the record, in a file git would quote", (d) => pullRequest(d, "MSN-0002", { after: (r) => (write(r, "src/spät.txt", "x\n"), void commit(r, "[MSN-0002] late")) }), /\[MSN-0002\] changed after its run record: src\/spät\.txt/],
+  ["a line break in a name stays escaped in the message", (d) => pullRequest(d, "MSN-0002", { after: (r) => (write(r, "src/a\n::error::b.txt", "x\n"), void commit(r, "[MSN-0002] late")) }), /changed after its run record: "src\/a\\n::error::b\.txt"/],
   ["a merge edited by hand", (d) => pullRequest(d, "MSN-0002", { edit: (r) => write(r, "src/evil.txt", "x\n") }), /\[MSN-0002\]: the merge was edited by hand/],
   ["a commit with an empty message", (d) => pullRequest(d, "MSN-0002", { after: (r) => (write(r, "notes.txt", "x\n"), git(r, "add", "-A"), void git(r, "commit", "-q", "--allow-empty-message", "-m", "")) }), /carries commits of \[MSN-0002\], no mission|carries commits of no mission, \[MSN-0002\]/],
   ["a record for another mission file", (d) => pullRequest(d, "MSN-0002", { record: (r) => ({ ...r, mission_path: ".gitagent/missions/MSN-0002.loose.yaml" }) }), /run record is for \.gitagent\/missions\/MSN-0002\.loose\.yaml/],
@@ -179,16 +181,19 @@ test("release range: only the tip of a remote release branch gets the rule; any 
   assert.equal((await judge()).kind, "fail");
 });
 
-test("release range: a mission the Planner renamed later keeps the older merge valid (MSN-0504)", async () => {
-  const { judge } = releaseRepo((d) => {
-    pullRequest(d, "MSN-0001");
-    pullRequest(d, "MSN-0002");
-    followUp(d, PLANNER_EMAIL, true);
+// The second name is one git quotes unless it is asked with -z (MSN-0525).
+for (const name of ["renamed", "prüfung"]) {
+  test(`release range: a mission the Planner renamed later (${name}) keeps the older merge valid (MSN-0504)`, async () => {
+    const { judge } = releaseRepo((d) => {
+      pullRequest(d, "MSN-0001");
+      pullRequest(d, "MSN-0002");
+      followUp(d, PLANNER_EMAIL, name);
+    });
+    const verdict = await judge();
+    assert.equal(verdict.kind, "verify", JSON.stringify(verdict));
+    assert.deepEqual(verdict.missions, [`.gitagent/missions/MSN-0001.${name}.yaml`]);
   });
-  const verdict = await judge();
-  assert.equal(verdict.kind, "verify", JSON.stringify(verdict));
-  assert.deepEqual(verdict.missions, [".gitagent/missions/MSN-0001.renamed.yaml"]);
-});
+}
 
 test("release range: the same answer after the release was merged, and from another checkout (MSN-0504)", async () => {
   const { dir, judge } = releaseRepo((d) => {

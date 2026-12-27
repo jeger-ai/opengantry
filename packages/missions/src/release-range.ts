@@ -1,7 +1,7 @@
 // MSN-0494 (#400 S6.8): a release branch merged into the default branch. Its pull request carries many missions, which
 // the one-mission rule refuses. When the head is the tip of a remote `release/*` branch, each merge on its first-parent
 // line is judged alone instead: one mission with a Planner stamp among its own commits and a passing run record of exactly
-// the code it merged. A merge that only brings the default branch in is compared with git's own merge (MSN-0504).
+// the code it merged. A merge that only brings the default branch in is compared with git's own merge (MSN-0504). A name it judges is read with -z; in one it only shows, git quotes a line break.
 import path from "node:path";
 import { Effect } from "effect";
 import { checksPassed, RUN_RECORD_SCHEMA } from "#core/run-record.js";
@@ -32,7 +32,7 @@ type Release<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
 const RELEASE_REFS = "refs/remotes/origin/release/";
 const SUBJECT_MSN = /^\S+\s+\[(MSN-\d{4})\]/;
 
-const lines = (root: string, args: string[]): Release<string[]> => Effect.map(gitOutput(root, args), (out) => out.split("\n").map((l) => l.trim()).filter(Boolean));
+const lines = (root: string, args: string[]): Release<string[]> => Effect.map(gitOutput(root, ["-c", "core.quotePath=false", ...args]), (out) => (args.includes("-z") ? out.split("\0") : out.split("\n").map((l) => l.trim())).filter(Boolean));
 const read = (root: string, args: string[]) => Effect.map(gitRunOk(root, args), (r) => (r.ok ? r.stdout.trim() : null));
 
 /** A merge against git's automatic merge of its parents; `clean`: git merged without a conflict, to the same tree. */
@@ -41,8 +41,8 @@ export function compareMerge(root: string, merge: string): Release<{ clean: bool
     const [, ...parents] = (yield* lines(root, ["rev-list", "--parents", "-n", "1", merge]))[0]!.split(" ");
     const short = merge.slice(0, 12);
     if (parents.length !== 2) return { clean: false, compared: false, line: `  merge ${short} has ${parents.length} parents; not compared` };
-    const auto = yield* gitRunOk(root, ["merge-tree", "--write-tree", "--no-messages", "--name-only", parents[0]!, parents[1]!]);
-    const [tree = "", ...conflicted] = auto.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
+    const auto = yield* gitRunOk(root, ["-c", "core.quotePath=false", "merge-tree", "--write-tree", "--no-messages", "--name-only", parents[0]!, parents[1]!]);
+    const [tree = "", ...conflicted] = auto.stdout.split("\n").filter(Boolean);
     if (!/^[0-9a-f]{40,64}$/.test(tree)) return { clean: false, compared: false, line: `  merge ${short} could not be recomputed by git; not compared` };
     const differ = yield* lines(root, ["diff-tree", "-r", "--name-only", "--no-renames", tree, merge]);
     const conflicts = auto.ok ? "" : `; git's merge conflicted in: ${conflicted.join(", ") || "(paths not listed)"}`;
@@ -91,7 +91,7 @@ function judgeMerge(root: string, merge: string, base: string, head: string, kno
     const msn = ids[0];
     if (ids.length !== 1 || !msn) return { problem: `carries commits of ${ids.map((id) => (id === null ? "no mission" : `[${id}]`)).join(", ")}` };
     if (!(yield* compareMerge(root, merge)).clean) return { problem: `[${msn}]: the merge was edited by hand, so no run record covers it` };
-    const files = (yield* lines(root, ["diff", "--name-only", "--diff-filter=ACMRT", base, merge])).filter((f) => isVerifiableMissionPath(f) && path.posix.basename(f).startsWith(`${msn}.`));
+    const files = (yield* lines(root, ["diff", "--name-only", "-z", "--diff-filter=ACMRT", base, merge])).filter((f) => isVerifiableMissionPath(f) && path.posix.basename(f).startsWith(`${msn}.`));
     const mission = files[0];
     if (mission === undefined) return { problem: `[${msn}] brings no mission file` };
     if (files.length > 1) return { problem: `[${msn}] brings ${files.length} mission files: ${files.join(", ")}` };

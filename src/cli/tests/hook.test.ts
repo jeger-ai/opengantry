@@ -121,6 +121,21 @@ test("gantry hook pre-push says that a commit which is not checked out is not ch
   assert.doesNotMatch(r.out, /gantry verify/);
 });
 
+test("gantry hook pre-push judges a changed mission whatever its file is called (MSN-0525)", () => {
+  for (const name of ["plain", "prüfung", 'a"b', "a\tb", "a\nb"]) {
+    const dir = tempRepo();
+    const rel = `.gitagent/missions/MSN-0001.${name}.yaml`;
+    fs.mkdirSync(path.join(dir, ".gitagent/missions"), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), "msn_id: MSN-0001\n");
+    const base = sha(dir, "HEAD");
+    // A tracking branch, so that the hook also asks which commits are unpushed.
+    execSync(`git update-ref refs/remotes/origin/main ${base} && git add -A && git commit -qm x`, { cwd: dir, stdio: "pipe" });
+    const r = cli(dir, ["hook", "pre-push", "origin", "x"], `refs/heads/x ${sha(dir, "HEAD")} refs/heads/x ${base}\n`);
+    assert.ok(r.out.includes(`gantry verify --mission ${rel}`), `${name}: ${r.out}`);
+    assert.notEqual(r.status, 0, name);
+  }
+});
+
 test("gantry hook pre-commit without a pinned mission is a no-op that exits 0", () => {
   const dir = tempRepo();
   const r = cli(dir, ["hook", "pre-commit"]);

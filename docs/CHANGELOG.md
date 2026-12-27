@@ -53,6 +53,14 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Upgrade notes
 
+### From v5.0.2 (file names as they are — v5.0.3)
+
+- **File names with an umlaut, a quote or a tab (ADR-0064, MSN-0525):** git writes such a name in quotes and with number codes, and some checks took that for the name. In 4.x too.
+  - A banned import in such a file was not found when neither the mission's contract nor its skill names folders. **A mission that passed before can fail now, rightly.**
+  - The strict `pre-commit` hook refused such a file in an allowed folder. A file in a forbidden folder was refused before and is now named as forbidden.
+  - The `pre-push` hook skipped a changed mission file with such a name without a word. It verifies it now, as CI did already.
+  - A release branch that carries such a mission file is accepted, and messages show the name as it is.
+
 ### From v5.0.1 (the right verdict, the first hour with version 5 — v5.0.2)
 
 - **A rule holds whatever ends the line (ADR-0064, MSN-0523):** with Windows line ends (`\r\n`), a rule of `verify.yaml` whose `forbid` ends in `$` let the forbidden line pass, and so did a `\r` in the middle of a line. Forbidden Python imports written over several lines passed in such files too. In 4.x as well. **A change that passed before can fail now, rightly.** Import rules for JavaScript and the test checks were not concerned.

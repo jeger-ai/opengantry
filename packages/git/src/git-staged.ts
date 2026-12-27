@@ -1,10 +1,10 @@
 import { Effect } from "effect";
 import { GitService } from "./services.js";
 
-/** Staged paths from the index (not working tree); a failed or broken git run lists none. */
+/** Staged paths from the index (not working tree), each name as it is (-z: git quotes none); a failed or broken git run lists none. */
 export function gitStagedNameOnly(repoRoot: string): Effect.Effect<string[], never, GitService> {
-  return Effect.flatMap(Effect.service(GitService), (git) => git.run(repoRoot, ["diff", "--cached", "--name-only", "--diff-filter=ACMR"])).pipe(
-    Effect.map((r) => (r.ok ? r.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) : [])),
+  return Effect.flatMap(Effect.service(GitService), (git) => git.run(repoRoot, ["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"])).pipe(
+    Effect.map((r) => (r.ok ? r.stdout.split("\0").filter(Boolean) : [])),
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken git run reads as a failed one, as gitRun did
     Effect.orElseSucceed(() => []),
   );

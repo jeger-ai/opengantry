@@ -4,7 +4,9 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import YAML from "yaml";
 import { getRepoRoot } from "./test-git.js";
@@ -66,4 +68,30 @@ test("every step of npm run validate also runs on a pull request", () => {
     assert.ok(missingSteps(all, workflow).includes("scripts/cli-callers-check.mjs"), off);
   }
   step.if = condition;
+});
+
+test("npm run validate as a mission's gate ends: the run its mission step starts leaves that step out (#426, MSN-0525)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "og-validate-"));
+  const put = (rel: string, text: string): void => {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), text, { mode: 0o755 });
+  };
+  put("scripts/dev-validate.sh", read("scripts/dev-validate.sh"));
+  put("scripts/dev-validate-core.sh", "#!/usr/bin/env bash\necho core >> log\n");
+  put("scripts/arch-net-sum.mjs", "");
+  // `ci verify-missions` with a mission whose gate is the script itself; without the rule it stops at the fourth.
+  put("dist/cli/index.js", `const fs = require("node:fs");
+fs.appendFileSync("log", "missions\\n");
+if (fs.readFileSync("log", "utf8").split("missions").length > 4) process.exit(9);
+process.exit(require("node:child_process").spawnSync("./scripts/dev-validate.sh", ["HEAD"], { stdio: "inherit" }).status);
+`);
+  const git = (...args: string[]) => assert.equal(spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", ...args], { cwd: dir }).status, 0);
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "x");
+  // A marker from another commit, left over in the shell, switches nothing off.
+  const env = { ...process.env, OG_DEV_VALIDATE_RUNNING: "1" };
+  const r = spawnSync("./scripts/dev-validate.sh", ["HEAD"], { cwd: dir, encoding: "utf8", env });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(fs.readFileSync(path.join(dir, "log"), "utf8").trim().split("\n"), ["core", "missions", "core"]);
+  assert.deepEqual(r.stdout.match(/net lines, .*/g), ["net lines, no mission-verify", "net lines, mission-verify"]);
 });

@@ -140,9 +140,9 @@ export function pathsChangedByUnpushedCommits(repoRoot: string, head: string, re
     if (!commits.ok) return null;
     const out = new Set<string>();
     for (const commit of commits.stdout.split("\n").map((l) => l.trim()).filter(Boolean)) {
-      const r = yield* gitRunOk(repoRoot, ["diff-tree", "-r", "-c", "--root", "--name-only", "--no-commit-id", "--no-renames", commit]);
+      const r = yield* gitRunOk(repoRoot, ["diff-tree", "-r", "-c", "--root", "--name-only", "-z", "--no-commit-id", "--no-renames", commit]);
       if (!r.ok) return null;
-      for (const p of r.stdout.split("\n").map((l) => l.trim()).filter(Boolean)) out.add(p);
+      for (const p of r.stdout.split("\0").filter(Boolean)) out.add(p);
     }
     return out;
   });

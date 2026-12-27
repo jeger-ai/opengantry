@@ -1,0 +1,150 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0525]. Executor must not run until the [MSN-0525] legislation commit + pin.
+#
+# Legislated intent: file names as they are (issue 400, for 5.0.3): the commit hook, the push hook, the import check of a
+# contract and the release rule read a file name with an umlaut, a quote or a tab as it is, and the validation script no
+# longer starts itself again (issue 426).
+#
+# Owner request (2026-12-27). No trace rows: the evidence is .gitagent/runs/MSN-0525.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0525
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/DEVELOPMENT.md, docs/guides/verify-contract.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0525.file-names.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0525.json, packages/git/src/git-staged.ts,
+      packages/missions/src/contract/contract-scan.ts,
+      packages/missions/src/git/git-hooks.ts,
+      packages/missions/src/release-range.ts,
+      packages/missions/src/trace-evidence.ts, scripts/dev-validate.sh,
+      src/cli/commands/hook.ts, src/cli/tests/ci-runs-validate.test.ts,
+      src/cli/tests/context-request.test.ts,
+      src/cli/tests/contract-scan.test.ts, src/cli/tests/hook.test.ts,
+      src/cli/tests/release-range.test.ts, templates/scripts/dev-validate.sh.
+      Changed: packages/git/src/git-staged.ts,
+      packages/missions/src/contract/contract-scan.ts,
+      packages/missions/src/git/git-hooks.ts,
+      packages/missions/src/release-range.ts,
+      packages/missions/src/trace-evidence.ts and src/cli/commands/hook.ts
+      (names are read with -z), templates/scripts/dev-validate.sh and its
+      generated copy scripts/dev-validate.sh (a run started by its own mission
+      step leaves that step out, #426), five test files, docs (CHANGELOG,
+      DEVELOPMENT, guides/verify-contract), ADR-0064. Not changed: options, exit
+      codes, error codes, JSON reports, the conformance goldens, which paths are
+      protected, workflows, the version. Owner decisions (2026-12-27, approved
+      in chat): (1) names with an umlaut, a quote or a tab are read as they are,
+      so a mission that passed before can fail now; (2) issue #426 is solved in
+      the validation script, not in a command; (3)
+      templates/scripts/dev-validate.sh and
+      src/cli/tests/ci-runs-validate.test.ts are added to the drafted files; (4)
+      the release 5.0.3 is a mission of its own; (5) the pull request merges
+      only on the owner's word. ADR stamp (2026-12-27, approved in chat):
+      ADR-0045 accept unchanged, ADR-0064 accept and amend. No baseline raise.
+      No trace rows: the evidence is .gitagent/runs/MSN-0525.json written by
+      gantry verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. A mission's sealed rules, banned imports
+      among them, stay as they are; they now also reach files whose names git
+      quotes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 8166f6cdf49e7b5c19571717cf3adad7ae9cff840e9cd1a811f5e6b2fa36a0d4
+declared_paths:
+  - .gitagent/missions/MSN-0525.file-names.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0525.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - docs/guides/verify-contract.md
+  - packages/git/src/git-staged.ts
+  - packages/missions/src/contract/contract-scan.ts
+  - packages/missions/src/git/git-hooks.ts
+  - packages/missions/src/release-range.ts
+  - packages/missions/src/trace-evidence.ts
+  - scripts/dev-validate.sh
+  - src/cli/commands/hook.ts
+  - src/cli/tests/ci-runs-validate.test.ts
+  - src/cli/tests/context-request.test.ts
+  - src/cli/tests/contract-scan.test.ts
+  - src/cli/tests/hook.test.ts
+  - src/cli/tests/release-range.test.ts
+  - templates/scripts/dev-validate.sh
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0525.file-names.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0525.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - docs/guides/verify-contract.md
+    - packages/git/src/git-staged.ts
+    - packages/missions/src/contract/contract-scan.ts
+    - packages/missions/src/git/git-hooks.ts
+    - packages/missions/src/release-range.ts
+    - packages/missions/src/trace-evidence.ts
+    - scripts/dev-validate.sh
+    - src/cli/commands/hook.ts
+    - src/cli/tests/ci-runs-validate.test.ts
+    - src/cli/tests/context-request.test.ts
+    - src/cli/tests/contract-scan.test.ts
+    - src/cli/tests/hook.test.ts
+    - src/cli/tests/release-range.test.ts
+    - templates/scripts/dev-validate.sh
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: a0e8a224f699b011cbfa036d83a515d38e7cc8d68a3dbff4423b258be7b1589d

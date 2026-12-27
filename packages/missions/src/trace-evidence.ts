@@ -72,8 +72,8 @@ type DiffSince = { ok: true; paths: string[] } | { ok: false; stderr: string };
 function diffNameOnlySinceCommit(repoRoot: string, commit: string, tmvcRoots: readonly string[]): Effect.Effect<DiffSince, never, GitService> {
   const roots = tmvcRoots.map((r) => r.trim()).filter((r) => r.length > 0);
   if (roots.length === 0) return Effect.succeed({ ok: true, paths: [] });
-  return Effect.map(gitRun(repoRoot, ["diff", "--name-only", commit, "--", ...roots]), (r): DiffSince =>
-    r.ok ? { ok: true, paths: r.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) } : { ok: false, stderr: r.stderr.trim() || "git diff failed" },
+  return Effect.map(gitRun(repoRoot, ["-c", "core.quotePath=false", "diff", "--name-only", commit, "--", ...roots]), (r): DiffSince =>
+    r.ok ? { ok: true, paths: r.stdout.split("\n").filter(Boolean) } : { ok: false, stderr: r.stderr.trim() || "git diff failed" },
   );
 }
 

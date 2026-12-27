@@ -9,6 +9,7 @@ import { CLI_NAME } from "#core/constants.js";
 import { logError, logInfo, logWarn, setExitCode } from "../output/cli-io.js";
 import { type CommandEffect, type CommandEnv, runCommandEffect, settled } from "../output/command-boundary.js";
 import { writeTextInPlace } from "../output/files.js";
+import { gitStagedNameOnly } from "#git/git-staged.js";
 import { FsService, GitService } from "#git/services.js";
 import { exists, gitRunOk } from "#missions/git-io.js";
 import {
@@ -32,7 +33,7 @@ import { CLI_VERSION } from "../version.gen.js";
 const SOURCE_EXT = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
 const GOVERNANCE_RE = /^\.gitagent\/foreman\/MANIFEST\.(json|ya?ml)$|^\.gitagent\/planner\/RULES\.md$|\.gxt-skill\.yaml$/;
 const MANIFEST_OR_SKILLS_RE = /^\.gitagent\/foreman\/MANIFEST\.(json|ya?ml)$|^skills\//;
-const MISSION_FILE_RE = /^\.gitagent\/missions\/.*\.(ya?ml|md)$/i;
+const MISSION_FILE_RE = /^\.gitagent\/missions\/.*\.(ya?ml|md)$/is;
 
 type Step<A> = Effect.Effect<A, unknown, CommandEnv>;
 
@@ -44,8 +45,7 @@ const strictGuardArmed = (root: string): Effect.Effect<boolean, never, GitServic
     ? Effect.succeed(true)
     : Effect.map(gitRunOk(root, ["config", "--get", TMVC_GUARD_STRICT_KEY]), (r) => r.ok && r.stdout.trim() === "true");
 
-const stagedSourceFiles = (root: string): Effect.Effect<string[], never, GitService> =>
-  Effect.map(gitRunOk(root, ["diff", "--cached", "--name-only", "--diff-filter=ACMR"]), (r) => lines(r).filter((l) => SOURCE_EXT.has(path.extname(l).toLowerCase())));
+const stagedSourceFiles = (root: string) => Effect.map(gitStagedNameOnly(root), (files) => files.filter((f) => SOURCE_EXT.has(path.extname(f).toLowerCase())));
 
 /** Run an advisory step: whatever exit code it sets is discarded. */
 const advisory = <A, E, R>(step: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
@@ -96,7 +96,7 @@ export const runHookPreCommit: CommandEffect = runCommandEffect(
 );
 
 const changedPaths = (root: string, range: PushRange, pathspec?: string): Effect.Effect<string[], never, GitService> =>
-  Effect.map(gitRunOk(root, ["diff", "--name-only", "--diff-filter=ACMRT", `${range.base}..${range.head}`, ...(pathspec ? ["--", pathspec] : [])]), lines);
+  Effect.map(gitRunOk(root, ["diff", "--name-only", "-z", "--diff-filter=ACMRT", `${range.base}..${range.head}`, ...(pathspec ? ["--", pathspec] : [])]), (r) => (r.ok ? r.stdout.split("\0").filter(Boolean) : []));
 
 function pushRanges(root: string, stdinText: string, remote?: string): Step<PushRange[] | "deletion_only"> {
   const refs = parsePrePushRefLines(stdinText);
