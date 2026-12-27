@@ -80,7 +80,7 @@ Breaking changes:
 
 ## 4.0
 
-- **4.0.3** Every `gantry verify --contract` result carries a criticality verdict: a `criticality` section in `verify.yaml` sorts the changed paths into classes, marks some `never_auto`, and can ask a classifier command; the verdict is signed with the result and never fails a run, and `--criticality-record <dir>` keeps the verdict, with the classifier's input when a classifier ran, for contracts that have the section. The JSON gate contract's schema is now `opengantry.gate.v1`; `commitly.gate.v1` is still read, but the result's `contract.format` is now `gate` for both names (was `commitly_gate`). Both work in `@jeger-ai/opengantry-verify` too.
+- **4.0.3** Every `gantry verify --contract` result carries a criticality verdict: a `criticality` section in `verify.yaml` sorts the changed paths into classes, marks some `never_auto`, and can ask a classifier command; the verdict is signed with the result and never fails a run, and `--criticality-record <dir>` keeps the verdict, with the classifier's input when a classifier ran, for contracts that have the section. The JSON gate contract's schema is now `opengantry.gate.v1`; `commitly.gate.v1` is still read, but the result's `contract.format` is now `gate` for both names (was `commitly_gate`); a tool that matches the old value must accept the new one. Both work in `@jeger-ai/opengantry-verify` too.
 - **4.0.2** `gantry cage policy --agent claude-code` prints Claude Code sandbox and permission settings built from the cage's rules and the read guard's secret list, for you to review and merge into `.claude/settings.json`; `--contract` adds a verify contract's forbidden paths. Full package only. Details: [Agent sandbox settings](../cage/policy.md).
 - **4.0.1** The CI workflow `gantry init --ci` and `gantry upgrade` install works in your repository: it installs `@jeger-ai/opengantry` from npm and runs only `gantry` commands, with the job names `pr_governance`, `manifest`, `msn_commits` and `mission_verify`. 4.0.0 shipped a copy of this repository's own CI, which built the CLI from source and failed elsewhere. If `gantry upgrade` already installed it, `gantry upgrade plan --stage` and `gantry upgrade apply` replace it. The `gxt-attest-ingest.yml` template is fixed the same way.
 - **4.0.0** The same commands, flags, exit codes and `GXT_*` error codes; the deprecated names gone; law files in YAML.
@@ -104,12 +104,12 @@ Breaking changes:
 
 ## 3.9
 
-- **3.9.0** Two new cage commands, `gantry cage check` and `gantry cage watch`.
+- **3.9.0** Two new cage commands:
   - **`gantry cage check`** checks the commits in `base..head` against the cage rules and exits `3` when one changes a protected path, also for IDE, desktop and cloud agents that cannot be wrapped. The rules come from the base commit, every commit in the range counts, and `--json` emits a digest-only report. Full package only.
   - **`gantry cage watch`** watches the protected files on disk in its own terminal, gitignored `.env` and `.git` hooks included, and asks you to accept or reject every change; no answer within 20 seconds restores it, accept applies only to the content shown, and a path rejected three times is restored without asking. Full package only.
   - **Session push guard** also refuses a push whose commits rename a protected file away or edit a protected path inside a merge commit.
-  - **Documentation reorganized** into cage, start, guides, concepts and reference, led by the check in CI. Old page paths remain as pointers.
-  - **Cage on macOS.** The cage resolves its root to the real path, so a root reached through a symlink, as every macOS temp directory is, keeps its git control rules. A macOS CI job runs every cage test. Linux and macOS are the tested platforms; Windows is not supported yet.
+  - **Documentation reorganized** into cage, start, guides, concepts and reference, led by the check in CI. Old paths remain as pointers.
+  - **Cage on macOS.** A root reached through a symlink, as every macOS temp directory is, keeps its git control rules. A macOS CI job runs every cage test. Linux and macOS are the tested platforms; Windows is not supported yet.
   - **Shipped CI** installs the iii integration example's dependencies before verifying missions, and skips the example's steps in repositories that do not have it.
   - **Dependencies:** yaml 2.9.1 and `@modelcontextprotocol/sdk` 1.32.1 (lockfile only), `@eslint/js` 10.0.1 for development, and TypeScript 7.0.2 in the iii integration example.
   - **Gates in linked worktrees.** A gate that a hook runs in a linked worktree acts on that worktree, because it no longer inherits the hook's `GIT_*` variables.
