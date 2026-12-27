@@ -54,7 +54,7 @@ Every form of the cage prints its limits in its report. Read them before you rel
 
 ## Platforms
 
-The session cage is tested in CI on Linux and macOS. It resolves its root to the real path first, so a root reached through a symlink, such as a macOS temp directory behind `/var` → `/private/var`, keeps the git control rules on `.git/config`, `.git/hooks` and the active `core.hooksPath`.
+The session cage is tested in CI on Linux. It also runs on macOS, where CI tested it up to version 5.0.1. It resolves its root to the real path first, so a root reached through a symlink, such as a macOS temp directory behind `/var` → `/private/var`, keeps the git control rules on `.git/config`, `.git/hooks` and the active `core.hooksPath`.
 
 Windows is not supported yet for the session cage. On Windows it lists no descendants, so it cannot reach processes that outlive the command or kill orphans left by a `kill -9` on the cage; a command still running at the end of the grace period gets `taskkill /T`. The `sh` push guard is untested there.
 

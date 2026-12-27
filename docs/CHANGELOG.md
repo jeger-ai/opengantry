@@ -14,7 +14,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Current substrate notes
 
-- **Versions:** `MANIFEST.yaml` `schema_version` **0.5.0**; CLI **5.0.1** (see `package.json`).
+- **Versions:** `MANIFEST.yaml` `schema_version` **0.5.0**; CLI **5.0.2** (see `package.json`).
 - **Law files are YAML:** `MANIFEST.yaml`, `config.yaml`, `ARCHITECTURE.pointer.yaml` and `POLICY.pointer.yaml`.
   - A 3.x JSON file is still read when the YAML form is absent.
   - If both forms exist and differ, the CLI fails closed (`GXT_LAW_FILE_AMBIGUOUS`).
@@ -53,7 +53,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Upgrade notes
 
-### Next release (5.0.2)
+### From v5.0.1 (the right verdict, the first hour with version 5 — v5.0.2)
 
 - **A rule holds whatever ends the line (ADR-0064, MSN-0523):** with Windows line ends (`\r\n`), a rule of `verify.yaml` whose `forbid` ends in `$` let the forbidden line pass, and so did a `\r` in the middle of a line. Forbidden Python imports written over several lines passed in such files too. In 4.x as well. **A change that passed before can fail now, rightly.** Import rules for JavaScript and the test checks were not concerned.
 - **The `pre-push` hook no longer judges the wrong files (ADR-0064, MSN-0523):** when you push a commit that is not checked out, it judged the files in your folder, or skipped a mission that was not there without a word. It now says that it checks nothing, and lets the push pass; the checks of the pull request judge the commit. In 4.x too.
@@ -62,6 +62,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 - **`gantry upgrade plan` warns about a signing key that CI will refuse (ADR-0064, MSN-0522):** when `.gitagent/foreman/PLANNER.signing.pub` does not list the key of the newest signed Planner commit. 4.x accepted such a commit; 5 does not, and it also refuses the pull request that corrects the file. It reads the newest 50 commits and SSH signatures only, so no warning is no proof, and it changes no result.
 - **The upgrade guide has one block per step (MSN-0522),** and [Install](start/install.md#planner-identity) says how to change a signing key.
 - **Small texts (MSN-0522):** outside a git repository the message has one `gantry:` prefix, "tmvc guard: OK" is no warning, and `RULES.md` links to the decision records on the web. `gantry upgrade` does not touch your `RULES.md`.
+- **CI no longer tests the cage on macOS (MSN-0524):** the cage suites ran there up to 5.0.1. The cage still runs on macOS, and no platform code was removed.
 
 ### From v4.1.x (OpenGantry on Effect — v5.0.1)
 

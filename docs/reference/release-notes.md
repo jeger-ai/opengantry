@@ -9,6 +9,17 @@ order: 6
 
 Install the latest release with `npm install -g @jeger-ai/opengantry`, or pin a version listed here. Upgrade steps and behaviour changes for each version are in [`CHANGELOG.md`](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).
 
+## 5.0.2
+
+Install with `npm install -g @jeger-ai/opengantry`. A repository on 5.0.1 needs no migration.
+
+- **Fixes a wrong pass:** in a file with Windows line ends (`\r\n`), a rule of `verify.yaml` whose `forbid` ends in `$` let the forbidden line through. So did forbidden Python imports written over several lines. 4.x and 5.0.1 have this. A change that passed before can fail now, rightly.
+- **The `pre-push` hook judges only what is checked out:** any other commit passes with a note; the pull request's checks judge it.
+- **A cage killed while it started no longer blocks the next one,** if its lock names a process. Otherwise remove the file the message names.
+- **A new branch has no stray `EXECUTOR_LOG.md`:** the hook creates it only when a mission needs it. Delete an untracked one that no mission quotes.
+- **Easier upgrades from 4.x:** `gantry upgrade plan` warns when a Planner commit among the newest 50 has an SSH key that CI will refuse; no warning is no proof. [The upgrade guide](../guides/upgrade-5.md) has one block per step.
+- **CI no longer tests the cage on macOS.** It did up to 5.0.1.
+
 ## 5.0.1
 
 The first release of version 5. There is no 5.0.0: that number was published and withdrawn in November 2026, and npm never gives a number out again.
@@ -35,24 +46,9 @@ Breaking changes:
 - **Libraries:** OpenGantry now runs on [Effect](https://effect.website). The functions of `@jeger-ai/opengantry-verify` that read files, run git or sign return Effects, as do those of `@jeger-ai/opengantry/kernel`, and have new names that end in `Effect` (`runVerifyContractEffect`, `verifyMissionEffect`): code written for 4.x stops at the import. `isRefusal(e)` replaces `e instanceof GantryUserError`, and `decodeVerifyInputEffect` replaces `verifyInput.parse`.
 - **Support:** security fixes ship for 5.x only, and so does the fix of the data loss.
 
-## 5.0.0-next.3 (prerelease)
+## Prereleases of version 5
 
-5.0.0-next.2 was tagged but never published.
-
-The breaking changes of the command line and the libraries, the signals, the protected test-runner config, the safer upgrades and the smaller packages are described under [5.0.1](#501); every single change is in the [changelog](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).
-
-- **Examples:** four parked examples that no longer built are removed; they stay readable at the tag `v4.1.1`.
-
-## 5.0.0-next.1 (prerelease)
-
-- **Effect Schema replaces zod:** missions, org policy, admission records, dependency files, the factory verifier's input and the MCP tools validate with Effect Schema, with the same verdicts and issue paths as zod (checked against verdicts frozen before each change). Error messages use Effect's wording; codes and exit codes are unchanged.
-- **Breaking for library users:** `verifyInput` from `@jeger-ai/opengantry-verify` is an Effect Schema; decode with `Schema.decodeUnknownSync(verifyInput)`. The package depends on `effect` for its types and no longer on `zod`.
-- **Factory verifier:** structured test evidence (`report`, `testGates`, `baseEvidence`, `testCount` amendments) with the findings `gate_no_tests`, `test_count_drop` and `test_count_unknown`; a changed runner config file (`pytest.ini`, `conftest.py`, `jest.config.*` and others) reports `runner_config`.
-- **Admission broker:** its socket, launch and dispatch run under a scope that cleans up on every exit; a dispatch's background processes end with it.
-- **MCP:** the server runs the SDK's low-level `Server`; `tools/list` is unchanged.
-- **Upgrades:** `gantry upgrade` orders prerelease versions, and prereleases publish under the npm dist-tag `next`.
-
-Design notes: ADR-0064, ADR-0065.
+5.0.0-next.1 and 5.0.0-next.3 led to [5.0.1](#501); 5.0.0-next.2 was tagged but never published. What each one changed is in the [changelog](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).
 
 ## 4.1.1
 
