@@ -88,9 +88,10 @@ process.exit(require("node:child_process").spawnSync("./scripts/dev-validate.sh"
   const git = (...args: string[]) => assert.equal(spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", ...args], { cwd: dir }).status, 0);
   git("init", "-q");
   git("commit", "-q", "--allow-empty", "-m", "x");
-  const env = { ...process.env };
-  delete env.OG_DEV_VALIDATE_RUNNING;
+  // A marker from another commit, left over in the shell, switches nothing off.
+  const env = { ...process.env, OG_DEV_VALIDATE_RUNNING: "1" };
   const r = spawnSync("./scripts/dev-validate.sh", ["HEAD"], { cwd: dir, encoding: "utf8", env });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(fs.readFileSync(path.join(dir, "log"), "utf8").trim().split("\n"), ["core", "missions", "core"]);
+  assert.deepEqual(r.stdout.match(/net lines, .*/g), ["net lines, no mission-verify", "net lines, mission-verify"]);
 });

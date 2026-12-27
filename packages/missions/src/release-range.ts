@@ -1,7 +1,7 @@
 // MSN-0494 (#400 S6.8): a release branch merged into the default branch. Its pull request carries many missions, which
 // the one-mission rule refuses. When the head is the tip of a remote `release/*` branch, each merge on its first-parent
 // line is judged alone instead: one mission with a Planner stamp among its own commits and a passing run record of exactly
-// the code it merged. A merge that only brings the default branch in is compared with git's own merge (MSN-0504).
+// the code it merged. A merge that only brings the default branch in is compared with git's own merge (MSN-0504). A name it judges is read with -z; in one it only shows, git quotes a line break.
 import path from "node:path";
 import { Effect } from "effect";
 import { checksPassed, RUN_RECORD_SCHEMA } from "#core/run-record.js";
@@ -32,7 +32,7 @@ type Release<A> = Effect.Effect<A, Refusal | FsError, GitService | FsService>;
 const RELEASE_REFS = "refs/remotes/origin/release/";
 const SUBJECT_MSN = /^\S+\s+\[(MSN-\d{4})\]/;
 
-const lines = (root: string, args: string[]): Release<string[]> => Effect.map(gitOutput(root, args), (out) => (args.includes("-z") ? out.split("\0") : out.split("\n").map((l) => l.trim())).filter(Boolean));
+const lines = (root: string, args: string[]): Release<string[]> => Effect.map(gitOutput(root, ["-c", "core.quotePath=false", ...args]), (out) => (args.includes("-z") ? out.split("\0") : out.split("\n").map((l) => l.trim())).filter(Boolean));
 const read = (root: string, args: string[]) => Effect.map(gitRunOk(root, args), (r) => (r.ok ? r.stdout.trim() : null));
 
 /** A merge against git's automatic merge of its parents; `clean`: git merged without a conflict, to the same tree. */
@@ -41,10 +41,10 @@ export function compareMerge(root: string, merge: string): Release<{ clean: bool
     const [, ...parents] = (yield* lines(root, ["rev-list", "--parents", "-n", "1", merge]))[0]!.split(" ");
     const short = merge.slice(0, 12);
     if (parents.length !== 2) return { clean: false, compared: false, line: `  merge ${short} has ${parents.length} parents; not compared` };
-    const auto = yield* gitRunOk(root, ["merge-tree", "--write-tree", "--no-messages", "--name-only", "-z", parents[0]!, parents[1]!]);
-    const [tree = "", ...conflicted] = auto.stdout.split("\0").filter(Boolean);
+    const auto = yield* gitRunOk(root, ["-c", "core.quotePath=false", "merge-tree", "--write-tree", "--no-messages", "--name-only", parents[0]!, parents[1]!]);
+    const [tree = "", ...conflicted] = auto.stdout.split("\n").filter(Boolean);
     if (!/^[0-9a-f]{40,64}$/.test(tree)) return { clean: false, compared: false, line: `  merge ${short} could not be recomputed by git; not compared` };
-    const differ = yield* lines(root, ["diff-tree", "-r", "--name-only", "-z", "--no-renames", tree, merge]);
+    const differ = yield* lines(root, ["diff-tree", "-r", "--name-only", "--no-renames", tree, merge]);
     const conflicts = auto.ok ? "" : `; git's merge conflicted in: ${conflicted.join(", ") || "(paths not listed)"}`;
     const verdict = differ.length === 0 ? "equals git's automatic merge of its parents" : `differs from git's automatic merge in: ${differ.join(", ")}`;
     return { clean: auto.ok && differ.length === 0, compared: true, line: `  merge ${short} ${verdict}${conflicts}` };
@@ -71,7 +71,7 @@ function recordProblem(root: string, msn: string, mission: string, merge: string
     // A merge of the base that git made alone brings only what the base holds already; the rest is the pull request's own.
     const after = [`${recorded}..${head}`, `^${base}`];
     for (const m of yield* lines(root, ["rev-list", "--merges", ...after])) if (!(yield* compareMerge(root, m)).clean) return `[${msn}]: merge ${m.slice(0, 12)} after its run record was edited by hand`;
-    const later = [...new Set(yield* lines(root, ["log", "--no-merges", "--format=", "--name-only", "-z", "--no-renames", "--no-show-signature", ...after]))].filter((f) => f !== rel);
+    const later = [...new Set(yield* lines(root, ["log", "--no-merges", "--format=", "--name-only", "--no-renames", "--no-show-signature", ...after]))].filter((f) => f !== rel);
     return later.length === 0 ? null : `[${msn}] changed after its run record: ${later.slice(0, 5).join(", ")}`;
   });
 }
@@ -84,7 +84,7 @@ function judgeMerge(root: string, merge: string, base: string, head: string, kno
     // The merge itself when it brings no mission, and in any case the merges inside the pull request.
     for (const m of yield* lines(root, ["rev-list", "--merges", `${base}..${subjects.length === 0 ? merge : head}`, `^${known}`])) {
       const c = yield* compareMerge(root, m);
-      if (!c.clean) edited.push(c.compared ? c.line : `${c.line}; it changed: ${(yield* lines(root, ["diff", "--name-only", "-z", "--no-renames", `${m}^1`, m])).join(", ")}`);
+      if (!c.clean) edited.push(c.compared ? c.line : `${c.line}; it changed: ${(yield* lines(root, ["diff", "--name-only", "--no-renames", `${m}^1`, m])).join(", ")}`);
     }
     if (subjects.length === 0) return { edited };
     const ids = [...new Set(subjects.map((s) => SUBJECT_MSN.exec(s)?.[1] ?? null))];
