@@ -59,6 +59,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
   - The assertions of a new skipped test do not count. **A change that moves a live test's body into a skipped one still fails,** now for its assertions.
   - The result has `new_skipped` on a file whose markers were let through, and `head` has the counts without them. Without such a test the result is as before.
 - **`expect(1).toBe(2)` is no trivially true assertion any more, and `expect.poll(…)` and `expect.soft(…)` count as assertions (MSN-0529).** Removing one can fail a change that passed before.
+- **A classifier can only raise the criticality of a change (ADR-0051, MSN-0531).** Its answer replaced the level of the path classes, also downwards. That level, and `default_level` for every other file (`high` unless you set it), is now the minimum. **If you use a classifier, set `default_level` to the lowest level you accept for a file no class covers.** The rating never fails a run; a tool that merges on `low` can merge less by itself. The result keeps its form: `paths_level` and `classifier.level` show a disagreement.
 - **`effect` 4.2.2** (was 4.2.1, MSN-0530), which the verify library and `./kernel` re-export. Install the same version when you use it beside them. The help of `gantry cage` now shows the default of `--watch`.
 
 ### From v5.0.2 (file names as they are — v5.0.3)

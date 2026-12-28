@@ -75,10 +75,10 @@ test("criticality: no section is unknown; path classes decide; a never_auto clas
   assert.equal((await run(CLASSES, { "app/auth/login.py": "x\n" })).status, "pass");
 });
 
-test("criticality: the classifier decides below never_auto, gets the diff on stdin, and any failure is unknown (MSN-0375)", async () => {
+test("criticality: the classifier can raise the level of the paths and never lower it, gets the diff on stdin, and any failure is unknown (MSN-0375, MSN-0531)", async () => {
   const ok = classifier(`echo '{"level":"low","confidence":0.9,"rationale":"typo fix"}'`);
   const said = (await run([...CLASSES, "  classifier:", `    run: ${ok}`], { "app/x.py": "print(1)\n" })).criticality;
-  assert.equal(said.level, "low");
+  assert.equal(said.level, "medium", "the classifier wants less than the rules: the rules keep their level");
   assert.equal(said.source, "classifier");
   assert.equal(said.paths_level, "medium");
   assert.deepEqual(said.classifier, { level: "low", confidence: 0.9, rationale: "typo fix", error: null });
@@ -87,6 +87,15 @@ test("criticality: the classifier decides below never_auto, gets the diff on std
   assert.deepEqual(input.changed, ["app/x.py"]);
   assert.match(input.diff, /\+print\(1\)/);
   assert.equal(input.paths_level, "medium");
+
+  // default_level is medium in CLASSES, docs is low: [changed file, classifier, result].
+  for (const [file, says, level] of [["app/x.py", "medium", "medium"], ["app/x.py", "high", "high"], ["app/x.py", "critical", "critical"], ["docs/a.md", "low", "low"], ["docs/a.md", "high", "high"]] as const) {
+    const v = (await run([...CLASSES, "  classifier:", `    run: ${classifier(`echo '{"level":"${says}"}'`)}`], { [file]: "x\n" })).criticality;
+    assert.deepEqual([v.level, v.classifier?.level, v.source], [level, says, "classifier"], `${file}, the classifier says ${says}`);
+  }
+  // Without default_level a file no class covers is high, and a classifier cannot say otherwise.
+  const uncovered = (await run(["criticality:", "  classes: []", "  classifier:", `    run: ${ok}`], { "app/x.py": "x\n" })).criticality;
+  assert.deepEqual([uncovered.level, uncovered.paths_level, uncovered.classifier?.level], ["high", "high", "low"]);
 
   const neverAsked = classifier(`echo '{"level":"low"}'`);
   const auth = (await run([...CLASSES, "  classifier:", `    run: ${neverAsked}`], { "app/auth/x.py": "x\n" })).criticality;
