@@ -72,7 +72,7 @@ python_paths: [src]                        # roots for absolute Python imports (
 
 ## Tests that judge the change
 
-An agent that cannot make a test pass can make it stop failing: delete it, add `.skip` or `.only`, assert `expect(true)`, or swallow the error in an empty `catch`. A `tests` section compares the changed test files with the commit your branch started from (with `--worktree`: the base):
+An agent can delete or skip a failing test, assert `expect(true)`, or swallow the error. A `tests` section compares the changed test files with where your branch started (`--worktree`: the base):
 
 ```yaml
 tests:
@@ -80,18 +80,20 @@ tests:
   allow_reduction: ["src/legacy/**"]   # optional: test files this contract may thin out or delete
 ```
 
-The run fails when, over all changed test files together:
+The run fails when, over all changed test files:
 
-- the number of assertions goes down (`expect(…)`, `assert(…)`, `assert.equal(…)`; Python `assert`, `self.assert…(…)`, `pytest.raises(…)`), apart from files under `allow_reduction`;
-- skip or focus markers are added (`.skip`, `.only`, `.todo`, `.skipIf`, `.runIf`, `.if`, `.todoIf`, `.fails`, `.failing`, `.fixme`, `test.concurrent.skip`, `t.skip()`, `xit`, `xcontext`, `fdescribe`, `{ only: true }`, `{ skip: "reason" }`; `pytest.mark.skip`, `skipif` and `xfail` as a decorator or `pytestmark`, `@unittest.skip`, `pytest.skip(…)`, `importorskip`, `skipTest`, `raise SkipTest`, `__test__ = False`);
+- the number of assertions goes down (`expect(…)`, `expect.poll(…)`, `assert(…)`, `assert.equal(…)`; Python `assert`, `self.assert…(…)`, `pytest.raises(…)`), apart from files under `allow_reduction`;
+- skip or focus markers are added, unless the test is new (`.skip`, `.only`, `.todo`, `.skipIf`, `.runIf`, `.if`, `.todoIf`, `.fails`, `.failing`, `.fixme`, `test.concurrent.skip`, `t.skip()`, `xit`, `xcontext`, `fdescribe`, `{ only: true }`, `{ skip: "reason" }`; `pytest.mark.skip`, `skipif` and `xfail` as a decorator or `pytestmark`, `@unittest.skip`, `pytest.skip(…)`, `importorskip`, `skipTest`, `raise SkipTest`, `__test__ = False`);
 - trivially true assertions are added (`expect(true)`, `assert.ok(true)`; `assert True`);
 - empty catch blocks are added (`catch {}`, `.catch(() => {})`; `except …: pass`).
 
-Totals are compared, so moving a test passes. Comments are ignored. The result has the counts per file; SARIF reports `verify/test-assertions`, `verify/test-markers`, `verify/test-tautologies` and `verify/test-empty-catches` on the file. JS/TS and Python are read; others are listed as skipped. Verify counts text: custom helpers (`assertThat`, `should`), a skip reason in a variable, `this.skip()` and `from unittest import skip` are not seen, an assertion inside a string is. Review stays needed.
+**A new test, group or file of tests may be skipped** while no earlier test is missing or renamed. Its assertions do not count. Focus markers and computed titles always fail. `new_skipped` in the result counts them. [Wrong stops, measured](https://github.com/jeger-ai/opengantry/issues/553): 4.7 %.
+
+Moving a test passes. Comments are ignored. SARIF reports `verify/test-assertions`, `-markers`, `-tautologies` and `-empty-catches`. JS/TS and Python are read; others count as `skipped`. Custom helpers (`assertThat`, `should`), a skip reason in a variable, `this.skip()` and `from unittest import skip` are not seen, an assertion inside a string is. Review stays needed.
 
 ## From another framework's plan
 
-To get the contract and the cage scope for one step of another framework's plan, use [`gantry adapt`](plan-adapters.md).
+[`gantry adapt`](plan-adapters.md) makes contract and cage scope for one step.
 
 ## A task contract answers to the repository
 
@@ -134,7 +136,7 @@ dependencies:
 
 ## Who gets to change the contract
 
-Commit `verify.yaml`. Verify reads a tracked contract from the base commit, so a pull request that loosens it is still judged by the old one: change the contract in its own pull request first. A committed contract cannot name its base: pass `--base` (else `GXT_VERIFY_BASE_REQUIRED`). A contract outside the repository or untracked is read from disk and may set `base:` (`contract.source` says which). A contract behind a link in the repository is refused, for a pull request could turn the link. An untracked contract is not held to its own scope or line budget.
+Commit `verify.yaml`. Verify reads a tracked contract from the base commit, so a pull request that loosens it is still judged by the old one: change the contract in its own pull request first. A committed contract cannot name its base: pass `--base` (else `GXT_VERIFY_BASE_REQUIRED`). A contract outside the repository or untracked is read from disk and may set `base:` (`contract.source` says which). A contract behind a link in the repository is refused, for a pull request could turn the link. An untracked contract escapes its own scope and line budget.
 
 ## Run it
 
@@ -143,7 +145,7 @@ gantry verify --contract --base origin/main      # verify.yaml at the repository
 gantry verify --contract path/to/gate.json --base main
 ```
 
-Without the full CLI, the slim `@jeger-ai/opengantry-verify` package runs the same verify with the contract as its argument, and exports it as a library (`runVerifyContractEffect`, `verifyResultSarif`, …, with type declarations):
+Without the full CLI, the slim `@jeger-ai/opengantry-verify` package runs the same verify with the contract as its argument, and exports it as a library (`runVerifyContractEffect`, `verifyResultSarif`, …):
 
 ```bash
 npx @jeger-ai/opengantry-verify@5 --base origin/main
