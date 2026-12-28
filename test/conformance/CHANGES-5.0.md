@@ -70,6 +70,8 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `help.gantry-cage.bare-git` | MSN-0521 | usage `gantry cage <subcommand> [flags] <command...>` | `gantry cage <subcommand> [flags] -- <command...>` | MSN-0521: the command follows `--` (I4) |
 | `help.cage-bin.bare-git` | MSN-0521 | usage without `--` | with `--` | as above |
 | `upgrade-plan.fresh-init` | MSN-0521 | an up-to-date plan advises `npm install @jeger-ai/opengantry@latest` | `npm install -g @jeger-ai/opengantry@5` | MSN-0521: the hooks use the global install, and `latest` may be another major |
+| `help.cage-bin.bare-git` | 5.1 (MSN-0530) | exit 0, `--watch` without its default | exit 0, `--watch` ends in `(default: true)` | effect 4.2.2 prints the default of a flag in the help; options and defaults are the same |
+| `help.gantry-cage.bare-git` | 5.1 (MSN-0530) | exit 0, `--watch` without its default | exit 0, `--watch` ends in `(default: true)` | effect 4.2.2 prints the default of a flag in the help; options and defaults are the same |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)

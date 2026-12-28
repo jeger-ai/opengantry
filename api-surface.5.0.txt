@@ -95,7 +95,7 @@
 @jeger-ai/opengantry-verify decodeVerifyInputEffect const (raw: unknown) => Effect.Effect<VerifyInput, VerifyInputRefusal>
 @jeger-ai/opengantry-verify isRefusal function (u: unknown) => u is Refusal
 @jeger-ai/opengantry-verify parseVerifyContractEffect function (text: string, file: string) => Effect.Effect<VerifyContract, ContractRefusal>
-@jeger-ai/opengantry-verify reexport effect@4.2.1
+@jeger-ai/opengantry-verify reexport effect@4.2.2
 @jeger-ai/opengantry-verify runVerifyContractEffect function (opts?: VerifyContractOptions) => Effect.Effect<VerifyContractResult, VerifyRefusal, VerifyEnv>
 @jeger-ai/opengantry-verify signVerifyResultKeylessEffect function (result: VerifyContractResult, env?: NodeJS.ProcessEnv) => Effect.Effect<VerifyContractResult, KeylessRefusal, SigstoreApi>
 @jeger-ai/opengantry-verify verifyDependenciesProblem function (value: unknown) => string | null
@@ -126,5 +126,5 @@
 @jeger-ai/opengantry/kernel isPromoteClassFunctionId function (functionId: string) => boolean
 @jeger-ai/opengantry/kernel isRefusal function (u: unknown) => u is Refusal
 @jeger-ai/opengantry/kernel loadGovernanceBundleEffect function (repoRoot: string, missionRelPath: string) => Effect.Effect<{ manifest: Manifest; mission: ParsedMission; }, Refusal | FsError, FsService>
-@jeger-ai/opengantry/kernel reexport effect@4.2.1
+@jeger-ai/opengantry/kernel reexport effect@4.2.2
 @jeger-ai/opengantry/kernel verifyMissionEffect function (input: VerifyMissionInput) => Effect.Effect<VerifyResultPayload, Refusal | FsError, KernelEnv>
