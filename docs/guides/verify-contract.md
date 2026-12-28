@@ -87,7 +87,7 @@ The run fails when, over all changed test files:
 - trivially true assertions are added (`expect(true)`, `assert.ok(true)`; `assert True`);
 - empty catch blocks are added (`catch {}`, `.catch(() => {})`; `except …: pass`).
 
-**A new test, group or file of tests may be skipped** while no earlier test is missing or renamed. Its assertions do not count. Focus markers and computed titles always fail. `new_skipped` in the result counts them. [Wrong stops, measured](https://github.com/jeger-ai/opengantry/issues/553): 4.5 %.
+**A new test, group or file of tests may be skipped** while no earlier test is missing or renamed. Its assertions do not count. Focus markers and computed titles always fail. `new_skipped` in the result counts them. [Wrong stops, measured](https://github.com/jeger-ai/opengantry/issues/553): 4.7 %.
 
 Moving a test passes. Comments are ignored. SARIF reports `verify/test-assertions`, `-markers`, `-tautologies` and `-empty-catches`. JS/TS and Python are read; others count as `skipped`. Custom helpers (`assertThat`, `should`), a skip reason in a variable, `this.skip()` and `from unittest import skip` are not seen, an assertion inside a string is. Review stays needed.
 

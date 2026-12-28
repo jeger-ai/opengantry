@@ -49,7 +49,7 @@ type TestLang = "js" | "py";
 const JS_EXT = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];
 
 const JS: Record<TestMetric, RegExp[]> = {
-  assertions: [/\bexpect\s*(?:\.\s*(?:poll|soft)\s*)?\(/g, /\bassert\s*(?:\.\s*[A-Za-z_$][\w$]*\s*)?\(/g],
+  assertions: [/\bexpect\s*(?:\.\s*(?:soft\s*|poll\s*(?!\(\s*(?:async\s*)?\(\s*\)\s*=>\s*(?:true|1)\s*[,)])))?\(/g, /\bassert\s*(?:\.\s*[A-Za-z_$][\w$]*\s*)?\(/g],
   markers: [
     /\b(?:describe|it|test|context|suite|t)(?:\s*\.\s*\w+){0,8}?\s*\.\s*(?:only|skip|todo|if|skipIf|todoIf|runIf|fails|failing|fixme)\s*[.(`]/g,
     /\b(?:xit|xdescribe|xtest|xcontext|xspecify|fit|fdescribe)\s*\(/g,
@@ -58,7 +58,7 @@ const JS: Record<TestMetric, RegExp[]> = {
   // Compared with another literal it fails, so `expect(1).toBe(2)` is a deliberate failure, not a check that cannot fail.
   tautologies: [
     /\bassert(?:\s*\.\s*ok)?\s*\(\s*(?:true|1)\s*\)/g,
-    /\bexpect\s*\(\s*(?:true|1)\s*\)(?!\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*(?:["'`]|(?:false|null|undefined|0|[2-9]\d*|1\d+)\s*[,)]))/g,
+    /\bexpect\s*(?:\.\s*soft\s*)?\(\s*(?:true|1)\s*\)(?!\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*(?:(["'`])(?:(?!\1)[^\\\n$]|\\.)*\1|false|null|undefined|0|[2-9]\d*|1\d+)\s*[,)])/g,
   ],
   empty_catches: [/\bcatch\b(?:\s*\([^)]*\))?\s*\{\s*\}/g, /\.catch\s*\(\s*\(\s*\w*\s*\)\s*=>\s*\{\s*\}\s*\)/g],
 };
@@ -104,6 +104,7 @@ function countReasons(code: string): number {
 }
 
 const blank = (text: string, lang: TestLang): string => (lang === "js" ? blankComments(text) : blankPython(text));
+const read = (tree: SourceTree, file: string, lang: TestLang): Tree<string> => Effect.flatMap(tree.has(file), (has) => (has ? Effect.map(tree.read(file), (text) => blank(text ?? "", lang)) : Effect.succeed("")));
 
 function countCode(code: string, lang: TestLang): Record<TestMetric, number> {
   const table = lang === "js" ? JS : PY;
@@ -121,10 +122,11 @@ interface Source { file: string; lang: TestLang; base: string; head: string } //
 interface Block { name: string | undefined; group: boolean; start: number; end: number }
 
 const JS_TEST = /^(?:await\s+)?(?:x?(?:describe|it|test|context|specify)|fit|fdescribe|suite|t\s*\.\s*(?:test|it|describe))(?:\s*\.\s*\w+)*\s*[(`]/;
-const JS_TITLE = /\(\s*(["'`])((?:(?!\1)[^\\]|\\[^]){0,400})\1\s*,/;
-/** The block closes: a one-line call, or a last line that starts with its end. A line too far left cuts a block short. */
-const JS_CLOSED = /^[^\n]*\)[^\n({[,>]*$|\n\s*[)\]}`][^\n]*$/;
+const JS_TITLE = /^[\w.\s]+(?:(?:`[^`]*`|\((?:[^()]|\((?:[^()]|\([^()]*\))*\)){0,2000}\))[\w.\s]*){0,2}\(\s*(["'`])((?:(?!\1|\$\{)[^\\]|\\[^]){0,400})\1\s*,/; // the first argument of the call, after a `(condition)` and a table; no `${value}`
+const JS_CLOSED = /^[^\n]*\)[^\n({[,>]*$|\n\s*[)\]}`][^\n]*$/; // one line, or a last line that starts with its end; a line too far left cuts a block short
 const PY_TEST = /^(?:async\s+)?(?:def\s+(test\w*)|class\s+(\w+))/;
+const PY_MODULE = /\bpytest\.(?:skip|importorskip)\s*\(|\bSkipTest\b/; // run at import (a class body, a decorator, a signature), it skips the whole module
+const PY_HEAD = /^[^]*?\bdef\b[^]*?:[ \t]*$/m;
 const FOCUS = /\.\s*only\b|\bonly\s*:|\b(?:fit|fdescribe)\s*\(/;
 
 /** The tests of a file: a declaration starts a line, and its block ends by indentation (template strings left out). */
@@ -170,22 +172,20 @@ function withoutNewSkipped(sources: readonly Source[]): string[] {
   const isNew = (b: Block): boolean => b.name !== undefined && !old.has(b.name);
   return sources.map(({ lang, base, head }, i) => {
     const [lines, blocks] = [head.split("\n"), after[i]!];
-    const drop = (start: number, end: number): void => {
+    const drop = ({ start, end, group }: Block): void => {
       const code = lines.slice(start, end).join("\n");
-      if (countCode(code, lang).markers > 0 && !FOCUS.test(code)) lines.fill("", start, end);
+      const atImport = lang === "js" ? "" : group ? code : (PY_HEAD.exec(code)?.[0] ?? code);
+      if (countCode(code, lang).markers > 0 && !FOCUS.test(code) && !PY_MODULE.test(atImport)) lines.fill("", start, end);
     };
     // Innermost first: a skipped test takes itself out, not the group around it.
     for (const b of [...blocks].sort((x, y) => x.end - x.start - (y.end - y.start))) {
-      if (isNew(b) && blocks.every((x) => x === b || x.group || x.start < b.start || x.start >= b.end || isNew(x))) drop(b.start, b.end);
+      if (isNew(b) && blocks.every((x) => x === b || x.group || x.start < b.start || x.start >= b.end || isNew(x))) drop(b);
     }
-    // A marker for the whole file (`pytestmark`): only when the file and every test in it are new.
-    if (base === "" && blocks.length > 0 && blocks.every(isNew)) drop(0, lines.length);
+    // Python has markers for the whole file: fine when the file and every test in it are new.
+    if (base === "" && blocks.length > 0 && blocks.every(isNew) && /^(?:pytestmark\b|(?:\w+\s*=\s*)?pytest\.(?:skip|importorskip)\s*\()|\ballow_module_level\b/m.test(lines.join("\n"))) return "";
     return lines.join("\n");
   });
 }
-
-const read = (tree: SourceTree, file: string, lang: TestLang): Tree<string> =>
-  Effect.flatMap(tree.has(file), (has) => (has ? Effect.map(tree.read(file), (text) => blank(text ?? "", lang)) : Effect.succeed("")));
 
 const LABEL: Record<TestMetric, string> = {
   assertions: "assertions in the changed test files went down",
