@@ -101,7 +101,7 @@ A task's contract (a `gate.json`, a `verify.yaml` outside the repository) also g
 
 ## Criticality
 
-`criticality` adds a verdict for tools that merge alone: `low` to `critical`, or `unknown` (treat as `critical`). It never fails the run.
+`criticality` adds a verdict for merge tools: `low` to `critical`, or `unknown` (treat as `critical`). It never fails the run.
 
 ```yaml
 criticality:
@@ -112,7 +112,7 @@ criticality:
   classifier: { run: ./tools/classify-change, timeout_seconds: 60 }   # optional
 ```
 
-Classes decide first; `never_auto` is final. Otherwise the classifier reads the diff on stdin and prints `{"level", "confidence", "rationale"}`; failures are `unknown`. `--criticality-record <dir>` keeps its inputs for training.
+Classes and `default_level` give the lowest level; `never_auto` is final. The classifier reads the diff on stdin, prints `{"level", "confidence", "rationale"}` and can only raise it; failure is `unknown`. `--criticality-record <dir>` keeps its inputs for training.
 
 ## `dependencies`
 

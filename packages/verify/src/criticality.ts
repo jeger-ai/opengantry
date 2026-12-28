@@ -15,8 +15,8 @@ import type { ContractRefusal } from "./contract.js";
 
 /**
  * The criticality verdict (ADR-0051 decisions 13-16, MSN-0375): how much a change needs a person, for a tool that
- * merges without one. Path classes decide first and deterministically; a classifier is a command the contract names,
- * like a check. Anything that cannot be decided is `unknown`, which consumers treat like `critical`.
+ * merges without one. Path classes give the lowest level, deterministically; a classifier, a command the contract names
+ * like a check, can only raise it (MSN-0531). Anything that cannot be decided is `unknown`, which consumers treat like `critical`.
  */
 export type CriticalityLevel = "low" | "medium" | "high" | "critical" | "unknown";
 type Ranked = Exclude<CriticalityLevel, "unknown">;
@@ -39,7 +39,7 @@ export interface CriticalityRule {
 
 export interface CriticalityVerdict {
   level: CriticalityLevel;
-  /** What decided the level: `none` (no criticality section), `paths` or `classifier`. */
+  /** `none` (no criticality section), `paths`, or `classifier`: one was asked too, and the higher level counts. */
   source: "none" | "paths" | "classifier";
   /** The level of the path classes alone, null without a section. */
   paths_level: Ranked | null;
@@ -144,7 +144,7 @@ export function judgeCriticality(rule: CriticalityRule | null, run: CriticalityR
     }
     const input = yield* classifierInput(run, verdict);
     const said = input.text === null ? failed(input.error) : yield* classify(run.root, rule.classifier, input.text);
-    const done: CriticalityVerdict = { ...verdict, level: said.level, source: "classifier", classifier: said };
+    const done: CriticalityVerdict = { ...verdict, level: said.level === "unknown" ? "unknown" : higher(pathsLevel, said.level), source: "classifier", classifier: said };
     yield* record(run, rule, done, input.text);
     return done;
   });
