@@ -49,7 +49,7 @@ type TestLang = "js" | "py";
 const JS_EXT = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];
 
 const JS: Record<TestMetric, RegExp[]> = {
-  assertions: [/\bexpect\s*(?:\.\s*(?:soft\s*|poll\s*(?!\(\s*(?:async\s*)?(?:function\s*)?\(\s*\)\s*(?:=>\s*)?(?:\{\s*(?:return\b\s*)?)?(?:true|false|null|undefined|\d[\w.]*|(["'`])(?:(?!\1)[^\\\n$]|\\.)*\1)\s*[,;)}])))?\(/g, /\bassert\s*(?:\.\s*[A-Za-z_$][\w$]*\s*)?\(/g],
+  assertions: [/\bexpect\s*(?:\.\s*(?:soft\s*|poll\s*(?=\(\s*(?:[A-Za-z_$][\w.$]*\s*[,)]|(?:async\s*)?(?:function\s*)?\(\s*\)\s*(?:=>\s*)?(?:\{\s*)?(?:return\b\s*)?(?:await\s+|\(\s*)*(?!(?:true|false|null|undefined|NaN|Infinity|void|return|await)\b)[A-Za-z_$]))))?\(/g, /\bassert\s*(?:\.\s*[A-Za-z_$][\w$]*\s*)?\(/g],
   markers: [
     /\b(?:describe|it|test|context|suite|t)(?:\s*\.\s*\w+){0,8}?\s*\.\s*(?:only|skip|todo|if|skipIf|todoIf|runIf|fails|failing|fixme)\s*[.(`]/g,
     /\b(?:xit|xdescribe|xtest|xcontext|xspecify|fit|fdescribe)\s*\(/g,
@@ -125,7 +125,7 @@ const JS_CALL = /(?<![.\w$])(?:x?(?:describe|it|test|context|specify)|fit|fdescr
 const JS_TITLE = /^[\w.\s]+(?:(?:`[^`]*`|\((?:[^()]|\((?:[^()]|\([^()]*\))*\)){0,2000}\))[\w.\s]*){0,2}(?<!\b(?:skipIf|runIf|todoIf|if|each|for)\s*)\(\s*(["'`])((?:(?!\1|\$\{)[^\\]|\\[^]){0,400})\1\s*[,)]/; // the first argument of the call, after a `(condition)` and a table; no `${value}`
 const JS_CLOSED = /^[^\n]*\)[^\n({[,>]*$|\n\s*[)\]}`][^\n]*$/; // one line, or a last line that starts with its end; a line too far left cuts a block short
 const PY_TEST = /^(?:async\s+)?(?:def\s+(test\w*)|class\s+(\w+))/;
-const PY_MODULE = /\bpytest\.(?:skip|importorskip)\s*\(|\bSkipTest\b/; // run at import (a class body, a decorator, a signature), it skips the whole module
+const PY_MODULE = /\bpytest\.(?:skip|importorskip)\s*\(|\bskipTest\s*\(|\bSkipTest\b/; // run at import (a class body, a decorator, a signature), it skips the whole module
 const PY_HEAD = /^[^]*?\bdef\s+\w+\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\)){0,2000}\)\s*(?:->[\w.\s|]*(?:\[(?:[^[\](){}:]|\[[^[\](){}:]*\])*\][\w.\s|]*)*)?:/; // up to the body, if the return type is simple
 const FOCUS = /\.\s*only\b|\bonly\s*:|\b(?:fit|fdescribe)\s*\(/;
 
