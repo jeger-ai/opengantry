@@ -1,0 +1,119 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0532]. Executor must not run until the [MSN-0532] legislation commit + pin.
+#
+# Legislated intent: new versions from git inside a cage session (issue 552, for 5.1): the cage does not accept them by
+# itself, and names at the end the files that HEAD has in another version and how to take them.
+#
+# Owner request (2026-12-28). No trace rows: the evidence is .gitagent/runs/MSN-0532.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0532
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. A new decision: a version that git brings
+      during a session is not accepted by itself."
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/cage/limits.md, docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0532.head-moved.yaml,
+      .gitagent/out-of-scope/ADR-0048-cage-trust-model.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0532.json, packages/cage/src/cage-run.ts,
+      scripts/signed-budgets.mjs, src/cli/tests/cage-recovery.test.ts,
+      src/cli/tests/cold-start-budget.test.ts. Changed:
+      packages/cage/src/cage-run.ts, src/cli/tests/cage-recovery.test.ts (one
+      new test), docs (cage/limits, CHANGELOG), ADR-0048, ADR-0064,
+      scripts/signed-budgets.mjs and cold-start-budget.test.ts (the limit),
+      ARCH_BASELINE.json. Not changed: what is restored, options, exit codes,
+      the JSON report, cage watch, the conformance goldens, the version. Owner
+      decisions (2026-12-28, approved in chat): (1) a version that git brings
+      during a session is not accepted by itself, with the reasons in ADR-0048;
+      (2) the end of the session names the files and two commands; what is
+      restored, the exit codes and the JSON report stay; (3) net.lines rises
+      from 3,890 to 3,915 and the baseline of cage from 6,001 to at most 6,026
+      lines; (4) the change belongs in 5.1, no release now; (5) the pull request
+      merges once all checks are green and issue 552 is closed. ADR stamp
+      (2026-12-28, approved in chat): ADR-0048 and ADR-0064 accept and amend. No
+      trace rows: the evidence is .gitagent/runs/MSN-0532.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: d906f4536e177fa5b9844673aa8c43fed1a4f777929f82aec2aa5a98c067bc8b
+declared_paths:
+  - .gitagent/missions/MSN-0532.head-moved.yaml
+  - .gitagent/out-of-scope/ADR-0048-cage-trust-model.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0532.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/cage/limits.md
+  - packages/cage/src/cage-run.ts
+  - scripts/signed-budgets.mjs
+  - src/cli/tests/cage-recovery.test.ts
+  - src/cli/tests/cold-start-budget.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0532.head-moved.yaml
+    - .gitagent/out-of-scope/ADR-0048-cage-trust-model.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0532.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/cage/limits.md
+    - packages/cage/src/cage-run.ts
+    - scripts/signed-budgets.mjs
+    - src/cli/tests/cage-recovery.test.ts
+    - src/cli/tests/cold-start-budget.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: cfe5a7200242bfd52af48eaec5ecd88923e28ba1de5e8788e0bac41876a7a5f2
