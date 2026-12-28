@@ -1,0 +1,20 @@
+{
+  "schema": "opengantry.run-record.v1",
+  "kind": "verify",
+  "msn_id": "MSN-0530",
+  "mission_path": ".gitagent/missions/MSN-0530.two-updates.yaml",
+  "head": "af99a4f23b312b60cf42cf6b9dc7d35df7e699f3",
+  "tree": "8cf3cddaae96c52a5bc7b3d66f89169eb9890fbe",
+  "law_sha256": "162f633caa53d7effa8637a2b8c6e02e85d99ab1c20c096d78b6f810f3a86288",
+  "checks": [
+    {
+      "name": "gate",
+      "command": "npm run lint && npm run build && node --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import ./dist/cli/tests/test-tmpdir-setup.js --test \"dist/cli/tests/**/*.test.js\" && npm run test:packages && npm run test:cage && npm run test:verify && npm run pack:check && npm run test:conformance && node scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js arch check",
+      "exit": 0,
+      "duration_ms": 247215,
+      "output_sha256": "b903a5b8310d6f020162ccbeeb2affd7cfaee682b6931bedb3bd8f850b4bedae"
+    }
+  ],
+  "status": "PASS",
+  "issued_at": "2026-12-28T17:14:45.384Z"
+}

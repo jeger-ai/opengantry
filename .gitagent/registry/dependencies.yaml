@@ -14,7 +14,7 @@ entries:
     since: MSN-9000
   - name: effect
     scope: runtime
-    range: 4.2.1
+    range: 4.2.2
     since: MSN-0410
   - name: sigstore
     scope: runtime
@@ -50,5 +50,5 @@ entries:
     since: MSN-0010
   - name: typescript-eslint
     scope: dev
-    range: ^8.72.0
+    range: ^8.77.0
     since: commit 3709795
