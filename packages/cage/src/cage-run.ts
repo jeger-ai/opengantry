@@ -260,6 +260,30 @@ export function runCageEffect(opts: CageRunOptions): Effect.Effect<CageReport, R
 const headOf = (root: string): Effect.Effect<string, never, GitService> =>
   trustedCageGit(root) ? Effect.succeed("") : Effect.map(cageGit(root, ["rev-parse", "--verify", "-q", "HEAD"]), (r) => r.stdout.trim());
 
+/**
+ * HEAD moved (a commit, pull, merge or switch): name the restored files that HEAD has in another version, and how to
+ * look and take it. It never says that a version is fine: an agent can commit its own edit, and write
+ * `refs/remotes/*` too, so nothing in the repository proves where a commit came from (MSN-0532, ADR-0048).
+ */
+function sayHeadMoved(root: string, from: string, changes: readonly CageResolvedChange[]): Effect.Effect<void, never, GitService> {
+  return Effect.gen(function* () {
+    const restored = changes.filter((c) => (c.outcome === "reverted" || c.outcome === "removed") && !/^(?:\.\.|\.git)\//.test(c.rel)).map((c) => `:(literal)${c.rel}`);
+    if (restored.length === 0) return;
+    const names = (...args: string[]) => Effect.map(cageGit(root, ["diff", "--name-only", "--no-renames", "-z", ...args, "--", ...restored]), (r) => r.stdout.split("\0").filter(Boolean));
+    const gone = from ? yield* names("--diff-filter=D", from, "HEAD") : [];
+    const other = [...gone, ...(yield* names("HEAD"))].sort();
+    if (other.length === 0) return;
+    // A name with control characters is shown without them and stays out of the commands.
+    const shown = other.slice(0, 10), clean = shown.filter((f) => !/\p{Cc}/u.test(f)), take = clean.filter((f) => !gone.includes(f));
+    const quoted = (files: string[]): string => files.map((f) => `'${f.replace(/'/g, "'\\''")}'`).join(" ");
+    const lines = ["cage: HEAD moved during the session. In HEAD these files are not what the cage put back:", ...shown.map((f) => `  ${f.replace(/\p{Cc}/gu, "?")}${gone.includes(f) ? " (not in HEAD)" : ""}`)];
+    if (other.length > shown.length) lines.push(`  and ${String(other.length - shown.length)} more`);
+    if (clean.length > 0) lines.push(`cage: see who changed them (from the repository's root):  git log --oneline ${from ? `${from.slice(0, 12)}..` : ""}HEAD -- ${quoted(clean)}`);
+    if (take.length > 0) lines.push(`cage: if they came from your team, take them:  git checkout HEAD -- ${quoted(take)}`);
+    process.stderr.write(`${lines.join("\n")}\ncage: do not commit before that: the commit would undo it\n`);
+  });
+}
+
 function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | FsError, ProcService | FsService | GitService | Scope.Scope> {
   return Effect.gen(function* () {
     const s = resolveSettings(opts, yield* resolveCageRoot(path.resolve(opts.cwd ?? process.cwd())));
@@ -306,7 +330,7 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
       Effect.onInterrupt(() => Effect.ignore(settle(null))),
     );
     const changes = yield* Effect.onError(settle(session.live), () => Effect.sync(() => journalLeft(journalDir, journal.startedAt, s.reportOnly)));
-    if (head !== (yield* headOf(s.root)) && changes.some((c) => c.outcome === "reverted" || c.outcome === "removed")) process.stderr.write("cage: HEAD moved during the session (a commit, pull, merge or switch), so the restored files can differ from it: look at `git diff HEAD` before you commit, or the commit undoes what came in\n");
+    if (head !== (yield* headOf(s.root))) yield* sayHeadMoved(s.root, head, changes);
     const { proc, trappedSignal, live, log, guarded, contestLimit } = session;
 
     return buildCageReport({
