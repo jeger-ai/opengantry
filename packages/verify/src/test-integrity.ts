@@ -49,7 +49,7 @@ type TestLang = "js" | "py";
 const JS_EXT = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];
 
 const JS: Record<TestMetric, RegExp[]> = {
-  assertions: [/\bexpect\s*(?:\.\s*(?:soft\s*|poll\s*(?!\(\s*(?:async\s*)?\(\s*\)\s*=>\s*(?:true|1)\s*[,)])))?\(/g, /\bassert\s*(?:\.\s*[A-Za-z_$][\w$]*\s*)?\(/g],
+  assertions: [/\bexpect\s*(?:\.\s*(?:soft\s*|poll\s*(?!\(\s*(?:async\s*)?(?:function\s*)?\(\s*\)\s*(?:=>\s*)?(?:\{\s*(?:return\b\s*)?)?(?:true|false|null|undefined|\d[\w.]*|(["'`])(?:(?!\1)[^\\\n$]|\\.)*\1)\s*[,;)}])))?\(/g, /\bassert\s*(?:\.\s*[A-Za-z_$][\w$]*\s*)?\(/g],
   markers: [
     /\b(?:describe|it|test|context|suite|t)(?:\s*\.\s*\w+){0,8}?\s*\.\s*(?:only|skip|todo|if|skipIf|todoIf|runIf|fails|failing|fixme)\s*[.(`]/g,
     /\b(?:xit|xdescribe|xtest|xcontext|xspecify|fit|fdescribe)\s*\(/g,
@@ -121,12 +121,12 @@ interface Source { file: string; lang: TestLang; base: string; head: string } //
 /** A test from its declaration to the line `end`. No name: a computed title. A Python class (`group`) need not hold tests. */
 interface Block { name: string | undefined; group: boolean; start: number; end: number }
 
-const JS_TEST = /^(?:await\s+)?(?:x?(?:describe|it|test|context|specify)|fit|fdescribe|suite|t\s*\.\s*(?:test|it|describe))(?:\s*\.\s*\w+)*\s*[(`]/;
-const JS_TITLE = /^[\w.\s]+(?:(?:`[^`]*`|\((?:[^()]|\((?:[^()]|\([^()]*\))*\)){0,2000}\))[\w.\s]*){0,2}\(\s*(["'`])((?:(?!\1|\$\{)[^\\]|\\[^]){0,400})\1\s*,/; // the first argument of the call, after a `(condition)` and a table; no `${value}`
+const JS_CALL = /(?<![.\w$])(?:x?(?:describe|it|test|context|specify)|fit|fdescribe|suite|t\s*\.\s*(?:test|it|describe))(?:\s*\.\s*\w+)*\s*[(`]/g;
+const JS_TITLE = /^[\w.\s]+(?:(?:`[^`]*`|\((?:[^()]|\((?:[^()]|\([^()]*\))*\)){0,2000}\))[\w.\s]*){0,2}(?<!\b(?:skipIf|runIf|todoIf|if|each|for)\s*)\(\s*(["'`])((?:(?!\1|\$\{)[^\\]|\\[^]){0,400})\1\s*[,)]/; // the first argument of the call, after a `(condition)` and a table; no `${value}`
 const JS_CLOSED = /^[^\n]*\)[^\n({[,>]*$|\n\s*[)\]}`][^\n]*$/; // one line, or a last line that starts with its end; a line too far left cuts a block short
 const PY_TEST = /^(?:async\s+)?(?:def\s+(test\w*)|class\s+(\w+))/;
 const PY_MODULE = /\bpytest\.(?:skip|importorskip)\s*\(|\bSkipTest\b/; // run at import (a class body, a decorator, a signature), it skips the whole module
-const PY_HEAD = /^[^]*?\bdef\b[^]*?:[ \t]*$/m;
+const PY_HEAD = /^[^]*?\bdef\s+\w+\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\)){0,2000}\)[^:]*:/; // up to the body
 const FOCUS = /\.\s*only\b|\bonly\s*:|\b(?:fit|fdescribe)\s*\(/;
 
 /** The tests of a file: a declaration starts a line, and its block ends by indentation (template strings left out). */
@@ -147,7 +147,7 @@ function blocksOf(code: string, lang: TestLang): Block[] {
   let decorator = -1;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]!.trim();
-    const own = lang === "js" && JS_TEST.test(line) ? lines.slice(i, endOf(i)).join("\n").trim() : "";
+    const own = lang === "js" && line.replace(/^await\s+/, "").search(JS_CALL) === 0 ? lines.slice(i, endOf(i)).join("\n").trim() : "";
     if (own) out.push({ name: JS_CLOSED.test(own) ? JS_TITLE.exec(own)?.[2] : undefined, group: false, start: i, end: endOf(i) });
     if (lang === "js" || !line) continue;
     const start = decorator >= 0 && indent[decorator] === indent[i] ? decorator : i;
@@ -162,7 +162,7 @@ function blocksOf(code: string, lang: TestLang): Block[] {
 /**
  * Each file's head code without its new skipped tests; their assertions go too, so a live test cannot be hollowed out
  * into a skipped one. Nothing goes when a test of the base is missing at the head (a rename counts), and no block that
- * holds a test of the base or a focus marker. Whatever cannot be read stays, so its marker counts.
+ * holds a test of the base, a test call that was not read, or a focus marker. What cannot be read stays: its marker counts.
  */
 function withoutNewSkipped(sources: readonly Source[]): string[] {
   const [before, after] = (["base", "head"] as const).map((side) => sources.map((s) => blocksOf(s[side], s.lang))) as [Block[][], Block[][]];
@@ -171,18 +171,18 @@ function withoutNewSkipped(sources: readonly Source[]): string[] {
   if ([...times(before)].some(([name, n]) => (now.get(name) ?? 0) < n)) return sources.map((s) => s.head);
   const isNew = (b: Block): boolean => b.name !== undefined && !old.has(b.name);
   return sources.map(({ lang, base, head }, i) => {
-    const [lines, blocks] = [head.split("\n"), after[i]!];
+    const [lines, source, blocks] = [head.split("\n"), head.split("\n"), after[i]!];
     const drop = ({ start, end, group }: Block): void => {
       const code = lines.slice(start, end).join("\n");
       const atImport = lang === "js" ? "" : group ? code : (PY_HEAD.exec(code)?.[0] ?? code);
-      if (countCode(code, lang).markers > 0 && !FOCUS.test(code) && !PY_MODULE.test(atImport)) lines.fill("", start, end);
+      if (countCode(code, lang).markers > 0 && !FOCUS.test(code) && !PY_MODULE.test(atImport) && (group || !/\bfixture\b/.test(atImport))) lines.fill("", start, end);
     };
-    // Innermost first: a skipped test takes itself out, not the group around it.
-    for (const b of [...blocks].sort((x, y) => x.end - x.start - (y.end - y.start))) {
-      if (isNew(b) && blocks.every((x) => x === b || x.group || x.start < b.start || x.start >= b.end || isNew(x))) drop(b);
+    for (const b of blocks.filter(isNew).sort((x, y) => x.end - x.start - (y.end - y.start))) { // innermost first: a skipped test takes itself out, not its group
+      const inside = blocks.filter((x) => x.start >= b.start && x.start < b.end);
+      if (inside.every((x) => x.group || isNew(x)) && (lang === "py" || source.slice(b.start, b.end).join("\n").match(JS_CALL)?.length === inside.length)) drop(b);
     }
     // Python has markers for the whole file: fine when the file and every test in it are new.
-    if (lang === "py" && base === "" && blocks.length > 0 && blocks.every(isNew) && /^(?:pytestmark\b|(?:\w+\s*=\s*)?pytest\.(?:skip|importorskip)\s*\()|^\s*pytest\.skip\s*\([^]{0,400}?\ballow_module_level\s*=\s*True\b/m.test(lines.join("\n"))) return "";
+    if (lang === "py" && base === "" && blocks.length > 0 && blocks.every(isNew) && /^(?:pytestmark\s*=\s*(?:[[(][^\])]*?)?pytest\.mark\.(?:skip|skipif|xfail)\b|(?:\w+\s*=\s*)?pytest\.(?:skip|importorskip)\s*\()|^\s*pytest\.skip\s*\([^]{0,400}?\ballow_module_level\s*=\s*True\b/m.test(lines.join("\n"))) return "";
     return lines.join("\n");
   });
 }

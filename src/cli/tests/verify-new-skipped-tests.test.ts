@@ -31,6 +31,10 @@ test("a skip marker on a new test passes, and the result counts it (MSN-0529)", 
     ["pytest.skip in the body", py(""), py('\n\ndef test_locks(kind):\n    if kind == "x":\n        pytest.skip("no locks")\n    assert lock()\n'), 1],
     ["a new class", py(""), py("\n\n@pytest.mark.skip\nclass TestLocks:\n    def test_locks(self):\n        assert lock()\n"), 1],
     ["a condition with brackets and strings", js(""), js('test.skipIf(on("win32", () => f(1)))("locks", () => {\n  expect(lock()).toBe(1);\n});\n'), 1],
+    ["a title only", js(""), js('test.todo("locks");\n'), 1],
+    ["a regular expression in the test", js(""), js('test.skipIf(win)("locks", () => {\n  expect(/a/.test(lock())).toBe(true);\n});\n'), 1],
+    ["one line of Python", py(""), py('\n\ndef test_b(): pytest.importorskip("lib")\n'), 1],
+    ["a class with a fixture", py(""), py('\n\n@pytest.mark.skip\nclass TestB:\n    @pytest.fixture\n    def lib(self):\n        return 1\n\n    def test_b(self, lib):\n        assert lib\n'), 1],
     ["a condition and a table", js(""), js('it.runIf(posix).each([["a", f(1)], ["b", 2]])(\n  "locks %s",\n  () => {\n    expect(lock()).toBe(1);\n  },\n);\n'), 1],
     ["a new file that skips itself", py(""), { ...py(""), "test_b.py": 'import pytest\n\nif not FAST:\n    pytest.skip("slow", allow_module_level=True)\n\n\ndef test_b():\n    assert b()\n' }, 1],
     ["importorskip in the body", py(""), py('\n\nclass TestB:\n    def test_b(\n        self,\n    ) -> None:\n        lib = pytest.importorskip("lib")\n        assert lib.b()\n'), 1],
@@ -41,6 +45,8 @@ test("a skip marker on a new test passes, and the result counts it (MSN-0529)", 
     const r = judge(base, head);
     assert.deepEqual([r.worse, r.files.reduce((n, f) => n + (f.new_skipped ?? 0), 0)], [[], skipped], `${name}: ${r.problems.join(" | ")}`);
   }
+  const moved = { "test_a.py": "def test_adds():\n    pass\n", "test_b.py": "pytestmark = []\n\n\ndef test_b():\n    assert add(1, 2) == 3\n" };
+  assert.deepEqual(judge(py(""), moved).worse, [], "a pytestmark that skips nothing hides nothing");
   assert.equal("new_skipped" in judge(js(""), js('test("b", () => {\n  expect(b()).toBe(1);\n});\n')).files[0]!, false, "absent without a new skipped test");
 });
 
@@ -65,6 +71,10 @@ test("a skip marker still fails on a test of the base, renamed, wrapped or hollo
     ["an unreadable skip beside a live test in a new file", js(""), { ...js(""), "b.test.ts": 'test("live", () => { expect(work()).toBe(3); });\nconst later = test.skip(title(), () => {});\n' }, "markers"],
     ["the same with Python's words in it", js(""), { ...js(""), "b.test.ts": 'const allow_module_level = true;\npytestmark = 1;\ntest("live", () => { expect(work()).toBe(3); });\nconst later = test.skip(title(), () => {});\n' }, "markers"],
     ["an alias of a marker in a new Python file", py(""), { ...py(""), "test_b.py": "import pytest\n\nallow_module_level = True\nlater = pytest.mark.skip\n\n\n@later\ndef test_b():\n    assert b()\n" }, "markers"],
+    ["a base test that is not read, moved into a new skipped group", js('const pending = test("old", () => { expect(work()).toBe(3); });\n'), js('describe.skip("new", () => {\n  const pending = test("old", () => { expect(work()).toBe(3); });\n});\ntest("extra", () => { expect(other()).toBe(4); });\n'), "markers"],
+    ["a computed title after a condition that starts with a string", js(""), js('test.skipIf("x", y)(title(), () => {\n  f();\n});\n'), "markers"],
+    ["importorskip after a colon in the signature", py(""), py('\n\ndef test_b(\n    options={\n        "lib":\n            pytest.importorskip("lib")\n    }\n):\n    assert options\n'), "markers"],
+    ["a skip in a fixture named like a test", py(""), py('\n\n@pytest.fixture(autouse=True)\ndef test_setup():\n    pytest.skip("x")\n'), "markers"],
     ["a skip of the whole module in a new class", py(""), py('\n\nclass TestB:\n    pytest.skip("x", allow_module_level=True)\n\n    def test_b(self):\n        assert b()\n'), "markers"],
     ["importorskip in a new class", py(""), py('\n\nclass TestB:\n    lib = pytest.importorskip("lib")\n\n    def test_b(self):\n        assert b()\n'), "markers"],
     ["importorskip in a signature", py(""), py('\n\ndef test_b(\n    lib=pytest.importorskip("lib"),\n):\n    assert b()\n'), "markers"],
@@ -81,5 +91,5 @@ test("expect(1) against another literal is no trivially true assertion; expect.p
   for (const text of ["expect(true).toBe(true);", "expect(1).toBe(1);", "expect(1).toBe(1, 2);", "expect(true).toBeTruthy();", "expect(1).not.toBe(2);", "expect(1).toBe(2 - 1);", "expect(1);", "assert.ok(true);", "expect.soft(true).toBe(true);", 'expect(1).toBe("x".length);', "expect(1).toBe(`${1}`);"]) assert.deepEqual(count(text), [1, 1], text);
   assert.deepEqual(count("await expect.poll(() => f()).toBe(1); expect.soft(g()).toBe(2); expect.any(String);"), [2, 0]);
   // A constant in expect.poll is no assertion at all, so it cannot stand in for one.
-  for (const text of ["expect.poll(() => true).toBe(true);", "expect.poll(async () => 1, { timeout: 9 }).toBe(1);"]) assert.deepEqual(count(text), [0, 0], text);
+  for (const text of ["expect.poll(() => { return true; }).toBe(true);", "expect.poll(() => false).toBe(false);", "expect.poll(function () { return 'a' }).toBe('a');", "expect.poll(() => true).toBe(true);", "expect.poll(async () => 1, { timeout: 9 }).toBe(1);"]) assert.deepEqual(count(text), [0, 0], text);
 });
