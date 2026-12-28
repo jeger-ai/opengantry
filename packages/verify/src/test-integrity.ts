@@ -126,7 +126,7 @@ const JS_TITLE = /^[\w.\s]+(?:(?:`[^`]*`|\((?:[^()]|\((?:[^()]|\([^()]*\))*\)){0
 const JS_CLOSED = /^[^\n]*\)[^\n({[,>]*$|\n\s*[)\]}`][^\n]*$/; // one line, or a last line that starts with its end; a line too far left cuts a block short
 const PY_TEST = /^(?:async\s+)?(?:def\s+(test\w*)|class\s+(\w+))/;
 const PY_MODULE = /\bpytest\.(?:skip|importorskip)\s*\(|\bSkipTest\b/; // run at import (a class body, a decorator, a signature), it skips the whole module
-const PY_HEAD = /^[^]*?\bdef\s+\w+\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\)){0,2000}\)[^:{]*:/; // up to the body
+const PY_HEAD = /^[^]*?\bdef\s+\w+\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\)){0,2000}\)\s*(?:->[\w.\s|]*(?:\[(?:[^[\](){}:]|\[[^[\](){}:]*\])*\][\w.\s|]*)*)?:/; // up to the body, if the return type is simple
 const FOCUS = /\.\s*only\b|\bonly\s*:|\b(?:fit|fdescribe)\s*\(/;
 
 /** The tests of a file: a declaration starts a line, and its block ends by indentation (template strings left out). */
