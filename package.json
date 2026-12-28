@@ -97,7 +97,7 @@
   "dependencies": {
     "@effect/platform-node-shared": "4.1.5",
     "@modelcontextprotocol/sdk": "^1.32.1",
-    "effect": "4.2.1",
+    "effect": "4.2.2",
     "sigstore": "^5.0.1",
     "yaml": "^2.6.1"
   },
