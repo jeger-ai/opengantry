@@ -449,10 +449,10 @@ test("a branch update inside a session: the end names the files with another ver
   const team = cage(dest, ["--", "sh", "-c", "git merge -q --ff-only team; echo x > one/kept.yml"]).stderr;
   assert.match(team, /cage: HEAD moved during the session\. In HEAD these files are not what the cage put back:\n {2}one\/a\.yml\n {2}one\/gone\.yml \(not in HEAD\)\n {2}one\/new\.yml\n {2}one\/über uns\.yml\n/);
   assert.doesNotMatch(team.slice(team.indexOf("HEAD moved"), team.indexOf("the commit would undo it")), /kept\.yml/, "restored, and the same in HEAD");
-  assert.ok(team.includes(`git --literal-pathspecs log --oneline ${start}..HEAD -- 'one/a.yml' 'one/gone.yml' 'one/new.yml' 'one/über uns.yml'`), team);
+  assert.ok(team.includes(`git -C '${dest}' --literal-pathspecs log --oneline ${start}..HEAD -- 'one/a.yml' 'one/gone.yml' 'one/new.yml' 'one/über uns.yml'`), team);
   // The command it prints does what it says.
-  const take = `${/git --literal-pathspecs checkout HEAD -- .*/.exec(team)![0]} && ${/rm -- .*/.exec(team)![0]}`;
-  assert.equal(spawnSync("sh", ["-c", take], { cwd: dest, env: gitChildEnv() }).status, 0, take);
+  const take = `${/git -C .* checkout HEAD -- .*/.exec(team)![0]} && ${/rm -- .*/.exec(team)![0]}`;
+  assert.equal(spawnSync("sh", ["-c", take], { cwd: path.join(dest, "one"), env: gitChildEnv() }).status, 0, `from a subfolder too: ${take}`);
   assert.deepEqual([read(dest, "one/a.yml"), read(dest, "one/über uns.yml"), read(dest, "one/new.yml"), git("status", "--porcelain")], ["b\n", "b\n", "b\n", ""]);
 
   git("clean", "-fdq");
@@ -484,15 +484,17 @@ test("the names after HEAD moved: git's index is not trusted, a name is no patte
 
   // Flags that hide a file from git, a damaged index, and the restored deletion staged again: the same answer.
   const merge = "git merge -q --ff-only team";
-  for (const then of ["git update-index --assume-unchanged 'one/[a].yml'", "git update-index --skip-worktree 'one/[a].yml'", "echo broken > .git/index", "sleep 3; git add one/gone.yml"]) {
+  for (const then of ["git update-index --assume-unchanged 'one/[a].yml'", "git update-index --skip-worktree 'one/[a].yml'", "echo broken > .git/index", "git show HEAD~1:one/gone.yml > one/gone.yml && git add one/gone.yml && rm one/gone.yml"]) {
     start();
-    const said = session(`${merge}; ${then}`);
+    const ran = cage(dest, ["--", "sh", "-c", `${merge} && ${then} && echo done`]);
+    const said = ran.stderr;
+    assert.match(ran.stdout, /^done$/m, `${then}: ${said}`);
     assert.match(said, /put back:\n {2}one\/\[a\]\.yml\n {2}one\/gone\.yml \(not in HEAD\)\n {2}one\/x\?y\.yml\ncage: see/, `${then}: ${said}`);
     assert.match(said, /these commands leave out 1 file\(s\)/);
   }
   // The command takes the file it names, not what the name would match.
   start();
-  const take = /git --literal-pathspecs checkout HEAD -- .*/.exec(session(merge))![0];
+  const take = /git -C .* checkout HEAD -- .*/.exec(session(merge))![0];
   fs.writeFileSync(path.join(dest, "one/a.yml"), "my work\n");
   assert.equal(spawnSync("sh", ["-c", take], { cwd: dest, env: gitChildEnv() }).status, 0, take);
   assert.deepEqual([read(dest, "one/[a].yml"), read(dest, "one/a.yml")], ["b\n", "my work\n"]);
@@ -500,6 +502,21 @@ test("the names after HEAD moved: git's index is not trusted, a name is no patte
   start();
   fs.rmSync(path.join(dest, "one/gone.yml"));
   assert.doesNotMatch(session(`${merge}; echo x > one/gone.yml; sleep 2`), /gone\.yml \(not in HEAD\)/);
+  // Work that was there before the session is not what moved: no command that would overwrite it.
+  start();
+  fs.writeFileSync(path.join(dest, "one/a.yml"), "my work\n");
+  assert.doesNotMatch(session(`${merge}; echo x > one/a.yml`), / {2}one\/a\.yml/);
+  assert.equal(read(dest, "one/a.yml"), "my work\n");
+  // A filter, hook or monitor that the command edited does not run after the last restore.
+  start();
+  const mark = "sh -c 'touch ran; cat'";
+  for (const [key, value] of [["filter.x.clean", mark], ["filter.x.smudge", "cat"], ["filter.x.required", "true"], ["core.hooksPath", "hooks"], ["core.fsmonitor", "./monitor"]] as const) git("config", key, value);
+  fs.mkdirSync(path.join(dest, "hooks"));
+  for (const f of ["hooks/post-index-change", "monitor"]) fs.writeFileSync(path.join(dest, f), "#!/bin/sh\ntouch ran\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(dest, ".git/info/attributes"), "*.yml filter=x\n");
+  const quiet = session(`${merge}; rm -f ran`);
+  assert.deepEqual([/one\/\[a\]\.yml\n/.test(quiet), fs.existsSync(path.join(dest, "ran"))], [true, false], quiet);
+  for (const key of ["filter.x.clean", "filter.x.smudge", "filter.x.required", "core.hooksPath", "core.fsmonitor"]) git("config", "--unset", key);
   // git cannot compare: it says so.
   start();
   assert.match(session(`${merge}; rm -f .git/objects/$(git rev-parse HEAD^{tree} | sed 's|^..|&/|')`), /HEAD moved during the session, and git could not compare/);

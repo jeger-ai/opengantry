@@ -277,27 +277,30 @@ function sayHeadMoved(root: string, from: string, changes: readonly CageResolved
     // A name with control characters is shown without them and stays out of the commands.
     const shown = other.slice(0, 10), clean = shown.filter((f) => !/\p{Cc}/u.test(f)), take = clean.filter((f) => !gone.includes(f)), drop = clean.filter((f) => gone.includes(f));
     const quoted = (files: string[]): string => files.map((f) => `'${f.replace(/'/g, "'\\''")}'`).join(" ");
-    const lines = ["cage: HEAD moved during the session. In HEAD these files are not what the cage put back:", ...shown.map((f) => `  ${f.replace(/\p{Cc}/gu, "?")}${gone.includes(f) ? " (not in HEAD)" : ""}`)];
-    if (other.length > shown.length) lines.push(`  and ${String(other.length - shown.length)} more`);
-    if (clean.length > 0) lines.push(`cage: see who changed them (from the repository's root):  git --literal-pathspecs log --oneline ${from ? `${from.slice(0, 12)}..` : ""}HEAD -- ${quoted(clean)}`);
-    if (take.length > 0) lines.push(`cage: if they came from your team, take them:  git --literal-pathspecs checkout HEAD -- ${quoted(take)}`);
-    if (drop.length > 0) lines.push(`cage: if your team deleted those not in HEAD, remove them:  rm -- ${quoted(drop)}`);
+    const git = `git -C ${quoted([root])} --literal-pathspecs`; // the names are the repository's, wherever the reader stands
+    const lines = ["cage: HEAD moved during the session. In HEAD these files are not what the cage put back:", ...shown.map((f) => `  ${f.replace(/\p{Cc}/gu, "?")}${gone.includes(f) ? " (not in HEAD)" : ""}`), ...(other.length > shown.length ? [`  and ${String(other.length - shown.length)} more`] : [])];
+    if (clean.length > 0) lines.push(`cage: see who changed them:  ${git} log --oneline ${from ? `${from.slice(0, 12)}..` : ""}HEAD -- ${quoted(clean)}`);
+    if (take.length > 0) lines.push(`cage: if they came from your team, take them:  ${git} checkout HEAD -- ${quoted(take)}`);
+    if (drop.length > 0) lines.push(`cage: if your team deleted those not in HEAD, remove them:  rm -- ${quoted(drop.map((f) => path.join(root, f)))}`);
     if (clean.length < other.length) lines.push(`cage: these commands leave out ${String(other.length - clean.length)} file(s): not listed above, or a name with control characters`);
     process.stderr.write(`${lines.join("\n")}\ncage: do not commit before that: the commit would undo it\n`);
   });
 }
 
-/** The restored files that differ from HEAD, and those of them that HEAD deleted, read through an index of its own: the user's can be damaged or hide files. */
+/**
+ * The restored files that HEAD moved to another version, and those it deleted. git reads through an index of its own (the user's
+ * can be damaged or hide files) and runs no filter, hook or monitor: the command can have edited it, and nothing is restored later. */
 function headDiffers(root: string, from: string, restored: readonly string[]) {
   return Effect.gen(function* () {
-    const service = yield* GitService;
     const indexFile = path.join(yield* (yield* FsService).mkdtempScoped("gantry-cage-head-"), "index");
-    const git = (...args: string[]) => Effect.flatMap(service.run(root, args, { indexFile }), (r) => (r.ok ? Effect.succeed(r.stdout.split("\0").filter(Boolean)) : Effect.fail(r.stderr)));
+    const filters = (yield* cageGit(root, ["config", "-z", "--name-only", "--get-regexp", "^filter\\."])).stdout.split("\0").filter(Boolean).map((k) => k.slice(0, k.lastIndexOf(".")));
+    if (filters.some((f) => f.includes("="))) return yield* Effect.fail("a filter that -c cannot name");
+    const inert = ["core.fsmonitor=false", "core.hooksPath=/dev/null", ...[...new Set(filters)].flatMap((f) => [`${f}.clean=`, `${f}.process=`, `${f}.required=false`])].flatMap((c) => ["-c", c]);
+    const git = (...args: string[]) => Effect.flatMap(Effect.flatMap(Effect.service(GitService), (g) => g.run(root, [...inert, ...args], { indexFile })), (r) => (r.ok ? Effect.succeed(r.stdout.split("\0").filter(Boolean)) : Effect.fail(r.stderr)));
     yield* git("read-tree", "--no-sparse-checkout", "HEAD");
-    const deleted = from ? yield* git("diff-tree", "-r", "--name-only", "--no-renames", "--diff-filter=D", "-z", from, "HEAD", "--", ...restored) : [];
-    const listed = yield* git("ls-files", "-t", "-z", "--modified", "--others", "--", ...restored); // "C name" differs, "? name" is not in HEAD
-    const gone = deleted.filter((f) => listed.includes(`? ${f}`));
-    return { gone, other: [...new Set([...gone, ...listed.filter((l) => !l.startsWith("? ")).map((l) => l.slice(2))])].sort() };
+    const listed = new Set(yield* git("ls-files", "-t", "-z", "--modified", "--others", "--", ...restored)); // "C name" differs, "? name" is not in HEAD
+    const moved = from ? yield* git("diff-tree", "-r", "--name-only", "--no-renames", "-z", from, "HEAD", "--", ...restored) : [...listed].filter((l) => l.startsWith("C ")).map((l) => l.slice(2));
+    return { gone: moved.filter((f) => listed.has(`? ${f}`)), other: moved.filter((f) => listed.has(`C ${f}`) || listed.has(`? ${f}`)).sort() };
   });
 }
 
