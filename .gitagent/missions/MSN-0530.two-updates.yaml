@@ -1,0 +1,166 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0530]. Executor must not run until the [MSN-0530] legislation commit + pin.
+#
+# Legislated intent: two dependency updates (for 5.1): effect 4.2.2 and typescript-eslint 8.77.0, with their entries in
+# the dependency registry and the api surface file.
+#
+# Owner request (2026-12-28). No trace rows: the evidence is .gitagent/runs/MSN-0530.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0530
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Conventions gains the MSN-0530 bullet;
+      size.verify.gzip rises from 345,002 to 347,000 bytes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 876976182e3c
+    kind: adr_conflict
+    question: Intent may relate to ADR-0044. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0044 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The word dependency matches; no mission
+      dependency changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0044
+  - finding_id: b4974aa295c5
+    kind: adr_conflict
+    question: Intent may relate to ADR-0057. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0057 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. These two updates also change the registry
+      and the api surface file, so they are no plain bump and need this mission.
+    adr_refs:
+      - ADR-0052
+      - ADR-0057
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No layer budget is raised and no code is added.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: api-surface.5.0.txt,
+      ARCH_BASELINE.json, docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0530.two-updates.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/dependencies.yaml, .gitagent/runs/MSN-0530.json,
+      package.json, package-lock.json, packages/opengantry-verify/package.json,
+      test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/help.cage-bin.bare-git.json,
+      test/conformance/golden/help.gantry-cage.bare-git.json. Changed:
+      package.json, package-lock.json, packages/opengantry-verify/package.json,
+      .gitagent/registry/dependencies.yaml, api-surface.5.0.txt,
+      docs/CHANGELOG.md, ADR-0064 (one size limit), the goldens
+      help.cage-bin.bare-git and help.gantry-cage.bare-git with their ledger
+      rows. Not changed: product code, tests, options, reports, the other
+      conformance goldens, the other budgets, the version. Owner decisions
+      (2026-12-28, approved in chat): (1) both updates go in as one mission, for
+      5.1; the Dependabot pull requests 560 and 561 are closed afterwards; (2)
+      no product code changes; the owner raised size.verify.gzip from 345,002 to
+      347,000 bytes and accepted two changed help goldens, both caused by effect
+      4.2.2; (3) the pull request merges once all checks are green. ADR stamp
+      (2026-12-28, approved in chat): ADR-0041, ADR-0044, ADR-0057 and ADR-0061
+      accept unchanged, ADR-0064 accept and amend. No trace rows: the evidence
+      is .gitagent/runs/MSN-0530.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fed1d96ee1dc
+    kind: adr_conflict
+    question: Intent may relate to ADR-0041. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0041 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The word eslint matches; no gate adapter changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0041
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 6ca4abb778e42d1fa255732c03795b366e5a52c1d26d273aa003b0090cbcc1fa
+declared_paths:
+  - .gitagent/missions/MSN-0530.two-updates.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/dependencies.yaml
+  - .gitagent/runs/MSN-0530.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - api-surface.5.0.txt
+  - docs/CHANGELOG.md
+  - package-lock.json
+  - package.json
+  - packages/opengantry-verify/package.json
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/help.cage-bin.bare-git.json
+  - test/conformance/golden/help.gantry-cage.bare-git.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0530.two-updates.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/dependencies.yaml
+    - .gitagent/runs/MSN-0530.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - api-surface.5.0.txt
+    - docs/CHANGELOG.md
+    - package-lock.json
+    - package.json
+    - packages/opengantry-verify/package.json
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/help.cage-bin.bare-git.json
+    - test/conformance/golden/help.gantry-cage.bare-git.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 41a0022cd8b08c60957368c7a04fadbbc85de049d3231e376022f7499178b668
