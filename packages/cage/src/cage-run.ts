@@ -1,6 +1,6 @@
 import { Effect, Exit, type Scope } from "effect";
 import type { Refusal } from "#core/refusal.js";
-import { type FsError, type FsService, GitService, type ProcService } from "#git/services.js";
+import { type FsError, FsService, GitService, type ProcService } from "#git/services.js";
 import { cageGit, hostCageLock, trustedCageGit } from "./cage-host-git.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -265,22 +265,39 @@ const headOf = (root: string): Effect.Effect<string, never, GitService> =>
  * look and take it. It never says that a version is fine: an agent can commit its own edit, and write
  * `refs/remotes/*` too, so nothing in the repository proves where a commit came from (MSN-0532, ADR-0048).
  */
-function sayHeadMoved(root: string, from: string, changes: readonly CageResolvedChange[]): Effect.Effect<void, never, GitService> {
+function sayHeadMoved(root: string, from: string, changes: readonly CageResolvedChange[]): Effect.Effect<void, never, GitService | FsService> {
   return Effect.gen(function* () {
     const restored = changes.filter((c) => (c.outcome === "reverted" || c.outcome === "removed") && !/^(?:\.\.|\.git)\//.test(c.rel)).map((c) => `:(literal)${c.rel}`);
     if (restored.length === 0) return;
-    const names = (...args: string[]) => Effect.map(cageGit(root, ["diff", "--name-only", "--no-renames", "-z", ...args, "--", ...restored]), (r) => r.stdout.split("\0").filter(Boolean));
-    const gone = from ? yield* names("--diff-filter=D", from, "HEAD") : [];
-    const other = [...gone, ...(yield* names("HEAD"))].sort();
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a comparison that failed is said, not taken for "no difference"
+    const found = yield* Effect.catch(Effect.scoped(headDiffers(root, from, restored)), () => Effect.succeed(null));
+    if (!found) return void process.stderr.write("cage: HEAD moved during the session, and git could not compare it with the files the cage put back: look at them before you commit\n");
+    const { gone, other } = found;
     if (other.length === 0) return;
     // A name with control characters is shown without them and stays out of the commands.
-    const shown = other.slice(0, 10), clean = shown.filter((f) => !/\p{Cc}/u.test(f)), take = clean.filter((f) => !gone.includes(f));
+    const shown = other.slice(0, 10), clean = shown.filter((f) => !/\p{Cc}/u.test(f)), take = clean.filter((f) => !gone.includes(f)), drop = clean.filter((f) => gone.includes(f));
     const quoted = (files: string[]): string => files.map((f) => `'${f.replace(/'/g, "'\\''")}'`).join(" ");
     const lines = ["cage: HEAD moved during the session. In HEAD these files are not what the cage put back:", ...shown.map((f) => `  ${f.replace(/\p{Cc}/gu, "?")}${gone.includes(f) ? " (not in HEAD)" : ""}`)];
     if (other.length > shown.length) lines.push(`  and ${String(other.length - shown.length)} more`);
-    if (clean.length > 0) lines.push(`cage: see who changed them (from the repository's root):  git log --oneline ${from ? `${from.slice(0, 12)}..` : ""}HEAD -- ${quoted(clean)}`);
-    if (take.length > 0) lines.push(`cage: if they came from your team, take them:  git checkout HEAD -- ${quoted(take)}`);
+    if (clean.length > 0) lines.push(`cage: see who changed them (from the repository's root):  git --literal-pathspecs log --oneline ${from ? `${from.slice(0, 12)}..` : ""}HEAD -- ${quoted(clean)}`);
+    if (take.length > 0) lines.push(`cage: if they came from your team, take them:  git --literal-pathspecs checkout HEAD -- ${quoted(take)}`);
+    if (drop.length > 0) lines.push(`cage: if your team deleted those not in HEAD, remove them:  rm -- ${quoted(drop)}`);
+    if (clean.length < other.length) lines.push(`cage: these commands leave out ${String(other.length - clean.length)} file(s): not listed above, or a name with control characters`);
     process.stderr.write(`${lines.join("\n")}\ncage: do not commit before that: the commit would undo it\n`);
+  });
+}
+
+/** The restored files that differ from HEAD, and those of them that HEAD deleted, read through an index of its own: the user's can be damaged or hide files. */
+function headDiffers(root: string, from: string, restored: readonly string[]) {
+  return Effect.gen(function* () {
+    const service = yield* GitService;
+    const indexFile = path.join(yield* (yield* FsService).mkdtempScoped("gantry-cage-head-"), "index");
+    const git = (...args: string[]) => Effect.flatMap(service.run(root, args, { indexFile }), (r) => (r.ok ? Effect.succeed(r.stdout.split("\0").filter(Boolean)) : Effect.fail(r.stderr)));
+    yield* git("read-tree", "--no-sparse-checkout", "HEAD");
+    const deleted = from ? yield* git("diff-tree", "-r", "--name-only", "--no-renames", "--diff-filter=D", "-z", from, "HEAD", "--", ...restored) : [];
+    const listed = yield* git("ls-files", "-t", "-z", "--modified", "--others", "--", ...restored); // "C name" differs, "? name" is not in HEAD
+    const gone = deleted.filter((f) => listed.includes(`? ${f}`));
+    return { gone, other: [...new Set([...gone, ...listed.filter((l) => !l.startsWith("? ")).map((l) => l.slice(2))])].sort() };
   });
 }
 

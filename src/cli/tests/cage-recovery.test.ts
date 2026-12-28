@@ -449,16 +449,16 @@ test("a branch update inside a session: the end names the files with another ver
   const team = cage(dest, ["--", "sh", "-c", "git merge -q --ff-only team; echo x > one/kept.yml"]).stderr;
   assert.match(team, /cage: HEAD moved during the session\. In HEAD these files are not what the cage put back:\n {2}one\/a\.yml\n {2}one\/gone\.yml \(not in HEAD\)\n {2}one\/new\.yml\n {2}one\/über uns\.yml\n/);
   assert.doesNotMatch(team.slice(team.indexOf("HEAD moved"), team.indexOf("the commit would undo it")), /kept\.yml/, "restored, and the same in HEAD");
-  assert.ok(team.includes(`git log --oneline ${start}..HEAD -- 'one/a.yml' 'one/gone.yml' 'one/new.yml' 'one/über uns.yml'`), team);
+  assert.ok(team.includes(`git --literal-pathspecs log --oneline ${start}..HEAD -- 'one/a.yml' 'one/gone.yml' 'one/new.yml' 'one/über uns.yml'`), team);
   // The command it prints does what it says.
-  const take = /git checkout HEAD -- .*/.exec(team)![0];
+  const take = `${/git --literal-pathspecs checkout HEAD -- .*/.exec(team)![0]} && ${/rm -- .*/.exec(team)![0]}`;
   assert.equal(spawnSync("sh", ["-c", take], { cwd: dest, env: gitChildEnv() }).status, 0, take);
-  assert.deepEqual([read(dest, "one/a.yml"), read(dest, "one/über uns.yml"), read(dest, "one/new.yml"), git("diff", "HEAD", "--name-only")], ["b\n", "b\n", "b\n", ""]);
+  assert.deepEqual([read(dest, "one/a.yml"), read(dest, "one/über uns.yml"), read(dest, "one/new.yml"), git("status", "--porcelain")], ["b\n", "b\n", "b\n", ""]);
 
   git("clean", "-fdq");
   git("checkout", "-q", "-B", "work", "start");
   const wide = cage(dest, ["--", "git", "merge", "-q", "--ff-only", "wide"]).stderr;
-  assert.match(wide, /ci\/09\.yml\n {2}and 2 more\n/);
+  assert.match(wide, /ci\/09\.yml\n {2}and 2 more\n[^]*these commands leave out 2 file\(s\)/);
   git("reset", "-q", "--hard", "start");
   assert.doesNotMatch(cage(dest, ["--", "sh", "-c", "git merge -q --ff-only other; echo x > one/a.yml"]).stderr, /HEAD moved/, "nothing the cage put back differs from HEAD");
   // An agent that commits its own edit gets the same text: it never says that the version in HEAD is fine.
@@ -466,6 +466,43 @@ test("a branch update inside a session: the end names the files with another ver
   const own = cage(dest, ["--", "sh", "-c", "echo evil > one/a.yml; git -c user.name=a -c user.email=a@example.org -c commit.gpgsign=false commit -qnam mine"]).stderr;
   assert.match(own, /if they came from your team, take them/);
   assert.equal(read(dest, "one/a.yml"), "a\n");
+});
+
+test("the names after HEAD moved: git's index is not trusted, a name is no pattern, and only what differs is listed, once (MSN-0532 review)", POSIX_ONLY, () => {
+  const dest = repo("og-head-index-", { ".cage.yaml": "protect:\n  - glob: 'one/**'\n", "one/a.yml": "a\n", "one/[a].yml": "a\n", "one/gone.yml": "a\n", "one/x\ty.yml": "a\n" });
+  const run = (...args: string[]) => spawnSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.org", "-c", "commit.gpgsign=false", ...args], { cwd: dest, env: gitChildEnv(), encoding: "utf8" });
+  const git = (...args: string[]): void => assert.equal(run(...args).status, 0, args.join(" "));
+  const start = (): void => (fs.rmSync(path.join(dest, ".git/index"), { force: true }), git("checkout", "-q", "-f", "-B", "work", "start"), git("clean", "-fdq"));
+  const session = (script: string): string => cage(dest, ["--", "sh", "-c", script]).stderr;
+  git("add", "-A");
+  git("commit", "-qm", "one");
+  git("branch", "start");
+  git("checkout", "-q", "-b", "team");
+  for (const f of ["one/[a].yml", "one/x\ty.yml"]) fs.writeFileSync(path.join(dest, f), "b\n");
+  fs.rmSync(path.join(dest, "one/gone.yml"));
+  git("commit", "-qam", "team");
+
+  // Flags that hide a file from git, a damaged index, and the restored deletion staged again: the same answer.
+  const merge = "git merge -q --ff-only team";
+  for (const then of ["git update-index --assume-unchanged 'one/[a].yml'", "git update-index --skip-worktree 'one/[a].yml'", "echo broken > .git/index", "sleep 3; git add one/gone.yml"]) {
+    start();
+    const said = session(`${merge}; ${then}`);
+    assert.match(said, /put back:\n {2}one\/\[a\]\.yml\n {2}one\/gone\.yml \(not in HEAD\)\n {2}one\/x\?y\.yml\ncage: see/, `${then}: ${said}`);
+    assert.match(said, /these commands leave out 1 file\(s\)/);
+  }
+  // The command takes the file it names, not what the name would match.
+  start();
+  const take = /git --literal-pathspecs checkout HEAD -- .*/.exec(session(merge))![0];
+  fs.writeFileSync(path.join(dest, "one/a.yml"), "my work\n");
+  assert.equal(spawnSync("sh", ["-c", take], { cwd: dest, env: gitChildEnv() }).status, 0, take);
+  assert.deepEqual([read(dest, "one/[a].yml"), read(dest, "one/a.yml")], ["b\n", "my work\n"]);
+  // Absent before and after, and deleted in HEAD: nothing differs.
+  start();
+  fs.rmSync(path.join(dest, "one/gone.yml"));
+  assert.doesNotMatch(session(`${merge}; echo x > one/gone.yml; sleep 2`), /gone\.yml \(not in HEAD\)/);
+  // git cannot compare: it says so.
+  start();
+  assert.match(session(`${merge}; rm -f .git/objects/$(git rev-parse HEAD^{tree} | sed 's|^..|&/|')`), /HEAD moved during the session, and git could not compare/);
 });
 
 test("cage watch: a restore that failed and then worked leaves no journal; one that still fails does (MSN-0518)", NOT_ROOT, async () => {
