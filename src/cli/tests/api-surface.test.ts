@@ -62,7 +62,9 @@ test("the distance is the symmetric difference, and --expect fails above 0", () 
 test("A1.11, A2.13: today's surface is api-surface.4x.txt but for verifyInput (an Effect Schema since S2.8), VerifyInput (test evidence since S2.8c) and the verify engine on Effect (S3.2a), as api-surface.5.0.txt lists them, contentDigestAt on Effect (S3.2b), the contract, keyless, adapt and factory functions on Effect (S3.2c), the kernel's buildVerifyResultPayload on Effect (S3.3a), and the kernel's gate adapter on Effect (S3.3b), without GantryUserError (S6.1), and the kernel on Effect (S6.2); it is api-surface.5.0.txt exactly (A6.1, A6.3)", () => {
   const r = run("--expect", "api-surface.4x.txt");
   assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 102 \(82 only now, 20 only in the file\)/);
+  assert.match(r.stdout, /distance to api-surface\.4x\.txt: 104 \(83 only now, 21 only in the file\)/);
+  // The optional count of new skipped tests a verify result lets through (MSN-0529).
+  assert.match(r.stderr, /\+ @jeger-ai\/opengantry-verify TestFileCounts interface \{[^\n]*new_skipped\?: number/);
   assert.match(r.stderr, /- @jeger-ai\/opengantry-verify GantryUserError class typeof GantryUserError/);
   assert.doesNotMatch(r.stderr, /\+ @jeger-ai\/opengantry-verify GantryUserError/);
   assert.match(r.stderr, /\+ @jeger-ai\/opengantry\/kernel GateExecAdapter type \(command: string, ctx: GateExecContext\) => Effect\.Effect<GateExecutionResult, GateExecError, ProcService \| FsService>/);

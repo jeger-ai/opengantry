@@ -53,6 +53,13 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Upgrade notes
 
+### From v5.0.3 (new tests may be skipped — v5.1.0, not released yet)
+
+- **A skip marker on a new test passes (ADR-0058, MSN-0529):** `tests` in `verify.yaml` stopped a new test that is skipped on Windows, though nothing got weaker. It stops a marker now only on a test of the base, or when a test of the base is missing (a rename counts). Focus markers always stop.
+  - The assertions of a new skipped test do not count. **A change that moves a live test's body into a skipped one still fails,** now for its assertions.
+  - The result has `new_skipped` on a file whose markers were let through, and `head` has the counts without them. Without such a test the result is as before.
+- **`expect(1).toBe(2)` is no trivially true assertion any more, and `expect.poll(…)` and `expect.soft(…)` count as assertions (MSN-0529).** Removing one can fail a change that passed before.
+
 ### From v5.0.2 (file names as they are — v5.0.3)
 
 - **File names with an umlaut, a quote or a tab (ADR-0064, MSN-0525):** git writes such a name in quotes and with number codes, and some checks took that for the name. In 4.x too.

@@ -62,7 +62,7 @@
 @jeger-ai/opengantry-verify SigstoreApi.verify service (bundle: SigstoreBundle, payload: Buffer, options: Record<string, string>) => Effect.Effect<{ identity?: { subjectAlternativeName?: string; }; }, SigstoreFailed>
 @jeger-ai/opengantry-verify SigstoreBundle interface { mediaType: string; verificationMaterial: { tlogEntries: { logIndex: string; }[]; } & Record<string, unknown> }
 @jeger-ai/opengantry-verify SigstoreLive const Layer.Layer<SigstoreApi, never, never>
-@jeger-ai/opengantry-verify TestFileCounts interface { base: Record<TestMetric, number>; file: string; head: Record<TestMetric, number> }
+@jeger-ai/opengantry-verify TestFileCounts interface { base: Record<TestMetric, number>; file: string; head: Record<TestMetric, number>; new_skipped?: number | undefined }
 @jeger-ai/opengantry-verify TestMetric type "assertions" | "markers" | "tautologies" | "empty_catches"
 @jeger-ai/opengantry-verify TraceRefusal class typeof TraceRefusal
 @jeger-ai/opengantry-verify UpgradeRefusal class typeof UpgradeRefusal
