@@ -63,6 +63,8 @@ test("a skip marker still fails on a test of the base, renamed, wrapped or hollo
     ["a computed title after a condition", js(""), js('test.skipIf(on("win32", x))(title(), () => {\n  log("label", value);\n});\n'), "markers"],
     ["a template title with a value in it", js(""), js("test.skip(`new ${name}`, () => {\n  f();\n});\n"), "markers"],
     ["an unreadable skip beside a live test in a new file", js(""), { ...js(""), "b.test.ts": 'test("live", () => { expect(work()).toBe(3); });\nconst later = test.skip(title(), () => {});\n' }, "markers"],
+    ["the same with Python's words in it", js(""), { ...js(""), "b.test.ts": 'const allow_module_level = true;\npytestmark = 1;\ntest("live", () => { expect(work()).toBe(3); });\nconst later = test.skip(title(), () => {});\n' }, "markers"],
+    ["an alias of a marker in a new Python file", py(""), { ...py(""), "test_b.py": "import pytest\n\nallow_module_level = True\nlater = pytest.mark.skip\n\n\n@later\ndef test_b():\n    assert b()\n" }, "markers"],
     ["a skip of the whole module in a new class", py(""), py('\n\nclass TestB:\n    pytest.skip("x", allow_module_level=True)\n\n    def test_b(self):\n        assert b()\n'), "markers"],
     ["importorskip in a new class", py(""), py('\n\nclass TestB:\n    lib = pytest.importorskip("lib")\n\n    def test_b(self):\n        assert b()\n'), "markers"],
     ["importorskip in a signature", py(""), py('\n\ndef test_b(\n    lib=pytest.importorskip("lib"),\n):\n    assert b()\n'), "markers"],

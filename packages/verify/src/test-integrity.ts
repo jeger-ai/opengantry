@@ -182,7 +182,7 @@ function withoutNewSkipped(sources: readonly Source[]): string[] {
       if (isNew(b) && blocks.every((x) => x === b || x.group || x.start < b.start || x.start >= b.end || isNew(x))) drop(b);
     }
     // Python has markers for the whole file: fine when the file and every test in it are new.
-    if (base === "" && blocks.length > 0 && blocks.every(isNew) && /^(?:pytestmark\b|(?:\w+\s*=\s*)?pytest\.(?:skip|importorskip)\s*\()|\ballow_module_level\b/m.test(lines.join("\n"))) return "";
+    if (lang === "py" && base === "" && blocks.length > 0 && blocks.every(isNew) && /^(?:pytestmark\b|(?:\w+\s*=\s*)?pytest\.(?:skip|importorskip)\s*\()|^\s*pytest\.skip\s*\([^]{0,400}?\ballow_module_level\s*=\s*True\b/m.test(lines.join("\n"))) return "";
     return lines.join("\n");
   });
 }
