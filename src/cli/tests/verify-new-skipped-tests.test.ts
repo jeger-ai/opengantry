@@ -74,6 +74,7 @@ test("a skip marker still fails on a test of the base, renamed, wrapped or hollo
     ["a base test that is not read, moved into a new skipped group", js('const pending = test("old", () => { expect(work()).toBe(3); });\n'), js('describe.skip("new", () => {\n  const pending = test("old", () => { expect(work()).toBe(3); });\n});\ntest("extra", () => { expect(other()).toBe(4); });\n'), "markers"],
     ["a computed title after a condition that starts with a string", js(""), js('test.skipIf("x", y)(title(), () => {\n  f();\n});\n'), "markers"],
     ["importorskip after a colon in the signature", py(""), py('\n\ndef test_b(\n    options={\n        "lib":\n            pytest.importorskip("lib")\n    }\n):\n    assert options\n'), "markers"],
+    ["importorskip in a return annotation", py(""), py('\n\ndef test_b() -> {1: pytest.importorskip("lib")}:\n    assert b()\n'), "markers"],
     ["a skip in a fixture named like a test", py(""), py('\n\n@pytest.fixture(autouse=True)\ndef test_setup():\n    pytest.skip("x")\n'), "markers"],
     ["a skip of the whole module in a new class", py(""), py('\n\nclass TestB:\n    pytest.skip("x", allow_module_level=True)\n\n    def test_b(self):\n        assert b()\n'), "markers"],
     ["importorskip in a new class", py(""), py('\n\nclass TestB:\n    lib = pytest.importorskip("lib")\n\n    def test_b(self):\n        assert b()\n'), "markers"],
