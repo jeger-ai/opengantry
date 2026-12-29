@@ -72,7 +72,7 @@ python_paths: [src]                        # roots for absolute Python imports (
 
 ## Tests that judge the change
 
-An agent can delete or skip a failing test, assert `expect(true)`, or swallow the error. A `tests` section compares the changed test files with where your branch started (`--worktree`: the base):
+An agent can delete or skip a failing test, assert `expect(true)`, or swallow the error. A `tests` section compares the changed test files with where your branch started:
 
 ```yaml
 tests:

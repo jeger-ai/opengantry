@@ -116,6 +116,8 @@ export function mergeCriticality(repo: CriticalityRule | null, task: Criticality
 export interface CriticalityRun {
   root: string;
   base: string;
+  /** Where the change left the base: the diff starts here. */
+  fork: string;
   head: string;
   worktree: boolean;
   changed: string[];
@@ -160,7 +162,7 @@ function classifierInput(run: CriticalityRun, verdict: CriticalityVerdict): Effe
   return Effect.gen(function* () {
     const git = yield* GitService;
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a diff git cannot give is the classifier's failed input, the unknown verdict, as in 4.x
-    const diff = yield* Effect.result(git.run(run.root, ["diff", "--no-renames", run.worktree ? run.base : `${run.base}...HEAD`], { maxBuffer: 64 * 1024 * 1024 }));
+    const diff = yield* Effect.result(git.run(run.root, ["diff", "--no-renames", run.worktree ? run.fork : `${run.fork}...HEAD`], { maxBuffer: 64 * 1024 * 1024 }));
     const out = diff._tag === "Success" ? diff.success : { ok: false, stdout: "", stderr: diff.failure.message };
     if (!out.ok) return { text: null, error: `cannot read the diff: ${out.stderr.trim().split("\n")[0] ?? ""}` };
     const { level: _level, source: _source, classifier: _classifier, ...paths } = verdict;
