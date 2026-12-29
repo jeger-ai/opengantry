@@ -103,7 +103,7 @@ function countReasons(code: string): number {
   return found;
 }
 
-const NOT_READ = /^#!|<\/[\w>]|\/>|<!--|-->/; // by the scanner: a `#!` line, and JSX and HTML comments, which no .ts file has
+const NOT_READ = /^#!|<\/[\w>]|\/>|<!--|--!?>/; // by the scanner: a `#!` line, and JSX and HTML comments, which no .ts file has
 const read = (tree: SourceTree, file: string): Tree<string> => Effect.flatMap(tree.has(file), (has) => (has ? Effect.map(tree.read(file), (text) => text ?? "") : Effect.succeed("")));
 
 /** The code of a file; JS without the text of templates, for a test in it does not run, or null when that cannot be read surely. */
@@ -164,32 +164,34 @@ function blocksOf(code: string, lang: TestLang, titles: string): Block[] {
 }
 
 /**
- * Each file's head code without its new tests that skip, or hold an always-true check or an empty catch; their assertions
- * go too, so a live test cannot be hollowed out into one of them. Nothing goes when a test of the base is missing at the head (a rename counts), and no block that
+ * The counts of each file's head without its new tests that skip, or hold an always-true check or an empty catch; their
+ * assertions go too, so a live test cannot be hollowed out into one of them. Nothing goes when a test of the base is missing at the head (a rename counts), and no block that
  * holds a test of the base, a test call that was not read, or a focus marker. What cannot be read stays: its marker counts.
  */
-function withoutNewSkipped(sources: readonly Source[]): string[] {
+function withoutNewSkipped(sources: readonly Source[]): Record<TestMetric, number>[] {
   const [before, after] = (["base", "head"] as const).map((side, i) => sources.map((s) => blocksOf(s[side], s.lang, s.titles[i]!))) as [Block[][], Block[][]];
   const times = (all: Block[][]): Map<string | undefined, number> => all.flat().reduce((m, b) => (b.group ? m : m.set(b.name, (m.get(b.name) ?? 0) + 1)), new Map<string | undefined, number>());
   const [old, now] = [new Set(before.flat().map((b) => b.name)), times(after)];
-  if ([...times(before)].some(([name, n]) => (now.get(name) ?? 0) < n)) return sources.map((s) => s.head);
+  if ([...times(before)].some(([name, n]) => (now.get(name) ?? 0) < n)) return sources.map((s) => countCode(s.head, s.lang));
   const stayed = (times(after.filter((_, i) => sources[i]!.base !== "")).get(undefined) ?? 0) >= (times(before).get(undefined) ?? 0); // no computed title left its file
   return sources.map(({ lang, base, head }, i) => {
     const isNew = (b: Block): boolean => (b.name === undefined ? b.computed && base === "" && stayed : !old.has(b.name));
-    const [lines, source, blocks] = [head.split("\n"), head.split("\n"), after[i]!];
+    const [lines, source, always, blocks] = [head.split("\n"), head.split("\n"), head.split("\n"), after[i]!]; // `always`: for always-true checks and empty catches, which go with a test only, as a helper in a skipped group can run
     const drop = ({ start, end, group }: Block): void => {
       const code = lines.slice(start, end).join("\n");
       const atImport = lang === "js" ? "" : group ? code : (PY_HEAD.exec(code)?.[0] ?? code);
       const { markers, tautologies, empty_catches } = countCode(code, lang);
-      if (markers + tautologies + empty_catches > 0 && !FOCUS.test(code) && !PY_MODULE.test(atImport) && (group || !/\bfixture\b/.test(atImport))) lines.fill("", start, end);
+      const isTest = !group && !/^\s*(?:await\s+)?(?:x?(?:describe|context)|suite|fdescribe|t\s*\.\s*describe)\b/.test(code);
+      if (markers + (isTest ? tautologies + empty_catches : 0) > 0 && !FOCUS.test(code) && !PY_MODULE.test(atImport) && (group || !/\bfixture\b/.test(atImport))) for (const text of isTest ? [lines, always] : [lines]) text.fill("", start, end);
     };
     for (const b of blocks.filter(isNew).sort((x, y) => x.end - x.start - (y.end - y.start))) { // innermost first: a skipped test takes itself out, not its group
       const inside = blocks.filter((x) => x.start >= b.start && x.start < b.end);
       if (inside.every((x) => x.group || isNew(x)) && (lang === "py" || source.slice(b.start, b.end).join("\n").match(JS_CALL)?.length === inside.length)) drop(b);
     }
     // Python has markers for the whole file: fine when the file and every test in it are new.
-    if (lang === "py" && base === "" && blocks.length > 0 && blocks.every(isNew) && /^(?:pytestmark\s*=\s*(?:[[(][^\])]*?)?pytest\.mark\.(?:skip|skipif|xfail)\b|(?:\w+\s*=\s*)?pytest\.(?:skip|importorskip)\s*\()|^\s*pytest\.skip\s*\([^]{0,400}?\ballow_module_level\s*=\s*True\b/m.test(lines.join("\n"))) return "";
-    return lines.join("\n");
+    if (lang === "py" && base === "" && blocks.length > 0 && blocks.every(isNew) && /^(?:pytestmark\s*=\s*(?:[[(][^\])]*?)?pytest\.mark\.(?:skip|skipif|xfail)\b|(?:\w+\s*=\s*)?pytest\.(?:skip|importorskip)\s*\()|^\s*pytest\.skip\s*\([^]{0,400}?\ballow_module_level\s*=\s*True\b/m.test(lines.join("\n"))) lines.length = 0;
+    const { markers, assertions } = countCode(lines.join("\n"), lang);
+    return { ...countCode(always.join("\n"), lang), markers, assertions };
   });
 }
 
@@ -218,14 +220,14 @@ export function evaluateTestIntegrity(rule: VerifyTestsRule, changed: readonly s
       const lang = languageOf(file);
       if (!lang) { skipped.push(file); continue; }
       const sides = [yield* read(base, file), yield* read(head, file)];
-      const [code, titles] = [sides.map((text) => codeOf(file, lang, text)), sides.map(lang === "js" ? blankComments : blankPython)];
+      const code = sides.map((text) => codeOf(file, lang, text));
       sure &&= !code.includes(null);
-      sources.push({ file, lang, base: code[0]!, head: code[1]!, titles });
+      sources.push({ file, lang, base: code[0]!, head: code[1]!, titles: sides.map(lang === "js" ? blankComments : blankPython) });
     }
     if (!sure) for (const s of sources) [s.base, s.head] = s.titles as [string, string]; // all files alike: a test may have moved from one to another
     const kept = withoutNewSkipped(sources);
     const files = sources.map((s, i): TestFileCounts => {
-      const [all, judged] = [countCode(s.head, s.lang), countCode(kept[i]!, s.lang)];
+      const [all, judged] = [countCode(s.head, s.lang), kept[i]!];
       return { file: s.file, base: countCode(s.base, s.lang), head: judged, ...(all.markers > judged.markers ? { new_skipped: all.markers - judged.markers } : {}) };
     });
     const problems: string[] = [];

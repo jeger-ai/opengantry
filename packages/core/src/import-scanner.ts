@@ -41,8 +41,7 @@ interface BlankState {
   brace: number;
   /** Saved `brace` depths for enclosing template holes. */
   tmplStack: number[];
-  templates: boolean; // blank the text of templates too, not the code in their holes
-  unsure: boolean; // a quote may have been misread, so what follows could be read inside out
+  templates: boolean; unsure: boolean; // blank the text of templates too (not the code in their holes); a quote in it may have been misread
   line: { end: number; last: number }; // of the last line with a slash: its end, and up to where both a quote and a slash still follow
 }
 
@@ -113,7 +112,7 @@ function unclearSlash(s: BlankState, regex: number): boolean {
     const line = /[^\n]*/.exec(s.src.slice(s.i))![0];
     s.line = { end: s.i + line.length, last: s.i + Math.min(line.lastIndexOf("/"), line.search(/["'`][^"'`]*$/)) };
   }
-  return s.i < s.line.last && (regex === 0 || !/[(,=:[&|?{;*%~^>]\s*$/.test(s.out.slice(Math.max(0, s.i - 400), s.i).join("")));
+  return s.i < s.line.last && (regex === 0 || !/(?:[(,=:[&|?{;*%~^]|=>)\s*$/.test(s.out.slice(Math.max(0, s.i - 400), s.i).join("")));
 }
 
 function stepCode(s: BlankState, c: string, n1: string | undefined): void {

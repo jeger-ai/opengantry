@@ -123,6 +123,9 @@ test("a new test with an always-true check or an empty catch passes, and none of
   const stopped: [string, Files, Files, string][] = [
     ["body moved beside an empty catch", js(""), hollow('test("b", () => {\n  try { run(); } catch {}\n  expect(add(1, 2)).toBe(3);\n});\n'), "assertions"],
     ["body moved beside an always-true check", js(""), hollow('test("b", () => {\n  expect(true);\n  expect(add(1, 2)).toBe(3);\n});\n'), "assertions"],
+    ...["class Helper:", "class TestB:\n    def test_b(self):\n        pass\n", "@pytest.mark.skip\nclass TestB:\n    def test_b(self):\n        pass\n"].map((head): [string, Files, Files, string] => [`a helper in ${head.split("\n")[0]!}`, py(""), { "test_a.py": `import pytest\n\n\n${head}\n    def run(self, check):\n        try:\n            check()\n        except AssertionError:\n            pass\n\n\ndef test_adds():\n    def check():\n        assert add(1, 2) == 3\n\n    TestB().run(check)\n` }, "empty_catches"]),
+    ["a helper in a new file that skips itself", py(""), { ...py(""), "test_b.py": "import pytest\npytestmark = pytest.mark.skip\n\n\ndef run(check):\n    try:\n        check()\n    except AssertionError:\n        pass\n\n\ndef test_b():\n    assert b()\n" }, "empty_catches"],
+    ...["describe", "describe.skip", "suite", "context"].map((call): [string, Files, Files, string] => [`a helper in ${call}`, js(""), js(`${call}("b", () => {\n  run = (f) => { try { f(); } catch {} };\n  test("c", () => {\n    expect(c()).toBe(1);\n  });\n});\n`), "empty_catches"]),
     ["an empty catch in a test of the base", js(""), { "a.test.ts": JS.replace("    expect(add(1, 2)).toBe(3);", "    try { expect(add(1, 2)).toBe(3); } catch {}") }, "empty_catches"],
     ["an empty catch outside every test", js(""), js("try { run(); } catch {}\n"), "empty_catches"],
     ["moved to a new file under a computed title", js(""), { "a.test.ts": "\n", "b.test.ts": 'test.skip("adds" + x, () => {\n  expect(add(1, 2)).toBe(3);\n});\n' }, "markers"],
@@ -140,13 +143,13 @@ test("a test in the text of a template is no test, and what the scanner cannot r
   assert.deepEqual(judge(js(""), js(fixture)).problems, []);
   const count = (text: string, m: "assertions" | "markers" = "markers"): number => countTestSignals(text, "js")[m];
   assert.equal(count(fixture, "assertions"), 1);
-  assert.equal(count("`${test.only(\"a\", f)} test.only(` + `\\` test.only(`"), 1, "code in a hole counts, an escaped backtick ends nothing");
+  assert.equal(count("`$" + "{test.only(\"a\", f)} test.only(` + `\\` test.only(`"), 1, "code in a hole counts, an escaped backtick ends nothing");
   assert.ok(judge(js(""), { "a.test.ts": `const x = \`\n${JS}\`;\n` }).worse.includes("assertions"), "a test of the base put into a template");
   const titled = { "a.test.ts": 'test(`adds`, () => {\n  expect(a()).toBe(1);\n});\n' };
   assert.ok(judge(titled, { "a.test.ts": 'test(`mores`, () => {\n  expect(a()).toBe(1);\n});\ntest.skip("later", () => {\n  f();\n});\n' }).worse.includes("markers"), "a title in backticks still has its name");
   // Each of these would hide the marker if the backtick opened a template.
   const skipped = (open: string): string => `${open}\n${JS.replace("it(", "it.skip(")}${open}\n`;
-  for (const open of ["if (a) /`/.test(b);", "}\n/`/.test(b);", "x++ /`a/\n`;", "x! /`a/\n`;", "x.of /`a/\n`;", `if (a) /[${"a".repeat(600)}\`]/.test(b);`]) assert.equal(count(skipped(open)), 1, open.slice(0, 40));
+  for (const open of ["const a = 42 as N / Number`a/\n`;", "const a = f<N> /`a/\n`;", "if (a) /`/.test(b);", "}\n/`/.test(b);", "x++ /`a/\n`;", "x! /`a/\n`;", "x.of /`a/\n`;", `if (a) /[${"a".repeat(600)}\`]/.test(b);`]) assert.equal(count(skipped(open)), 1, open.slice(0, 40));
   for (const open of ["const p = <p>`</p>;", "const p = <p>{a}`<br/></p>;", "<!-- `", "x; --> `"]) {
     assert.ok(judge({ "a.test.jsx": JS }, { "a.test.jsx": skipped(open) }).worse.includes("markers"), open);
   }
