@@ -1,3 +1,5 @@
+import os from "node:os";
+
 // MSN-0418 (#400 S2.1): the environment of a git child, in its own module so git.ts (the bridges) and git-service.ts
 // (GitService) both use it without importing each other.
 /**
@@ -27,8 +29,9 @@ export function withoutGitRepoEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.
 /**
  * Copy of the process env for a git child. The repository-location variables are removed from the
  * copy only (never from `process.env`) so `git -C <root>` is authoritative and cannot resolve
- * into a parent repository.
+ * into a parent repository. git reads history as it was committed: a replace ref or a graft, which anyone who works in the
+ * checkout can write, would show another base commit (MSN-0541).
  */
 export function gitChildEnv(extra?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return withoutGitRepoEnv({ ...process.env, GIT_OPTIONAL_LOCKS: "0", ...extra });
+  return withoutGitRepoEnv({ ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FILE: os.devNull, ...extra });
 }
