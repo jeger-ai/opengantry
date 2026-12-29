@@ -713,7 +713,9 @@ test("recovery ends only a process it can prove is the old one, and names any ot
 });
 
 test("a scoped session leaves the repository's object store as it was, and restores from its own, also after kill -9 (MSN-0534)", POSIX_ONLY, () => {
-  const dest = repo("og-own-store-", { "src/a": "a\n", "other/b": "b\n" });
+  const plain = repo("og-own-store-", { "src/a": "a\n", "other/b": "b\n" });
+  const dest = `${plain}-a:"b\\c d`; // what git splits and quotes
+  fs.renameSync(plain, dest);
   const git = (...args: string[]): string => spawnSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.org", "-c", "commit.gpgsign=false", ...args], { cwd: dest, env: gitChildEnv(), encoding: "utf8" }).stdout;
   git("add", "-A");
   git("commit", "-qm", "one");

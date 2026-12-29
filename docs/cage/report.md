@@ -93,8 +93,8 @@ The journal also stays when a session could not restore a file (`revert_failed`)
 The tree of a scope lies in the cage's own store. To print a file from it, run this in the repository's root:
 
 ```bash
-d=$(git rev-parse --absolute-git-dir)/gantry-cage-journal/objects/base
-GIT_ALTERNATE_OBJECT_DIRECTORIES=$(git rev-parse --git-path objects) GIT_OBJECT_DIRECTORY=$d git show <tree>:<path>
+d=$(git rev-parse --absolute-git-dir | sed 's/["\\]/\\&/g')/gantry-cage-journal/objects/base
+GIT_ALTERNATE_OBJECT_DIRECTORIES="\"$d\"" git show <tree>:<path>
 ```
 
 To keep the files as they are, remove the journal folder before the next run. Delete the kept copies yourself when you no longer need them: they can hold secrets.
