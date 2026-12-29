@@ -1,0 +1,172 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0544]. Executor must not run until the [MSN-0544] legislation commit + pin.
+#
+# Legislated intent: fewer wrong stops by the test rules of verify.yaml (issue 553, for 5.1): test code in the text of a
+# template string is no test, a new file may skip tests with computed titles, and a new test with an always-true check or
+# an empty catch is let through without its assertions.
+#
+# Owner request (2026-12-29). No trace rows: the evidence is .gitagent/runs/MSN-0544.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0544
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Decision 4 gains the text of templates, computed
+      titles in new files, and new tests with an always-true check or an empty
+      catch.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. SARIF and JUnit keep their form.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/guides/verify-contract.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0544.wrong-stops.yaml,
+      .gitagent/out-of-scope/ADR-0058-test-integrity.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0544.json, packages/core/src/import-scanner.ts,
+      packages/verify/src/test-integrity.ts, scripts/signed-budgets.mjs,
+      src/cli/tests/cold-start-budget.test.ts,
+      src/cli/tests/verify-new-skipped-tests.test.ts. Changed:
+      packages/verify/src/test-integrity.ts,
+      packages/core/src/import-scanner.ts,
+      src/cli/tests/verify-new-skipped-tests.test.ts, docs
+      (guides/verify-contract, CHANGELOG), ADR-0058, ADR-0064,
+      scripts/signed-budgets.mjs and cold-start-budget.test.ts (the limits),
+      ARCH_BASELINE.json. Not changed: the contract format, the form of the
+      result, exit codes, imports and layers, the cage, the version. Owner
+      decisions (2026-12-29, approved in chat): (1) in JS/TS the text of
+      template strings is no test code, and where the scanner is unsure files
+      are counted as before; (2) a new file may skip tests with computed titles;
+      (3) a new test with an always-true check or an empty catch is let through
+      and none of its assertions count; (4) two numbers are reported, 1.3 %
+      wrong stops and 2.4 % changes with fewer assertions, and the goal of 2 %
+      is not called reached; (5) limits: net.lines at most 30 lines more,
+      size.verify.gzip at most 348,400 bytes, baselines of verify and core at
+      most 30 lines together, one more export in core (417); (6) one review by a
+      second model; (7) the change belongs in 5.1, no release now; (8) the pull
+      request merges once all checks are green. ADR stamp (2026-12-29, approved
+      in chat): ADR-0058 and ADR-0064 accept and amend, ADR-0027, ADR-0047,
+      ADR-0051 and ADR-0059 accept unchanged. No trace rows: the evidence is
+      .gitagent/runs/MSN-0544.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Plan adapters are not touched.
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: df92f9563ab9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0051. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0051 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The verify contract and where it comes from
+      do not change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0051
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No file format changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: f20a560089ac98bef3fc7b36866954dc800f317f39860fbfe7cc60452255774c
+declared_paths:
+  - .gitagent/missions/MSN-0544.wrong-stops.yaml
+  - .gitagent/out-of-scope/ADR-0058-test-integrity.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0544.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/guides/verify-contract.md
+  - packages/core/src/import-scanner.ts
+  - packages/verify/src/test-integrity.ts
+  - scripts/signed-budgets.mjs
+  - src/cli/tests/cold-start-budget.test.ts
+  - src/cli/tests/verify-new-skipped-tests.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0544.wrong-stops.yaml
+    - .gitagent/out-of-scope/ADR-0058-test-integrity.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0544.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/guides/verify-contract.md
+    - packages/core/src/import-scanner.ts
+    - packages/verify/src/test-integrity.ts
+    - scripts/signed-budgets.mjs
+    - src/cli/tests/cold-start-budget.test.ts
+    - src/cli/tests/verify-new-skipped-tests.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: fb38db18aa2e45446ca3e99d95b1d4320887d08431990c0aafd81ed01a58dd9c
