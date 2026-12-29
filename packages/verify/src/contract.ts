@@ -455,22 +455,16 @@ function readDisk(abs: string): Effect.Effect<string, ContractRefusal, FsService
   );
 }
 
-/** Repo-relative POSIX path of `abs` when it lies inside `root` and git tracks it; null otherwise. */
-function trackedRel(root: string, abs: string): Effect.Effect<string | null, DiffRefusal, GitService> {
-  const rel = path.relative(root, abs).split(path.sep).join("/");
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return Effect.succeed(null);
-  // A failed listing is not "untracked" (MSN-0389).
-  return Effect.map(gitListing(root, ["--literal-pathspecs", "ls-files", "-z", "--", rel]), (listed) => (listed.includes(rel) ? rel : null));
-}
+/** Whether git tracks a repository path now: in the index or in HEAD, for the change writes both. A failed listing refuses (MSN-0389). */
+const tracks = (root: string, rel: string): Effect.Effect<boolean, DiffRefusal, GitService> =>
+  Effect.flatMap(gitListing(root, ["--literal-pathspecs", "ls-files", "-z", "--", rel]), (listed) => (listed.includes(rel) ? Effect.succeed(true) : Effect.map(gitListing(root, ["--literal-pathspecs", "ls-tree", "-r", "-z", "--full-tree", "--name-only", "HEAD", "--", rel]), (there) => there.includes(rel))));
 
-/** The contract at the base commit, or null when git cannot read it there (a failed or broken read, as gitRun's `ok`). */
-function blobAtBase(root: string, base: string, rel: string): Effect.Effect<string | null, never, GitService> {
-  return Effect.flatMap(Effect.service(GitService), (g) => g.run(root, ["cat-file", "blob", `${base}:${rel}`])).pipe(
-    Effect.map((r) => (r.ok ? r.stdout : null)),
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: GitBroken is a service failure; gitRun read it as a failed run in 4.x, which refuses NOT_AT_BASE below
-    Effect.catchTag("GitBroken", () => Effect.succeed(null)),
+/** A file as committed at `rev`, null when that commit does not have it; a failed read refuses, it never means "absent". */
+const blobAt = (root: string, rev: string, rel: string): Effect.Effect<string | null, DiffRefusal, GitService> =>
+  Effect.flatMap(Effect.service(GitService), (g) => g.blobAt(root, rev, rel)).pipe(
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed read becomes the refusal, with git's first line
+    Effect.mapError((e) => refusal(GXT_ERROR.VERIFY_GIT_FAILED, `verify: cannot read ${rel} at ${rev.slice(0, 12)}: ${(e.message.trim() || "git ls-tree failed").split("\n")[0] ?? ""}`, { exitCode: EXIT_CODE.USAGE })),
   );
-}
 
 /** The first link inside `root` that leads to the folder `dir`, also by way of links outside; null when there is none. */
 function linkInside(root: string, dir: string): Effect.Effect<string | null, FsError, FsService> {
@@ -493,15 +487,17 @@ function linkInside(root: string, dir: string): Effect.Effect<string | null, FsE
 }
 
 /**
- * When git tracks the contract in this repository it is read from the base commit, and its `base:` is never used:
- * the change under review supplies neither its own contract nor the commit that contract comes from (ADR-0051).
- * Only a contract outside the repository (or untracked) is read from disk and may name its base.
- * `resolveBase` receives the contract's own base (null for a tracked contract) and whether the contract is tracked.
+ * A contract that the base commit has is read from there, and its `base:` is never used: the change under review supplies
+ * neither its own contract nor the commit that contract comes from (ADR-0051). The base decides that, not the index, HEAD
+ * or `.gitignore`, which the change can write (MSN-0541). Only a contract outside the repository, or one git does not know,
+ * is read from disk and may name its base. `resolveBase` receives the contract's own base (null when it does not count)
+ * and whether git knows the contract.
  */
 export function loadVerifyContract<E, R>(
   root: string,
   file: string,
   resolveBase: (contractBase: string | null, tracked: boolean) => Effect.Effect<string, E, R>,
+  baseGiven = false,
 ): Effect.Effect<{ loaded: LoadedVerifyContract; base: string }, ContractLoadRefusal | E, R | FsService | GitService> {
   return Effect.gen(function* () {
     const given = path.resolve(root, file);
@@ -515,10 +511,15 @@ export function loadVerifyContract<E, R>(
     const link = yield* linkInside(root, path.dirname(given));
     if (link !== null) return yield* Effect.fail(contractError(`${file} lies behind the link ${path.relative(root, link)}, which a change can turn to another contract`, "Name the real path of the contract."));
     const disk = yield* parseVerifyContract(diskText, abs);
-    const rel = yield* trackedRel(root, abs);
-    const base = yield* resolveBase(rel ? null : disk.base, rel !== null);
-    if (!rel) return { loaded: { contract: disk, path: abs, sha256: sha256Hex(diskText), source: "disk" as const }, base };
-    const at = yield* blobAtBase(root, base, rel);
+    const rel = path.relative(root, abs).split(path.sep).join("/");
+    const fromDisk = { contract: disk, path: abs, sha256: sha256Hex(diskText), source: "disk" as const };
+    if (rel.startsWith("../") || path.isAbsolute(rel)) return { loaded: fromDisk, base: yield* resolveBase(disk.base, false) };
+    const tracked = yield* tracks(root, rel);
+    // One that names its base must never have been committed on this branch, or it could name a commit without it.
+    const known = tracked || (!baseGiven && (yield* gitListing(root, ["log", "-1", "-z", "--format=%H", "--full-history", "HEAD", "--", `:(top,literal)${rel}`, `:(top,exclude,literal)${rel}/`])).length > 0);
+    const base = yield* resolveBase(known ? null : disk.base, known);
+    const at = yield* blobAt(root, base, rel);
+    if (at === null && !tracked) return { loaded: fromDisk, base };
     if (at === null) {
       return yield* Effect.fail(
         refusal(GXT_ERROR.VERIFY_CONTRACT_NOT_AT_BASE, `verify contract: ${rel} is tracked but not in the base commit ${base.slice(0, 12)}; a change cannot supply its own contract`, {

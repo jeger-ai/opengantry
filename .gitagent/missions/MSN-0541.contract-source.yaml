@@ -1,0 +1,176 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0541]. Executor must not run until the [MSN-0541] legislation commit + pin.
+#
+# Legislated intent: the base commit decides where the verify contract comes from (for 5.1): a contract that the base has
+# is read from there, whatever the change wrote to the index, HEAD or .gitignore.
+#
+# Owner request (2026-12-29). No trace rows: the evidence is .gitagent/runs/MSN-0541.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0541
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Deployment and ingestion of the plane are not touched.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. How tests are judged does not change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. SARIF and JUnit keep their form.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/guides/verify-contract.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0541.contract-source.yaml,
+      .gitagent/out-of-scope/ADR-0051-standalone-verify-contract.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0541.json, packages/git/src/git-env.ts,
+      packages/git/src/git-service.ts, packages/verify/src/contract.ts,
+      packages/verify/src/run.ts, scripts/signed-budgets.mjs,
+      src/cli/tests/cold-start-budget.test.ts,
+      src/cli/tests/verify-contract-source.test.ts. Changed:
+      packages/verify/src/{contract,run}.ts,
+      packages/git/src/{git-env,git-service}.ts,
+      src/cli/tests/verify-contract-source.test.ts (new), docs
+      (guides/verify-contract, CHANGELOG), ADR-0051, ADR-0064,
+      scripts/signed-budgets.mjs and cold-start-budget.test.ts (the limit),
+      ARCH_BASELINE.json. Not changed: contracts outside the repository, the
+      contract format, results, options, exit codes, the version. Owner
+      decisions (2026-12-29, approved in chat): (1) a contract inside the
+      repository that the base commit has is read from there, whatever index,
+      HEAD or .gitignore say; (2) one that the base lacks but index or HEAD has
+      is refused as before; (3) one that git does not know is read from the disk
+      as before, and its own base counts only when no commit of the branch ever
+      had the file; (4) a failed read of the base refuses the run; (5) contracts
+      outside the repository stay as they are; (6) every git call ignores
+      replace refs and grafts, for verify, cage check and missions, the baseline
+      of git rises from 1,676 to 1,679 lines, and net.lines and the baseline of
+      verify by at most 12 lines each; (7) the change lands normally, with a
+      plain description; (8) one review by Astra before the pull request; (9)
+      the change belongs in 5.1, no release now; (10) the pull request merges
+      once all checks are green. ADR stamp (2026-12-29, approved in chat):
+      ADR-0051 and ADR-0064 accept and amend, ADR-0027, ADR-0037, ADR-0045 and
+      ADR-0058 accept unchanged. No trace rows: the evidence is
+      .gitagent/runs/MSN-0541.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: df92f9563ab9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0051. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0051 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Decision 3: the base commit alone decides where
+      the contract comes from."
+    adr_refs:
+      - ADR-0052
+      - ADR-0051
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. A cage scope is still not a mission contract.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 7c2557ddb13854500888f65b6a32a825be828e53bbc576761fbd3ec4ad1dd499
+declared_paths:
+  - .gitagent/missions/MSN-0541.contract-source.yaml
+  - .gitagent/out-of-scope/ADR-0051-standalone-verify-contract.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0541.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/guides/verify-contract.md
+  - packages/git/src/git-env.ts
+  - packages/git/src/git-service.ts
+  - packages/verify/src/contract.ts
+  - packages/verify/src/run.ts
+  - scripts/signed-budgets.mjs
+  - src/cli/tests/cold-start-budget.test.ts
+  - src/cli/tests/verify-contract-source.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0541.contract-source.yaml
+    - .gitagent/out-of-scope/ADR-0051-standalone-verify-contract.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0541.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/guides/verify-contract.md
+    - packages/git/src/git-env.ts
+    - packages/git/src/git-service.ts
+    - packages/verify/src/contract.ts
+    - packages/verify/src/run.ts
+    - scripts/signed-budgets.mjs
+    - src/cli/tests/cold-start-budget.test.ts
+    - src/cli/tests/verify-contract-source.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: d1cfaa705dd95fb7ab18cec4a996c8e1a28232f4d6e58ae08515259c5a812501

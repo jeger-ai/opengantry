@@ -50,7 +50,7 @@ export const GitServiceLive = Layer.effect(
         const failed = (message: string) => new GitFailed({ args: ["blobAt", rev, rel], message });
         // "./a" would list nothing: never "absent".
         if (rel.split("/").some((c) => c === "" || c === "." || c === "..")) return yield* Effect.fail(failed(`not a normalized repository path: ${JSON.stringify(rel)}`));
-        const listed = yield* run(root, ["ls-tree", "-z", "--full-tree", rev, "--", rel]);
+        const listed = yield* run(root, ["--literal-pathspecs", "ls-tree", "-z", "--full-tree", rev, "--", rel]);
         if (!listed.ok) return yield* Effect.fail(failed(listed.stderr.trim() || "git ls-tree failed"));
         const entry = listed.stdout.split("\0").find((e) => e.slice(e.indexOf("\t") + 1) === rel);
         if (entry === undefined) return null;

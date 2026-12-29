@@ -155,6 +155,8 @@ function repoRoot(cwd: string): Effect.Effect<string, Refusal | FsError, GitServ
 function prepare(opts: VerifyContractOptions): Verify<Prepared> {
   return Effect.gen(function* () {
     const root = yield* repoRoot(path.resolve(opts.cwd ?? process.cwd()));
+    const head = yield* revParse(root, "HEAD");
+    if (!head) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_NO_HEAD, "the repository has no commit at HEAD"));
     // An explicit file is relative to the working directory; the default lives at the repository root.
     const file = opts.contract ? path.resolve(opts.cwd ?? process.cwd(), opts.contract) : path.join(root, DEFAULT_VERIFY_CONTRACT);
     // The loader reads a tracked contract at the commit this callback resolves.
@@ -175,9 +177,8 @@ function prepare(opts: VerifyContractOptions): Verify<Prepared> {
         if (!sha) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASE_INVALID, `base ${ref} does not resolve to a commit`, "In CI, fetch full history (actions/checkout fetch-depth: 0)."));
         return sha;
       }),
+      opts.base !== undefined,
     );
-    const head = yield* revParse(root, "HEAD");
-    if (!head) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_NO_HEAD, "the repository has no commit at HEAD"));
     const status = yield* Effect.flatMap(Effect.service(GitService), (g) => g.output(root, ["status", "--porcelain"], { code: GXT_ERROR.VERIFY_GIT_FAILED })).pipe(
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed status read is the GXT_VERIFY_GIT_FAILED refusal gitOutput threw in 4.x
       Effect.mapError((e) =>
