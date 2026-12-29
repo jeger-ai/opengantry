@@ -16,7 +16,7 @@ import {
   startCageAlone,
 } from "./cage-journal.js";
 import { buildCageReport, type CageReport } from "./cage-report.js";
-import { resolveCageChangesEffect, restoredGitignore, type CageResolvedChange } from "./cage-revert.js";
+import { inTheWay, lastOutcome, resolveCageChangesEffect, restoredGitignore, type CageResolvedChange } from "./cage-revert.js";
 import { buildCagePlanEffect, cageSyncStep, canonicalCageRoot, type CagePlan, type CageScope } from "./cage-rules.js";
 import { assertCageScopeGitRoot, cageScopeIndex, type CageScopeIo } from "./cage-scope.js";
 import {
@@ -44,7 +44,7 @@ export const CAGE_DEFAULT_MAX_FILE_BYTES = 5 * 1024 * 1024;
 /** Total in-memory snapshot budget across all revert-rule files; over it, cage refuses to start (`GXT_CAGE_SNAPSHOT_BUDGET_EXCEEDED`). */
 export const CAGE_DEFAULT_MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 /** Time between SIGTERM and SIGKILL when the contested-file halt terminates the command. */
-export const CAGE_DEFAULT_HALT_GRACE_MS = 2000;
+const CAGE_DEFAULT_HALT_GRACE_MS = 2000;
 
 export interface CageRunOptions {
   command: readonly string[];
@@ -168,12 +168,7 @@ function finalChanges(plan: CagePlan, before: CageSnapshot, snap: CageSnapshotOp
     // Without the scope the rules still hold: they are restored before the failure ends the run.
     Effect.tap(Effect.flatMap(diffCageSnapshotsEffect(before, now), (changes) => resolveCageChangesEffect(changes, { reportOnly })), () => now.scopeFailure),
   );
-  return Effect.gen(function* () {
-    const first = yield* pass;
-    if (!plan.scope || reportOnly || !first.some((c) => restoredGitignore(c))) return first;
-    const seen = new Set(first.map((c) => c.abs));
-    return [...first, ...(yield* pass).filter((c) => !seen.has(c.abs))];
-  });
+  return Effect.flatMap(pass, (first) => (!plan.scope || reportOnly || !first.some(restoredGitignore) ? Effect.succeed(first) : Effect.map(pass, (second) => lastOutcome(first, second))));
 }
 
 /** CLI flag, then `.cage.yaml`, then the built-in default. */
@@ -275,14 +270,17 @@ function sayHeadMoved(root: string, from: string, changes: readonly CageResolved
     const { gone, other } = found;
     if (other.length === 0) return;
     const shown = other.slice(0, 10), clean = shown.filter((f) => !/\p{Cc}/u.test(path.join(root, f))), // a path with control characters stays out of the commands
-      take = clean.filter((f) => !gone.includes(f)), drop = clean.filter((f) => gone.includes(f));
+      take = clean.filter((f) => !gone.includes(f)), // a file that became a folder, or the reverse: git replaces the one with the other
+      replaced = gone.filter((f) => take.some((t) => t.startsWith(`${f}/`) || f.startsWith(`${t}/`))),
+      drop = clean.filter((f) => gone.includes(f) && !replaced.includes(f)), left = other.filter((f) => !clean.includes(f) && !replaced.includes(f)).length;
     const quoted = (files: string[]): string => files.map((f) => `'${f.replace(/'/g, "'\\''")}'`).join(" ");
     const git = `git -C ${quoted([root])} --literal-pathspecs`; // the names are the repository's, wherever the reader stands
     const lines = ["cage: HEAD moved during the session. In HEAD these files are not what the cage put back:", ...shown.map((f) => `  ${f.replace(/\p{Cc}/gu, "?")}${gone.includes(f) ? " (not in HEAD)" : ""}`), ...(other.length > shown.length ? [`  and ${String(other.length - shown.length)} more`] : [])];
     if (clean.length > 0) lines.push(`cage: see who changed them:  ${git} log --oneline ${from ? `${from.slice(0, 12)}..` : ""}HEAD -- ${quoted(clean)}`);
     if (take.length > 0) lines.push(`cage: if they came from your team, take them:  ${git} checkout HEAD -- ${quoted(take)}`);
+    if (replaced.length > 0) lines.push(`cage: the checkout removes what they replace:  ${quoted(replaced.slice(0, 10)).replace(/\p{Cc}/gu, "?")}${replaced.length > 10 ? ` and ${String(replaced.length - 10)} more` : ""}`);
     if (drop.length > 0) lines.push(`cage: if your team deleted those not in HEAD, remove them:  rm -- ${quoted(drop.map((f) => path.join(root, f)))}`);
-    if (clean.length < other.length) lines.push(`cage: these commands leave out ${String(other.length - clean.length)} file(s): not listed above, or a path with control characters`);
+    if (left > 0) lines.push(`cage: these commands leave out ${String(left)} file(s): not listed above, or a path with control characters`);
     process.stderr.write(`${lines.join("\n")}\ncage: do not commit before that: the commit would undo it\n`);
   });
 }
@@ -337,7 +335,7 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
         const changes = mergeChanges(live, last);
         const unrestored = (c: CageResolvedChange): boolean => c.outcome === "revert_failed" || c.outcome === "detect_only";
         if (trustedCageGit(s.root) && changes.some(unrestored)) return yield* Effect.die(new Error("cage: required restore failed; host journal retained for recovery"));
-        if (last.some(unrestored)) journalLeft(journalDir, journal.startedAt);
+        if (last.some(unrestored)) void (process.stderr.write(inTheWay(last, "cage: ", "\n")), journalLeft(journalDir, journal.startedAt));
         else yield* journal.dispose;
         return changes;
       });

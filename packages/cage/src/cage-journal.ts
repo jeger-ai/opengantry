@@ -9,7 +9,7 @@ import { trustedCageGit } from "./cage-host-git.js";
 import { descendantsOf, listProcesses } from "./cage-process.js";
 import { judgePath, type PathLaw } from "#core/path-law.js";
 import { errorMessage } from "#core/user-error.js";
-import { resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect, type CageResolvedChange, type KeepCopy, restoredGitignore } from "./cage-revert.js";
+import { inTheWay, lastOutcome, resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect, type CageResolvedChange, type KeepCopy, restoredGitignore } from "./cage-revert.js";
 import { cageReadsNoFollow, pinnedCageParent } from "./cage-write-path.js";
 import { buildCagePlanEffect, type CagePlan } from "./cage-rules.js";
 import { listCageScopeTree } from "./cage-scope.js";
@@ -40,7 +40,7 @@ import {
 export const CAGE_JOURNAL_DIR = "gantry-cage-journal";
 /** Beside the journal: what recovery replaced or removed (MSN-0509). On the secret list, so agents may not read it. */
 export const CAGE_KEPT_DIR = `${CAGE_JOURNAL_DIR}-kept`;
-export const CAGE_JOURNAL_VERSION = 1;
+const CAGE_JOURNAL_VERSION = 1;
 /** Floor for the pid refresh cadence: each refresh is one `ps` listing, which must not crowd the watcher. */
 export const CAGE_JOURNAL_PID_REFRESH_MIN_MS = 500;
 
@@ -349,11 +349,11 @@ function killOrphans(dir: string): Journaled<number[]> {
   });
 }
 
-function recoveryFailed(dir: string, detail: string): Refusal {
+function recoveryFailed(dir: string, detail: string, hint = ""): Refusal {
   return refusal(
     GXT_ERROR.CAGE_RECOVERY_FAILED,
     `cage: could not restore the interrupted session (${detail}). Recovery journal retained at ${dir}.`,
-    { hint: "Resolve the filesystem error and retry recovery.", exitCode: 2 },
+    { hint: hint || "Resolve the filesystem error and retry recovery.", exitCode: 2 },
   );
 }
 
@@ -447,6 +447,7 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
         const fsys = yield* FsService;
         const to = path.join(kept, rel.replaceAll("../", "__/"));
         const kind = (yield* fsys.info(from))?.kind;
+        if (kind === "directory" && rel === ".cage.yaml") return yield* Effect.andThen(Effect.andThen(fsys.makeDirectory(kept, { mode: 0o700 }), fsys.move(from, to)), Effect.sync(() => void (keptIn = kept)));
         const link = kind === "symlink" ? yield* fsys.readLink(from) : null;
         const bytes = kind === "file" ? yield* Effect.scoped(Effect.flatMap(fsys.openRegularScoped(from, { noFollow: cageReadsNoFollow() }), (f) => f.read)) : null;
         if ((link === null && bytes === null) || (link !== null && link === baselineEntry?.linkTarget) || (bytes && baselineEntry?.bytes && Buffer.compare(baselineEntry.bytes, bytes) === 0)) return;
@@ -469,11 +470,11 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
         return yield* resolveCageChangesEffect(changes, { reportOnly: false, keep });
       }),
     );
-    const restored = yield* pass;
+    let restored = yield* pass;
     // As at the end of a session: a restored `.gitignore` or git config can show files this scan could not see.
-    if (plan.scope && restored.some(restoredGitignore)) restored.push(...(yield* pass).filter((c) => !restored.some((r) => r.abs === c.abs)));
+    if (plan.scope && restored.some(restoredGitignore)) restored = lastOutcome(restored, yield* pass);
     const failed = restored.filter((change) => change.outcome === "revert_failed" || change.outcome === "detect_only");
-    if (failed.length) return yield* Effect.fail(recoveryFailed(dir, failed.map((change) => `${change.rel}: ${change.errorCode ?? change.outcome}`).join(", ")));
+    if (failed.length) return yield* Effect.fail(recoveryFailed(dir, failed.map((change) => `${change.rel}: ${change.errorCode ?? change.outcome}`).join(", "), inTheWay(failed)));
     yield* (yield* FsService).remove(dir, { recursive: true });
     return { ...recovered, restored, keptIn, configReplaced };
   }).pipe(Effect.onError(() => Effect.sync(() => void (keptIn && process.stderr.write(`cage: recovery stopped; what it replaced so far is kept in ${keptIn}\n`)))));

@@ -2,7 +2,7 @@ import { Effect, type Scope } from "effect";
 import fs from "node:fs";
 import path from "node:path";
 import { errorMessage } from "#core/user-error.js";
-import { FsFailed } from "#git/services.js";
+import { FsFailed, type FsError, FsService } from "#git/services.js";
 import { CAGE_HOST_STATE_ENV } from "./cage-host-git.js";
 
 /** Open `dir` one component at a time, each by its parent's descriptor, and return the last descriptor. */
@@ -54,6 +54,26 @@ export function pinnedCageParent(abs: string, create: boolean): Effect.Effect<st
     return Effect.fail(new FsFailed({ path: abs, message: "cage: expected a normalized absolute path" }));
   }
   return Effect.map(pinnedCageDirectory(path.dirname(abs), create), (dir) => path.join(dir, path.basename(abs)));
+}
+
+/** `dir` and the folders under it, the deepest first; anything but a folder in there fails ENOTEMPTY. */
+function onlyFolders(dir: string): Effect.Effect<string[], FsError, FsService> {
+  return Effect.gen(function* () {
+    const fsys = yield* FsService, inside = yield* Effect.scoped(Effect.flatMap(pinnedCageDirectory(dir, false), fsys.readDirectoryEntries));
+    if (inside.some((e) => e.kind !== "directory")) return yield* Effect.fail(new FsFailed({ path: dir, message: "ENOTEMPTY: a folder with other content stands there, move it away" }));
+    return [...(yield* Effect.forEach(inside, (e) => onlyFolders(path.join(dir, e.name)))).flat(), dir];
+  });
+}
+
+/** Make room at `abs` (`at` under its pinned parent) where a folder stands (MSN-0536): only empty folders go (rmdir takes no file), and none that a link leads to. */
+export function clearFolderAt(abs: string, at: string): Effect.Effect<void, FsError, FsService> {
+  const rmdir = (dir: string) => Effect.scoped(Effect.flatMap(pinnedCageParent(dir, false), (leaf) => Effect.try({ try: () => fs.rmdirSync(leaf), catch: (e) => new FsFailed({ path: dir, message: errorMessage(e) }) })));
+  return Effect.gen(function* () {
+    const fsys = yield* FsService;
+    if ((yield* fsys.stat(at)) !== "directory") return;
+    if ((yield* fsys.realPath(abs)) !== abs) return yield* Effect.fail(new FsFailed({ path: abs, message: "ELOOP: a link leads to the folder that stands there" }));
+    yield* Effect.forEach(yield* onlyFolders(abs), rmdir, { discard: true });
+  });
 }
 
 /** Whether pinned reads open a leaf without following it (a trusted host), as {@link withCageReadFile} does. */

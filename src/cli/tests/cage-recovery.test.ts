@@ -577,9 +577,11 @@ test("a trusted host's scope restores the whole mode it recorded (MSN-0518)", { 
   git("clone", "-q", "--bare", "--no-local", root, path.join(stateDir, "git"));
   git(`--git-dir=${path.join(stateDir, "git")}`, `--work-tree=${root}`, "read-tree", "HEAD");
   fs.chmodSync(path.join(root, "a.txt"), 0o664);
-  const r = cage(root, ["--", "sh", "-c", "echo new > a.txt; chmod 600 a.txt"], { GANTRY_CAGE_HOST_STATE: stateDir });
-  assert.equal(r.status, 3, r.stderr);
-  assert.deepEqual([read(root, "a.txt"), fs.statSync(path.join(root, "a.txt")).mode & 0o777], ["old\n", 0o664]);
+  for (const change of ["echo new > a.txt; chmod 600 a.txt", "rm a.txt; mkdir -p a.txt/b/c; echo new > a.txt/b/x"]) {
+    const r = cage(root, ["--", "sh", "-c", change], { GANTRY_CAGE_HOST_STATE: stateDir });
+    assert.equal(r.status, 3, r.stderr);
+    assert.deepEqual([read(root, "a.txt"), fs.statSync(path.join(root, "a.txt")).mode & 0o777], ["old\n", 0o664]);
+  }
 });
 
 test("a kill between the two writes of a journal file leaves a journal that recovers (MSN-0520)", POSIX_ONLY, async () => {

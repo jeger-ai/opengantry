@@ -44,7 +44,7 @@ export type CageRuleSource = "builtin" | "manifest" | "cage_yaml";
 /** `revert`: restore baseline bytes and fail. `report`: list the change but keep it. */
 export type CageRuleMode = "revert" | "report";
 
-export const CAGE_RULE_MODES: Readonly<Record<CageRuleId, CageRuleMode>> = {
+const CAGE_RULE_MODES: Readonly<Record<CageRuleId, CageRuleMode>> = {
   ci_config: "revert",
   // Test-runner config anywhere in the tree (spec v5.4 C1, MSN-0474): a plugin loaded through it can turn the tests off.
   runner_config: "revert",
