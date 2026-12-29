@@ -64,6 +64,13 @@ test("a contract that the base has decides, however the change takes it out of g
     git(moved, "mv", rel, "old.yaml");
     loose(moved);
     assert.deepEqual(await judge(moved, { base: "main", mode: "worktree", contract: contract(moved) }), HELD, `${rel}: moved, a new one in its place`);
+    const folder = repo(rel);
+    git(folder, "rm", "-q", rel);
+    write(folder, `${rel}/readme`, "a folder of that name\n");
+    commit(folder);
+    fs.rmSync(path.join(folder, rel), { recursive: true });
+    loose(folder);
+    assert.deepEqual(await judge(folder, { base: "main", mode: "worktree", contract: contract(folder) }), HELD, `${rel}: a folder of its name in HEAD`);
   }
 });
 

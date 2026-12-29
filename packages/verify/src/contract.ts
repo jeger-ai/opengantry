@@ -457,7 +457,7 @@ function readDisk(abs: string): Effect.Effect<string, ContractRefusal, FsService
 
 /** Whether git tracks a repository path now: in the index or in HEAD, for the change writes both. A failed listing refuses (MSN-0389). */
 const tracks = (root: string, rel: string): Effect.Effect<boolean, DiffRefusal, GitService> =>
-  Effect.flatMap(gitListing(root, ["--literal-pathspecs", "ls-files", "-z", "--", rel]), (listed) => (listed.includes(rel) ? Effect.succeed(true) : Effect.map(blobAt(root, "HEAD", rel), (blob) => blob !== null)));
+  Effect.flatMap(gitListing(root, ["--literal-pathspecs", "ls-files", "-z", "--", rel]), (listed) => (listed.includes(rel) ? Effect.succeed(true) : Effect.map(gitListing(root, ["--literal-pathspecs", "ls-tree", "-r", "-z", "--full-tree", "--name-only", "HEAD", "--", rel]), (there) => there.includes(rel))));
 
 /** A file as committed at `rev`, null when that commit does not have it; a failed read refuses, it never means "absent". */
 const blobAt = (root: string, rev: string, rel: string): Effect.Effect<string | null, DiffRefusal, GitService> =>
