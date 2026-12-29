@@ -68,7 +68,7 @@ export function gitSourceTree(root: string, rev: string): Tree<SourceTree> {
 export function diskSourceTree(root: string): Tree<SourceTree> {
   const abs = (rel: string): string => path.join(root, ...rel.split("/"));
   return Effect.map(listed(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]), (files) => ({
-    has: (rel) => (files.has(rel) ? Effect.flatMap(Effect.service(FsService), (f) => Effect.map(f.stat(abs(rel), { follow: true }), (k) => k !== null)) : Effect.succeed(false)),
+    has: (rel) => (files.has(rel) ? Effect.flatMap(Effect.service(FsService), (f) => Effect.map(f.stat(abs(rel), { follow: true }), (k) => k !== null && k !== "directory")) : Effect.succeed(false)),
     read: (rel) =>
       Effect.flatMap(Effect.service(FsService), (f) => f.readText(abs(rel))).pipe(
         // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a file the working tree no longer holds reads as absent

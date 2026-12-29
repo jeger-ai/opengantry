@@ -118,7 +118,7 @@ interface Prepared {
   root: string;
   loaded: LoadedVerifyContract;
   base: string;
-  /** Where the change left the base: the merge base, or the base itself with --worktree. */
+  /** Where the change left the base: what changed is measured from this commit; the rules come from `base`. */
   fork: string;
   head: string;
   dirty: boolean;
@@ -184,8 +184,8 @@ function prepare(opts: VerifyContractOptions): Verify<Prepared> {
         refusal(GXT_ERROR.VERIFY_GIT_FAILED, e._tag === "GitFailed" ? e.message : `gantry: git status --porcelain failed: ${e.message.trim().split("\n")[0] || "exit null"}`, { exitCode: EXIT_CODE.USAGE }),
       ),
     );
-    // Committed work is measured from the merge base, so what the change is compared with is that commit too.
-    const forks = opts.mode === "worktree" ? [] : ((yield* gitStdout(root, ["merge-base", "--all", base, head])) ?? "").split("\n").filter(Boolean);
+    // The change is measured from the merge base, with --worktree too: what the base branch changed since is not part of it (MSN-0533).
+    const forks = ((yield* gitStdout(root, ["merge-base", "--all", base, head])) ?? "").split("\n").filter(Boolean);
     if (forks.length > 1) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASE_INVALID, `the base and HEAD have ${String(forks.length)} merge bases, so the change cannot be told apart`, "Merge the base branch into this branch first."));
     const { contract, inherited } = yield* withRepositoryLaw(root, base, loaded);
     return { root, loaded: { ...loaded, contract }, base, fork: forks[0] ?? base, head, dirty: status.trim() !== "", inherited };
@@ -263,7 +263,7 @@ function judgePaths(p: Prepared, changed: string[], problems: string[]): VerifyC
 function judgeSize(p: Prepared, changed: string[], worktree: boolean, problems: string[]): Verify<VerifyContractResult["size"]> {
   const c = p.loaded.contract;
   const counted = changed.filter((f) => !c.sizeExclude.some((x) => patternCoversPath(x, f)));
-  return Effect.map(countAddedLines(p.root, p.base, counted, worktree), (added) => {
+  return Effect.map(countAddedLines(p.root, p.fork, counted, worktree), (added) => {
     if (c.maxAddedLines !== null && added > c.maxAddedLines) {
       problems.push(`${String(added)} lines added outside size.exclude, the budget is ${String(c.maxAddedLines)}`);
     }
@@ -275,7 +275,7 @@ function judgeRules(p: Prepared, changed: string[], worktree: boolean, problems:
   return Effect.forEach(p.loaded.contract.rules, (rule) => {
     const files = changed.filter((f) => rule.files.some((x) => patternCoversPath(x, f)));
     const forbid = new RegExp(rule.forbid);
-    return Effect.map(addedLinesOf(p.root, p.base, files, worktree), (lines) => {
+    return Effect.map(addedLinesOf(p.root, p.fork, files, worktree), (lines) => {
       const violations = lines.filter(({ text }) => text.replace(/\r$/, "").split("\r").some((l) => forbid.test(l)) || forbid.test(text)).map(({ file, line }) => ({ file, line }));
       if (violations.length > 0) {
         const why = rule.why ? ` (${rule.why})` : "";
@@ -294,7 +294,7 @@ export function runVerifyContract(opts: VerifyContractOptions = {}): Effect.Effe
     const worktree = mode === "worktree";
     const problems: string[] = [];
     if (!worktree && p.dirty) problems.push(UNCOMMITTED_PROBLEM);
-    const changed = yield* changedFiles(p.root, p.base, worktree);
+    const changed = yield* changedFiles(p.root, p.fork, worktree);
     // A contract read from disk (untracked) is the one this run was handed, not part of the change it judges, so it is
     // not held to its own scope or line budget. A tracked contract comes from the base commit; edits to it stay judged.
     const own = p.loaded.source === "disk" ? path.relative(p.root, p.loaded.path).split(path.sep).join("/") : null;
@@ -313,7 +313,7 @@ export function runVerifyContract(opts: VerifyContractOptions = {}): Effect.Effe
       checks.push(run.result);
     }
     const recordDir = opts.recordDir ? path.resolve(opts.cwd ?? process.cwd(), opts.recordDir) : undefined;
-    const criticality = yield* judgeCriticality(p.loaded.contract.criticality, { root: p.root, base: p.base, head: p.head, worktree, changed, added: size.added, recordDir });
+    const criticality = yield* judgeCriticality(p.loaded.contract.criticality, { root: p.root, base: p.base, fork: p.fork, head: p.head, worktree, changed, added: size.added, recordDir });
     const dependencies = yield* judgeDependencySection(p, changed, worktree, problems, opts.now);
     const { contract, ...loaded } = p.loaded;
     const result: VerifyContractResult = {

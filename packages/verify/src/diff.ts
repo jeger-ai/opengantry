@@ -10,8 +10,8 @@ import { type FsError, FsService, GitService } from "#git/services.js";
 
 /**
  * What a change touched since the base: the files and the lines it added. Committed work is `base...HEAD` (from
- * the merge base, like a pull request); `worktree` diffs the working tree against the base and adds untracked
- * files that are not ignored, so the implementer can check before committing.
+ * the merge base, like a pull request); `worktree` diffs the working tree against the base it is given (the caller
+ * passes the merge base) and adds untracked files that are not ignored, so the implementer can check before committing.
  */
 
 interface AddedLine {
@@ -75,14 +75,19 @@ export function changedFiles(root: string, base: string, worktree: boolean): Eff
 
 const absOf = (root: string, rel: string): string => path.join(root, ...rel.split("/"));
 
+/** The lines of an untracked entry as git would store it: a link is the path it points to, a nested repository has none. */
 function fileLines(root: string, rel: string): Diff<string[]> {
-  return Effect.flatMap(Effect.service(FsService), (fs) => fs.readText(absOf(root, rel))).pipe(
+  return Effect.gen(function* () {
+    const fs = yield* FsService;
+    const kind = yield* fs.stat(absOf(root, rel));
+    return kind === "directory" ? "" : yield* kind === "symlink" ? fs.readLink(absOf(root, rel)) : fs.readText(absOf(root, rel));
+  }).pipe(
     Effect.map((text) => {
       const out = text.split("\n");
       if (out.at(-1) === "") out.pop();
       return out;
     }),
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a new link that leads nowhere has no lines
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a file that is gone by now has no lines
     Effect.catchTag("NotFound", () => Effect.succeed([])),
   );
 }

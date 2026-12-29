@@ -100,7 +100,7 @@ function printBaselineCheck(run: CheckRun): void {
 
 function summary(result: VerifyContractResult): string[] {
   const lines = [
-    `verify: ${result.mode} run of ${result.contract.path} (${result.contract.source}) on ${result.base.slice(0, 12)}...${result.head.slice(0, 12)}: ${String(result.paths.changed.length)} changed file(s), ${String(result.size.added)} line(s) added`,
+    `verify: ${result.mode} run of ${result.contract.path} (${result.contract.source}) on ${result.base.slice(0, 12)}...${result.head.slice(0, 12)}: ${String(result.paths.changed.length)} changed file(s), ${String(result.size.added)} line(s) added`, ...result.paths.changed.filter((f) => f.endsWith("/")).map((f) => `verify: note: ${f} is a repository of its own, only its path was judged`),
   ];
   if (result.inherited) lines.push(`verify: repository law from ${result.inherited.path} at the base applies too`);
   const c = result.criticality;
