@@ -274,15 +274,15 @@ function sayHeadMoved(root: string, from: string, changes: readonly CageResolved
     if (!found) return void process.stderr.write("cage: HEAD moved during the session, and git could not compare it with the files the cage put back: look at them before you commit\n");
     const { gone, other } = found;
     if (other.length === 0) return;
-    // A name with control characters is shown without them and stays out of the commands.
-    const shown = other.slice(0, 10), clean = shown.filter((f) => !/\p{Cc}/u.test(f)), take = clean.filter((f) => !gone.includes(f)), drop = clean.filter((f) => gone.includes(f));
+    const shown = other.slice(0, 10), clean = shown.filter((f) => !/\p{Cc}/u.test(path.join(root, f))), // a path with control characters stays out of the commands
+      take = clean.filter((f) => !gone.includes(f)), drop = clean.filter((f) => gone.includes(f));
     const quoted = (files: string[]): string => files.map((f) => `'${f.replace(/'/g, "'\\''")}'`).join(" ");
     const git = `git -C ${quoted([root])} --literal-pathspecs`; // the names are the repository's, wherever the reader stands
     const lines = ["cage: HEAD moved during the session. In HEAD these files are not what the cage put back:", ...shown.map((f) => `  ${f.replace(/\p{Cc}/gu, "?")}${gone.includes(f) ? " (not in HEAD)" : ""}`), ...(other.length > shown.length ? [`  and ${String(other.length - shown.length)} more`] : [])];
     if (clean.length > 0) lines.push(`cage: see who changed them:  ${git} log --oneline ${from ? `${from.slice(0, 12)}..` : ""}HEAD -- ${quoted(clean)}`);
     if (take.length > 0) lines.push(`cage: if they came from your team, take them:  ${git} checkout HEAD -- ${quoted(take)}`);
     if (drop.length > 0) lines.push(`cage: if your team deleted those not in HEAD, remove them:  rm -- ${quoted(drop.map((f) => path.join(root, f)))}`);
-    if (clean.length < other.length) lines.push(`cage: these commands leave out ${String(other.length - clean.length)} file(s): not listed above, or a name with control characters`);
+    if (clean.length < other.length) lines.push(`cage: these commands leave out ${String(other.length - clean.length)} file(s): not listed above, or a path with control characters`);
     process.stderr.write(`${lines.join("\n")}\ncage: do not commit before that: the commit would undo it\n`);
   });
 }
@@ -293,8 +293,9 @@ function sayHeadMoved(root: string, from: string, changes: readonly CageResolved
 function headDiffers(root: string, from: string, restored: readonly string[]) {
   return Effect.gen(function* () {
     const indexFile = path.join(yield* (yield* FsService).mkdtempScoped("gantry-cage-head-"), "index");
-    const filters = (yield* cageGit(root, ["config", "-z", "--name-only", "--get-regexp", "^filter\\."])).stdout.split("\0").filter(Boolean).map((k) => k.slice(0, k.lastIndexOf(".")));
-    if (filters.some((f) => f.includes("="))) return yield* Effect.fail("a filter that -c cannot name");
+    const named = yield* cageGit(root, ["config", "-z", "--name-only", "--get-regexp", "^filter\\."]); // exit 1: there is none
+    const filters = named.stdout.split("\0").filter(Boolean).map((k) => k.slice(0, k.lastIndexOf(".")));
+    if ((!named.ok && named.status !== 1) || filters.some((f) => f.includes("="))) return yield* Effect.fail("a filter that is not known, or that -c cannot name");
     const inert = ["core.fsmonitor=false", "core.hooksPath=/dev/null", ...[...new Set(filters)].flatMap((f) => [`${f}.clean=`, `${f}.process=`, `${f}.required=false`])].flatMap((c) => ["-c", c]);
     const git = (...args: string[]) => Effect.flatMap(Effect.flatMap(Effect.service(GitService), (g) => g.run(root, [...inert, ...args], { indexFile })), (r) => (r.ok ? Effect.succeed(r.stdout.split("\0").filter(Boolean)) : Effect.fail(r.stderr)));
     yield* git("read-tree", "--no-sparse-checkout", "HEAD");

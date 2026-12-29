@@ -517,6 +517,18 @@ test("the names after HEAD moved: git's index is not trusted, a name is no patte
   const quiet = session(`${merge}; rm -f ran`);
   assert.deepEqual([/one\/\[a\]\.yml\n/.test(quiet), fs.existsSync(path.join(dest, "ran"))], [true, false], quiet);
   for (const key of ["filter.x.clean", "filter.x.smudge", "filter.x.required", "core.hooksPath", "core.fsmonitor"]) git("config", "--unset", key);
+  // The filters cannot be listed: no comparison, for one of them could run.
+  start();
+  const shim = path.join(dest, ".git/shim");
+  fs.mkdirSync(shim);
+  fs.writeFileSync(path.join(shim, "git"), `#!/bin/sh\ncase " $* " in *" --get-regexp "*) exit 3;; esac\nPATH='${process.env.PATH ?? ""}' exec git "$@"\n`, { mode: 0o755 });
+  assert.match(cage(dest, ["--", "sh", "-c", merge], { PATH: `${shim}:${process.env.PATH ?? ""}` }).stderr, /git could not compare/);
+  // Control characters in the repository's own path: the names, and no command.
+  start();
+  const odd = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "og-head-odd-")), "a\tb");
+  fs.cpSync(dest, odd, { recursive: true });
+  const names = cage(odd, ["--", "sh", "-c", merge]).stderr;
+  assert.deepEqual([/ {2}one\/\[a\]\.yml\n/.test(names), /git -C|rm --/.test(names), /leave out 3 file/.test(names)], [true, false, true], names);
   // git cannot compare: it says so.
   start();
   assert.match(session(`${merge}; rm -f .git/objects/$(git rev-parse HEAD^{tree} | sed 's|^..|&/|')`), /HEAD moved during the session, and git could not compare/);
