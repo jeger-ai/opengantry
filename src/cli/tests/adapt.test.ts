@@ -54,12 +54,16 @@ test("gantry adapt (lights-on): one step or the whole plan becomes allowed_paths
   const all = await runTest(adaptPlan(PLAN, { from: "lights-on", source: "plans/a.md", allowNew: ["src/greeting/"] }), PlatformLive);
   assert.deepEqual(all.scope.files, ["src/app.js", "src/format-greeting.js", "src/format-greeting.test.js", "src/old-greeting.js"]);
   assert.deepEqual([all.cageAllowOnly.includes("src/greeting"), all.cageAllowNew], [false, ["src/greeting"]], "a folder for new files, without its trailing slash (MSN-0539)");
+  const split = await runTest(parseVerifyYaml(all.verifyYaml), PlatformLive);
+  assert.deepEqual([split.allowedPaths, split.allowNew, contract.allowNew], [all.scope.files, ["src/greeting"], null], "the contract takes only new files there too (MSN-0540)");
 });
 
 test("gantry adapt: unknown formats, steps and broken notation fail closed (MSN-0349)", async () => {
   const bad: [string, () => Promise<unknown>, RegExp][] = [
     ["format", async () => runTest(adaptPlan(PLAN, { from: "spec-kit", source: "p" }), PlatformLive), /unknown plan format spec-kit \(known: lights-on\)/],
     ["step", async () => runTest(adaptPlan(PLAN, { from: "lights-on", source: "p", step: "9" }), PlatformLive), /no step 9 in the plan \(steps: 1\.1, 1\.2\)/],
+    ["a pattern as folder", async () => runTest(adaptPlan(PLAN, { from: "lights-on", source: "p", allowNew: ["src/*"] }), PlatformLive), /--allow-new src\/\*: name a folder/],
+    ["a folder outside", async () => runTest(adaptPlan(PLAN, { from: "lights-on", source: "p", allowNew: ["../x"] }), PlatformLive), /--allow-new \.\.\/x: name a folder/],
     ["no steps", async () => runTest(adaptPlan("# nothing\n", { from: "lights-on", source: "p" }), PlatformLive), /no `#### Step <n>:` heading/],
     ["list missing", async () => runTest(adaptPlan(PLAN.replace("**Files to delete**: `none`", ""), { from: "lights-on", source: "p", step: "1.1" }), PlatformLive), /step 1\.1 has no \*\*Files to delete\*\* list/],
   ];

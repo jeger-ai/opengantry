@@ -59,3 +59,12 @@ export function patternCoversPath(pattern: string, repoRelPath: string): boolean
   for (let i = p.indexOf("/"); i !== -1; i = p.indexOf("/", i + 1)) if (re.test(p.slice(0, i))) return true;
   return false;
 }
+
+/** The folders above a repository-relative path, the nearest first. */
+const above = (file: string): string[] => [...file.matchAll(/\//g)].map((m) => file.slice(0, m.index)).reverse();
+
+/** Whether a path is new to the files `there`: not one of them, and neither below the name of one nor a folder that held one. */
+export function newTo(there: Iterable<string>): (file: string) => boolean {
+  const names = new Set(there), folders = new Set([...names].flatMap(above));
+  return (file) => !names.has(file) && !folders.has(file) && !above(file).some((dir) => names.has(dir));
+}

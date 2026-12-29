@@ -10,7 +10,7 @@ npx @jeger-ai/opengantry-verify@5 --base origin/main
 ```yaml
 # verify.yaml
 schema: opengantry.verify.v1
-scope: { allowed_paths: [src/billing], forbidden_paths: [src/billing/migrations] }
+scope: { allowed_paths: [src/billing], forbidden_paths: [src/billing/migrations] }   # allow_new: [dir] takes new files only
 size: { max_added_lines: 400, exclude: ["**/*.snap"] }
 rules:
   - { name: no console, files: ["src/**/*.ts"], forbid: "console\\.log\\(", why: use the logger }

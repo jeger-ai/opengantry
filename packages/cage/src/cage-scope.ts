@@ -5,7 +5,7 @@ import { GXT_ERROR, type GxtErrorCode } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import { FsService, GitService, ProcService, type FsError } from "#git/services.js";
 import { normalizeCageRelPath } from "./cage-config.js";
-import { patternCoversPath } from "#core/path-glob.js";
+import { newTo, patternCoversPath } from "#core/path-glob.js";
 import { cageGit, trustedCageGit } from "./cage-host-git.js";
 import { captureRawScopeTree, listRawScopeTree, readRawScopeBlob } from "./cage-scope-raw.js";
 
@@ -35,14 +35,6 @@ export interface CageScope {
 /** Whether a path lies in an `--allow-new` folder (a name, no pattern), and inside `.cage.yaml` `allow_only:` when that is set. */
 export const mayAddTo = (scope: CageScope | null, rel: string): boolean =>
   (scope?.allowNew ?? []).some((dir) => rel.startsWith(`${dir}/`)) && (scope?.config ?? [rel]).some((g) => patternCoversPath(g, rel));
-
-/** Whether a path is new to `there`: not one of them, and neither below the name of one nor a folder that held one. */
-export function newTo(there: Iterable<string>): (file: string) => boolean {
-  const [names, folders] = [new Set(there), new Set<string>()];
-  const above = (file: string): string[] => (path.dirname(file) === file ? [] : [path.dirname(file), ...above(path.dirname(file))]);
-  for (const name of names) for (const dir of above(name)) folders.add(dir);
-  return (file) => !names.has(file) && !folders.has(file) && !above(file).some((dir) => names.has(dir));
-}
 
 /** {@link newTo} the files of a commit; null when git cannot list them, so that nothing passes as new. */
 export const newToCommit = (root: string, commit: string): Effect.Effect<((file: string) => boolean) | null, never, GitService> =>

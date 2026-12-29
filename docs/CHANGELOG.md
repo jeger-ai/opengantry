@@ -79,7 +79,8 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
   - **Code that imports `effect` without listing it no longer finds it.** Add it to your own `package.json`.
 - **New: `gantry cage --allow-new <dir>`, also for `cage check` and `cage watch` (ADR-0048, MSN-0539).** In that folder files may be added, while the ones that were there are restored and reported as `out_of_scope` ([Scope a task](cage/protected-paths.md#scope-a-task)).
   - **`gantry adapt --allow-new <dir>` prints it instead of `--allow-only <dir>`.** The old flags let a step edit every file in the folder. A session with the new ones restores such an edit and ends with exit 3. The library returns these folders as `cageAllowNew`; `cageAllowOnly` no longer has them.
-  - `gantry verify --contract` still passes such an edit, because `verify.yaml` cannot say "only new files" yet.
+- **New: `scope.allow_new` in `verify.yaml` (ADR-0051, MSN-0540).** In these folders `gantry verify --contract` passes new files only; a file that was there may not be edited, deleted, moved or replaced, unless `allowed_paths` covers it. The check needs the full history ([The contract](guides/verify-contract.md#the-contract)).
+  - **`gantry adapt --allow-new <dir>` writes the folder to `allow_new` instead of `allowed_paths`.** Versions before 5.1 refuse such a contract (`unknown key "allow_new"`, exit 2), so update a pinned version in CI first. Existing contracts are judged as before.
 - **`effect` 4.2.2** (was 4.2.1, MSN-0530), which the verify library and `./kernel` re-export. Install the same version when you use it beside them. The help of `gantry cage` now shows the default of `--watch`.
 
 ### From v5.0.2 (file names as they are — v5.0.3)

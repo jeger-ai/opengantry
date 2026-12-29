@@ -7,8 +7,9 @@ import { refusal, type Refusal } from "#core/refusal.js";
 import { type FileInfo, type FsError, FsService } from "#git/services.js";
 import { cageReadsNoFollow, pinnedCageDirectory, pinnedCageParent } from "./cage-write-path.js";
 import { judgePath } from "#core/path-law.js";
+import { newTo } from "#core/path-glob.js";
 import { CAGE_SCAN_SKIP_DIRS, cageRuleSource, classifyCagePath, classifyKnowing, type CagePathRule, type CagePlan, type CageRuleId, type CageRuleMode } from "./cage-rules.js";
-import { assertCageScopeGitRoot, cageScopeIndex, cageScopeOmitted, captureCageScopeTree, newTo, readCageScopeBlob, type CageScopeFile, type CageScopeIo } from "./cage-scope.js";
+import { assertCageScopeGitRoot, cageScopeIndex, cageScopeOmitted, captureCageScopeTree, readCageScopeBlob, type CageScopeFile, type CageScopeIo } from "./cage-scope.js";
 
 /** Baseline caps so an oversized or hostile protected set cannot stall the session. */
 export const CAGE_MAX_TARGETS = 5000;

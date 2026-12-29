@@ -278,4 +278,18 @@ test("adapt prints --allow-new, and the session with its flags holds what it say
   assert.match(gantry(dest, "adapt", "plan.md", "--from", "lights-on", "--allow-new", "src/parts").stderr, /cage scope: gantry cage --allow-only src\/big\.ts --allow-new src\/parts -- <agent>/);
   const r = gantry(dest, "cage", "--no-watch", ...plan.cage_args, "--", "sh", "-c", "echo N > src/parts/x.ts; echo E > src/parts/y.ts");
   assert.deepEqual([r.status, read(dest, "src/parts/x.ts"), read(dest, "src/parts/y.ts")], [3, "N\n", "OLD\n"], r.stderr);
+  // The contract of the same plan decides the same over the same commit, as check does (MSN-0540).
+  const contract = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "og-allow-new-contract-")), "verify.yaml");
+  assert.equal(gantry(dest, "adapt", "plan.md", "--from", "lights-on", "--allow-new", "src/parts", "--out", contract).status, 0);
+  const judged = (script: string): [number | null, number | null] => {
+    git(dest, "checkout", "-q", "-B", "work", "start");
+    fs.rmSync(path.join(dest, "src/parts/draft.ts"), { force: true });
+    fs.rmSync(path.join(dest, "src/parts/x.ts"), { force: true });
+    assert.equal(spawnSync("sh", ["-c", script], { cwd: dest }).status, 0);
+    git(dest, "add", "-A");
+    git(dest, "commit", "-qm", "work");
+    return [gantry(dest, "verify", "--contract", contract, "--base", "start").status, gantry(dest, "cage", "check", "--base", "start", ...plan.cage_args).status];
+  };
+  assert.deepEqual(judged("echo N > src/parts/x.ts; echo N > src/big.ts"), [0, 0]);
+  for (const script of ["echo E > src/parts/y.ts", "rm src/parts/y.ts", "mv src/parts/y.ts src/parts/m.ts", "rm src/parts/y.ts; mkdir src/parts/y.ts; echo N > src/parts/y.ts/a.ts", "rm -r src/parts/deep; echo N > src/parts/deep"]) assert.deepEqual(judged(script), [1, 3], script);
 });

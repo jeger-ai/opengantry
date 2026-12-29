@@ -18,6 +18,9 @@ schema: opengantry.verify.v1
 base: origin/main                    # used only for a contract outside the repo; a committed one needs --base
 scope:
   allowed_paths: [src/billing, tests/billing]   # absent: the whole repository
+  allow_new: [src/shared/parts]      # folders, no patterns: only files the merge base does not have pass here, so no
+                                     # edit, move or removal of one that was there, unless allowed_paths covers it.
+                                     # Alone, nothing else may change. Versions before 5.1 refuse this key (exit 2)
   forbidden_paths: [src/billing/migrations]
 size:
   max_added_lines: 400               # added lines outside size.exclude; deletions never count
