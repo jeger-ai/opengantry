@@ -1,0 +1,126 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0542]. Executor must not run until the [MSN-0542] legislation commit + pin.
+#
+# Legislated intent: the cage is tested on macOS once a night: a workflow on main that blocks no pull request, tries every
+# hour until GitHub has a machine, and tells a failed test from a missing machine.
+#
+# Owner request (2026-12-29). No trace rows: the evidence is .gitagent/runs/MSN-0542.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0542
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. What the cage protects does not change; its
+      tests run on one more system.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: 95083290c452
+    kind: adr_conflict
+    question: Intent may relate to ADR-0034. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0034 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. What stays local does not change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0034
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/cage/limits.md, docs/CHANGELOG.md,
+      docs/concepts/operation-admission-coverage.md, docs/DEVELOPMENT.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0542.macos-nightly.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0542.json, .github/workflows/cage-macos-nightly.yml.
+      Changed: .github/workflows/cage-macos-nightly.yml (new), docs
+      (DEVELOPMENT, cage/limits, concepts/operation-admission-coverage,
+      CHANGELOG), ADR-0064. Not changed: code, tests, every other workflow,
+      templates, the version. Owner decisions (2026-12-29, approved in chat):
+      (1) cage-macos-nightly.yml runs the cage suites on macOS on main, every
+      hour from 00:23 to 05:23 UTC until a machine has judged the commit, and by
+      hand; (2) it is no condition of a pull request and runs no code from one;
+      (3) a run counts as passed only when both test steps succeeded, one
+      without a machine is a warning, and 30 tries in 7 days without one turn it
+      red; (4) docs/cage/limits.md and
+      docs/concepts/operation-admission-coverage.md are corrected too; (5) after
+      the merge it is started once by hand and the owner gets the result; (6)
+      the pull request merges once all checks are green. ADR stamp (2026-12-29,
+      approved in chat): ADR-0064 accept and amend, ADR-0034 and ADR-0048 accept
+      unchanged. No trace rows: the evidence is .gitagent/runs/MSN-0542.json
+      written by gantry verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 573b085902ee2ab92e9d5c71ee64b07c1d3408389295ab4f8778d4a0aacca085
+declared_paths:
+  - .gitagent/missions/MSN-0542.macos-nightly.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0542.json
+  - .github/workflows/cage-macos-nightly.yml
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - docs/cage/limits.md
+  - docs/concepts/operation-admission-coverage.md
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0542.macos-nightly.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0542.json
+    - .github/workflows/cage-macos-nightly.yml
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - docs/cage/limits.md
+    - docs/concepts/operation-admission-coverage.md
+  forbidden_zones:
+    - .gitagent/foreman/
+    - TARGET_ARCHITECTURE.yaml
+    - packages/
+    - src/
+    - templates/
+  allow_dynamic_specifiers: true
+contract_sha256: 9df897bd06f9136964e01a5097b058fdf97b3eca97c461ea8209418eb3de8853

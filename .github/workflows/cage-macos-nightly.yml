@@ -1,0 +1,124 @@
+# Cage on macOS, once a night: gantry-cage's audience runs it on Macs, while every other workflow runs on Ubuntu.
+# Runs every cage suite and the slim @jeger-ai/opengantry-cage tests on main. It blocks no pull request.
+#
+# GitHub often has no free Mac: it then fails the job after 15 minutes without a single step (55 of 100 runs of the
+# earlier per-pull-request job, 22 to 26 December 2026; no test failed). So it is tried every hour of the night until a Mac
+# ran it, and "no Mac" is told apart from "a test failed": only a failed test, or five nights in a week without any Mac, turns the run red.
+#
+# Repository-only: this file is not in templates/ and is not shipped to adopters by gantry init or upgrade.
+name: cage macOS nightly
+
+on:
+  schedule:
+    - cron: "23 0-5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: cage-macos-nightly
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  # What became of the cage job of a run: passed, failed, no-mac (it ended without a step), or running. GitHub reports a job
+  # that never got a Mac as "cancelled" (all 55 recorded ones), like one that was cancelled by hand: both are no-mac, because
+  # leaving "cancelled" out would switch the alarm below off. Passed needs both
+  # test steps to have succeeded: the job is marked continue-on-error, so its own conclusion proves nothing.
+  VERDICT: >-
+    [.jobs[] | select(.name == "cage (macos-latest)")] | last // empty |
+    if .conclusion == null then "running" elif .conclusion == "skipped" then empty
+    elif (.steps | length) == 0 then "no-mac"
+    elif ([.steps[] | select((.name == "Cage suites" or .name == "Slim package tests (@jeger-ai/opengantry-cage)") and .conclusion == "success")] | length) == 2 then "passed"
+    else "failed" end
+
+jobs:
+  needed:
+    name: is a run needed
+    # Only main is judged: a run of another branch would count as one of main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.look.outputs.run }}
+    steps:
+      # A commit that a Mac has judged is not run again; a run by hand always is.
+      - id: look
+        run: |
+          set -euo pipefail
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/cage-macos-nightly.yml/runs?branch=main&head_sha=$GITHUB_SHA&per_page=100" --jq '.workflow_runs[].id')
+            for id in $ids; do
+              [ "$id" = "$GITHUB_RUN_ID" ] && continue
+              verdict=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq "$VERDICT")
+              case "$verdict" in passed|failed) run=false; echo "A Mac has judged $GITHUB_SHA in run $id: $verdict"; break ;; esac
+            done
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  cage:
+    name: cage (macos-latest)
+    needs: needed
+    if: needs.needed.outputs.run == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    # The job "verdict" decides whether the run is red.
+    continue-on-error: true
+    steps:
+      # No git credentials needed: the job never fetches or pushes.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install Node deps
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        run: npm run build
+
+      # cage, cage-watch, cage-suggest and cage-symlink-root. macOS temp dirs sit behind /var -> /private/var,
+      # so these suites also exercise a symlinked cage root on every run.
+      - name: Cage suites
+        run: node --import ./dist/cli/tests/test-tmpdir-setup.js --test --test-concurrency=1 "dist/cli/tests/cage*.test.js"
+
+      - name: Slim package tests (@jeger-ai/opengantry-cage)
+        run: npm run test:cage
+
+  verdict:
+    name: verdict
+    needs: [needed, cage]
+    if: always() && needs.needed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          set -euo pipefail
+          say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          verdict=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq "$VERDICT")
+          case "$verdict" in
+            passed) say "The cage passed on macOS at $GITHUB_SHA."; exit 0 ;;
+            no-mac) ;;
+            *) say "::error::The cage did not pass on macOS at $GITHUB_SHA (${verdict:-no verdict}): see the job cage (macos-latest)."; exit 1 ;;
+          esac
+          # No Mac this time. Five nights of tries without one are said loudly, so that the check cannot fade out unnoticed.
+          since=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/cage-macos-nightly.yml/runs?branch=main&per_page=100&created=%3E%3D$since" --jq '.workflow_runs[].id')
+          tries=0
+          for id in $ids; do
+            # On its own line: a lookup that fails must fail the step, not count as nothing.
+            earlier=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq "$VERDICT")
+            case "$earlier" in
+              passed|failed) tries=0; break ;;
+              no-mac) tries=$((tries + 1)) ;;
+            esac
+          done
+          if [ "$tries" -ge 30 ]; then say "::error::No Mac has tested the cage in $tries tries over the last 7 days."; exit 1; fi
+          say "::warning::GitHub had no free Mac; nothing was tested. It is tried again in an hour, or the next night."
