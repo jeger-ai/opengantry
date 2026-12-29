@@ -12,7 +12,14 @@
     "--json"
   ],
   "exit": 0,
-  "stdout": "",
+  "stdout": {
+    "status": "ok",
+    "mission": ".gitagent/missions/m-MSN-0101.yaml",
+    "msn_id": "MSN-0101",
+    "executor_log": "EXECUTOR_LOG.md",
+    "line": "- Context Request PENDING: `docs/` — need the docs folder | msn=MSN-0101",
+    "staged": false
+  },
   "stderr_codes": [],
   "tree": [
     "M EXECUTOR_LOG.md"

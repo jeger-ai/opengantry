@@ -86,7 +86,7 @@ gate_command: "npm run lint:json"   # must emit eslint --format json
 | `--format sarif` | SARIF 2.1.0 |
 | `--format junit` | JUnit XML (`testsuite` named `gantry-verify`) |
 
-With `json`, `sarif` or `junit`, diagnostics go to stderr and the document is the only stdout payload. The exit code is still the verify result. CI wiring: [CI exporters](../guides/ci.md).
+With `json`, `sarif` or `junit`, diagnostics go to stderr and the document is the only stdout payload. The exit code is still the verify result. `--changed-missions` prints an empty result when no mission changed, and refuses these formats with exit `2` when several did: run `--mission <file>` for each. CI wiring: [CI exporters](../guides/ci.md).
 
 ## `gantry verify --fix`
 
@@ -101,5 +101,7 @@ gantry --audience executor verify …    # constraint-forward next steps
 gantry --audience planner verify …     # copyable git and mission hints
 gantry --audience verifier verify …    # silent unless a [GXT_*] error (CI)
 ```
+
+What a script reads is printed for every role: JSON and the other documents, the lines of `gantry runtime env` and the list of `gantry mission changed`.
 
 Design notes: [ADR-0032 failure envelope](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0032-failure-envelope.md), [ADR-0040 findings re-entry](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0040-findings-blame-reentry.md), [ADR-0041 gate adapter routing](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0041-gate-adapter-routing.md).
