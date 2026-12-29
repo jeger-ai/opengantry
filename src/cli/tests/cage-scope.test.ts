@@ -275,18 +275,18 @@ test("cage scope: kill -9 recovery restores out-of-scope changes from the journa
   assert.ok(!manifest.entries.some((e) => e.rel === "src/shared/util.ts"), "out-of-scope files live in the tree, not the entry list");
 
   fs.unlinkSync(path.join(dest, ".cage.yaml"));
-  const blocked = path.join(dest, "src/billing/.env");
+  const blocked = path.join(dest, "other/del.ts");
   fs.unlinkSync(blocked);
   fs.mkdirSync(blocked);
+  write(dest, "other/del.ts/dist/mine", "in the way\n"); // git ignores it, so the cage does not judge it: the folder stays (MSN-0536)
   await assert.rejects(async () => runTest(recoverCageJournalEffect(dest, journalDir, snap), PlatformLive), { gxtCode: "GXT_CAGE_RECOVERY_FAILED" });
   assert.ok(fs.existsSync(path.join(journalDir, "journal.json")));
   assert.equal(read(dest, ".cage.yaml"), config);
-  fs.rmdirSync(blocked);
-  write(dest, "src/billing/.env", `${SECRET}\n`);
+  assert.equal(read(dest, "other/del.ts/dist/mine"), "in the way\n");
+  fs.rmSync(blocked, { recursive: true });
   write(dest, "src/billing/notes.txt", "reviewed\n");
   write(dest, "src/shared/util.ts", "tampered\n");
   write(dest, "other/new.ts", "new\n");
-  fs.rmSync(path.join(dest, "other/del.ts"));
   write(dest, "src/billing/invoice.ts", "in scope\n");
   fs.unlinkSync(path.join(dest, "link.ts"));
   write(dest, "other/untracked.ts", "recreated\n");

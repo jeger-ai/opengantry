@@ -5,7 +5,7 @@ import type { Refusal } from "#core/refusal.js";
 import { FsFailed, type FsError } from "#git/services.js";
 import type { CageJournal } from "./cage-journal.js";
 import type { CageScopeIo } from "./cage-scope.js";
-import { resolveCageChangesEffect, type CageResolvedChange } from "./cage-revert.js";
+import { addedFirst, resolveCageChangesEffect, type CageResolvedChange } from "./cage-revert.js";
 import type { CagePlan, CageRuleId } from "./cage-rules.js";
 import {
   diffCageSnapshotsEffect,
@@ -21,7 +21,7 @@ import type { CageSessionLog } from "./cage-watch.js";
 /** Seconds before an unanswered protected change is rejected (restored). */
 export const CAGE_DEFAULT_DECISION_TIMEOUT_S = 20;
 /** Rejections (incl. timeouts) of one path before watch restores it without asking for the rest of the session. */
-export const CAGE_WATCH_REJECT_LIMIT = 3;
+const CAGE_WATCH_REJECT_LIMIT = 3;
 
 export type CageDecisionOutcome = "accepted" | "rejected" | "timed_out" | "auto_restored" | "restored_at_exit";
 
@@ -113,8 +113,8 @@ export class CageDecisionEngine {
       for (const p of [...this.pending.values()]) {
         if (!changed.has(p.abs)) yield* this.drop(p, "resolved");
       }
-      for (const c of changes) yield* this.observe(c);
-      for (const p of [...this.pending.values()]) {
+      for (const c of addedFirst(changes)) yield* this.observe(c);
+      for (const p of addedFirst(this.pending.values())) {
         if (this.input.now() >= p.deadline) yield* this.restore(p, "timed_out");
       }
       this.promptHead();
@@ -135,12 +135,12 @@ export class CageDecisionEngine {
   /** Shutdown: reject every pending decision, then restore whatever else still differs from the baseline. */
   stopEffect(): CageDecisionStep<CageDecisionSummary> {
     return Effect.gen({ self: this }, function* () {
-      for (const p of [...this.pending.values()]) yield* this.restore(p, "rejected");
+      for (const p of addedFirst(this.pending.values())) yield* this.restore(p, "rejected");
       // A restored .gitignore can un-hide files a scope never saw, so that pass is followed by one more.
       for (let pass = 0; pass < 2; pass += 1) {
         const leftover = (yield* this.currentChanges()).filter((c) => c.mode === "revert");
         const restored: string[] = [];
-        for (const c of leftover) if (yield* this.restoreChange(c, "restored_at_exit")) restored.push(c.rel);
+        for (const c of addedFirst(leftover)) if (yield* this.restoreChange(c, "restored_at_exit")) restored.push(c.rel);
         if (!this.input.plan.scope || !restored.some((rel) => path.posix.basename(rel) === ".gitignore")) break;
       }
       return {

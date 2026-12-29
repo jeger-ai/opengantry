@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import path from "node:path";
 import { errorMessage } from "#core/user-error.js";
 import { FsFailed, type FsError, FsService } from "#git/services.js";
-import { pinnedCageParent } from "./cage-write-path.js";
+import { clearFolderAt, pinnedCageParent } from "./cage-write-path.js";
 import { readCageScopeBlob, type CageScopeIo } from "./cage-scope.js";
 import type { CageChange, CageEntry } from "./cage-snapshot.js";
 
@@ -73,26 +73,36 @@ function revertChange(change: CageChange, pinned: string, keep?: KeepCopy): Effe
     // Out-of-scope entries keep no bytes: the baseline is a blob in the scope tree.
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a scope blob that cannot be read is a failed restore (revert_failed), as before
     const fromGit = !before.bytes && before.linkTarget === null && before.git ? yield* readCageScopeBlob(before.git.root, before.rel, before.git.oid).pipe(Effect.mapError((e) => new FsFailed({ path: before.rel, message: e.message }))) : null;
-    if (before.type === "symlink") {
-      yield* restoreSymlinkEffect(pinned, before.linkTarget ?? fromGit!.toString("utf8"));
-      return "reverted";
-    }
-    const bytes = before.bytes ?? fromGit;
-    if (!bytes) return "detect_only";
+    const bytes = before.linkTarget ?? before.bytes ?? fromGit;
+    if (bytes === null) return "detect_only";
+    yield* clearFolderAt(change.abs, pinned);
+    if (before.type === "symlink") return yield* Effect.as(restoreSymlinkEffect(pinned, bytes.toString()), "reverted" as const);
     // git knows no 0600: a file private now must not come back readable for others. A trusted host (raw-blob) records it all.
     const now = fromGit && !before.git!.oid.startsWith("raw-blob-") ? ((yield* (yield* FsService).info(pinned))?.mode ?? 0o777) : null;
-    yield* restoreFileEffect(pinned, now === null ? before : { ...before, fileMode: before.fileMode & (0o700 | now | ((now & 0o444) >> 2)) }, bytes);
+    yield* restoreFileEffect(pinned, now === null ? before : { ...before, fileMode: before.fileMode & (0o700 | now | ((now & 0o444) >> 2)) }, bytes as Uint8Array);
     return "reverted";
   });
 }
+
+/** Two passes as one list: a path in both has the outcome of the second (a folder in the way can be gone by then). */
+export const lastOutcome = (first: readonly CageResolvedChange[], second: readonly CageResolvedChange[]): CageResolvedChange[] => [...new Map([...first, ...second].map((c) => [c.abs, c])).values()];
 
 /** A `.gitignore` or git config the cage put back: files it had hidden from a scope are visible again. */
 export function restoredGitignore(c: CageResolvedChange): boolean {
   return (c.outcome === "reverted" || c.outcome === "removed") && (c.rule === "git_control" || path.posix.basename(c.rel) === ".gitignore");
 }
 
+/** Added files go first: they can lie in a folder that took the place of a file to restore (MSN-0536). */
+export const addedFirst = <T extends Pick<CageChange, "kind">>(changes: Iterable<T>): T[] => [...changes].sort((a, b) => Number(b.kind === "added") - Number(a.kind === "added"));
+
+/** The changes left because something the cage does not judge is in the way, for the message; "" when there are none. */
+export function inTheWay(changes: readonly CageResolvedChange[], before = "", after = ""): string {
+  const names = changes.filter((c) => c.outcome === "revert_failed" && /^(?:ENOTEMPTY|ENOTDIR|EEXIST)$/.test(c.errorCode ?? "")).map((c) => c.rel.replace(/\p{Cc}/gu, "?"));
+  return names.length === 0 ? "" : `${before}files or folders the cage does not judge are in the way of ${names.join(", ")}: move them away, then start the cage again${after}`;
+}
+
 export function resolveCageChangesEffect(changes: readonly CageChange[], opts: { reportOnly: boolean; keep?: KeepCopy }): Effect.Effect<CageResolvedChange[], never, CageScopeIo> {
-  return Effect.forEach(changes, (change): Effect.Effect<CageResolvedChange, never, CageScopeIo> => {
+  const resolved = Effect.forEach(addedFirst(changes), (change): Effect.Effect<CageResolvedChange, never, CageScopeIo> => {
     if (change.mode === "report") return Effect.succeed({ ...change, outcome: "kept", errorCode: null });
     if (opts.reportOnly) return Effect.succeed({ ...change, outcome: "reported", errorCode: null });
     return Effect.scoped(Effect.flatMap(pinnedCageParent(change.abs, change.kind !== "added"), (pinned) => revertChange(change, pinned, opts.keep))).pipe(
@@ -101,4 +111,5 @@ export function resolveCageChangesEffect(changes: readonly CageChange[], opts: {
       Effect.catch((err) => Effect.succeed<CageResolvedChange>({ ...change, outcome: "revert_failed", errorCode: errnoCode(err) })),
     );
   });
+  return Effect.map(resolved, (all) => all.sort((a, b) => a.rel.localeCompare(b.rel)));
 }
