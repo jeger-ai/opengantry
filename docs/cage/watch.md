@@ -69,7 +69,7 @@ Watch shares the session cage's journal, so a watch and a session cage never run
 | `--no-notify` | No desktop notifications; the bell and the prompt still alert |
 | `--lock-deps` | Freeze dependencies: lockfile and dependency manifest changes are prompted like any restore-rule path ([Freeze dependencies](protected-paths.md#freeze-dependencies)) |
 | `--allow-only <glob>` | Scope: prompt for every change git would track outside the glob (repeatable; [Scope a task](protected-paths.md#scope-a-task)) |
-| `--allow-new <dir>` | Scope: do not prompt for files added under the folder; prompt for every change of one that was there (repeatable) |
+| `--allow-new <dir>` | Scope: do not prompt for files added under the folder, unless another rule covers them, such as `.env`; prompt for every change of one that was there, unless `--allow-only` covers it (repeatable) |
 | `--json` | Print the report as JSON on stdout when the watch stops |
 
 There is no `--allow-override` and no MCP tool.

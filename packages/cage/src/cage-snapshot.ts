@@ -55,7 +55,7 @@ export interface CageSnapshotOptions {
   keepBytes: boolean;
   maxFileBytes: number;
   maxTotalBytes: number;
-  /** Baseline only: abort when the protected set exceeds these caps (counts are reported). */
+  /** Baseline only, also one that just reports: abort when the protected set exceeds these caps (counts are reported). */
   limits?: { maxTargets: number; maxScanBytes: number };
   /** Temporary index for the scope tree, kept for the session so each snapshot only hashes what changed. */
   scopeIndex?: string;
@@ -327,7 +327,7 @@ export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions
     let scopeFailure: Effect.Effect<void, Refusal | FsError> = Effect.void;
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the baseline still fails; a later check restores what the rules hold and then fails with it
     const scope = opts.keepBytes || opts.scopeBaselineTree ? yield* step : yield* Effect.catch(step, (e) => Effect.sync(() => ((scopeFailure = Effect.fail(e)), null)));
-    return { entries: ctx.entries, scopeTree: scope?.tree ?? null, omitted: scope?.omitted ?? [], unreadable: ctx.unreadable, scopeFailure, ...(opts.keepBytes && plan.scope?.allowNew ? { classify: classifyAdded(plan, ctx.entries, scope?.names ?? []) } : {}) };
+    return { entries: ctx.entries, scopeTree: scope?.tree ?? null, omitted: scope?.omitted ?? [], unreadable: ctx.unreadable, scopeFailure, ...((opts.keepBytes || opts.limits) && plan.scope?.allowNew ? { classify: classifyAdded(plan, ctx.entries, scope?.names ?? []) } : {}) };
   });
 }
 

@@ -97,6 +97,15 @@ test("a session with --allow-new keeps new files and restores the ones that were
   same(dest, next.stderr);
 });
 
+test("--report-only leaves a new file out of the report too, and names the ones that were there", POSIX_ONLY, () => {
+  const dest = repo("report");
+  const r = gantry(dest, "cage", "--report-only", "--no-watch", "--json", ...FLAGS, "--", "sh", "-c", WORK);
+  assert.deepEqual([r.status, changes(r)], [3, UNDONE], r.stdout + r.stderr);
+  assert.equal(read(dest, "src/parts/y.ts"), "EVIL\n", "it only reports");
+  const fine = gantry(repo("report-new"), "cage", "--report-only", "--json", ...FLAGS, "--", "sh", "-c", "echo N > src/parts/x.ts");
+  assert.deepEqual([fine.status, changes(fine)], [0, []], fine.stderr);
+});
+
 test("no way around it: written again after rm, a folder in place of a file, a file in place of a folder", POSIX_ONLY, () => {
   const dest = repo("around");
   const r = gantry(dest, "cage", "--no-watch", "--json", ...FLAGS, "--", "sh", "-c", "rm src/parts/y.ts; echo EVIL > src/parts/y.ts; rm src/parts/draft.ts; mkdir src/parts/draft.ts; echo EVIL > src/parts/draft.ts/a.ts; rm -r src/parts/deep; echo EVIL > src/parts/deep");
@@ -111,7 +120,7 @@ test("--allow-new alone, inside .cage.yaml allow_only, and with --allow-only ove
   // The config narrows the flag: a folder outside its area takes no new files.
   const config = "allow_only: ['src/big.ts', 'src/parts/new']\n";
   assert.deepEqual(run(repo("config", config), ["--allow-new", "src/parts"], "echo N > src/parts/x.ts; mkdir src/parts/new; echo N > src/parts/new/a.ts; echo E > src/big.ts"), ["src/big.ts modified out_of_scope", "src/parts/x.ts added out_of_scope"]);
-  assert.deepEqual(run(repo("both"), ["--allow-only", "src/parts", "--allow-new", "src/parts"], "echo N > src/parts/y.ts"), []);
+  assert.deepEqual(run(repo("both"), ["--allow-only", "src/parts", "--allow-new", "src/parts"], "echo N > src/parts/y.ts; echo N > src/parts/x.ts"), [], "--allow-only over the folder opens the files that were there");
   const bad = gantry(repo("bad"), "cage", "--allow-new", "../x", "--", "true");
   assert.deepEqual([bad.status, /--allow-new \.\.\/x: expected a root-relative glob/.test(bad.stderr)], [2, true], bad.stderr);
   const early = gantry(repo("early"), "cage", "--allow-new", "src/parts", "check", "--base", "start");
@@ -133,6 +142,16 @@ test("cage check --allow-new: files the base does not have pass, changes of thos
   assert.deepEqual(check("mv src/parts/y.ts src/parts/moved.ts"), { code: 3, changes: ["src/parts/y.ts out_of_scope"] });
   assert.deepEqual(check("rm src/parts/y.ts; mkdir src/parts/y.ts; echo N > src/parts/y.ts/a.ts"), { code: 3, changes: ["src/parts/y.ts out_of_scope", "src/parts/y.ts/a.ts out_of_scope"] });
   assert.deepEqual(check("echo K=1 > src/parts/.env; echo N > src/new.ts"), { code: 3, changes: ["src/new.ts out_of_scope", "src/parts/.env secrets"] });
+});
+
+test("a replaced base tree does not make a file that was there new", POSIX_ONLY, () => {
+  const dest = repo("replaced");
+  fs.rmSync(path.join(dest, "src/parts/draft.ts"));
+  fs.writeFileSync(path.join(dest, "src/parts/y.ts"), "EVIL\n");
+  git(dest, "commit", "-qam", "work");
+  git(dest, "replace", git(dest, "rev-parse", "start:src/parts"), git(dest, "mktree", "--missing"));
+  const r = gantry(dest, "cage", "check", "--base", "start", "--json", ...FLAGS);
+  assert.deepEqual([r.status, changes(r).filter((c) => c.includes("y.ts"))], [3, ["src/parts/y.ts out_of_scope"]], r.stdout + r.stderr);
 });
 
 test("the push guard lets a new file out and holds back a change of one that was there", POSIX_ONLY, () => {

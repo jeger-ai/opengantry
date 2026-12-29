@@ -46,7 +46,7 @@ export function newTo(there: Iterable<string>): (file: string) => boolean {
 
 /** {@link newTo} the files of a commit; null when git cannot list them, so that nothing passes as new. */
 export const newToCommit = (root: string, commit: string): Effect.Effect<((file: string) => boolean) | null, never, GitService> =>
-  commit === "" ? Effect.succeed(() => true) : Effect.map(cageGit(root, ["ls-tree", "-r", "-z", "--full-tree", "--name-only", commit]), (r) => (r.ok ? newTo(r.stdout.split("\0").filter(Boolean)) : null));
+  commit === "" ? Effect.succeed(() => true) : Effect.map(cageGit(root, ["--no-replace-objects", "ls-tree", "-r", "-z", "--full-tree", "--name-only", commit]), (r) => (r.ok ? newTo(r.stdout.split("\0").filter(Boolean)) : null));
 
 /** `--allow-only` or `--allow-new` values, normalized; null when none were given. */
 export function parseCageScopeFlag(raw: readonly string[] | undefined, name = "--allow-only"): string[] | null {
