@@ -1,0 +1,162 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0535]. Executor must not run until the [MSN-0535] legislation commit + pin.
+#
+# Legislated intent: one document on stdout (issue 548, for 5.1): a command with --json or a structured --format prints
+# exactly one document there (context-request --json moves from stderr), and what a script reads comes for every
+# audience.
+#
+# Owner request (2026-12-28). No trace rows: the evidence is .gitagent/runs/MSN-0535.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0535
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No new command or option. Rule 5 asks for a
+      matching deletion for a raised limit; there is none here, the owner
+      approved the raise with the draft.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/concepts/verify.md, docs/guides/agent-graphs.md,
+      docs/guides/ci.md, docs/guides/verify-contract.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0535.one-document.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0535.json, scripts/signed-budgets.mjs,
+      src/cli/commands/context-request.ts, src/cli/commands/mission.ts,
+      src/cli/commands/runtime.ts, src/cli/commands/verify-contract.ts,
+      src/cli/commands/verify.ts, src/cli/flows/verify-presenters.ts,
+      src/cli/tests/cold-start-budget.test.ts,
+      src/cli/tests/one-document.test.ts, test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/context-request.mission-pass.json. Changed:
+      src/cli/commands/{context-request,mission,runtime,verify,verify-contract}\
+      .ts, src/cli/flows/verify-presenters.ts, the new test
+      one-document.test.ts, the golden context-request.mission-pass with its row
+      in test/conformance/CHANGES-5.0.md, docs (concepts/verify,
+      guides/agent-graphs, guides/ci, guides/verify-contract, CHANGELOG),
+      ADR-0064, scripts/signed-budgets.mjs and cold-start-budget.test.ts (the
+      limit), ARCH_BASELINE.json. Not changed: the document of a single mission,
+      the form of any document, gantry cage --json, gantry runtime exec, MCP,
+      existing tests, every other conformance golden, the version. Owner
+      decisions (2026-12-28, approved in chat): (1) --changed-missions with a
+      structured format prints an empty result when nothing changed and is
+      refused with exit 2 when several missions did; (2) with --contract,
+      --format wins over --json, as for a mission; (3) runtime env and mission
+      changed print their lines for every audience; (4) runtime exec --json
+      stays as it is, for an invariant conformance case pins it, and the docs
+      name --no-stream; the golden of context-request --json changes with a row;
+      (5) net.lines may rise by at most 35 lines over MSN-0534, the baselines of
+      command by at most 25 and lib by 10 lines; (6) the change belongs in 5.1,
+      no release now; (7) the pull request merges once all checks are green and
+      issue 548 is closed. ADR stamp (2026-12-28, approved in chat): ADR-0064
+      accepts and amends, ADR-0027, ADR-0047 and ADR-0061 accept unchanged. No
+      trace rows: the evidence is .gitagent/runs/MSN-0535.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The output stays JSON, SARIF or JUnit; no
+      file changes its format.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: aef2fd5b0a76ff9c856ba3556c80e52478ed01654b13f899390db831c7e45d06
+declared_paths:
+  - .gitagent/missions/MSN-0535.one-document.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0535.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/concepts/verify.md
+  - docs/guides/agent-graphs.md
+  - docs/guides/ci.md
+  - docs/guides/verify-contract.md
+  - scripts/signed-budgets.mjs
+  - src/cli/commands/context-request.ts
+  - src/cli/commands/mission.ts
+  - src/cli/commands/runtime.ts
+  - src/cli/commands/verify-contract.ts
+  - src/cli/commands/verify.ts
+  - src/cli/flows/verify-presenters.ts
+  - src/cli/tests/cold-start-budget.test.ts
+  - src/cli/tests/one-document.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/context-request.mission-pass.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0535.one-document.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0535.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/concepts/verify.md
+    - docs/guides/agent-graphs.md
+    - docs/guides/ci.md
+    - docs/guides/verify-contract.md
+    - scripts/signed-budgets.mjs
+    - src/cli/commands/context-request.ts
+    - src/cli/commands/mission.ts
+    - src/cli/commands/runtime.ts
+    - src/cli/commands/verify-contract.ts
+    - src/cli/commands/verify.ts
+    - src/cli/flows/verify-presenters.ts
+    - src/cli/tests/cold-start-budget.test.ts
+    - src/cli/tests/one-document.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/context-request.mission-pass.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: addb2cb86bb4cae7ac9ba340cb0e18aebe67dbe1557af30434281d567bb2b5b7
