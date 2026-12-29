@@ -70,6 +70,8 @@ export interface CageRunOptions {
   lockDeps?: boolean;
   /** `--allow-only <glob>`: protect everything git would track outside these globs (with `.cage.yaml` `allow_only:`). */
   allowOnly?: readonly string[];
+  /** `--allow-new <dir>`: under these folders a file that is not there at the start may be added. */
+  allowNew?: readonly string[];
   haltGraceMs?: number;
   /** Ctrl-C semantics for a trapped SIGINT (see cage-process.ts); defaults to whether stdin is a TTY. */
   interactive?: boolean;
@@ -315,7 +317,7 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
       // Plan and baseline before spawning: an invalid manifest, .cage.yaml or override, a protected set over
       // the scan caps, or a revert-rule file over the per-file cap or the total budget, fails closed (exit 2)
       // and the command never runs; nothing is ever left detect-only.
-      const plan = yield* buildCagePlanEffect(s.root, { overrides: opts.allowOverride, lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+      const plan = yield* buildCagePlanEffect(s.root, { overrides: opts.allowOverride, lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, allowNew: opts.allowNew });
       const limits = { maxTargets: opts.maxTargets ?? CAGE_MAX_TARGETS, maxScanBytes: opts.maxScanBytes ?? CAGE_MAX_SCAN_BYTES };
       // A scope keeps one temporary index for the session, so each check only hashes what changed.
       if (plan.scope) yield* assertCageScopeGitRoot(s.root);
@@ -324,7 +326,7 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
       if (process.platform !== "win32" && (yield* listProcesses()) === null) process.stderr.write("cage: cannot list processes (no ps, no /proc): a child of the command can outlive the session and change files after it\n");
       const before = yield* takeCageSnapshotEffect(plan, { ...snap, limits });
       yield* before.scopeFailure; // a report-only baseline keeps no bytes, and must be whole all the same
-      const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, reportOnly: s.reportOnly });
+      const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, allowNew: opts.allowNew, reportOnly: s.reportOnly });
       return { recovery, plan, snap, before, journal, head: yield* headOf(s.root) };
     });
     const { recovery, plan, snap, before, journal, head } = yield* startCageAlone(journalDir, start);

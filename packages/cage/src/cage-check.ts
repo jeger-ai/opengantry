@@ -8,13 +8,14 @@ import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { GitService } from "#git/services.js";
 import { CAGE_CONFIG_FILE, EMPTY_CAGE_CONFIG, parseCageConfigText, type CageConfig } from "./cage-config.js";
 import { changedPathsInRangeEffect, undonePathsEffect } from "./cage-push-guard.js";
-import { cageScopeReport } from "./cage-report.js";
+import { type CageReport, cageScopeReport, cageScopeText } from "./cage-report.js";
+import { newToCommit } from "./cage-scope.js";
 import {
   assembleCagePlan,
   cageManifestZones,
   cageSyncStep,
   canonicalCageRoot,
-  classifyCagePath,
+  classifyKnowing,
   type CagePlan,
   type CagePlanOptions,
   type CageRuleId,
@@ -57,7 +58,7 @@ export interface CageCheckReport {
   dependencies: CageRuleMode;
   /** Allowed-area globs (base `.cage.yaml` `allow_only:`, then `--allow-only`) and their sources; null without a scope. */
   scope: string[] | null;
-  scope_sources: { cage_yaml: string[] | null; flag: string[] | null } | null;
+  scope_sources: CageReport["scope_sources"];
   changes: CageCheckChange[];
   limits: readonly string[];
 }
@@ -71,6 +72,8 @@ export interface CageCheckOptions {
   lockDeps?: boolean;
   /** `--allow-only <glob>`: narrow the base commit's scope, or set one (only tightens). */
   allowOnly?: readonly string[];
+  /** `--allow-new <dir>`: files the base commit does not have may be added under these folders. */
+  allowNew?: readonly string[];
 }
 
 function checkError(code: GxtErrorCode, message: string, hint?: string): Refusal {
@@ -160,7 +163,8 @@ export function runCageCheckEffect(opts: CageCheckOptions): Effect.Effect<CageCh
     const root = yield* repoRoot(opts.cwd ?? process.cwd());
     const base = yield* resolveRef(root, "--base", opts.base);
     const head = yield* resolveRef(root, "--head", opts.head ?? "HEAD");
-    const plan = yield* buildCagePlanAtCommit(root, base, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+    const plan = yield* buildCagePlanAtCommit(root, base, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, allowNew: opts.allowNew });
+    const classify = classifyKnowing(plan, plan.scope?.allowNew ? yield* newToCommit(root, base) : null, { overrides: false });
     const range = [`${base}..${head}`];
     const listed = yield* changedPathsInRangeEffect(root, range);
     const undone = yield* undonePathsEffect(root, base, head);
@@ -169,7 +173,7 @@ export function runCageCheckEffect(opts: CageCheckOptions): Effect.Effect<CageCh
 
     const changes: CageCheckChange[] = [];
     for (const rel of new Set([...listed, ...undone])) {
-      const hit = classifyCagePath(plan, rel, { overrides: false });
+      const hit = classify(rel);
       if (hit) changes.push({ path: rel, rule: hit.rule, source: hit.source, mode: hit.mode });
     }
     changes.sort((a, b) => a.path.localeCompare(b.path));
@@ -201,7 +205,7 @@ export function formatCageCheckReport(r: CageCheckReport): string[] {
   const reported = r.changes.filter((c) => c.mode === "report");
   const frozen = [
     r.dependencies === "revert" ? "; dependencies frozen" : "",
-    r.scope ? `; scope: ${r.scope.join(", ")}` : "",
+    r.scope ? `; ${cageScopeText(r)}` : "",
   ].join("");
   const lines = [`cage check: ${String(r.commits)} commit(s) in ${short(r.base)}..${short(r.head)}; rules from ${short(r.rules_ref)}${frozen}`];
   if (failing.length > 0) lines.push("cage check: protected paths changed:", ...failing.map(row));

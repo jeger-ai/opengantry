@@ -63,13 +63,13 @@ function rewrite(args: readonly string[], forms: ArgvForms): string[] {
 
 const CAGE_SUBCOMMANDS: ReadonlySet<string> = new Set(["check", "watch", "suggest", "policy"]);
 /** The session options that take a value, and the ones that also go before a subcommand and carry over to it. */
-const CAGE_VALUE_FLAGS: ReadonlySet<string> = new Set(["--watch-interval-ms", "--max-file-bytes", "--contest-limit", "--allow-override", "--allow-only", "--audience"]);
-const CAGE_INHERITED: ReadonlySet<string> = new Set(["--json", "--lock-deps", "--allow-only"]);
+const CAGE_VALUE_FLAGS: ReadonlySet<string> = new Set(["--watch-interval-ms", "--max-file-bytes", "--contest-limit", "--allow-override", "--allow-only", "--allow-new", "--audience"]);
+const CAGE_INHERITED: ReadonlySet<string> = new Set(["--json", "--lock-deps", "--allow-only", "--allow-new"]);
 
 /**
  * The words after `gantry cage` (MSN-0480, owner decisions). Before `--` stand only options or a subcommand: another
  * word there is a command given without `--`, refused so that none of its flags is read as the cage's. `--json`,
- * `--lock-deps` and `--allow-only` before a subcommand move behind it; effect/cli refuses any other option there.
+ * `--lock-deps`, `--allow-only` and `--allow-new` before a subcommand move behind it; effect/cli refuses any other option there.
  */
 function cageWords(words: readonly string[], prog: string, subcommands: ReadonlySet<string>): string[] {
   const inherited: string[] = [];

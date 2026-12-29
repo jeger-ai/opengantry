@@ -12,7 +12,7 @@ import type { Manifest } from "#core/manifest.js";
 import { judgePath, pathLaw, type PathEffect, type PathLaw, type PathLawRule } from "#core/path-law.js";
 import { SECRET_ENV_EXCEPT, SECRET_ENV_PATTERNS } from "#core/secret-paths.js";
 import { RUNNER_CONFIG } from "#core/runner-config.js";
-import { parseCageScopeFlag, type CageScope } from "./cage-scope.js";
+import { mayAddTo, parseCageScopeFlag, type CageScope } from "./cage-scope.js";
 import {
   CAGE_CONFIG_FILE,
   cageConfigCommittedEffect,
@@ -288,6 +288,18 @@ export function classifyCagePath(plan: Pick<CagePlan, "law" | "overrides">, rel:
   return { rule: judged.rule as CageRuleId, source: judged.source as CageRuleSource, mode: judged.effect === "deny" ? "revert" : "report", overridden: judged.overridden };
 }
 
+/**
+ * {@link classifyCagePath} once it is known what was there at the start (`isNew`): a new file in an `--allow-new` folder
+ * is in scope, so only the other rules decide over it. The session, the watch, recovery, the push guard and check share it.
+ */
+export function classifyKnowing(plan: Pick<CagePlan, "law" | "overrides" | "scope">, isNew: ((rel: string) => boolean) | null, opts: { overrides?: boolean } = {}): (rel: string) => CagePathRule | null {
+  const inScope = { ...plan, law: { ...plan.law, areas: [] } };
+  return (rel) => {
+    const hit = classifyCagePath(plan, rel, opts);
+    return hit?.rule === "out_of_scope" && mayAddTo(plan.scope, rel) && isNew?.(rel) ? classifyCagePath(inScope, rel, opts) : hit;
+  };
+}
+
 function overrideError(message: string): Refusal {
   return refusal(GXT_ERROR.CAGE_OVERRIDE_INVALID, `cage: --allow-override ${message}`, { exitCode: 2 });
 }
@@ -369,6 +381,8 @@ export interface CagePlanOptions {
   lockDeps?: boolean;
   /** `--allow-only <glob>`: narrow the allowed area for this run (intersected with `.cage.yaml` `allow_only:`). */
   allowOnly?: readonly string[];
+  /** `--allow-new <dir>`: files that are not there yet may be added under these folders; everything else is as with `--allow-only`. */
+  allowNew?: readonly string[];
 }
 
 /** Built-in floor plus the repo's rule inputs, for a canonical root. An invalid `.cage.yaml` entry fails as a refusal. */
@@ -397,8 +411,9 @@ function assemble(root: string, inputs: CageRuleInputs, opts: CagePlanOptions, g
     scope: null,
     law: pathLaw(),
   };
-  const flag = parseCageScopeFlag(opts.allowOnly);
-  if (inputs.config.allowOnly || flag) plan.scope = { config: inputs.config.allowOnly, flag };
+  const allowNew = parseCageScopeFlag(opts.allowNew, "--allow-new");
+  const flag = parseCageScopeFlag(opts.allowOnly) ?? (allowNew && []);
+  if (inputs.config.allowOnly || flag) plan.scope = { config: inputs.config.allowOnly, flag, ...(allowNew ? { allowNew } : {}) };
   // The built-in law first, so a report entry on a built-in revert path is refused as a downgrade.
   plan.law = cagePlanLaw(plan);
   addConfigTargets(plan, root, inputs.config, inputs.configCommitted);
@@ -419,7 +434,7 @@ export function buildCagePlanEffect(givenRoot: string, opts: CagePlanOptions & {
     const zones = yield* manifestZones(root);
     const config = yield* loadCageConfigEffect(root);
     const inputs = { zones, config, configCommitted: config.present ? yield* cageConfigCommittedEffect(root) : null };
-    const plan = yield* assembleCagePlan(root, inputs, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+    const plan = yield* assembleCagePlan(root, inputs, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, allowNew: opts.allowNew });
     plan.overrides = yield* cageSyncStep(() => validateOverrides(plan, opts.overrides ?? []));
     return plan;
   });

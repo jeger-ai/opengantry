@@ -46,7 +46,7 @@ gantry cage --json -- sh -c 'npm test >&2' > ../cage.json
 | `push_guard` | `enabled`, `refused_pushes` |
 | `cage_config`, `overrides` | Whether `.cage.yaml` is present, its entry count and whether it is committed; paths passed to `--allow-override` |
 | `dependencies` | `revert` when dependencies were frozen (`--lock-deps` or `.cage.yaml` `dependencies: revert`), else `report` |
-| `scope`, `scope_sources` | The allowed-area globs (`.cage.yaml` `allow_only:` first, then `--allow-only`) and which list each came from; null without a scope. With both lists, a path must match one glob of each |
+| `scope`, `scope_sources` | The allowed-area globs (`.cage.yaml` `allow_only:` first, then `--allow-only`) and which list each came from; null without a scope. With both lists, a path must match one glob of each. `scope_sources.allow_new` lists the `--allow-new` folders when there are any |
 | `trapped_signal` | A signal the cage answered by terminating the command |
 | `recovery` | An interrupted earlier session cleaned up before this one: `previous_pid`, `started_at`, `restored`, `orphans_killed`, `kept_in`, or null |
 | `limits` | The limits that apply to this run ([Limits](limits.md)) |
@@ -116,5 +116,6 @@ It ends only processes that it can prove are left from that session, by number a
 | `--allow-override <path>` | Report instead of restore under `<path>` for this run ([Project rules](cage-yaml.md#relax-one-path-for-one-session)) |
 | `--lock-deps` | Freeze dependencies: restore lockfiles and dependency manifests for this run ([Freeze dependencies](protected-paths.md#freeze-dependencies)) |
 | `--allow-only <glob>` | Scope: restore every file git would track outside the glob for this run (repeatable; [Scope a task](protected-paths.md#scope-a-task)) |
+| `--allow-new <dir>` | Scope: files may be added under the folder; the ones that were there are restored (repeatable; [Scope a task](protected-paths.md#scope-a-task)) |
 
 Design notes: [ADR-0048 cage trust model](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0048-cage-trust-model.md), decisions 7 and 8.

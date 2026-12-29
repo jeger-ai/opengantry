@@ -3,7 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FsService, GitService, type FsError } from "#git/services.js";
 import { cageGit, trustedCageGit } from "./cage-host-git.js";
-import { classifyCagePath, serializeCagePlan, type CagePlan, type CageRuleId } from "./cage-rules.js";
+import { newToCommit } from "./cage-scope.js";
+import { classifyKnowing, serializeCagePlan, type CagePlan, type CageRuleId } from "./cage-rules.js";
 
 /** Standard client-side git hooks; each session wrapper chains to the repo's real hook of the same name. */
 const GIT_HOOK_NAMES = [
@@ -98,7 +99,10 @@ export function createCagePushGuard(plan: CagePlan, sessionLogPath: string | nul
     const fsys = yield* FsService;
     const hooksDir = yield* fsys.mkdtempScoped("gantry-cage-hooks-");
     const planFile = path.join(hooksDir, PLAN_FILE);
-    yield* fsys.writeAtomic(planFile, serializeCagePlan(plan), { mode: 0o600 });
+    const host = trustedCageGit(root); // a trusted host asks its own copy, not the one the command can write
+    const head = plan.scope?.allowNew ? yield* cageGit(root, [...(host ? [`--git-dir=${host.gitDir}`] : []), "rev-parse", "--verify", "-q", "HEAD"]) : null;
+    const from = head && (head.ok || head.status === 1) ? head.stdout.trim() : undefined; // exit 1: there is no commit yet; else git failed, and nothing is new
+    yield* fsys.writeAtomic(planFile, serializeCagePlan(from === undefined ? plan : { ...plan, scope: { ...plan.scope!, from } }), { mode: 0o600 });
     for (const name of GIT_HOOK_NAMES) {
       yield* fsys.writeAtomic(path.join(hooksDir, name), hookScript(name, realHooks, root, planFile), { mode: 0o755 });
     }
@@ -106,15 +110,6 @@ export function createCagePushGuard(plan: CagePlan, sessionLogPath: string | nul
     if (sessionLogPath) env[CAGE_SESSION_LOG_ENV] = sessionLogPath;
     return { hooksDir, env };
   });
-}
-
-/**
- * Rule for a repo-relative path in an outgoing commit, resolved exactly like the live snapshot.
- * Report-mode paths (lockfiles, report entries, `--allow-override`) never block a push.
- */
-export function pushGuardRule(plan: CagePlan, rel: string): CageRuleId | null {
-  const hit = classifyCagePath(plan, rel);
-  return hit && hit.mode === "revert" ? hit.rule : null;
 }
 
 function outgoingRange(localSha: string, remoteSha: string): string[] {
@@ -162,7 +157,8 @@ export function undonePathsEffect(root: string, base: string, head: string): Eff
 /** Parse pre-push stdin (`<local ref> <local sha> <remote ref> <remote sha>` per line) and list protected paths. */
 export function findPushViolationsEffect(plan: CagePlan, prePushStdin: string): Effect.Effect<PushGuardViolation[], never, GitService> {
   return Effect.gen(function* () {
-    const hits = new Map<string, CageRuleId>();
+    const hits = new Map<string, CageRuleId>(); // report-mode paths (lockfiles, report entries, `--allow-override`) never block a push
+    const classify = classifyKnowing(plan, plan.scope?.from === undefined ? null : yield* newToCommit(plan.root, plan.scope.from));
     for (const line of prePushStdin.split(/\r?\n/)) {
       const [, localSha, , remoteSha] = line.trim().split(/\s+/);
       if (!localSha || !remoteSha || ZERO_SHA.test(localSha)) continue;
@@ -171,8 +167,8 @@ export function findPushViolationsEffect(plan: CagePlan, prePushStdin: string): 
       // A forced push of an older or another history brings no such commit, yet it takes the remote's version away.
       const undone = ZERO_SHA.test(remoteSha) ? null : yield* gitStdout(plan.root, ["diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", remoteSha, localSha]);
       for (const rel of [...(paths ?? []), ...(undone ?? "").split("\0").filter(Boolean)]) {
-        const rule = pushGuardRule(plan, rel);
-        if (rule) hits.set(rel, rule);
+        const hit = classify(rel);
+        if (hit?.mode === "revert") hits.set(rel, hit.rule);
       }
     }
     return [...hits].map(([p, rule]) => ({ path: p, rule })).sort((a, b) => a.path.localeCompare(b.path));

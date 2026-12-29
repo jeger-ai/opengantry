@@ -31,6 +31,7 @@ export interface CageCliOptions {
   contestLimit?: string;
   lockDeps?: boolean;
   allowOnly?: string[];
+  allowNew?: string[];
 }
 
 const usageError = (message: string): CommandEffect =>
@@ -71,6 +72,7 @@ export function runCageCommand(options: CageCliOptions): CommandEffect {
         contestLimit: contest.value,
         lockDeps: options.lockDeps,
         allowOnly: options.allowOnly,
+        allowNew: options.allowNew,
         // The only lines printed before the command starts; nothing is written while it runs except a bell.
         onStart: ({ sessionLog, protectedFiles, watch, overrides, configCommitted, dependencies, scope }) => {
           const mode = watch ? "watching" : "checking at exit";
@@ -160,6 +162,7 @@ export interface CageCheckCliOptions {
   json?: boolean;
   lockDeps?: boolean;
   allowOnly?: string[];
+  allowNew?: string[];
 }
 
 /** `gantry cage check --base <ref>`: exit 3 when commits in base..head change paths a revert rule protects. */
@@ -172,6 +175,7 @@ export function runCageCheckCommand(options: CageCheckCliOptions): CommandEffect
         head: options.head,
         lockDeps: options.lockDeps,
         allowOnly: options.allowOnly,
+        allowNew: options.allowNew,
       });
       if (options.json) emitCliJson(report);
       else for (const line of formatCageCheckReport(report)) console.error(line);
@@ -189,6 +193,7 @@ export interface CageWatchCliOptions {
   json?: boolean;
   lockDeps?: boolean;
   allowOnly?: string[];
+  allowNew?: string[];
 }
 
 /** `gantry cage watch`: accept or reject every protected change in this terminal until Ctrl-C. */
@@ -209,6 +214,7 @@ export function runCageWatchCommand(options: CageWatchCliOptions): CommandEffect
         notify: options.notify !== false,
         lockDeps: options.lockDeps,
         allowOnly: options.allowOnly,
+        allowNew: options.allowNew,
         onRecovery: (r) =>
           console.error(`cage watch: recovered an interrupted session (pid ${String(r.previousPid)}): restored ${String(r.restored.length)} protected path(s)${keptNotice(r)}`),
       }), CagePlatformLive);

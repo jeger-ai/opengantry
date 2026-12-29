@@ -11,6 +11,7 @@ const commands = () => import("../commands/cage.js");
 
 const LOCK_DEPS_HELP = "Freeze dependencies: lockfiles and dependency manifests (package.json, pyproject.toml, go.mod, ...) become revert-rule paths for this run";
 const ALLOW_ONLY_HELP = "Scope: protect every file git would track outside <glob> (repeatable; a glob matching a directory covers it; intersected with .cage.yaml allow_only)";
+const ALLOW_NEW_HELP = "Scope: files that are not there yet may be added under <dir>; existing ones stay protected (repeatable; combines with --allow-only)";
 
 const many = (name: string, description: string) => Flag.String(name).pipe(Flag.withDescription(description), Flag.atLeast(0), Flag.map((v) => [...v]));
 /** On unless `--no-<name>`. */
@@ -26,6 +27,7 @@ const sessionInput = {
   allowOverride: many("allow-override", "Report instead of restore changes under <path> for this run (repeatable; never git hooks/config or .cage.yaml)"),
   lockDeps: bool("lock-deps", `${LOCK_DEPS_HELP} (or .cage.yaml dependencies: revert)`),
   allowOnly: many("allow-only", ALLOW_ONLY_HELP),
+  allowNew: many("allow-new", ALLOW_NEW_HELP),
   command: Argument.String("command").pipe(Argument.withDescription("Command to run, after --"), Argument.variadic({ min: 1 })),
 };
 
@@ -45,6 +47,7 @@ const check = Command.make(
     head: optionalString("head", "Head commit (default HEAD)"),
     lockDeps: bool("lock-deps", `${LOCK_DEPS_HELP} (adds to the base commit's rules)`),
     allowOnly: many("allow-only", `${ALLOW_ONLY_HELP} (narrows the base commit's scope)`),
+    allowNew: many("allow-new", ALLOW_NEW_HELP),
     json: json("Emit the digest-only gantry.cage-check.v1 report on stdout"),
   },
   (o) => run(o.json, async () => (await commands()).runCageCheckCommand(o)),
@@ -59,6 +62,7 @@ const watch = Command.make(
     notify: on("notify", "Desktop notifications (--no-notify: none; the terminal bell and prompt still alert)"),
     lockDeps: bool("lock-deps", LOCK_DEPS_HELP),
     allowOnly: many("allow-only", ALLOW_ONLY_HELP),
+    allowNew: many("allow-new", ALLOW_NEW_HELP),
     json: json("Emit the digest-only gantry.cage-watch.v1 report on stdout when the watch stops"),
   },
   (o) => Effect.andThen(ownSignals, run(o.json, async () => (await commands()).runCageWatchCommand(o))),

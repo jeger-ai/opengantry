@@ -74,6 +74,8 @@ Each row records the case id, the slice, the exit code and output before and aft
 | `help.gantry-cage.bare-git` | 5.1 (MSN-0530) | exit 0, `--watch` without its default | exit 0, `--watch` ends in `(default: true)` | effect 4.2.2 prints the default of a flag in the help; options and defaults are the same |
 | `context-request.mission-pass` | 5.1 (MSN-0535) | exit 0, stdout empty, the JSON on stderr | exit 0, the same JSON on stdout | `--json` says "on stdout"; a script that parsed it got nothing (issue #548) |
 | `arch-check.ratchet-needs-whole-tree.fresh-init` | 5.1 (MSN-0537) | exit 2, stdout empty, the reason on stderr | exit 2, the failure document on stdout | `--json` prints one document, also for a failure |
+| `help.cage-bin.bare-git` | 5.1 (MSN-0539) | exit 0, no `--allow-new` | exit 0, one more option, `--allow-new` | MSN-0539 adds the option (issue #409) |
+| `help.gantry-cage.bare-git` | 5.1 (MSN-0539) | exit 0, no `--allow-new` | exit 0, one more option, `--allow-new` | as above |
 <!-- conformance-ledger:end -->
 
 ## Generated schema files (I7)
