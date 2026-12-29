@@ -307,7 +307,7 @@ function section(raw: unknown, where: string, keys: readonly string[]): Parse<Ob
 /** Folders by name: a pattern would quietly match nothing, and a key without a value must not read as "no limit". */
 const parseFolders = (raw: unknown, where: string): Parse<string[] | null> =>
   raw === null ? invalid(`${where} is empty: list folders, or [] for none`) : Effect.flatMap(strList(raw, where), (dirs) => (dirs === null ? Effect.succeed(null) : Effect.forEach(dirs, (d, i) =>
-    d.includes("*") ? invalid(`${where}[${String(i)}]: ${d} is a pattern; name the folder`) : Effect.map(relPath(d, `${where}[${String(i)}]`), (p) => p.split("/").filter((part) => part !== "" && part !== ".").join("/") || "."))));
+    /[*?]/.test(d) ? invalid(`${where}[${String(i)}]: ${d} is a pattern; name the folder`) : Effect.map(relPath(d, `${where}[${String(i)}]`), (p) => p.split("/").filter((part) => part !== "" && part !== ".").join("/") || "."))));
 
 const YAML_KEYS = ["schema", "base", "scope", "size", "rules", "checks", "imports", "layers", "path_aliases", "python_paths", "tests", "criticality", "dependencies"];
 

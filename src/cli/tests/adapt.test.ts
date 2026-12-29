@@ -63,6 +63,7 @@ test("gantry adapt: unknown formats, steps and broken notation fail closed (MSN-
     ["format", async () => runTest(adaptPlan(PLAN, { from: "spec-kit", source: "p" }), PlatformLive), /unknown plan format spec-kit \(known: lights-on\)/],
     ["step", async () => runTest(adaptPlan(PLAN, { from: "lights-on", source: "p", step: "9" }), PlatformLive), /no step 9 in the plan \(steps: 1\.1, 1\.2\)/],
     ["a pattern as folder", async () => runTest(adaptPlan(PLAN, { from: "lights-on", source: "p", allowNew: ["src/*"] }), PlatformLive), /--allow-new src\/\*: name a folder/],
+    ...["src/part?", "src\\..\\parts", "\\src"].map((dir): [string, () => Promise<unknown>, RegExp] => [`folder ${dir}`, async () => runTest(adaptPlan(PLAN, { from: "lights-on", source: "p", allowNew: [dir] }), PlatformLive), /: name a folder in the repository, without a pattern/]),
     ["a folder outside", async () => runTest(adaptPlan(PLAN, { from: "lights-on", source: "p", allowNew: ["../x"] }), PlatformLive), /--allow-new \.\.\/x: name a folder/],
     ["no steps", async () => runTest(adaptPlan("# nothing\n", { from: "lights-on", source: "p" }), PlatformLive), /no `#### Step <n>:` heading/],
     ["list missing", async () => runTest(adaptPlan(PLAN.replace("**Files to delete**: `none`", ""), { from: "lights-on", source: "p", step: "1.1" }), PlatformLive), /step 1\.1 has no \*\*Files to delete\*\* list/],

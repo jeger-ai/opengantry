@@ -97,6 +97,19 @@ test("allow_new: a repository inside the folder is judged alike before and after
   const dest = repo(SCOPE);
   const inner = "mkdir -p src/parts/y.ts; git init -q src/parts/y.ts; git -C src/parts/y.ts -c user.name=x -c user.email=x@example.org -c commit.gpgsign=false commit -q --allow-empty -m x";
   assert.deepEqual((await judge(dest, `rm src/parts/y.ts; ${inner}`)).status, "fail");
+  // At the folder's own name it is no new file in the folder; below it, it is one. The same with and without `git add`.
+  const nested = (at: string) => `mkdir -p ${at}; git init -q ${at}; git -C ${at} -c user.name=x -c user.email=x@example.org -c commit.gpgsign=false commit -q --allow-empty -m x`;
+  for (const [at, outside] of [["lib/new", ["lib/new"]], ["lib/new/one", []]] as const) {
+    const root = repo("scope: { allow_new: [lib/new] }");
+    git(root, "checkout", "-q", "-B", "work", "main");
+    sh(root, nested(at));
+    const seen = async (mode: "worktree" | "full") => (await runTest(runVerifyContract({ cwd: root, base: "main", mode }), VerifyLive)).paths.outside.map((p) => p.replace(/\/$/, ""));
+    const loose = await seen("worktree");
+    git(root, "add", "-A");
+    const staged = await seen("worktree");
+    git(root, "commit", "-qm", "work");
+    assert.deepEqual([loose, staged, await seen("full")], [outside, outside, outside], at);
+  }
   const over = repo("scope: { allowed_paths: [src], allow_new: [src/parts] }");
   assert.deepEqual((await judge(over, "echo E > src/parts/y.ts")).problems, []);
 });
@@ -120,7 +133,7 @@ test("allow_new alone, with forbidden_paths, for the whole repository, empty, an
 
 test("allow_new names folders: a pattern or a path outside is refused, gate.json has no such key, and older contracts parse as before", async () => {
   const parse = (text: string, file = "verify.yaml") => runTest(parseVerifyContract(text, file), PlatformLive);
-  for (const [dir, why] of [["src/*", /allow_new\[0\]: src\/\* is a pattern; name the folder/], ["../x", /allow_new\[0\] must be a repository-relative path/], ["/x", /allow_new\[0\] must be/]] as const) await assert.rejects(parse(`schema: opengantry.verify.v1\nscope: { allow_new: ['${dir}'] }\n`), why);
+  for (const [dir, why] of [["src/*", /allow_new\[0\]: src\/\* is a pattern; name the folder/], ["src/part?", /allow_new\[0\]: src\/part\? is a pattern/], ["../x", /allow_new\[0\] must be a repository-relative path/], ["/x", /allow_new\[0\] must be/]] as const) await assert.rejects(parse(`schema: opengantry.verify.v1\nscope: { allow_new: ['${dir}'] }\n`), why);
   for (const none of ["", " null", " ~"]) await assert.rejects(parse(`schema: opengantry.verify.v1\nscope:\n  allow_new:${none}\n`), /scope\.allow_new is empty: list folders, or \[\] for none/);
   const spelled = await parse("schema: opengantry.verify.v1\nscope: { allow_new: ['././src//parts//', './', 'a\\b'] }\n");
   assert.deepEqual(spelled.allowNew, ["src/parts", ".", "a/b"]);

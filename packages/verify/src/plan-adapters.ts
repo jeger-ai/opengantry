@@ -114,7 +114,7 @@ function withoutTrailingSlashes(dir: string): string {
 export function adaptPlan(text: string, opts: AdaptOptions): Effect.Effect<{ scope: PlanScope; verifyYaml: string; cageAllowOnly: string[]; cageAllowNew: string[] }, AdaptRefusal> {
   const adapter = PLAN_ADAPTERS.find((a) => a.id === opts.from);
   if (!adapter) return planError(`unknown plan format ${opts.from} (known: ${PLAN_ADAPTERS.map((a) => a.id).join(", ")})`);
-  const bad = opts.allowNew?.find((d) => d.includes("*") || /^\/|(?:^|\/)\.\.(?:\/|$)/.test(d));
+  const bad = opts.allowNew?.find((d) => /[*?]|^[\\/]|(?:^|[\\/])\.\.(?:[\\/]|$)/.test(d));
   if (bad !== undefined) return planError(`--allow-new ${bad}: name a folder in the repository, without a pattern`);
   return Effect.map(adapter.read(text, opts.step ?? null), (scope) => adapted(adapter, scope, opts));
 }
