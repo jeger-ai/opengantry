@@ -41,6 +41,8 @@ interface BlankState {
   brace: number;
   /** Saved `brace` depths for enclosing template holes. */
   tmplStack: number[];
+  templates: boolean; unsure: boolean; // blank the text of templates too (not the code in their holes); a quote in it may have been misread
+  line: { end: number; last: number }; // of the last line with a slash: its end, and up to where both a quote and a slash still follow
 }
 
 /** Copy `count` chars verbatim (used for escapes and string bodies). */
@@ -81,7 +83,7 @@ function stepQuoted(s: BlankState, c: string, quote: string): void {
 
 function stepTemplate(s: BlankState, c: string, n1: string | undefined): void {
   if (c === "\\" && s.i + 1 < s.src.length) {
-    keep(s, 2);
+    (s.templates && n1 !== "\n" ? blank : keep)(s, 2);
     return;
   }
   if (c === "$" && n1 === "{") {
@@ -92,7 +94,7 @@ function stepTemplate(s: BlankState, c: string, n1: string | undefined): void {
     return;
   }
   if (c === "`") s.mode = "code";
-  keep(s, 1);
+  (s.templates && c !== "`" && c !== "\n" ? blank : keep)(s, 1);
 }
 
 const REGEX_BEFORE = /(?:^|[(,=:[!&|?{};+\-*%~^>]|\b(?:return|typeof|case|in|of|delete|void|throw|do|else|await|yield))\s*$/;
@@ -104,6 +106,15 @@ function regexAt(src: string, i: number): number {
   return REGEX_LITERAL.exec(src)?.[0].length ?? 0;
 }
 
+/** Is the `/` at `i`, before a quote and another `/` on its line, a division or a regular expression? After these characters it is no division. */
+function unclearSlash(s: BlankState, regex: number): boolean {
+  if (s.i >= s.line.end) {
+    const line = /[^\n]*/.exec(s.src.slice(s.i))![0];
+    s.line = { end: s.i + line.length, last: s.i + Math.min(line.lastIndexOf("/"), line.search(/["'`][^"'`]*$/)) };
+  }
+  return s.i < s.line.last && (regex === 0 || !/(?:[(,=:[&|?{;*%~^]|=>)\s*$/.test(s.out.slice(Math.max(0, s.i - 400), s.i).join("")));
+}
+
 function stepCode(s: BlankState, c: string, n1: string | undefined): void {
   if (c === "/" && (n1 === "/" || n1 === "*")) {
     blank(s, 2);
@@ -112,6 +123,7 @@ function stepCode(s: BlankState, c: string, n1: string | undefined): void {
   }
   // A regular expression after an operator, a bracket or a keyword: `/[/*]/` starts no comment, `/"/` no string.
   const regex = c === "/" && (REGEX_BEFORE.test(s.out.slice(Math.max(0, s.i - 24), s.i).join("")) ? regexAt(s.src, s.i) : 0);
+  if (c === "/" && s.templates && unclearSlash(s, regex || 0)) s.unsure = true;
   if (regex) return keep(s, regex);
   if (c === "'") s.mode = "sq";
   else if (c === '"') s.mode = "dq";
@@ -127,14 +139,19 @@ function stepCode(s: BlankState, c: string, n1: string | undefined): void {
 }
 
 /** Blank real comments with same-length whitespace (newlines kept). Strings/templates are left intact. */
-export function blankComments(source: string): string {
+export const blankComments = (source: string): string => scan(source, false).out.join("");
+
+/** The same with the text of templates blanked, or null when a quote may have been misread. JSX text is not read, so its file has no JSX. */
+export function blankTemplates(source: string): string | null {
+  const s = scan(source, true);
+  return s.unsure || ["tmpl", "sq", "dq"].includes(s.mode) ? null : s.out.join("");
+}
+
+function scan(source: string, templates: boolean): BlankState {
   const s: BlankState = {
-    src: source,
-    out: new Array(source.length),
-    i: 0,
-    mode: "code",
-    brace: 0,
-    tmplStack: [],
+    src: source, out: new Array(source.length), i: 0,
+    mode: "code", brace: 0, tmplStack: [],
+    templates, unsure: false, line: { end: 0, last: 0 },
   };
   while (s.i < source.length) {
     const c = source[s.i]!;
@@ -164,7 +181,7 @@ export function blankComments(source: string): string {
       }
     }
   }
-  return s.out.join("");
+  return s;
 }
 
 function positionOf(source: string, index: number): { line: number; column: number } {

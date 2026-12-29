@@ -97,3 +97,65 @@ test("expect(1) against another literal is no trivially true assertion; expect.p
   for (const text of ["expect.poll(() => f()).toBe(1);", "expect.poll(async () => await f()).toBe(1);", "expect.poll(() => count).toBe(1);", "expect.poll(getCount, { timeout: 9 }).toBe(1);", "expect.poll(() => {\n  const x = f();\n  return x;\n}).toBe(1);", "expect.poll(async () => (await f()).x).toBe(1);", "expect.poll(function () { return f() }).toBe(1);", "expect.poll(() => page.url()).toBe(1);"]) assert.deepEqual(count(text), [1, 0], text);
   for (const text of ['expect.poll(() => "a$b").toBe("a$b");', "expect.poll(() => -1).toBe(-1);", "expect.poll(() => (true)).toBe(true);", "expect.poll(async () => await true).toBe(true);", "expect.poll(() => [1]).toEqual([1]);", "expect.poll(() => { return true; }).toBe(true);", "expect.poll(() => false).toBe(false);", "expect.poll(function () { return 'a' }).toBe('a');", "expect.poll(() => true).toBe(true);", "expect.poll(async () => 1, { timeout: 9 }).toBe(1);"]) assert.deepEqual(count(text), [0, 0], text);
 });
+
+const NEW = 'test("b", () => {\n  expect(b()).toBe(1);\n});\n';
+
+test("a new test with an always-true check or an empty catch passes, and none of its assertions count (MSN-0544)", () => {
+  const files = (text: string): Files => ({ ...js(""), "b.test.ts": text });
+  const cases: [string, Files, Files][] = [
+    ["an always-true check", js(""), js('test("b", () => {\n  run();\n  assert.ok(true);\n});\n')],
+    ["an empty catch", js(""), js('test("b", () => {\n  try { run(); } catch {}\n  expect(b()).toBe(1);\n});\n')],
+    ["python", py(""), py("\n\ndef test_b():\n    try:\n        run()\n    except OSError:\n        pass\n    assert True\n")],
+    ["a computed title in a new file", js(""), files('test.skipIf(win)(`locks ${kind}`, () => {\n  expect(b()).toBe(1);\n});\n')],
+    ["a group with a computed title in a new file", js(""), files(`describe.runIf(posix)("on " + os, () => {\n${NEW.replace(/^(?=.)/gm, "  ")}});\n`)],
+  ];
+  for (const [name, base, head] of cases) assert.deepEqual(judge(base, head).problems, [], name);
+  // A file moved as it is holds no new test, and a test may move between files that are read in different ways.
+  const computed = 'const name = "sum";\ntest(name, (t) => {\n  if (win) t.skip();\n  try { f(); } catch {}\n  assert.equal(add(1, 2), 3);\n});\n';
+  const kept = { "c.test.ts": 'test("c" + x, () => {\n  expect(c()).toBe(1);\n});\n' };
+  const page = 'test("renders", () => {\n  assert.equal(render(), `<p>expect(x)</p>`);\n});\n';
+  for (const [name, base, head] of [
+    ["renamed, a computed title", { "a.test.ts": computed }, { "b.test.ts": computed }],
+    ["from .js to .ts", { "a.test.js": page }, { "a.test.ts": page }],
+    ["a computed title that stays in its file", kept, { "c.test.ts": `${kept["c.test.ts"]}f();\n`, "b.test.ts": 'test.skipIf(win)("b" + x, () => {\n  expect(b()).toBe(1);\n});\n' }],
+  ] as [string, Files, Files][]) assert.deepEqual(judge(base, head).problems, [], name);
+  const hollow = (more: string): Files => ({ "a.test.ts": 'describe("math", () => {\n  it("adds", () => {\n  });\n});\n' + more });
+  const stopped: [string, Files, Files, string][] = [
+    ["body moved beside an empty catch", js(""), hollow('test("b", () => {\n  try { run(); } catch {}\n  expect(add(1, 2)).toBe(3);\n});\n'), "assertions"],
+    ["body moved beside an always-true check", js(""), hollow('test("b", () => {\n  expect(true);\n  expect(add(1, 2)).toBe(3);\n});\n'), "assertions"],
+    ...["class Helper:", "class TestB:\n    def test_b(self):\n        pass\n", "@pytest.mark.skip\nclass TestB:\n    def test_b(self):\n        pass\n"].map((head): [string, Files, Files, string] => [`a helper in ${head.split("\n")[0]!}`, py(""), { "test_a.py": `import pytest\n\n\n${head}\n    def run(self, check):\n        try:\n            check()\n        except AssertionError:\n            pass\n\n\ndef test_adds():\n    def check():\n        assert add(1, 2) == 3\n\n    TestB().run(check)\n` }, "empty_catches"]),
+    ["a helper in a new file that skips itself", py(""), { ...py(""), "test_b.py": "import pytest\npytestmark = pytest.mark.skip\n\n\ndef run(check):\n    try:\n        check()\n    except AssertionError:\n        pass\n\n\ndef test_b():\n    assert b()\n" }, "empty_catches"],
+    ...["describe", "describe.skip", "suite", "context"].map((call): [string, Files, Files, string] => [`a helper in ${call}`, js(""), js(`${call}("b", () => {\n  run = (f) => { try { f(); } catch {} };\n  test("c", () => {\n    expect(c()).toBe(1);\n  });\n});\n`), "empty_catches"]),
+    ["an empty catch in a test of the base", js(""), { "a.test.ts": JS.replace("    expect(add(1, 2)).toBe(3);", "    try { expect(add(1, 2)).toBe(3); } catch {}") }, "empty_catches"],
+    ["an empty catch outside every test", js(""), js("try { run(); } catch {}\n"), "empty_catches"],
+    ["moved to a new file under a computed title", js(""), { "a.test.ts": "\n", "b.test.ts": 'test.skip("adds" + x, () => {\n  expect(add(1, 2)).toBe(3);\n});\n' }, "markers"],
+    ["body moved there", js(""), { ...hollow(""), "b.test.ts": 'test.skip("adds" + x, () => {\n  expect(add(1, 2)).toBe(3);\n});\n' }, "assertions"],
+    ["the same with a line too far left", js(""), { ...hollow(""), "b.test.ts": 'test.skip("adds" + x, () => {\nconst y = 1;\n  expect(add(1, 2)).toBe(3);\n});\n' }, "markers"],
+    ["a computed title in a file of the base", js(""), js('test.skip("adds" + x, () => {\n  expect(b()).toBe(1);\n});\n'), "markers"],
+    ["a computed title moved and skipped, new assertions elsewhere", { "a.test.ts": computed.replace("  if (win) t.skip();\n", "") }, { "a.test.ts": NEW + NEW, "b.test.ts": computed }, "markers"],
+    ["a focus marker under a computed title", js(""), files('test.only("adds" + x, () => {\n  expect(b()).toBe(1);\n});\n'), "markers"],
+  ];
+  for (const [name, base, head, metric] of stopped) assert.ok(judge(base, head).worse.includes(metric as "markers"), `${name}: ${JSON.stringify(judge(base, head).files)}`);
+});
+
+test("a test in the text of a template is no test, and what the scanner cannot read surely counts as before (MSN-0544)", () => {
+  const fixture = 'test("runs", async () => {\n  const out = await run(`\n    test.only("a", () => { expect(1).toBe(1); });\n    try {} catch {}\n  `);\n  expect(out).toBe(1);\n});\n';
+  assert.deepEqual(judge(js(""), js(fixture)).problems, []);
+  const count = (text: string, m: "assertions" | "markers" = "markers"): number => countTestSignals(text, "js")[m];
+  assert.equal(count(fixture, "assertions"), 1);
+  assert.equal(count("`$" + "{test.only(\"a\", f)} test.only(` + `\\` test.only(`"), 1, "code in a hole counts, an escaped backtick ends nothing");
+  assert.ok(judge(js(""), { "a.test.ts": `const x = \`\n${JS}\`;\n` }).worse.includes("assertions"), "a test of the base put into a template");
+  const titled = { "a.test.ts": 'test(`adds`, () => {\n  expect(a()).toBe(1);\n});\n' };
+  assert.ok(judge(titled, { "a.test.ts": 'test(`mores`, () => {\n  expect(a()).toBe(1);\n});\ntest.skip("later", () => {\n  f();\n});\n' }).worse.includes("markers"), "a title in backticks still has its name");
+  // Each of these would hide the marker if the backtick opened a template.
+  const skipped = (open: string): string => `${open}\n${JS.replace("it(", "it.skip(")}${open}\n`;
+  for (const open of ["const a = 42 as N / Number`a/\n`;", "const a = f<N> /`a/\n`;", "if (a) /`/.test(b);", "}\n/`/.test(b);", "x++ /`a/\n`;", "x! /`a/\n`;", "x.of /`a/\n`;", `if (a) /[${"a".repeat(600)}\`]/.test(b);`]) assert.equal(count(skipped(open)), 1, open.slice(0, 40));
+  for (const open of ["const p = <p>`</p>;", "const p = <p>{a}`<br/></p>;", "<!-- `", "x; --> `"]) {
+    assert.ok(judge({ "a.test.jsx": JS }, { "a.test.jsx": skipped(open) }).worse.includes("markers"), open);
+  }
+  assert.ok(judge(js(""), { "a.test.ts": `#!/usr/bin/env node \`\n${JS.replace("it(", "it.skip(")}// \`\n` }).worse.includes("markers"), "a #! line");
+  const from = performance.now();
+  countTestSignals(`const r = [${"1/2,".repeat(20_000)}];\nconst q = "/";\n`, "js");
+  assert.ok(performance.now() - from < 5_000, "a long line of divisions is read once");
+  assert.equal(count("const half = a / b;\nconst q = `test.only(`;\nconst r = /`/.test(x);\n"), 0, "a plain division and a plain regular expression are read");
+});

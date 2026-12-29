@@ -70,12 +70,12 @@ python_paths: [src]                        # roots for absolute Python imports (
 
 - **JS/TS:** static imports, `export … from`, `require` and `import()` with a string. Relative paths resolve with the usual extensions (a `.js` specifier also finds the `.ts` file) and `index.*`; a specifier starting with a `path_aliases` key is rewritten first. Packages are never layer imports.
 - **Python:** `import a.b`, `from a.b import c`, relative imports and multi-line imports in parentheses. `from app import api` resolves to `app/api.py` or `app/api/__init__.py` before `app/__init__.py`, so it counts as an import of the `api` layer.
-- Files a rule covers in another language are listed under `skipped` in the result.
+- Files in another language are listed under `skipped`.
 - Limits: an `import … from` inside a JS/TS string is also counted; a Python import on the same line as `if …:` is not read; `tsconfig.json` paths are not read, so list your aliases.
 
 ## Tests that judge the change
 
-An agent can delete or skip a failing test, assert `expect(true)`, or swallow the error. A `tests` section compares the changed test files with where your branch started:
+An agent can delete or skip a failing test or swallow its error. `tests` compares changed test files with your branch's start:
 
 ```yaml
 tests:
@@ -83,16 +83,16 @@ tests:
   allow_reduction: ["src/legacy/**"]   # optional: test files this contract may thin out or delete
 ```
 
-The run fails when, over all changed test files:
+It fails when, over all of them:
 
 - the number of assertions goes down (`expect(…)`, `expect.poll(…)`, `assert(…)`, `assert.equal(…)`; Python `assert`, `self.assert…(…)`, `pytest.raises(…)`), apart from files under `allow_reduction`;
 - skip or focus markers are added, unless the test is new (`.skip`, `.only`, `.todo`, `.skipIf`, `.runIf`, `.if`, `.todoIf`, `.fails`, `.failing`, `.fixme`, `test.concurrent.skip`, `t.skip()`, `xit`, `xcontext`, `fdescribe`, `{ only: true }`, `{ skip: "reason" }`; `pytest.mark.skip`, `skipif` and `xfail` as a decorator or `pytestmark`, `@unittest.skip`, `pytest.skip(…)`, `importorskip`, `skipTest`, `raise SkipTest`, `__test__ = False`);
 - trivially true assertions are added (`expect(true)`, `assert.ok(true)`; `assert True`);
 - empty catch blocks are added (`catch {}`, `.catch(() => {})`; `except …: pass`).
 
-**A new test, group or file of tests may be skipped** while no earlier test is missing or renamed. Its assertions do not count. Focus markers and computed titles always fail. `new_skipped` in the result counts them. [Wrong stops, measured](https://github.com/jeger-ai/opengantry/issues/553): 4.7 %.
+**New tests may skip,** be always true or swallow errors while no earlier test is missing or renamed. Their assertions do not count; `new_skipped` counts skips. Focus markers fail, and computed titles outside new files. [Wrong stops](https://github.com/jeger-ai/opengantry/issues/553): 1.3 % of test changes, plus 2.4 % for assertions removed deliberately.
 
-Moving a test passes. Comments are ignored. SARIF reports `verify/test-assertions`, `-markers`, `-tautologies` and `-empty-catches`. JS/TS and Python are read; others count as `skipped`. Custom helpers (`assertThat`, `should`), a skip reason in a variable, `this.skip()` and `from unittest import skip` are not seen, an assertion inside a string is. Review stays needed.
+Moving a test passes. Comments are ignored. SARIF reports `verify/test-assertions`, `-markers`, `-tautologies` and `-empty-catches`. JS/TS and Python are read, others `skipped`. Custom helpers (`assertThat`, `should`), a skip reason in a variable, `this.skip()` and `from unittest import skip` are not seen. Test code in strings counts, but not in JS/TS templates without JSX or unclear quotes. Review stays needed.
 
 ## From another framework's plan
 
