@@ -67,7 +67,7 @@ for (const pkg of ["core", "git", "verify"]) {
 }
 // A copied declaration that imports a package this package does not depend on cannot type-check for a consumer, nor can one that imports such a declaration.
 // index.d.ts reaches none of them (the package test walks it), so they are not published.
-const declared = new Set(Object.keys(JSON.parse(readFileSync(join(here, "package.json"), "utf8")).dependencies ?? {}));
+const declared = new Set(["effect", ...Object.keys(JSON.parse(readFileSync(join(here, "package.json"), "utf8")).dependencies ?? {})]);
 const typesRoot = join(dist, "types");
 const aliases = { "#core/": join(typesRoot, "core"), "#git/": join(typesRoot, "git"), "#verify/": join(typesRoot, "verify") };
 const declarations = new Map();
@@ -92,6 +92,39 @@ for (let grew = true; grew; ) {
   }
 }
 for (const file of dropped) rmSync(file);
+// The library's types name effect, and the bundle holds its code: the declarations they reach are copied, so nobody installs
+// 79 MB for them (MSN-0538). `effect` becomes `#effect`, resolved through the `imports` map. Comments and indentation go.
+const effectDist = join(repoRoot, "node_modules", "effect", "dist");
+const effectTypes = join(typesRoot, "effect");
+const SPEC = /((?:from|import)\s*\(?\s*)(["'])([^"']+)\2/g;
+const own = (spec) => (/^effect(\/|$)/.test(spec) ? `#${spec}${spec === "effect" ? "" : ".js"}` : spec);
+const effectModule = (name) => [`${name}.d.ts`, join(name, "index.d.ts")].find((f) => existsSync(join(effectDist, f)));
+const copied = new Set();
+function copyEffect(rel) {
+  if (copied.has(rel)) return;
+  copied.add(rel);
+  const text = readFileSync(join(effectDist, rel), "utf8").replace(/\/\*[^]*?\*\//g, "").replace(/^\/\/.*$/gm, "").replace(/^\s+/gm, "");
+  mkdirSync(dirname(join(effectTypes, rel)), { recursive: true });
+  writeFileSync(join(effectTypes, rel), text.replace(SPEC, (_m, lead, q, spec) => `${lead}${q}${own(spec)}${q}`));
+  for (const [, , , spec] of text.matchAll(SPEC)) {
+    if (spec.startsWith(".")) copyEffect(join(dirname(rel), spec).replace(/\.[jt]s$/, ".d.ts"));
+    else if (spec.startsWith("effect/")) copyEffect(effectModule(spec.slice("effect/".length)));
+    else if (!spec.startsWith("node:")) throw new Error(`opengantry-verify build: effect's ${rel} names ${spec}, which this package does not have`);
+  }
+}
+const effectNames = new Set();
+for (const file of [join(dist, "index.d.ts"), ...declarations.keys()]) {
+  if (dropped.has(file)) continue;
+  const text = readFileSync(file, "utf8");
+  for (const [, names] of text.matchAll(/(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']effect["']/g)) {
+    for (const name of names.split(",")) effectNames.add(name.trim().replace(/^type\s+/, "").split(/\s/)[0]);
+  }
+  for (const [, , , spec] of text.matchAll(SPEC)) if (spec.startsWith("effect/")) copyEffect(effectModule(spec.slice("effect/".length)));
+  writeFileSync(file, text.replace(SPEC, (_m, lead, q, spec) => `${lead}${q}${own(spec)}${q}`));
+}
+effectNames.delete("");
+for (const name of effectNames) copyEffect(effectModule(name));
+writeFileSync(join(effectTypes, "index.d.ts"), [...effectNames].sort().map((name) => `export * as ${name} from "./${name}.js";\n`).join(""));
 // The maps are not published, so no declaration may point to one.
 for (const file of [join(dist, "index.d.ts"), ...declarations.keys()]) {
   if (!dropped.has(file)) writeFileSync(file, readFileSync(file, "utf8").replace(/^\/\/# sourceMappingURL=.*\n?/m, ""));

@@ -1,6 +1,6 @@
 // MSN-0342: the slim @jeger-ai/opengantry-verify package — shape, bin, library API and type declarations.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -93,9 +93,9 @@ test("package.json: the gantry-verify bin, the library export with types, declar
   assert.equal(pkg.version, root.version, "released at the version of @jeger-ai/opengantry");
   assert.deepEqual(pkg.bin, { "gantry-verify": "dist/cli.js" });
   assert.deepEqual(pkg.exports, { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" } });
-  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ["effect", "sigstore"]);
+  assert.deepEqual(Object.keys(pkg.dependencies), ["sigstore"], "effect is inlined, and its declarations are copied (MSN-0538)");
+  for (const kind of ["peerDependencies", "optionalDependencies"]) assert.equal(pkg[kind], undefined);
   assert.equal(pkg.dependencies.sigstore, root.dependencies.sigstore);
-  assert.equal(pkg.dependencies.effect, root.dependencies.effect, "effect at the exact pin, for the types (the runtime is inlined)");
   for (const hook of ["preinstall", "install", "postinstall", "prepare"]) assert.equal(pkg.scripts[hook], undefined, `no ${hook} script`);
   assert.equal(pkg.engines.node, "^24.15.0 || >=26");
 });
@@ -133,9 +133,9 @@ test("npm pack ships dist and README; dist holds the bin, the library, its chunk
   for (const required of ["README.md", "package.json", "dist/LICENSE", "dist/NOTICE", "dist/THIRD-PARTY-NOTICES.txt", "dist/cli.js", "dist/index.js", "dist/index.d.ts", "dist/types/verify/run.d.ts"]) {
     assert.ok(files.includes(required), `${required} is published`);
   }
-  const strays = files.filter((f) => !/^(README\.md|package\.json|dist\/(LICENSE|NOTICE|THIRD-PARTY-NOTICES\.txt|cli\.js|index\.js|index\.d\.ts|chunks\/[\w-]+\.js|types\/(core|git|verify)\/[\w/-]+\.d\.ts))$/.test(f));
+  const strays = files.filter((f) => !/^(README\.md|package\.json|dist\/(LICENSE|NOTICE|THIRD-PARTY-NOTICES\.txt|cli\.js|index\.js|index\.d\.ts|chunks\/[\w-]+\.js|types\/(core|git|verify|effect)\/[\w/-]+\.d\.ts))$/.test(f));
   assert.deepEqual(strays, []);
-  assert.ok(dry.size < 512 * 1024, `packed size ${String(dry.size)} bytes stays under 512 KiB`);
+  assert.ok(dry.size < 576 * 1024, `packed size ${String(dry.size)} bytes stays under 576 KiB`);
 });
 
 test("gantry-verify: the contract as its argument; exit 0 pass, 1 fail, SARIF on stdout (MSN-0342)", () => {
@@ -191,42 +191,62 @@ console.log(JSON.stringify({ status: (await run(${JSON.stringify(base)})).status
   assert.deepEqual(JSON.parse(r.stdout), { status: "pass", refused: ["InputRefusal", "GXT_VERIFY_BASE_INVALID", 2] });
 });
 
-test("types: a consumer type-checks against dist/index.d.ts through the package exports (MSN-0342)", () => {
-  const consumer = fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-types-"));
-  const scope = path.join(consumer, "node_modules", "@jeger-ai");
-  fs.mkdirSync(scope, { recursive: true });
-  fs.symlinkSync(pkgDir, path.join(scope, "opengantry-verify"), "dir");
-  fs.symlinkSync(path.join(repoRoot, "node_modules", "sigstore"), path.join(consumer, "node_modules", "sigstore"), "dir");
-  fs.symlinkSync(path.join(repoRoot, "node_modules", "effect"), path.join(consumer, "node_modules", "effect"), "dir");
-  fs.symlinkSync(path.join(repoRoot, "node_modules", "@types"), path.join(consumer, "node_modules", "@types"), "dir");
-  fs.writeFileSync(path.join(consumer, "package.json"), JSON.stringify({ type: "module" }));
-  fs.writeFileSync(
-    path.join(consumer, "tsconfig.json"),
-    JSON.stringify({ compilerOptions: { module: "nodenext", moduleResolution: "nodenext", target: "es2023", strict: true, noEmit: true, skipLibCheck: false, types: ["node"] }, files: ["use.ts"] }),
-  );
-  fs.writeFileSync(
-    path.join(consumer, "use.ts"),
-    [
-      'import { Effect, VerifyLive, runVerifyContractEffect, verifyResultSarif, type VerifyContractResult, type KeylessSignature } from "@jeger-ai/opengantry-verify";',
-      'import { decodeVerifyInputEffect, verifyFactoryCandidateEffect, type VerifyInput } from "@jeger-ai/opengantry-verify";',
-      // The documented way: no second copy of effect, and the decoded value is the exported type.
-      'export const read = (raw: unknown): VerifyInput => Effect.runSync(decodeVerifyInputEffect(raw));',
-      'export const assess = (root: string, input: VerifyInput) => Effect.runPromise(verifyFactoryCandidateEffect(root, input).pipe(Effect.map((r) => r.eligible), Effect.provide(VerifyLive)));',
-      'const result: VerifyContractResult = await Effect.runPromise(runVerifyContractEffect({ cwd: ".", base: "HEAD~1", mode: "quick" }).pipe(Effect.provide(VerifyLive)));',
-      'const status: "pass" | "fail" = result.status;',
-      "const sig = result.signature as KeylessSignature | undefined;",
-      'export const out = [status, sig?.kind, verifyResultSarif(result, "1").version];',
-      "",
-    ].join("\n"),
-  );
-  const tsc = spawnSync(path.join(repoRoot, "node_modules", ".bin", "tsc"), ["-p", consumer], { encoding: "utf8" });
-  assert.equal(tsc.status, 0, `${tsc.stdout}${tsc.stderr}`);
+test("types: a consumer type-checks against the packed package, without effect and with another version of it (MSN-0342, MSN-0538)", async () => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "og-verify-types-"));
+  const [{ filename }] = JSON.parse(execFileSync(npm, ["pack", "--json", "--pack-destination", scratch], { cwd: pkgDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+  const linked = (consumer, ...names) => {
+    for (const name of names) fs.symlinkSync(path.join(repoRoot, "node_modules", name), path.join(consumer, "node_modules", name), "dir");
+  };
+  // What `npm install` puts there: the package's own files, copied, so nothing resolves through this repository.
+  const check = (name, lines, prepare = () => undefined) => {
+    const consumer = path.join(scratch, name);
+    const installed = path.join(consumer, "node_modules", "@jeger-ai", "opengantry-verify");
+    fs.mkdirSync(installed, { recursive: true });
+    execFileSync("tar", ["-xzf", path.join(scratch, filename), "--strip-components=1", "-C", installed]);
+    linked(consumer, "sigstore", "@types");
+    prepare(consumer);
+    fs.writeFileSync(path.join(consumer, "package.json"), JSON.stringify({ type: "module" }));
+    fs.writeFileSync(path.join(consumer, "use.ts"), [...lines, ""].join("\n"));
+    const resolution = name === "bundler" ? { module: "esnext", moduleResolution: "bundler" } : { module: "nodenext", moduleResolution: "nodenext" };
+    const compilerOptions = { ...resolution, target: "es2023", lib: ["es2023", "esnext"], strict: true, noEmit: true, skipLibCheck: false, types: ["node"] };
+    fs.writeFileSync(path.join(consumer, "tsconfig.json"), JSON.stringify({ compilerOptions, files: ["use.ts"] }));
+    return new Promise((resolve) => execFile(path.join(repoRoot, "node_modules", ".bin", "tsc"), ["-p", consumer], { encoding: "utf8" }, (e, out, err) => resolve({ status: e ? e.code : 0, out: out + err })));
+  };
+  const use = [
+    'import { Cause, Effect, Exit, FsService, VerifyLive, checkVerifyResultEffect, isRefusal, runVerifyContractEffect, verifyResultSarif, type VerifyContractResult, type KeylessSignature } from "@jeger-ai/opengantry-verify";',
+    'import { decodeVerifyInputEffect, verifyFactoryCandidateEffect, type VerifyInput } from "@jeger-ai/opengantry-verify";',
+    // The documented way: no second copy of effect, and the decoded value is the exported type.
+    'export const read = (raw: unknown): VerifyInput => Effect.runSync(decodeVerifyInputEffect(raw));',
+    'export const assess = (root: string, input: VerifyInput) => Effect.runPromise(verifyFactoryCandidateEffect(root, input).pipe(Effect.map((r) => r.eligible), Effect.provide(VerifyLive)));',
+    'const result: VerifyContractResult = await Effect.runPromise(runVerifyContractEffect({ cwd: ".", base: "HEAD~1", mode: "quick" }).pipe(Effect.provide(VerifyLive)));',
+    'const status: "pass" | "fail" = result.status;',
+    "const sig = result.signature as KeylessSignature | undefined;",
+    'export const out = [status, sig?.kind, verifyResultSarif(result, "1").version];',
+    'const exit = await Effect.runPromiseExit(checkVerifyResultEffect("x.json").pipe(Effect.provide(VerifyLive)));',
+    "const why: unknown = Exit.isFailure(exit) ? Cause.squash(exit.cause) : null;",
+    "export const code: string | null = isRefusal(why) ? why.gxtCode : null;",
+    'export const size: number = await Effect.runPromise(Effect.gen(function* () { return (yield* (yield* FsService).readText("a")).length; }).pipe(Effect.provide(VerifyLive)));',
+    // Typed, not any: a declaration that is missing would make every line above pass.
+    "// @ts-expect-error a commit id is text",
+    "export const wrong: number = result.head;",
+    "// @ts-expect-error the services are missing",
+    'export const unprovided = Effect.runPromise(runVerifyContractEffect({ cwd: "." }));',
+  ];
+  const other = (consumer) => {
+    const dir = path.join(consumer, "node_modules", "effect");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "effect", version: "3.0.0", type: "module", exports: { ".": { types: "./index.d.ts" } } }));
+    fs.writeFileSync(path.join(dir, "index.d.ts"), "export declare const Effect: never;\n");
+  };
+  const runs = await Promise.all([check("nodenext", use), check("bundler", use), check("other-effect", use, other)]);
+  for (const r of runs) assert.equal(r.status, 0, r.out);
+  assert.equal(fs.existsSync(path.join(scratch, "nodenext", "node_modules", "effect")), false);
 });
 
 test("types: the declarations index.d.ts reaches import no package the slim package does not depend on (MSN-0383)", () => {
   // The consumer check above resolves through a symlink into this repository, where every dev dependency is
   // installed; this walk catches an undeclared dependency.
-  const map = { "#core/": "types/core/", "#git/": "types/git/", "#verify/": "types/verify/" };
+  const map = { "#effect/": "types/effect/", "#core/": "types/core/", "#git/": "types/git/", "#verify/": "types/verify/" };
   const seen = new Set();
   const bare = new Set();
   const visit = (rel) => {
@@ -234,15 +254,20 @@ test("types: the declarations index.d.ts reaches import no package the slim pack
     seen.add(rel);
     const text = fs.readFileSync(path.join(pkgDir, "dist", rel), "utf8");
     for (const [, spec] of text.matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)) {
+      if (spec === "#effect") {
+        visit("types/effect/index.d.ts");
+        continue;
+      }
       const alias = Object.keys(map).find((k) => spec.startsWith(k));
-      if (alias) visit(`${map[alias]}${spec.slice(alias.length).replace(/\.js$/, ".d.ts")}`);
-      else if (spec.startsWith(".")) visit(path.posix.join(path.posix.dirname(rel), spec.replace(/\.js$/, ".d.ts")));
+      if (alias) visit(`${map[alias]}${spec.slice(alias.length).replace(/\.[jt]s$/, ".d.ts")}`);
+      else if (spec.startsWith(".")) visit(path.posix.join(path.posix.dirname(rel), spec.replace(/\.[jt]s$/, ".d.ts")));
       else if (!spec.startsWith("node:")) bare.add(spec.split("/")[0]);
     }
   };
   visit("index.d.ts");
   assert.ok(seen.size > 5, "the walk follows the #core, #git and #verify imports");
-  assert.deepEqual([...bare].filter((d) => !["effect", "sigstore"].includes(d)), [], `bare imports reachable from index.d.ts: ${[...bare].join(", ")}`);
+  assert.ok(seen.has("types/effect/Effect.d.ts"), "the walk follows the copied declarations of effect");
+  assert.deepEqual([...bare].filter((d) => d !== "sigstore"), [], `bare imports reachable from index.d.ts: ${[...bare].join(", ")}`);
 });
 
 test("types: no published declaration imports a package the slim package does not depend on, reachable or not (MSN-0383 review)", () => {
@@ -252,7 +277,7 @@ test("types: no published declaration imports a package the slim package does no
   assert.ok(declarations.includes("dist/types/verify/factory-input.d.ts"));
   const offenders = declarations.filter((f) =>
     [...fs.readFileSync(path.join(pkgDir, f), "utf8").matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].some(
-      ([, spec]) => !/^(\.|#|node:)/.test(spec) && !["effect", "sigstore"].includes(spec.split("/")[0]),
+      ([, spec]) => !/^(\.|#|node:)/.test(spec) && spec.split("/")[0] !== "sigstore",
     ),
   );
   assert.deepEqual(offenders, []);
