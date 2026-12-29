@@ -1,0 +1,206 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0534]. Executor must not run until the [MSN-0534] legislation commit + pin.
+#
+# Legislated intent: the cage without ps and without leftovers (issue 551, for 5.1): the halt reaches every child of the
+# command from /proc, recovery ends only a process it can prove is its own, and a scoped session keeps its objects in a
+# store of its own.
+#
+# Owner request (2026-12-28). No trace rows: the evidence is .gitagent/runs/MSN-0534.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0534
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Conventions gains the MSN-0534 bullet; net.lines rises.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Decision 7 names /proc; decision 12 is new: no
+      process is ended without proof, and the objects lie apart."
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. How tests are judged does not change. No
+      test is weakened; one time limit rises from 8 to 30 seconds (owner
+      approved).
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Which paths are protected and how they are
+      judged stays the same.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No new command or option. Rule 5 asks for a
+      matching deletion for a raised limit; there is none here, the owner
+      approved the raises with the draft.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/cage/limits.md, docs/cage/protected-paths.md, docs/cage/report.md,
+      docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0534.no-ps.yaml,
+      .gitagent/out-of-scope/ADR-0048-cage-trust-model.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0534.json, packages/cage/src/cage-journal.ts,
+      packages/cage/src/cage-process.ts, packages/cage/src/cage-run.ts,
+      packages/cage/src/cage-scope.ts, packages/cage/src/cage-snapshot.ts,
+      packages/git/src/git-service.ts, packages/git/src/services.ts,
+      scripts/signed-budgets.mjs, src/cli/tests/cage-interrupt.test.ts,
+      src/cli/tests/cage-recovery.test.ts,
+      src/cli/tests/cold-start-budget.test.ts. Changed:
+      packages/cage/src/{cage-process,cage-journal,cage-scope,cage-snapshot,cag\
+      e-run}.ts, packages/git/src/{services,git-service}.ts (one run option),
+      src/cli/tests/cage-recovery.test.ts (new tests),
+      src/cli/tests/cage-interrupt.test.ts (one time limit), docs (cage/limits,
+      cage/report, cage/protected-paths, CHANGELOG), ADR-0048, ADR-0064,
+      scripts/signed-budgets.mjs and cold-start-budget.test.ts (the limit),
+      ARCH_BASELINE.json. Not changed: what is protected and restored, options,
+      exit codes, the JSON report, host-managed sessions, the conformance
+      goldens, the version. Owner decisions (2026-12-28, approved in chat): (1)
+      where ps is missing the cage reads /proc, and says at the start when
+      neither works; (2) recovery ends only a process whose number and start
+      time match, and names any other; (3) a scoped session keeps its git
+      objects in a store of its own next to the journal, emptied over 256 MB;
+      (4) net.lines rises to at most 4,005, the baseline of cage from 6,046 to
+      at most 6,105 and of git from 1,674 to at most 1,676 lines; (5) one review
+      by Astra before the pull request; its five findings are fixed; (6) the
+      time limit for the start of a session in cage-interrupt.test.ts rises from
+      8 to 30 seconds; (7) the change belongs in 5.1, no release now; (8) the
+      pull request merges once all checks are green and issue 551 is closed. ADR
+      stamp (2026-12-28, approved in chat): ADR-0048 and ADR-0064 accept and
+      amend, ADR-0045, ADR-0053, ADR-0058 and ADR-0061 accept unchanged. No
+      trace rows: the evidence is .gitagent/runs/MSN-0534.json written by gantry
+      verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. A cage scope is still not a mission contract.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: ab63c2b2138005eb5d9b3a2f5c71cf4dd6bf4a0ade8c22d3fd875ab438c6c986
+declared_paths:
+  - .gitagent/missions/MSN-0534.no-ps.yaml
+  - .gitagent/out-of-scope/ADR-0048-cage-trust-model.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0534.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/cage/limits.md
+  - docs/cage/protected-paths.md
+  - docs/cage/report.md
+  - packages/cage/src/cage-journal.ts
+  - packages/cage/src/cage-process.ts
+  - packages/cage/src/cage-run.ts
+  - packages/cage/src/cage-scope.ts
+  - packages/cage/src/cage-snapshot.ts
+  - packages/git/src/git-service.ts
+  - packages/git/src/services.ts
+  - scripts/signed-budgets.mjs
+  - src/cli/tests/cage-interrupt.test.ts
+  - src/cli/tests/cage-recovery.test.ts
+  - src/cli/tests/cold-start-budget.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0534.no-ps.yaml
+    - .gitagent/out-of-scope/ADR-0048-cage-trust-model.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0534.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/cage/limits.md
+    - docs/cage/protected-paths.md
+    - docs/cage/report.md
+    - packages/cage/src/cage-journal.ts
+    - packages/cage/src/cage-process.ts
+    - packages/cage/src/cage-run.ts
+    - packages/cage/src/cage-scope.ts
+    - packages/cage/src/cage-snapshot.ts
+    - packages/git/src/git-service.ts
+    - packages/git/src/services.ts
+    - scripts/signed-budgets.mjs
+    - src/cli/tests/cage-interrupt.test.ts
+    - src/cli/tests/cage-recovery.test.ts
+    - src/cli/tests/cold-start-budget.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 46de10c5079d815556b98412ac55caebd723773bae340a5356d759a6120fcfef
