@@ -1,0 +1,157 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0539]. Executor must not run until the [MSN-0539] legislation commit + pin.
+#
+# Legislated intent: files may be added, not edited (issue 409, for 5.1): gantry cage, cage check and cage watch take
+# --allow-new for a folder where a task may add files while the existing ones stay protected, and gantry adapt prints it.
+#
+# Owner request (2026-12-29). No trace rows: the evidence is .gitagent/runs/MSN-0539.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0539
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Decision 14 is new: a folder can be open for
+      new files only."
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: 4ebd9f67f396
+    kind: adr_conflict
+    question: Intent may relate to ADR-0050. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0050 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Decision 2 says when a file counts as new for cage check.
+    adr_refs:
+      - ADR-0052
+      - ADR-0050
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Decision 3: the cage gets the folder as --allow-new."
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: c6deaae6be4e248b8cff94de9d4bfd90783ddbdcdc8fa77faa59c4ee54d8bd77
+declared_paths:
+  - .gitagent/missions/MSN-0539.allow-new.yaml
+  - .gitagent/out-of-scope/ADR-0048-cage-trust-model.md
+  - .gitagent/out-of-scope/ADR-0050-cage-diff-check.md
+  - .gitagent/out-of-scope/ADR-0059-plan-adapters.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0539.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - api-surface.5.0.txt
+  - docs/CHANGELOG.md
+  - docs/cage/check.md
+  - docs/cage/protected-paths.md
+  - docs/cage/report.md
+  - docs/cage/session.md
+  - docs/cage/watch.md
+  - docs/guides/plan-adapters.md
+  - packages/cage/src/cage-check.ts
+  - packages/cage/src/cage-journal.ts
+  - packages/cage/src/cage-push-guard.ts
+  - packages/cage/src/cage-report.ts
+  - packages/cage/src/cage-rules.ts
+  - packages/cage/src/cage-run.ts
+  - packages/cage/src/cage-scope.ts
+  - packages/cage/src/cage-snapshot.ts
+  - packages/cage/src/cage-watch-run.ts
+  - packages/verify/src/plan-adapters.ts
+  - scripts/signed-budgets.mjs
+  - src/cli/commands/adapt.ts
+  - src/cli/commands/cage.ts
+  - src/cli/effect-cli/argv.ts
+  - src/cli/effect-cli/cage.ts
+  - src/cli/tests/adapt.test.ts
+  - src/cli/tests/cage-allow-new.test.ts
+  - src/cli/tests/cold-start-budget.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/help.cage-bin.bare-git.json
+  - test/conformance/golden/help.gantry-cage.bare-git.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0539.allow-new.yaml
+    - .gitagent/out-of-scope/ADR-0048-cage-trust-model.md
+    - .gitagent/out-of-scope/ADR-0050-cage-diff-check.md
+    - .gitagent/out-of-scope/ADR-0059-plan-adapters.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0539.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - api-surface.5.0.txt
+    - docs/CHANGELOG.md
+    - docs/cage/check.md
+    - docs/cage/protected-paths.md
+    - docs/cage/report.md
+    - docs/cage/session.md
+    - docs/cage/watch.md
+    - docs/guides/plan-adapters.md
+    - packages/cage/src/cage-check.ts
+    - packages/cage/src/cage-journal.ts
+    - packages/cage/src/cage-push-guard.ts
+    - packages/cage/src/cage-report.ts
+    - packages/cage/src/cage-rules.ts
+    - packages/cage/src/cage-run.ts
+    - packages/cage/src/cage-scope.ts
+    - packages/cage/src/cage-snapshot.ts
+    - packages/cage/src/cage-watch-run.ts
+    - packages/verify/src/plan-adapters.ts
+    - scripts/signed-budgets.mjs
+    - src/cli/commands/adapt.ts
+    - src/cli/commands/cage.ts
+    - src/cli/effect-cli/argv.ts
+    - src/cli/effect-cli/cage.ts
+    - src/cli/tests/adapt.test.ts
+    - src/cli/tests/cage-allow-new.test.ts
+    - src/cli/tests/cold-start-budget.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/help.cage-bin.bare-git.json
+    - test/conformance/golden/help.gantry-cage.bare-git.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 50247b7ae4e3c7097496da5758e6e46ff8012c926cb63fec354366aed44b7da3
