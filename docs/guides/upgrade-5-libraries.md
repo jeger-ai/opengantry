@@ -21,7 +21,7 @@ import { Effect, VerifyLive, runVerifyContractEffect } from "@jeger-ai/opengantr
 const result = await Effect.runPromise(runVerifyContractEffect({ cwd: repo, base: "origin/main" }).pipe(Effect.provide(VerifyLive)));
 ```
 
-Use the `Effect` from the package, not your own copy of `effect`: the package carries its own runtime.
+Use the `Effect` from the package, not your own copy of `effect`: the package carries its own runtime. From 5.1 on `@jeger-ai/opengantry-verify` carries its own type declarations too and no longer installs `effect`, so TypeScript refuses a mix. If your own code imports `effect`, list it in your `package.json`.
 
 | 4.x | 5 |
 |-----|---|

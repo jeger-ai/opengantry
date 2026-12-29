@@ -14,6 +14,8 @@
   },
   "imports": {
     "#core/*": "./dist/types/core/*",
+    "#effect": "./dist/types/effect/index.d.ts",
+    "#effect/*": "./dist/types/effect/*",
     "#git/*": "./dist/types/git/*",
     "#verify/*": "./dist/types/verify/*"
   },
@@ -26,7 +28,6 @@
     "test": "npm run build && node --test --test-concurrency=1 \"tests/*.test.mjs\""
   },
   "dependencies": {
-    "effect": "4.2.2",
     "sigstore": "^5.0.1"
   },
   "devDependencies": {

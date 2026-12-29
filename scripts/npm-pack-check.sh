@@ -65,6 +65,9 @@ if [[ ${#orphans[@]} -gt 0 ]]; then
   exit 1
 fi
 
+# The verify package as a consumer gets it: no effect to install, and its types hold without one (MSN-0538).
+node --test --test-name-pattern "^types: a consumer|^package.json:" packages/opengantry-verify/tests/verify-package.test.mjs >&2
+
 # The owner-signed size budgets (ADR-0064, Signed budgets; MSN-0413).
 node scripts/size-budget-check.mjs
 

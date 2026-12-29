@@ -80,7 +80,7 @@ Issue #400 asks to move OpenGantry to [Effect](https://effect.website): typed er
 - **O1.** At each phase checkpoint the owner publishes `5.0.0-next.N` under the npm tag `next`.
 
 Consequences of R1 to R4 that the spec judges required:
-- **The verify bundle inlines the `effect` runtime.** It re-exports `Effect`, `Exit`, `Layer` and `Cause` from its main entry, so OpenHangar's vendored handover gate still runs with only node and git. `effect` is also in verify's `dependencies` at the exact pin, for the published types only.
+- **The verify bundle inlines the `effect` runtime.** It re-exports `Effect`, `Exit`, `Layer` and `Cause` from its main entry, so OpenHangar's vendored handover gate still runs with only node and git. `effect` was also in verify's `dependencies` at the exact pin, for the published types only; since MSN-0538 the build copies those declarations into the package (`#effect` in its `imports` map), so a consumer installs no `effect`, and mixing values with another copy is a type error.
 - **The upgrade from 4.x runs 5.0 through `npx` while 4.x is still installed.** The order is plan, Planner commit, apply, `npm i -g`, then commit. The 4.1.0 hook shims refuse another major, and 5.0 cannot change them.
 - **Synchronous 4.x code reaches ported code through our own service tags** (`GitService`, `FsService`, `ProcService`). They have a sync live layer (`PlatformSyncLive`) and an async one (`PlatformLive`, over the six platform modules). `runBridgeSync` and `runBridgePromise` take the layer as an argument. No sync bridge is left since S6.3 (MSN-0490), so the bridges and the sync layer are deleted.
 

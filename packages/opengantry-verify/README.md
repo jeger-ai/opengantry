@@ -53,9 +53,9 @@ The rest of the API: `parseVerifyContractEffect`, `adaptPlanEffect` (another fra
 
 Results never hold file contents or command output. The only network use is keyless signing and its check, and only when you ask for it.
 
-Import `verifyFactoryCandidateEffect` and the type `VerifyInput` to evaluate factory candidates. Pass untrusted input straight to `verifyFactoryCandidateEffect`: it refuses invalid input and unknown keys with `GXT_VERIFY_INPUT_INVALID`. To check input earlier, use `Effect.runSync(decodeVerifyInputEffect(raw))`, which refuses the same and returns a `VerifyInput`. `verifyInput` is the Effect Schema behind both; its default decoder drops unknown keys, and a schema works only with the `effect` this package installs.
+Import `verifyFactoryCandidateEffect` and the type `VerifyInput` to evaluate factory candidates. Pass untrusted input straight to `verifyFactoryCandidateEffect`: it refuses invalid input and unknown keys with `GXT_VERIFY_INPUT_INVALID`. To check input earlier, use `Effect.runSync(decodeVerifyInputEffect(raw))`, which refuses the same and returns a `VerifyInput`. `verifyInput` is the Effect Schema behind both; its default decoder drops unknown keys, and a schema works only with the `Effect` this package exports.
 
-Runtime dependencies: `effect` (for the types) and `sigstore` (loaded only for keyless signatures). TypeScript needs `@types/node`, and `"types": ["node"]` from TypeScript 6 on. No native modules, no install scripts. Node.js `^24.15.0 || >=26`.
+Runtime dependency: `sigstore` (loaded only for keyless signatures). Effect is part of the bundle, and its type declarations are in `dist/types/effect/`; do not mix them with an `effect` package of your own. TypeScript needs `@types/node`, and `"types": ["node"]` from TypeScript 6 on. No native modules, no install scripts. Node.js `^24.15.0 || >=26`.
 
 Docs: [Verify a change without missions](https://opengantry.ai/docs/guides/verify-contract/) · contract design [ADR-0051](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0051-standalone-verify-contract.md) · keyless signatures [ADR-0055](https://github.com/jeger-ai/opengantry/blob/main/.gitagent/out-of-scope/ADR-0055-keyless-verify-signatures.md).
 
