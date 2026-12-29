@@ -51,7 +51,7 @@ import { checkVerifyResultEffect, Effect, verifyDependenciesProblem, VerifyLive,
 
 const check = checkVerifyResultEffect("verify.json", { base, allowedSigners: ".github/allowed_signers" });
 const { ok, problems, result } = await Effect.runPromise(check.pipe(Effect.provide(VerifyLive)));
-if (!ok) throw new Error(problems.join("; "));               // also refuses a v1 result for a contract with a policy
+if (!ok) throw new Error(problems.join("; "));               // also refuses a malformed result, and a v1 result for a contract with a policy
 if (result.schema !== VERIFY_RESULT_SCHEMA_V2) throw new Error("no dependency verdict");
 const problem = verifyDependenciesProblem(result.dependencies);   // the strict schema
 if (problem) throw new Error(problem);

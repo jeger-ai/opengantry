@@ -119,6 +119,48 @@ const CASES: Record<string, readonly (readonly string[])[] | string> = {
   "cage policy": [["--agent", "claude-code"]],
 };
 
+const file = (rel: string, text: string) => (root: string): void => fs.writeFileSync(path.join(root, rel), text);
+/** What can be broken before a command starts, and which commands run then (all, or those that read the broken file). */
+const STATES: Record<string, [breakIt: (root: string) => void, only?: (command: string, args: readonly string[]) => boolean]> = {
+  "no git repository": [(root) => fs.renameSync(path.join(root, ".git"), path.join(root, "no-git"))],
+  "manifest invalid": [file(".gitagent/foreman/MANIFEST.json", "{}")],
+  "manifest missing": [(root) => fs.rmSync(path.join(root, ".gitagent/foreman/MANIFEST.json")), (c) => /^(?:arch|perimeter|context|verify)/.test(c)],
+  "mission not YAML": [file(M, "a: [1\nb: }"), (_c, args) => args.includes(M)],
+  "architecture files missing": [(root) => ["TARGET_ARCHITECTURE.yaml", ".gitagent/ARCHITECTURE.pointer.yaml"].forEach((f) => fs.rmSync(path.join(root, f))), (c) => c.startsWith("arch")],
+  "architecture files invalid": [(root) => ["TARGET_ARCHITECTURE.yaml", ".gitagent/ARCHITECTURE.pointer.yaml"].forEach((f) => file(f, "a: 1\n")(root)), (c) => c.startsWith("arch")],
+  "nothing to scan": [(root) => fs.rmSync(path.join(root, "src"), { recursive: true }), (c) => c === "arch check"],
+};
+
+test("a failure before a command starts is one JSON document too, with the exit code it ends with (MSN-0537)", async () => {
+  const jobs = Object.entries(STATES).flatMap(([state, [breakIt, only]]) =>
+    Object.entries(CASES).flatMap(([command, cases]) => (typeof cases === "string" || (only && !only(command, cases[0]!)) ? [] : [{ state, breakIt, args: [...command.split(" "), ...cases[0]!] }])),
+  );
+  jobs.push({ state: "--ratchet with files", breakIt: () => undefined, args: ["arch", "check", "src/a.ts", "--ratchet"] }, { state: "no pinned mission", breakIt: () => undefined, args: ["context-request", "--reason", "try", "--path", "docs"] });
+  const template = repo("broken");
+  const next = jobs.values();
+  const bad: string[] = [];
+  let [copies, failures] = [0, 0];
+  const worker = async (): Promise<void> => {
+    for (const { state, breakIt, args } of next) {
+      const root = `${template}-${String((copies += 1))}`;
+      fs.cpSync(template, root, { recursive: true, verbatimSymlinks: true });
+      breakIt(root);
+      const ran = await gantry(root, args.includes("--json") ? args : [...args, "--json"], { GIT_CEILING_DIRECTORIES: path.dirname(root) });
+      try {
+        const said = json(ran);
+        if (said.status !== "failed") continue;
+        failures += 1;
+        assert.equal(said.exit_code, ran.code, "exit_code is the one the command ends with");
+      } catch (e) {
+        bad.push(`${state}: ${args.join(" ")}: ${(e as Error).message}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  assert.equal(bad.join("\n\n"), "");
+  assert.ok(failures > 40, `the states break commands: ${String(failures)}`);
+});
+
 test("every command with --json prints one JSON document on stdout, whoever reads it", async () => {
   assert.deepEqual(Object.keys(CASES).sort(), withJson(gantryCommand as unknown as Node).sort(), "a command with --json needs a case here");
   const runs = Object.entries(CASES).flatMap(([command, cases]) => (typeof cases === "string" ? [] : cases.map((args) => [...command.split(" "), ...args, ...(args.includes("--json") ? [] : ["--json"])])));

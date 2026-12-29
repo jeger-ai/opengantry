@@ -65,4 +65,4 @@ gantry runtime env --mission .gitagent/missions/MSN-0001.<slug>.yaml   # export 
 gantry hook pre-commit                                                 # check staged files against the pinned mission
 ```
 
-Libraries and workers can call `evaluateScope` from `@jeger-ai/opengantry/kernel` to check one repository-relative path in process ([MCP tools and kernel](../reference/mcp-tools.md#kernel-library)).
+Libraries and workers can call `evaluateScope` from `@jeger-ai/opengantry/kernel` to check one repository-relative path in process, against the skill and the mission's contract but not the org policy ([MCP tools and kernel](../reference/mcp-tools.md#kernel-library)).

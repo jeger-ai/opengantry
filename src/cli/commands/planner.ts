@@ -23,7 +23,7 @@ export const runPlannerShow = (options: PlannerShowOptions = {}): CommandEffect 
   runCommandEffect(
     { json: options.json },
     Effect.gen(function* () {
-      const repoRoot = yield* repoRootAtBoundary(options.cwd);
+      const repoRoot = yield* repoRootAtBoundary(options.cwd, options.json);
       if (repoRoot === null) return;
 
       const resolved = yield* resolvePlannerEmails(repoRoot);

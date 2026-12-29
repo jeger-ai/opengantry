@@ -8,6 +8,7 @@ import { refusal, type Refusal } from "#core/refusal.js";
 import { type FsError, FsService } from "#git/services.js";
 import { hintMissionNoGate } from "../fix-hints.js";
 import { GXT_ERROR } from "#core/error-codes.js";
+import { errorMessage } from "#core/user-error.js";
 import { assertTypedAdapterSingleCommand } from "./adapter-command-guard.js";
 import { normalizeTraceStatus } from "#core/trace-status.js";
 import {
@@ -108,14 +109,17 @@ export function buildMissionYamlScaffold(opts: MissionYamlEmitOptions): string {
   return `${opts.header}${YAML.stringify(opts.doc)}`;
 }
 
+/** What the text holds; one that is not YAML refuses with the file's name (MSN-0537). */
+const parseYaml = (text: string, file: string): Effect.Effect<unknown, Refusal> =>
+  Effect.try({ try: () => YAML.parse(text) as unknown, catch: (e) => refusal(GXT_ERROR.MISSION_SCHEMA_INVALID, `${GXT_ERROR.MISSION_SCHEMA_INVALID}: ${file} is not valid YAML: ${errorMessage(e)}`, { exitCode: EXIT_CODE.USAGE }) });
+
 function ensureMissionSchemaFileExists(root: string): Effect.Effect<void, FsError | Refusal, FsService> {
   return Effect.gen(function* () {
     const fsys = yield* FsService;
     const schemaPath = path.join(root, REL_MISSION_SCHEMA);
     if ((yield* fsys.stat(schemaPath, { follow: true })) === null) return yield* schemaInvalid(`gantry: missing MISSION schema at ${REL_MISSION_SCHEMA}`);
     const text = yield* fsys.readText(schemaPath);
-    // A schema file that is not YAML stays the parser's own error (a defect), as it was.
-    yield* Effect.sync(() => YAML.parse(text));
+    yield* parseYaml(text, schemaPath);
   });
 }
 
@@ -187,8 +191,7 @@ type MissionRead<A> = Effect.Effect<A, FsError | Refusal, FsService>;
 export function validateYamlMission(root: string, filePath: string, body: string): MissionRead<ParsedMission> {
   return Effect.gen(function* () {
     yield* ensureMissionSchemaFileExists(root);
-    // A mission that is not YAML stays the parser's own error (a defect), as it was.
-    const data = yield* Effect.sync(() => YAML.parse(body) as unknown);
+    const data = yield* parseYaml(body, filePath);
     yield* assertMissionSchemaValid(root, data, filePath);
     return yield* parsedMissionFromYaml(filePath, data as YamlMission);
   });

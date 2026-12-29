@@ -119,9 +119,9 @@ export const runArchCredStatus = (options: ArchCredStatusOptions = {}): CommandE
 
 export const runArchFetch = (options: ArchFetchOptions = {}): CommandEffect =>
   runCommandEffect(
-    { exitCode: EXIT_CODE.USAGE },
+    { json: options.json, exitCode: EXIT_CODE.USAGE },
     Effect.gen(function* () {
-      const repoRoot = yield* repoRootAtBoundary(options.cwd);
+      const repoRoot = yield* repoRootAtBoundary(options.cwd, options.json);
       if (repoRoot === null) return;
       const result = yield* fetchExternalArchitecture({ repoRoot });
       if (options.json) {
@@ -138,27 +138,19 @@ export const runArchFetch = (options: ArchFetchOptions = {}): CommandEffect =>
 
 export const runArchCheckCommand = (options: ArchCheckOptions = {}): CommandEffect =>
   runCommandEffect(
-    { exitCode: EXIT_CODE.USAGE },
+    { json: options.json, exitCode: EXIT_CODE.USAGE },
     Effect.gen(function* () {
-      const repoRoot = yield* repoRootAtBoundary(options.cwd);
+      const repoRoot = yield* repoRootAtBoundary(options.cwd, options.json);
       if (repoRoot === null) return;
       const wholeTree = !options.files?.length;
       const files = wholeTree ? yield* Effect.flatMap(loadTargetArchitecture(repoRoot), (spec) => walkPerimeterFiles(repoRoot, spec)) : (options.files ?? []);
-      if (files.length === 0) {
-        logError(`gantry arch check: no files under scan_roots`);
-        setExitCode(EXIT_CODE.USAGE);
-        return;
-      }
+      if (files.length === 0) return yield* Effect.fail(new Error("gantry arch check: no files under scan_roots"));
       const { manifest } = yield* loadWorkspaceEffect();
       const skill = manifest.skills.gantry ?? Object.values(manifest.skills)[0];
       const result = yield* runArchCheck(repoRoot, files, { manifestTmvcRoots: skill?.tmvc_roots, wholeTree });
       let ratchet: RatchetResult | null = null;
       if (options.ratchet) {
-        if (!wholeTree) {
-          logError(`gantry arch check: --ratchet needs a whole-tree run (no file arguments)`);
-          setExitCode(EXIT_CODE.USAGE);
-          return;
-        }
+        if (!wholeTree) return yield* Effect.fail(new Error("gantry arch check: --ratchet needs a whole-tree run (no file arguments)"));
         ratchet = yield* Effect.flatMap(loadTargetArchitecture(repoRoot), (spec) => ratchetArchBaseline(spec, repoRoot, files, options.allowRaise === true));
       }
       if (options.json) {

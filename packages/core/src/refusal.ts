@@ -100,6 +100,7 @@ export const REFUSAL_FAMILY = {
   [E.ARCH_CREDENTIAL_INVALID]: "InputRefusal",
   [E.TEMPLATES_MISSING]: "InputRefusal",
   [E.MANIFEST_MISSING]: "LawRefusal",
+  [E.MANIFEST_INVALID]: "LawRefusal",
   [E.MSN_BAND_FULL]: "MissionRefusal",
   [E.BREAK_GLASS_REFUSED]: "PolicyRefusal",
   [E.CAGE_CHECK_NOT_GIT]: "InputRefusal",

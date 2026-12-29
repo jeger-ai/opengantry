@@ -1,0 +1,222 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0537]. Executor must not run until the [MSN-0537] legislation commit + pin.
+#
+# Legislated intent: failures a program can read (issue 549, for 5.1): every command with --json prints a failure document,
+# a manifest or mission that does not parse is a typed refusal, a malformed stored result is not ok, and evaluateScope
+# judges by the mission contract too.
+#
+# Owner request (2026-12-29). No trace rows: the evidence is .gitagent/runs/MSN-0537.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0537
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Conventions gains the MSN-0537 bullet, the
+      refusal table GXT_MANIFEST_INVALID; net.lines rises.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. evaluateScope now uses the same mission law as verify.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: c6584ce44c48
+    kind: adr_conflict
+    question: Intent may relate to ADR-0061. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0061 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No new command or option. Rule 5 asks for a
+      matching deletion for a raised limit; there is none here, the owner
+      approved the raises.
+    adr_refs:
+      - ADR-0052
+      - ADR-0061
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/concepts/scope.md,
+      docs/guides/verify-dependencies.md, docs/reference/mcp-tools.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0537.readable-failures.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/registry/error-codes.yaml, .gitagent/runs/MSN-0537.json,
+      packages/core/src/error-codes.ts, packages/core/src/refusal.ts,
+      packages/missions/src/kernel-evaluate-scope.ts,
+      packages/missions/src/manifest.ts,
+      packages/missions/src/mission/parser.ts, packages/verify/src/run.ts,
+      scripts/signed-budgets.mjs, src/cli/commands/arch.ts,
+      src/cli/commands/context-request.ts, src/cli/commands/perimeter.ts,
+      src/cli/commands/planner.ts, src/cli/commands/upgrade.ts,
+      src/cli/output/command-boundary.ts,
+      src/cli/tests/cold-start-budget.test.ts,
+      src/cli/tests/kernel-exports.test.ts, src/cli/tests/one-document.test.ts,
+      src/cli/tests/verify-standalone.test.ts, test/conformance/CHANGES-5.0.md,
+      test/conformance/golden/arch-check.ratchet-needs-whole-tree.fresh-init.js\
+      on. Changed:
+      src/cli/commands/{arch,context-request,perimeter,planner,upgrade}.ts,
+      src/cli/output/command-boundary.ts,
+      packages/core/src/{error-codes,refusal}.ts,
+      packages/missions/src/{manifest,kernel-evaluate-scope}.ts,
+      packages/missions/src/mission/parser.ts, packages/verify/src/run.ts, tests
+      (one-document, kernel-exports, verify-standalone), one conformance golden
+      with its row, the error code registry, docs (reference/mcp-tools,
+      concepts/scope, guides/verify-dependencies, CHANGELOG), ADR-0064,
+      scripts/signed-budgets.mjs and cold-start-budget.test.ts (the limit),
+      ARCH_BASELINE.json. Not changed: the text output, the form of any document
+      that was printed before, options, the version. Owner decisions
+      (2026-12-29, approved in chat): (1) with --json, arch check, arch fetch,
+      context-request, perimeter, planner show, upgrade plan and upgrade apply
+      print the failure document, and its exit_code is the one the command ends
+      with; (2) a manifest that does not parse is GXT_MANIFEST_INVALID, a
+      mission or its schema file GXT_MISSION_SCHEMA_INVALID, exit 2, with the
+      name of the file; (3) a stored verify result with a field in the wrong
+      form is not ok, the types stay; (4) evaluateScope and
+      evaluateFunctionScope judge by the mission contract too, the org policy is
+      still not read there; (5) net.lines rises by at most 50 lines, the
+      baselines of verify and missions by at most 20 each, of core and lib by at
+      most 5 each; (6) the new code is listed in
+      .gitagent/registry/error-codes.yaml; (7) no review by a second model; (8)
+      the change belongs in 5.1, no release now; (9) the pull request merges
+      once all checks are green and issue 549 is closed. ADR stamp (2026-12-29,
+      approved in chat): ADR-0064 accept and amend, ADR-0045, ADR-0047, ADR-0053
+      and ADR-0061 accept unchanged. No trace rows: the evidence is
+      .gitagent/runs/MSN-0537.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. A cage scope is still not a mission contract.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The form of the law files and how they are
+      read stay; only what a broken one ends with changes.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 996868af2dae97504e695649fd9df60e31f2c8ea72b11c6bd71055bb4e1a0ec1
+declared_paths:
+  - .gitagent/missions/MSN-0537.readable-failures.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/registry/error-codes.yaml
+  - .gitagent/runs/MSN-0537.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/concepts/scope.md
+  - docs/guides/verify-dependencies.md
+  - docs/reference/mcp-tools.md
+  - packages/core/src/error-codes.ts
+  - packages/core/src/refusal.ts
+  - packages/missions/src/kernel-evaluate-scope.ts
+  - packages/missions/src/manifest.ts
+  - packages/missions/src/mission/parser.ts
+  - packages/verify/src/run.ts
+  - scripts/signed-budgets.mjs
+  - src/cli/commands/arch.ts
+  - src/cli/commands/context-request.ts
+  - src/cli/commands/perimeter.ts
+  - src/cli/commands/planner.ts
+  - src/cli/commands/upgrade.ts
+  - src/cli/output/command-boundary.ts
+  - src/cli/tests/cold-start-budget.test.ts
+  - src/cli/tests/kernel-exports.test.ts
+  - src/cli/tests/one-document.test.ts
+  - src/cli/tests/verify-standalone.test.ts
+  - test/conformance/CHANGES-5.0.md
+  - test/conformance/golden/arch-check.ratchet-needs-whole-tree.fresh-init.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0537.readable-failures.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/registry/error-codes.yaml
+    - .gitagent/runs/MSN-0537.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/concepts/scope.md
+    - docs/guides/verify-dependencies.md
+    - docs/reference/mcp-tools.md
+    - packages/core/src/error-codes.ts
+    - packages/core/src/refusal.ts
+    - packages/missions/src/kernel-evaluate-scope.ts
+    - packages/missions/src/manifest.ts
+    - packages/missions/src/mission/parser.ts
+    - packages/verify/src/run.ts
+    - scripts/signed-budgets.mjs
+    - src/cli/commands/arch.ts
+    - src/cli/commands/context-request.ts
+    - src/cli/commands/perimeter.ts
+    - src/cli/commands/planner.ts
+    - src/cli/commands/upgrade.ts
+    - src/cli/output/command-boundary.ts
+    - src/cli/tests/cold-start-budget.test.ts
+    - src/cli/tests/kernel-exports.test.ts
+    - src/cli/tests/one-document.test.ts
+    - src/cli/tests/verify-standalone.test.ts
+    - test/conformance/CHANGES-5.0.md
+    - test/conformance/golden/arch-check.ratchet-needs-whole-tree.fresh-init.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 3f07778387d76e5eb43a7eba89cf768c1145eebf1e7b4d0582b55358849d7d63
