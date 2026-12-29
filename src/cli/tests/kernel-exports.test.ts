@@ -44,6 +44,42 @@ test("kernel: verifyMissionEffect and loadGovernanceBundleEffect are Effects ove
   assert.deepEqual([failed.gxtCode, failed.exitCode], ["GXT_MANIFEST_MISSING", 2]);
 });
 
+test("kernel: a broken manifest, mission or mission schema is a refusal that names the file, never a defect (MSN-0537, issue #549)", async () => {
+  const { Effect, KernelLive } = kernel;
+  const M = ".gitagent/missions/m.yaml", J = ".gitagent/foreman/MANIFEST.json", Y = ".gitagent/foreman/MANIFEST.yaml", S = ".gitagent/planner/MISSION.schema.yaml";
+  const BROKEN = "a: [1\nb: }";
+  const cases: [name: string, write: Record<string, string>, code: string, names: RegExp][] = [
+    ["no path_risks", { [J]: JSON.stringify({ schema_version: "0.5.0", skills: { ui: { trust_threshold: "Tier-1", tmvc_roots: [], forbidden_zones: [] } }, risk_keywords: [] }) }, "GXT_MANIFEST_INVALID", /MANIFEST\.json: .*path_risks/],
+    ["not JSON", { [J]: BROKEN }, "GXT_MANIFEST_INVALID", /MANIFEST\.json: /],
+    ["both forms, one not YAML", { [Y]: BROKEN }, "GXT_MANIFEST_INVALID", /MANIFEST\.yaml or .*MANIFEST\.json: /],
+    ["mission not YAML", { [M]: BROKEN }, "GXT_MISSION_SCHEMA_INVALID", /m\.yaml is not valid YAML/],
+    ["mission schema not YAML", { [S]: BROKEN }, "GXT_MISSION_SCHEMA_INVALID", /MISSION\.schema\.yaml is not valid YAML/],
+  ];
+  for (const [name, write, code, names] of cases) {
+    const dest = fs.mkdtempSync(path.join(os.tmpdir(), "og-kernel-broken-"));
+    writeMiniGantryRepo(dest, ROOT);
+    for (const [rel, text] of Object.entries(write)) fs.writeFileSync(path.join(dest, rel), text);
+    const failed = await Effect.runPromise(Effect.flip(kernel.loadGovernanceBundleEffect(dest, M)).pipe(Effect.provide(KernelLive)));
+    assert.ok(kernel.isRefusal(failed), name);
+    assert.deepEqual([failed.gxtCode, failed.exitCode], [code, 2], name);
+    assert.match(failed.message, names, name);
+  }
+});
+
+test("evaluateScope and evaluateFunctionScope judge by the mission's contract too, which only narrows (MSN-0537, issue #549)", () => {
+  const skill = (tmvc_roots: string[]) => ({ trust_threshold: "Tier-1", tmvc_roots, forbidden_zones: ["src/secret/"] });
+  const manifest = { schema_version: "0.5.0", skills: { ui: skill(["src/"]) }, path_risks: {}, risk_keywords: [] };
+  const mission = (skillKey: string, contract: object | null) => ({ skillKey, contract }) as unknown as ParsedMission;
+  const narrow = mission("ui", { tmvc_roots: ["src/a"], forbidden_zones: ["src/a/x"] });
+  const kind = (m: ParsedMission, repoRelPath: string) => evaluateScope({ manifest, mission: m, repoRelPath }).kind;
+  assert.deepEqual(["src/a/1.ts", "src/b/1.ts", "src/a/x/1.ts", "docs/a.md", "EXECUTOR_LOG.md"].map((p) => kind(narrow, p)), ["allowed", "outside_tmvc", "forbidden_zone", "outside_tmvc", "allowed"]);
+  assert.deepEqual(["src/b/1.ts", "src/secret/k"].map((p) => kind(mission("ui", null), p)), ["allowed", "forbidden_zone"], "without a contract as before");
+  assert.equal(kind(mission("ui", { tmvc_roots: ["src/secret/a"] }), "src/secret/a/k"), "forbidden_zone", "a contract opens nothing");
+  assert.equal(kind(mission("nobody", { tmvc_roots: ["src/a"] }), "src/a/1.ts"), "outside_tmvc", "a skill the manifest does not know");
+  assert.match(evaluateScope({ manifest, mission: narrow, repoRelPath: "src/b/1.ts" }).message ?? "", /skill ui and the mission's contract/);
+  assert.deepEqual(["src::a::run", "src::b::run"].map((id) => kernel.evaluateFunctionScope(manifest, narrow, id).ok), [true, false]);
+});
+
 test("kernel: ci asks for the answers, and a gate passes only with exit 0, no findings and its success text (MSN-0517)", async () => {
   const { Effect, KernelLive } = kernel;
   const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "og-kernel-ci-"));

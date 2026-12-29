@@ -25,7 +25,7 @@ function resolveBaseRef(root: string, baseRef?: string): Effect.Effect<string, n
 
 export const runPerimeter = (options: PerimeterOptions): CommandEffect =>
   runCommandEffect(
-    {},
+    { json: options.json },
     Effect.gen(function* () {
       const { root, manifest } = yield* loadWorkspaceEffect();
       const baseRef = yield* resolveBaseRef(root, options.baseRef);

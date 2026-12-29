@@ -212,6 +212,9 @@ entries:
   - name: GXT_LEDGER_UNSIGNED
     since: MSN-0200
     defined_in: packages/core/src/error-codes.ts
+  - name: GXT_MANIFEST_INVALID
+    since: MSN-0537
+    defined_in: packages/core/src/error-codes.ts
   - name: GXT_MANIFEST_MISSING
     since: MSN-0461
     defined_in: packages/core/src/error-codes.ts

@@ -294,6 +294,18 @@ test("verify --check-result: only a passing full run for this HEAD and this cont
   save(await runTest(runVerifyContract({ cwd: dest, base }), VerifyLive));
   const { ok, problems, signer } = await runTest(checkVerifyResult(out, { cwd: dest, base }), VerifyLive);
   assert.deepEqual({ ok, problems, signer }, { ok: true, problems: [], signer: null });
+  // A field in another form than a result has is a problem, also when the rest passes (MSN-0537, issue #549).
+  const stored = JSON.parse(fs.readFileSync(out, "utf8")) as Record<string, unknown>;
+  const wrong: Record<string, unknown>[] = [{ checks: "x" }, { checks: ["x"] }, { checks: null }, { paths: null }, { paths: [] }, { size: 1 }, { criticality: null }, { problems: [1] }, { written: 5 }, { inherited: "x" }, { signature: "x" }];
+  for (const fields of wrong) {
+    save({ ...stored, ...fields });
+    const checked = await runTest(checkVerifyResult(out, { cwd: dest, base }), VerifyLive);
+    assert.deepEqual([checked.ok, checked.problems], [false, [`the result is malformed (${Object.keys(fields).join()})`]], JSON.stringify(fields));
+  }
+  // A result of an older version has fewer fields, and that is fine.
+  const { criticality: _criticality, tests: _tests, imports: _imports, ...older } = stored;
+  save(older);
+  assert.equal((await runTest(checkVerifyResult(out, { cwd: dest, base }), VerifyLive)).ok, true);
   assert.match((await runTest(checkVerifyResult(out, { cwd: dest, base: "HEAD" }), VerifyLive)).problems.join(), /the result was measured from [0-9a-f]{12}, the base is/);
 
   save(await runTest(runVerifyContract({ cwd: dest, base, mode: "quick" }), VerifyLive));

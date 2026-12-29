@@ -422,6 +422,17 @@ export function writeVerifyBaseline(opts: VerifyContractOptions = {}): Effect.Ef
   });
 }
 
+const isObject = (v: unknown): boolean => typeof v === "object" && v !== null && !Array.isArray(v);
+const isText = (v: unknown): boolean => typeof v === "string";
+const orNull = (is: (v: unknown) => boolean) => (v: unknown): boolean => v === null || is(v);
+const listOf = (is: (v: unknown) => boolean) => (v: unknown): boolean => Array.isArray(v) && v.every(is);
+/** The basic form of each field of a stored result; `dependencies` has a schema of its own. */
+const RESULT_FORM: Record<Exclude<keyof VerifyContractResult, "dependencies">, (v: unknown) => boolean> = {
+  schema: isText, status: isText, mode: isText, head: isText, base: isText, written: isText,
+  contract: isObject, paths: isObject, size: isObject, criticality: isObject, inherited: orNull(isObject), tests: orNull(isObject), signature: isObject,
+  rules: listOf(isObject), imports: listOf(isObject), layers: listOf(isObject), checks: listOf(isObject), skipped: listOf(isText), problems: listOf(isText),
+};
+
 /** Whether a stored result passed in full mode for this HEAD and this contract, on a clean tree. */
 export function checkVerifyResult(
   resultFile: string,
@@ -436,7 +447,9 @@ export function checkVerifyResult(
     );
     const result = yield* Effect.try({ try: () => JSON.parse(text) as Partial<VerifyContractResult>, catch: unreadable });
     if (result === null || typeof result !== "object") return yield* Effect.fail(unreadable("not a JSON object"));
+    const malformed = Object.entries(RESULT_FORM).flatMap(([field, is]) => (Object.hasOwn(result, field) && !is(result[field as keyof VerifyContractResult]) ? [field] : []));
     const problems = [
+      malformed.length > 0 && `the result is malformed (${malformed.join(", ")})`,
       result.schema !== VERIFY_RESULT_SCHEMA && result.schema !== VERIFY_RESULT_SCHEMA_V2 && `not a ${VERIFY_RESULT_SCHEMA} or ${VERIFY_RESULT_SCHEMA_V2} result`,
       result.status !== "pass" && `the result says ${String(result.status)}`,
       result.mode !== "full" && `the result is a ${String(result.mode)} run, not a full run`,
@@ -450,6 +463,7 @@ export function checkVerifyResult(
     if (opts.allowedSigners !== undefined) {
       const signers = path.resolve(opts.cwd ?? process.cwd(), opts.allowedSigners);
       if (!result.signature) problems.push("the result is not signed");
+      else if (malformed.includes("signature")) signer = null;
       else if (result.signature.kind === "sigstore") problems.push("the result is signed keyless (Sigstore): check it with --certificate-identity");
       else {
         const signature = result.signature;

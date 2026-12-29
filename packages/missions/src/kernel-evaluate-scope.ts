@@ -1,7 +1,7 @@
 import { normalizeRepoRelativePath } from "#core/posix-path.js";
 import type { Manifest } from "#core/manifest.js";
 import type { ParsedMission } from "#core/mission-types.js";
-import { classifyScopePath, skillScopeLaw } from "./scope-law.js";
+import { classifyScopePath, missionScopeLaw, skillScopeLaw } from "./scope-law.js";
 
 export type ScopeEvaluationKind = "allowed" | "forbidden_zone" | "outside_tmvc";
 
@@ -19,11 +19,16 @@ export interface EvaluateScopeInput {
   repoRelPath: string;
 }
 
-/** In-memory scope check: TMVC roots and forbidden zones for the mission skill. */
+/**
+ * In-memory scope check: the roots and forbidden zones of the mission's skill, narrowed by the mission's contract as
+ * verify does (MSN-0537). The org policy is not read here. A skill the manifest does not know may change nothing.
+ */
 export function evaluateScope(input: EvaluateScopeInput): ScopeEvaluationResult {
   const skillKey = input.mission.skillKey ?? "unknown";
   const norm = normalizeRepoRelativePath(input.repoRelPath);
-  const classification = classifyScopePath(skillScopeLaw(input.manifest, skillKey), norm);
+  const contract = input.manifest.skills[skillKey.trim()] ? input.mission.contract : null;
+  const law = contract ? missionScopeLaw(input.manifest, skillKey, null, contract) : skillScopeLaw(input.manifest, skillKey);
+  const classification = classifyScopePath(law, norm), whose = `skill ${skillKey}${contract ? " and the mission's contract" : ""}`;
 
   switch (classification) {
     case "forbidden_zone":
@@ -32,7 +37,7 @@ export function evaluateScope(input: EvaluateScopeInput): ScopeEvaluationResult 
         kind: "forbidden_zone",
         repo_rel_path: norm,
         skill_key: skillKey,
-        message: `path in forbidden zone for skill ${skillKey}`,
+        message: `path in forbidden zone for ${whose}`,
       };
     case "outside_tmvc":
       return {
@@ -40,7 +45,7 @@ export function evaluateScope(input: EvaluateScopeInput): ScopeEvaluationResult 
         kind: "outside_tmvc",
         repo_rel_path: norm,
         skill_key: skillKey,
-        message: `path outside TMVC roots for skill ${skillKey}`,
+        message: `path outside TMVC roots for ${whose}`,
       };
     case "inside_tmvc":
     case "governance_transport":

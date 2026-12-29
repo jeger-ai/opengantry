@@ -49,11 +49,16 @@ function exitCodeFor(thrown: unknown, fallback: number): number {
   return fallback;
 }
 
+/** The failure document, with the exit code the command ends with. */
+function emitFailureJson(e: unknown, exitCode: number): void {
+  emitCliJson({ ...cliFailureEnvelope(e), exit_code: exitCode });
+  setExitCode(exitCode);
+}
+
 function reportCommandFailure(opts: CommandRunOptions, e: unknown): void {
   const fallback = opts.exitCode ?? EXIT_CODE.FAILURE;
   if (opts.json) {
-    emitCliJson(cliFailureEnvelope(e));
-    setExitCode(exitCodeFor(e, fallback));
+    emitFailureJson(e, exitCodeFor(e, fallback));
   } else {
     reportUserFacingError(e, fallback);
   }
@@ -115,20 +120,20 @@ export function withCommandReporter<R>(argv: ReporterArgv, body: Effect.Effect<v
   });
 }
 
-/** Report a command-boundary failure: log the message and set the exit code once. */
-export function reportCommandError(e: unknown, exitCode: number = EXIT_CODE.USAGE): void {
+/** Report a command-boundary failure: the document for --json, else the message; sets the exit code once. */
+export function reportCommandError(e: unknown, exitCode: number = EXIT_CODE.USAGE, json = false): void {
+  if (json) return emitFailureJson(e, exitCode);
   logError(errorMessage(e));
   setExitCode(exitCode);
 }
 
-/** The git repo root, or null once the failure is logged (without the CLI prefix `logError` adds again) and exit 2 set. */
-export const repoRootAtBoundary = (cwd: string = process.cwd()): Effect.Effect<string | null, never, GitService> =>
+/** The git repo root, or null once the failure is told (without the CLI prefix `logError` adds again) and exit 2 set. */
+export const repoRootAtBoundary = (cwd: string = process.cwd(), json = false): Effect.Effect<string | null, never, GitService> =>
   Effect.flatMap(Effect.service(GitService), (git) =>
-    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure is logged here and sets exit 2
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure is told here and sets exit 2
     Effect.catch(git.repoRoot(cwd), (e) =>
       Effect.sync(() => {
-        logError(e.message);
-        setExitCode(EXIT_CODE.USAGE);
+        reportCommandError(e, EXIT_CODE.USAGE, json);
         return null;
       }),
     ),

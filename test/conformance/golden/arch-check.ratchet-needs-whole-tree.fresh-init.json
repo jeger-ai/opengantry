@@ -9,6 +9,12 @@
     "--json"
   ],
   "exit": 2,
-  "stdout": "",
+  "stdout": {
+    "status": "failed",
+    "error_code": "GXT_VERIFY_FAILED",
+    "message": "gantry arch check: --ratchet needs a whole-tree run (no file arguments)",
+    "fix_hints": [],
+    "exit_code": 2
+  },
   "stderr_codes": []
 }

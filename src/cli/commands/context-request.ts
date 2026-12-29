@@ -6,9 +6,8 @@ import {
   stageExecutorLogIfRequested,
   executorLogRepoRelative,
 } from "#missions/context-request.js";
-import { logError, logInfo, logWarn, setExitCode } from "../output/cli-io.js";
-import { type CommandEffect, emitCliJson, reportedBy } from "../output/command-boundary.js";
-import { errorMessage } from "#core/user-error.js";
+import { logInfo, logWarn } from "../output/cli-io.js";
+import { type CommandEffect, emitCliJson, reportCommandError, reportedBy } from "../output/command-boundary.js";
 import { resolveRuntimeEnv } from "#missions/runtime-env.js";
 import { resolvePinnedMission } from "#missions/mission/resolution.js";
 import { loadWorkspaceEffect } from "#missions/workspace.js";
@@ -29,27 +28,19 @@ export const runContextRequest = (options: ContextRequestCliOptions): CommandEff
       Effect.gen(function* () {
         const reason = options.reason?.trim() ?? "";
         if (reason.length === 0) {
-          logError("context-request: --reason is required");
-          setExitCode(EXIT_CODE.USAGE);
-          return;
+          return yield* Effect.fail(new Error("context-request: --reason is required"));
         }
 
         const paths = options.paths.map((p) => p.trim()).filter((p) => p.length > 0);
         if (paths.length === 0) {
-          logError("context-request: at least one --path is required");
-          setExitCode(EXIT_CODE.USAGE);
-          return;
+          return yield* Effect.fail(new Error("context-request: at least one --path is required"));
         }
 
         const workspace = yield* loadWorkspaceEffect();
         const missionRel = options.mission?.trim() || (yield* resolvePinnedMission(workspace.root)) || null;
 
         if (!missionRel) {
-          logError(
-            "context-request: no active mission — pin one with gantry mission pin <mission> or pass --mission <path>",
-          );
-          setExitCode(EXIT_CODE.USAGE);
-          return;
+          return yield* Effect.fail(new Error("context-request: no active mission — pin one with gantry mission pin <mission> or pass --mission <path>"));
         }
 
         const resolved = yield* resolveRuntimeEnv(workspace, missionRel);
@@ -100,9 +91,6 @@ export const runContextRequest = (options: ContextRequestCliOptions): CommandEff
           logWarn(`run: git add ${executorLogRel}  (or pass --stage-worker-log to stage automatically)`);
         }
       }),
-      (e) => {
-        logError(errorMessage(e));
-        setExitCode(EXIT_CODE.USAGE);
-      },
+      (e) => reportCommandError(e, EXIT_CODE.USAGE, options.json),
     ),
   );

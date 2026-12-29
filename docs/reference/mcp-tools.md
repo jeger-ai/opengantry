@@ -52,9 +52,9 @@ const payload = await Effect.runPromise(verifyMissionEffect({ repoRoot, missionR
 
 | Export | Does |
 |--------|------|
-| `evaluateScope` | Checks one repository-relative path against edit roots and forbidden zones |
+| `evaluateScope` | Checks one repository-relative path against the edit roots and forbidden zones of the mission's skill, narrowed by the mission's contract. It does not read the org policy: `gantry verify` can refuse more |
 | `loadGovernanceBundleEffect` | An Effect: the manifest and one mission, for scope checks without a verify run |
-| `verifyMissionEffect` | An Effect: runs the verify phases and gives the structured JSON payload. A failed verify is a payload with `status: "failed"`. The Effect fails only when the manifest or the mission cannot be loaded; `isRefusal(e)` is then true for a refusal with `gxtCode` and `exitCode` |
+| `verifyMissionEffect` | An Effect: runs the verify phases and gives the structured JSON payload. A failed verify is a payload with `status: "failed"`. The Effect fails only when the manifest or the mission cannot be loaded; `isRefusal(e)` is then true for a refusal with `gxtCode` and `exitCode`, for example `GXT_MANIFEST_INVALID` or `GXT_MISSION_SCHEMA_INVALID` for a file that does not parse |
 | `KernelLive` | The services the Effects run over. Use it with the `Effect` this entry exports, not another copy |
 
 Only two entry points resolve from the package: `.` (the CLI) and `./kernel`. Deep imports of `dist/` modules do not. A reference integration lives in [`examples/iii-integration/`](https://github.com/jeger-ai/opengantry/tree/main/examples/iii-integration).

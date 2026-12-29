@@ -27,9 +27,9 @@ export const runUpgrade = (options: UpgradeOptions = {}): CommandEffect =>
   runCommandEffect(
     { json: options.json, exitCode: EXIT_CODE.USAGE },
     Effect.gen(function* () {
-      const repoRoot = yield* repoRootAtBoundary(options.cwd);
+      const repoRoot = yield* repoRootAtBoundary(options.cwd, options.json);
       if (repoRoot === null) return;
-      const templatesRoot = yield* reportedBy(resolveTemplateRootFromModule, reportCommandError);
+      const templatesRoot = yield* reportedBy(resolveTemplateRootFromModule, (e) => reportCommandError(e, EXIT_CODE.USAGE, options.json));
       if (templatesRoot === null) return;
 
       if (options.apply) {
