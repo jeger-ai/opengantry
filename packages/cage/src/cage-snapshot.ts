@@ -57,6 +57,8 @@ export interface CageSnapshotOptions {
   limits?: { maxTargets: number; maxScanBytes: number };
   /** Temporary index for the scope tree, kept for the session so each snapshot only hashes what changed. */
   scopeIndex?: string;
+  /** Over this size the cage's object store is emptied to the baseline. What `cage watch` accepts has its bytes in the journal. */
+  scopeMaxKib?: number;
   /** Journal baseline for trusted scope paths that may now be ignored. */
   scopeBaselineTree?: string;
 }
@@ -279,6 +281,7 @@ function captureScope(plan: CagePlan, opts: CageSnapshotOptions, entries: Map<st
       const index = opts.scopeIndex ?? (yield* cageScopeIndex(plan.root));
       const { tree, files } = yield* captureCageScopeTree(plan.root, index, {
         persist: opts.keepBytes,
+        maxKib: opts.scopeMaxKib ?? 256 * 1024,
         ...(opts.scopeBaselineTree ? { baselineTree: opts.scopeBaselineTree } : {}),
       });
       addCageScopeEntries(plan, entries, files);

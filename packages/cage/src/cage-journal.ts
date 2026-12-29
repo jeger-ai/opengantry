@@ -6,6 +6,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { FsService, GitService, ProcService, type FsError } from "#git/services.js";
 import { trustedCageGit } from "./cage-host-git.js";
+import { descendantsOf, listProcesses } from "./cage-process.js";
 import { judgePath, type PathLaw } from "#core/path-law.js";
 import { errorMessage } from "#core/user-error.js";
 import { resolveCageChangesEffect, restoreFileEffect, restoreSymlinkEffect, type CageResolvedChange, type KeepCopy, restoredGitignore } from "./cage-revert.js";
@@ -170,70 +171,28 @@ function readHashed<T>(dir: string, name: string): Effect.Effect<T | null, Refus
   });
 }
 
-/** A ps listing's text, or null when ps fails or cannot run (POSIX only; the callers skip Windows). */
-function ps(args: string[]): Effect.Effect<string | null, never, ProcService> {
-  return Effect.flatMap(Effect.service(ProcService), (proc) =>
-    proc.run("ps", args).pipe(
-      Effect.map((r) => (r.status === 0 ? Buffer.from(r.stdout).toString("utf8") : null)),
-      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a ps that cannot run lists nothing, as a failed spawnSync did
-      Effect.catch(() => Effect.succeed(null)),
-    ),
-  );
-}
-
-/** `ps` start time per pid (POSIX); empty on Windows or when `ps` is unavailable. */
-function processStarts(pids: readonly number[]): Effect.Effect<Map<number, string>, never, ProcService> {
-  if (process.platform === "win32" || pids.length === 0) return Effect.succeed(new Map());
-  return Effect.map(ps(["-o", "pid=,lstart=", "-p", pids.join(",")]), (text) => {
-    const out = new Map<number, string>();
-    for (const line of (text ?? "").split("\n")) {
-      const m = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
-      if (m) out.set(Number(m[1]), m[2]!);
-    }
-    return out;
-  });
-}
-
-function trackPids(pids: readonly number[]): Effect.Effect<TrackedPid[], never, ProcService> {
-  return Effect.map(processStarts(pids), (starts) => pids.map((pid) => ({ pid, start: starts.get(pid) ?? null })));
-}
-
-/** The command and its descendants with start times from one `ps` listing (POSIX); the command alone elsewhere. */
+/** The command and its descendants with their start times; the command alone when processes cannot be listed. */
 function trackTree(childPid: number): Effect.Effect<TrackedPid[], never, ProcService> {
-  if (process.platform === "win32") return Effect.succeed([{ pid: childPid, start: null }]);
-  return Effect.map(ps(["-A", "-o", "pid=,ppid=,lstart="]), (text) => {
-    if (text === null) return [{ pid: childPid, start: null }];
-    const children = new Map<number, number[]>();
-    const start = new Map<number, string>();
-    for (const line of text.split("\n")) {
-      const m = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
-      if (!m) continue;
-      const pid = Number(m[1]);
-      const parent = Number(m[2]);
-      start.set(pid, m[3]!);
-      children.set(parent, [...(children.get(parent) ?? []), pid]);
-    }
-    const out: TrackedPid[] = [{ pid: childPid, start: start.get(childPid) ?? null }];
-    const queue = [childPid];
-    while (queue.length > 0) {
-      for (const c of children.get(queue.shift()!) ?? []) {
-        out.push({ pid: c, start: start.get(c) ?? null });
-        queue.push(c);
-      }
-    }
-    return out;
+  return Effect.map(listProcesses(), (all) => {
+    const child = all?.find((p) => p.pid === childPid) ?? { pid: childPid, start: null };
+    return [child, ...descendantsOf(all ?? [], childPid)].map(({ pid, start }) => ({ pid, start }));
   });
 }
 
-/** Alive, and still the process we recorded (start time unchanged when one is known). */
-function isTrackedAlive(t: TrackedPid): Effect.Effect<boolean, never, ProcService> {
+function pidInUse(pid: number): boolean {
   try {
-    process.kill(t.pid, 0);
+    process.kill(pid, 0);
+    return true;
   } catch {
-    return Effect.succeed(false);
+    return false;
   }
-  if (t.start === null) return Effect.succeed(true);
-  return Effect.map(processStarts([t.pid]), (starts) => starts.get(t.pid) === t.start);
+}
+
+/** `gone`, the `same` process we recorded, or `unsure`: the number is in use, and nothing says whether by that process. */
+function stateOf(t: TrackedPid): Effect.Effect<"gone" | "same" | "unsure", never, ProcService> {
+  if (!pidInUse(t.pid)) return Effect.succeed("gone");
+  if (t.start === null) return Effect.succeed("unsure");
+  return Effect.map(listProcesses(t.start), (all) => (all === null ? "unsure" : all.some((p) => p.pid === t.pid && p.start === t.start) ? "same" : "gone"));
 }
 
 /** Host-managed sessions keep the journal alongside their protected scope objects. */
@@ -279,14 +238,14 @@ export function writeCageJournalEffect(
 ): Effect.Effect<CageJournal, FsError, FsService | ProcService> {
   return Effect.gen(function* () {
     const fsys = yield* FsService;
-    yield* fsys.remove(dir, { recursive: true });
+    yield* fsys.remove(path.join(dir, BLOBS_DIR), { recursive: true }); // not the folder: a scope's baseline is in it already
     yield* fsys.makeDirectory(path.join(dir, BLOBS_DIR), { mode: 0o700 });
-    const [wrapper] = yield* trackPids([process.pid]);
+    const wrapper = { pid: process.pid, start: (yield* listProcesses())?.find((p) => p.pid === process.pid)?.start ?? null };
     const originalPaths = baseline.scopeTree ? [...baseline.entries.keys()] : [];
     const manifest: JournalManifest = {
       version: CAGE_JOURNAL_VERSION,
       root: path.resolve(root),
-      wrapper: wrapper!,
+      wrapper,
       started_at: new Date(yield* Clock.currentTimeMillis).toISOString(),
       overrides: [...plan.overrides],
       law: plan.law,
@@ -376,7 +335,9 @@ function killOrphans(dir: string): Journaled<number[]> {
     const killed: number[] = [];
     // Descendants are listed after the child by refreshPids; kill deepest first so nothing respawns.
     for (const t of [...pids].reverse()) {
-      if (!(yield* isTrackedAlive(t))) continue;
+      const state = yield* stateOf(t);
+      if (state === "unsure") process.stderr.write(`cage: process ${String(t.pid)} may be left from the interrupted session; it was not ended, for nothing proves it: look with \`ps -p ${String(t.pid)}\`\n`);
+      if (state !== "same") continue;
       try {
         process.kill(t.pid, "SIGKILL");
         killed.push(t.pid);
@@ -427,7 +388,7 @@ const clearAbandonedLock = (lock: string): Effect.Effect<void, never, FsService 
     const fsys = yield* FsService;
     const text = yield* fsys.readText(lock);
     const { token, pid } = yield* Effect.try(() => JSON.parse(text) as { token: string; pid: number });
-    if (!Number.isInteger(pid) || pid <= 0 || typeof token !== "string" || !/^[\w-]+$/.test(token) || (yield* isTrackedAlive({ pid, start: null }))) return;
+    if (!Number.isInteger(pid) || pid <= 0 || typeof token !== "string" || !/^[\w-]+$/.test(token) || pidInUse(pid)) return;
     yield* Effect.andThen(clearAbandonedLock(`${lock}.${token}`), fsys.lockScoped(`${lock}.${token}`));
     if ((yield* fsys.readText(lock)) === text) yield* fsys.remove(lock);
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the lock that stays is refused right after this, by name
@@ -464,10 +425,11 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
     if (owner !== -1 && process.getuid && owner !== process.getuid()) return yield* Effect.fail(corrupt(dir, "it belongs to another user"));
     const m = yield* readManifest(dir, root);
     if (!m) return null;
-    if (yield* isTrackedAlive(m.wrapper)) {
+    const state = yield* stateOf(m.wrapper);
+    if (state !== "gone") {
       return yield* Effect.fail(refusal(
         GXT_ERROR.CAGE_SESSION_ACTIVE,
-        `cage: another cage session (pid ${String(m.wrapper.pid)}, started ${m.started_at}) is still running in ${root}; refusing to start a second one`,
+        `cage: another cage session (pid ${String(m.wrapper.pid)}, started ${m.started_at}) is still running in ${root}; refusing to start a second one${state === "same" ? "" : `. If process ${String(m.wrapper.pid)} is no cage, move ${dir} away: it holds the old content of the protected files`}`,
         { hint: "Finish or stop the other session first.", exitCode: 2 },
       ));
     }

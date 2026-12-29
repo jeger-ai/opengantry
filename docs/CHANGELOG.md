@@ -64,6 +64,9 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 - **`gantry verify --contract --worktree` judges your work only (ADR-0051, MSN-0533).** It compared with the tip of the base, so what `main` changed since your branch started counted as yours. It measures from the merge base now, as the run without the option does, plus everything uncommitted. The rules still come from the base as it is now.
   - A branch with several merge bases is refused (`GXT_VERIFY_BASE_INVALID`), as without the option. **This can stop a `--worktree` run that passed before:** merge the base branch into yours first.
   - An untracked repository or a link to a folder no longer stops it with `EISDIR`. A nested repository is one changed path without lines; its content is not judged, and a note says so. A link counts as the one line git stores: size and `rules` do not look into the file it points to, `imports` and `layers` still do.
+- **The cage stops the whole process tree without `ps` (ADR-0048, MSN-0534).** In slim containers without `ps`, the halt and Ctrl-C ended only the command; a child could go on and change a protected file after the session. Linux now reads `/proc` there. When neither works, the cage says so at the start.
+  - After `kill -9`, the next session ends only processes it can prove are left from the old one. It names any other and leaves it alone.
+  - A session with a scope keeps its git objects in a store of its own and removes it at the end. Before, they stayed in `.git/objects` until `git gc`; what older versions left there, `git gc` still cleans up.
 - **`effect` 4.2.2** (was 4.2.1, MSN-0530), which the verify library and `./kernel` re-export. Install the same version when you use it beside them. The help of `gantry cage` now shows the default of `--watch`.
 
 ### From v5.0.2 (file names as they are — v5.0.3)

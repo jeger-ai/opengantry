@@ -1,4 +1,5 @@
 import { Effect, type Scope } from "effect";
+import fs from "node:fs";
 import os from "node:os";
 import { ProcBroken, ProcService, type ProcHandle } from "#git/services.js";
 import { CAGE_HOST_STATE_ENV } from "./cage-host-git.js";
@@ -11,7 +12,7 @@ export interface CageProcessResult {
 }
 
 /** A running caged command: its exit and a tree-wide terminate for halts and trapped signals, as Effects. */
-export interface CageChild {
+interface CageChild {
   pid: number | null;
   done: Effect.Effect<CageProcessResult>;
   /** SIGTERM the command and every descendant, wait `graceMs`, then SIGKILL whatever is left. */
@@ -22,7 +23,7 @@ export interface CageChild {
   trappedSignal: NodeJS.Signals | null;
 }
 
-export interface CageSpawnOptions {
+interface CageSpawnOptions {
   /** Grace between SIGTERM and SIGKILL when a trapped signal terminates the tree. */
   graceMs: number;
   /**
@@ -43,40 +44,72 @@ export function signalExitCode(signal: NodeJS.Signals): number {
 /** Signals the wrapper traps: it must outlive the command to restore, so none of them may kill the cage. */
 export const TRAPPED_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
+/** What the cage knows of a process. `start` with its number names one process for good; a number alone is used again. */
+interface CageProcess {
+  pid: number;
+  ppid: number;
+  start: string;
+}
+
+/** One process from `/proc/<pid>/stat`; the name in brackets may itself hold spaces and brackets. Null when it is gone. */
+function procStat(pid: number, boot: string): CageProcess | null {
+  try {
+    const stat = fs.readFileSync(`/proc/${String(pid)}/stat`, "latin1");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    return { pid, ppid: Number(fields[1]), start: `proc:${boot}:${fields[19]!}` };
+  } catch {
+    return null;
+  }
+}
+
+/** Every process from `/proc`: a slim container has no `ps`. Null where there is no `/proc` (macOS always has `ps`). */
+function procListing(): CageProcess[] | null {
+  try {
+    const boot = fs.readFileSync("/proc/sys/kernel/random/boot_id", "latin1").trim();
+    return fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name)).flatMap((name) => procStat(Number(name), boot) ?? []);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Descendants of `pid` via one `ps` listing (POSIX; empty on Windows or when `ps` fails). Enumerated
- * rather than killed as a process group: the command keeps the terminal's foreground group so
- * interactive agents are not stopped by SIGTTIN (ADR-0048 decision 7).
+ * Every process, from one `ps` listing or else from `/proc`; null when neither works (and on Windows). `like` is a start
+ * time recorded earlier: the two sources write it differently, so it is only compared with the one it came from.
  */
-export function listDescendantPids(pid: number): Effect.Effect<number[], never, ProcService> {
-  if (process.platform === "win32") return Effect.succeed([]);
+export function listProcesses(like?: string): Effect.Effect<CageProcess[] | null, never, ProcService> {
+  if (process.platform === "win32") return Effect.succeed(null);
+  if (like?.startsWith("proc:")) return Effect.sync(procListing);
   return Effect.flatMap(Effect.service(ProcService), (proc) =>
-    proc.run("ps", ["-A", "-o", "pid=,ppid="]).pipe(
-      Effect.map((r) => (r.status === 0 ? descendantsIn(Buffer.from(r.stdout).toString("utf8"), pid) : [])),
+    proc.run("ps", ["-A", "-o", "pid=,ppid=,lstart="]).pipe(
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a ps that cannot run lists nothing, as a failed spawnSync did
-      Effect.catch(() => Effect.succeed([])),
+      Effect.catch(() => Effect.succeed(null)),
+      Effect.map((r) => {
+        if (r?.status !== 0) return like === undefined ? procListing() : null;
+        return Buffer.from(r.stdout).toString("utf8").split("\n").flatMap((line) => {
+          const m = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
+          return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), start: m[3]! }] : [];
+        });
+      }),
     ),
   );
 }
 
-function descendantsIn(listing: string, pid: number): number[] {
-  const children = new Map<number, number[]>();
-  for (const line of listing.split("\n")) {
-    const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
-    if (!m) continue;
-    const parent = Number(m[2]);
-    children.set(parent, [...(children.get(parent) ?? []), Number(m[1])]);
-  }
-  const out: number[] = [];
-  const queue = [pid];
-  while (queue.length > 0) {
-    for (const c of children.get(queue.shift()!) ?? []) {
-      out.push(c);
-      queue.push(c);
-    }
+/**
+ * The descendants of `pid`, parents first. Enumerated rather than killed as a process group: the command keeps the
+ * terminal's foreground group so interactive agents are not stopped by SIGTTIN (ADR-0048 decision 7).
+ */
+export function descendantsOf(all: readonly CageProcess[], pid: number): CageProcess[] {
+  const out: CageProcess[] = [];
+  for (let from = [pid]; from.length > 0; ) {
+    const next = all.filter((p) => from.includes(p.ppid) && !out.includes(p));
+    out.push(...next);
+    from = next.map((p) => p.pid);
   }
   return out;
 }
+
+export const listDescendantPids = (pid: number): Effect.Effect<number[], never, ProcService> =>
+  Effect.map(listProcesses(), (all) => descendantsOf(all ?? [], pid).map((p) => p.pid));
 
 function signalPids(pids: Iterable<number>, sig: NodeJS.Signals): void {
   for (const pid of pids) {

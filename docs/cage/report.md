@@ -94,7 +94,7 @@ To keep the files as they are, remove the journal folder before the next run. De
 
 Recovery removes an added file only where the interrupted session's own rules covered it. A file that only today's rules cover, or that the session could not read when it started, stays and is listed as `kept`.
 
-It refuses to start while the earlier cage is still running (`GXT_CAGE_SESSION_ACTIVE`, exit `2`), and while another one is starting. A lock whose process is gone is cleared. When the lock does not say whose it is, the message names the file to remove. On any hash mismatch or missing blob it restores nothing from the untrusted journal and keeps it for inspection (`GXT_CAGE_JOURNAL_CORRUPT`, exit `2`); remove the directory to continue.
+It ends only processes that it can prove are left from that session, by number and start time, and names any other. It refuses to start while the earlier cage is still running (`GXT_CAGE_SESSION_ACTIVE`, exit `2`), and while another one is starting. A lock whose process is gone is cleared. When the lock does not say whose it is, the message names the file to remove. On any hash mismatch or missing blob it restores nothing from the untrusted journal and keeps it for inspection (`GXT_CAGE_JOURNAL_CORRUPT`, exit `2`); remove the directory to continue.
 
 ## Options
 
