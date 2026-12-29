@@ -27,7 +27,7 @@ import {
   type CageSnapshot,
   type CageSnapshotOptions,
 } from "./cage-snapshot.js";
-import { signalExitCode, startCaged, TRAPPED_SIGNALS, type CageProcessResult } from "./cage-process.js";
+import { listProcesses, signalExitCode, startCaged, TRAPPED_SIGNALS, type CageProcessResult } from "./cage-process.js";
 import { createCagePushGuard } from "./cage-push-guard.js";
 import { CAGE_SESSION_ENV } from "./cage-suggest.js";
 import {
@@ -323,6 +323,7 @@ function cageSession(opts: CageRunOptions): Effect.Effect<CageReport, Refusal | 
       if (plan.scope) yield* assertCageScopeGitRoot(s.root);
       const scopeIndex = plan.scope ? yield* cageScopeIndex(s.root) : undefined;
       const snap = { ...s.snap, scopeIndex };
+      if (process.platform !== "win32" && (yield* listProcesses()) === null) process.stderr.write("cage: cannot list processes (no ps, no /proc): a child of the command can outlive the session and change files after it\n");
       const before = yield* takeCageSnapshotEffect(plan, { ...snap, limits });
       yield* before.scopeFailure; // a report-only baseline keeps no bytes, and must be whole all the same
       const journal = yield* writeCageJournalEffect(journalDir, s.root, before, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, reportOnly: s.reportOnly });

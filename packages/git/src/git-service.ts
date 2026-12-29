@@ -24,6 +24,7 @@ export const GitServiceLive = Layer.effect(
     const runBytes = (root: string, args: ReadonlyArray<string>, options: GitRunOptions = {}): Effect.Effect<GitRunResult<Uint8Array>, GitBroken> => {
       const env = gitChildEnv(options.env);
       if (options.indexFile) env.GIT_INDEX_FILE = options.indexFile;
+      if (options.objects) Object.assign(env, { GIT_OBJECT_DIRECTORY: options.objects.dir, GIT_ALTERNATE_OBJECT_DIRECTORIES: options.objects.also.map((d) => `"${Array.from(Buffer.from(d), (b) => `\\${b.toString(8).padStart(3, "0")}`).join("")}"`).join(":") });
       return proc
         .run("git", ["-C", root, ...showSubmodules(args)], { env, maxBuffer: options.maxBuffer ?? DEFAULT_MAX_BUFFER, ...(options.input !== undefined ? { input: options.input } : {}) })
         .pipe(

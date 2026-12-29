@@ -35,6 +35,7 @@ Every form of the cage prints its limits in its report. Read them before you rel
 - A protected link is restored as a link. The file it points to is protected only if a rule names that file: with `.git/hooks/pre-commit` linked to `scripts/pre-commit`, protect `scripts/pre-commit` in `.cage.yaml`.
 - The cage restores nothing through a link that leads out of the repository. When a protected folder is replaced by such a link, or was one from the start, the change is reported as `revert_failed` (`ELOOP`), and you put it back. The cage keeps the old content until then ([where](report.md#interrupted-sessions)).
 - The git folders of submodules (`.git/modules/`) are not protected, and a scope does not look into submodules or other nested repositories.
+- The halt and signals reach the children of the command through `ps`, or `/proc` on Linux where `ps` is missing. When neither works, the cage says so at the start: a child can then outlive the session. A child that detached itself from the command is not found.
 - After `kill -9` on the cage, the tampered files and the agent's processes stay as they are until the next session in that repository cleans them up ([Session report](report.md#interrupted-sessions)).
 
 ## No form sees everything
@@ -50,7 +51,7 @@ Every form of the cage prints its limits in its report. Read them before you rel
 - While git cannot list the working tree, for example because of a file it may not read, only the rule-held files (`.env`, CI configs, git hooks) are restored. The cage says so once, and the session ends with exit `2`.
 - Files are restored as git checks them out: with `core.autocrlf` or a clean filter, line endings or filtered content can differ from what was on disk. Git knows of the file mode only whether a file is executable: when a scope restores a file, others can read it only if they can at that moment (a deleted file comes back with the mode Git gives it), and whoever may read an executable file may also run it. A change of the other mode bits is not seen. Files a rule holds, such as `.env`, get back the full mode they had.
 - Gitignored files are outside its view. Changing the root `.gitignore` is itself an out-of-scope change and is restored, after which the file it hid is caught, but a file hidden through `.git/info/exclude` or a global excludes file is not.
-- Untracked files are hashed into the repository's object store for the baseline. They stay there, unreferenced, until `git gc` prunes them.
+- The baseline and what later checks add lie in the cage's own store in the git folder (`gantry-cage-journal/objects`), not in the repository's. It goes at the end of the session, or with the next one after `kill -9`. Until then it can take the size of your uncommitted files and about 256 MB more.
 - It is not a mission: nobody approved the area, imports are not checked, and nothing records evidence for a reviewer.
 
 ## Platforms

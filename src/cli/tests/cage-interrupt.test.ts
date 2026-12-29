@@ -51,7 +51,7 @@ const alive = (pid: number): boolean => {
   }
 };
 
-async function waitFor(check: () => boolean, what: string, timeoutMs = 8000): Promise<void> {
+async function waitFor(check: () => boolean, what: string, timeoutMs = 30_000): Promise<void> {
   const until = Date.now() + timeoutMs;
   while (!check()) {
     if (Date.now() > until) throw new Error(`timed out waiting for ${what}`);

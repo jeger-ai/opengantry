@@ -109,7 +109,8 @@ export interface GitRunOptions {
   /** Extra variables over gitChildEnv(); the repository-location variables are still removed. */
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** `GIT_INDEX_FILE` for this run only. */
-  readonly indexFile?: string;
+  readonly indexFile?: string; // and the object store it writes to, with those it also reads from:
+  readonly objects?: { readonly dir: string; readonly also: readonly string[] };
 }
 
 /** A git run that reached an exit code; `ok` is exit 0. */

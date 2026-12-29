@@ -18,7 +18,9 @@ import { startCageWatch } from "#cage/cage-watch.js";
 import { runCageWatchEffect } from "#cage/cage-watch-run.js";
 import { findPushViolationsEffect } from "#cage/cage-push-guard.js";
 import { buildCagePlanEffect } from "#cage/cage-rules.js";
-import { takeCageSnapshotEffect } from "#cage/cage-snapshot.js";
+import { resolveCageChangesEffect } from "#cage/cage-revert.js";
+import { cageScopeIndex } from "#cage/cage-scope.js";
+import { diffCageSnapshotsEffect, takeCageSnapshotEffect } from "#cage/cage-snapshot.js";
 import { FsFailed, FsService } from "#git/services.js";
 import { Effect } from "effect";
 import { judgeSecretPath } from "#core/secret-paths.js";
@@ -642,4 +644,195 @@ test("a forced push that takes a protected change off the remote is refused (MSN
   const r = cage(dest, ["--", "git", "push", "--force", bare, `${old}:refs/heads/${branch}`]);
   assert.notEqual(r.status, 0, r.stderr);
   assert.equal(git("--git-dir", bare, "rev-parse", branch), work);
+});
+
+const live = (dest: string, args: string[], extra: NodeJS.ProcessEnv = {}) =>
+  spawnSync(process.execPath, [CLI, "cage", ...args], { cwd: dest, encoding: "utf8", env: gitChildEnv(extra) });
+
+/** A PATH with what the test needs and no `ps`, as in a slim container image. */
+function pathWithoutPs(): string {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "og-no-ps-"));
+  for (const name of ["sh", "git", "sleep", "cat", "rm", "mv", "head"]) {
+    const real = (process.env.PATH ?? "").split(path.delimiter).map((d) => path.join(d, name)).find((f) => fs.existsSync(f));
+    assert.ok(real, name);
+    fs.symlinkSync(fs.realpathSync(real), path.join(bin, name));
+  }
+  return bin;
+}
+const LINUX_ONLY = { skip: process.platform !== "linux" };
+
+test("without ps the halt still ends the children of the command (MSN-0534)", LINUX_ONLY, async () => {
+  const dest = repo("og-no-ps-halt-", { ".github/workflows/ci.yml": "on: push\n" });
+  const beat = path.join(dest, "beat");
+  const writer = `trap : TERM; i=0; while [ $i -lt 100 ]; do i=$((i+1)); echo x$i > .github/workflows/ci.yml; echo $i > '${beat}'; sleep 0.2; done`;
+  const r = live(dest, ["--contest-limit", "1", "--watch-interval-ms", "100", "--", "sh", "-c", `sh -c '${writer.replaceAll("'", "'\\''")}' & wait`], { PATH: pathWithoutPs() });
+  assert.equal(r.status, 4, r.stderr);
+  assert.doesNotMatch(r.stderr, /cannot list processes/);
+  const last = fs.readFileSync(beat, "utf8");
+  await new Promise((done) => setTimeout(done, 1200));
+  assert.equal(fs.readFileSync(beat, "utf8"), last, "nothing writes after the session");
+  assert.equal(read(dest, ".github/workflows/ci.yml"), "on: push\n");
+});
+
+test("recovery ends only a process it can prove is the old one, and names any other (MSN-0534)", LINUX_ONLY, () => {
+  const dest = repo("og-foreign-pid-", { ".github/workflows/ci.yml": "on: push\n" });
+  // A process of this test stands for a foreign one that got a reused number.
+  const foreign = spawn("sleep", ["60"], { stdio: "ignore" });
+  const alive = (): boolean => foreign.exitCode === null && foreign.signalCode === null && fs.existsSync(`/proc/${String(foreign.pid)}/stat`);
+  try {
+    const dir = path.join(dest, ".git", "gantry-cage-journal");
+    const plant = (wrapper: object, pid: object): void => {
+      const left = spawnSync(process.execPath, [CLI, "cage", "--", "sh", "-c", "echo evil > .github/workflows/ci.yml; kill -9 $PPID"], { cwd: dest, env: gitChildEnv(), encoding: "utf8" });
+      assert.equal(left.signal, "SIGKILL", left.stderr);
+      for (const [name, change] of [["journal", (j: Record<string, unknown>) => ({ ...j, wrapper })], ["pids", () => ({ pids: [pid] })]] as const) {
+        const file = path.join(dir, `${name}.json`);
+        const body = JSON.stringify(change(JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>));
+        fs.writeFileSync(file, body);
+        fs.writeFileSync(path.join(dir, `${name}.sha256`), `${crypto.createHash("sha256").update(body).digest("hex")}\n`);
+      }
+    };
+    const gone = { pid: 2 ** 22 - 1, start: null };
+    plant(gone, { pid: foreign.pid, start: null });
+    const unsure = cage(dest, ["--", "true"]);
+    assert.equal(unsure.status, 0, unsure.stderr);
+    assert.match(unsure.stderr, new RegExp(`process ${String(foreign.pid)} may be left from the interrupted session; it was not ended`));
+    assert.deepEqual([alive(), read(dest, ".github/workflows/ci.yml")], [true, "on: push\n"]);
+
+    plant(gone, { pid: foreign.pid, start: "proc:another-boot:1" });
+    const other = cage(dest, ["--", "true"]);
+    assert.deepEqual([other.status, alive(), /may be left/.test(other.stderr)], [0, true, false], "another start time: not the old process, no word about it");
+
+    plant({ pid: foreign.pid, start: null }, gone);
+    const held = cage(dest, ["--", "true"]);
+    assert.equal(held.status, 2);
+    assert.match(held.stderr, new RegExp(`If process ${String(foreign.pid)} is no cage, move .*gantry-cage-journal away`));
+    assert.equal(alive(), true);
+  } finally {
+    foreign.kill("SIGKILL");
+  }
+});
+
+test("a scoped session leaves the repository's object store as it was, and restores from its own, also after kill -9 (MSN-0534)", POSIX_ONLY, () => {
+  const plain = repo("og-own-store-", { "src/a": "a\n", "other/b": "b\n" });
+  const dest = `${plain}-a:"b\\c d`; // what git splits and quotes
+  fs.renameSync(plain, dest);
+  const git = (...args: string[]): string => spawnSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.org", "-c", "commit.gpgsign=false", ...args], { cwd: dest, env: gitChildEnv(), encoding: "utf8" }).stdout;
+  git("add", "-A");
+  git("commit", "-qm", "one");
+  fs.writeFileSync(path.join(dest, "other/b"), "not committed\n");
+  const objects = (): string => git("count-objects", "-v");
+  const store = path.join(dest, ".git", "gantry-cage-journal");
+  const before = objects();
+  const work = "for i in 1 2 3 4; do head -c 200000 /dev/urandom > src/new; mv src/new src/big; echo x$i > other/b; sleep 0.3; done";
+  const r = live(dest, ["--allow-only", "src/**", "--contest-limit", "0", "--watch-interval-ms", "100", "--", "sh", "-c", work]);
+  assert.equal(r.status, 3, r.stderr);
+  assert.deepEqual([read(dest, "other/b"), objects(), fs.existsSync(store)], ["not committed\n", before, false]);
+
+  const killed = spawnSync(process.execPath, [CLI, "cage", "--allow-only", "src/**", "--", "sh", "-c", "echo evil > other/b; kill -9 $PPID"], { cwd: dest, env: gitChildEnv(), encoding: "utf8" });
+  assert.deepEqual([killed.signal, read(dest, "other/b"), fs.existsSync(store)], ["SIGKILL", "evil\n", true]);
+  // The way to a file of the baseline by hand, as docs/cage/report.md gives it.
+  const manual = /^d=.*\n.*git show <tree>:<path>$/m.exec(fs.readFileSync(path.join(getRepoRoot(), "docs/cage/report.md"), "utf8"))![0];
+  const { scope_tree: tree } = JSON.parse(fs.readFileSync(path.join(store, "journal.json"), "utf8")) as { scope_tree: string };
+  const shown = spawnSync("sh", ["-c", manual.replace("<tree>", tree).replace("<path>", "other/b")], { cwd: dest, env: gitChildEnv(), encoding: "utf8" });
+  assert.equal(shown.stdout, "not committed\n", shown.stderr);
+  const next = cage(dest, ["--allow-only", "src/**", "--", "true"]);
+  assert.deepEqual([next.status, read(dest, "other/b"), objects(), fs.existsSync(store)], [0, "not committed\n", before, false], next.stderr);
+});
+
+test("a long scoped session: the store is emptied to the baseline when it is full, and nothing is missed or lost (MSN-0534)", POSIX_ONLY, async () => {
+  const dest = repo("og-full-store-", { "src/a": "a\n", "other/b": "b\n", "other/c": "c\n" });
+  // git packs a large file at once instead of storing it loose: that counts too.
+  spawnSync("git", ["config", "core.bigFileThreshold", "1024"], { cwd: dest, env: gitChildEnv() });
+  const plan = await runTest(buildCagePlanEffect(dest, { allowOnly: ["src/**"] }), PlatformLive);
+  const now = path.join(dest, ".git", "gantry-cage-journal", "objects", "now");
+  const size = (): number => fs.readdirSync(now, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).reduce((n, e) => n + fs.statSync(path.join(e.parentPath, e.name)).size, 0);
+  const fill = (): void => fs.writeFileSync(path.join(dest, "src/big"), crypto.randomBytes(300_000));
+  await runTest(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scopeIndex = yield* cageScopeIndex(dest);
+        const baseline = yield* takeCageSnapshotEffect(plan, { ...SNAP, scopeIndex });
+        const check = (scopeMaxKib?: number) => takeCageSnapshotEffect(plan, { ...SNAP, keepBytes: false, scopeIndex, ...(scopeMaxKib === undefined ? {} : { scopeMaxKib }) });
+        for (let i = 0; i < 5; i++) {
+          fill();
+          yield* check();
+        }
+        assert.ok(size() > 1_400_000, `without a limit it grows: ${String(size())}`);
+        for (let i = 0; i < 5; i++) {
+          fill();
+          fs.writeFileSync(path.join(dest, "other/b"), `evil ${String(i)}\n`);
+          const changes = yield* diffCageSnapshotsEffect(baseline, yield* check(100));
+          assert.deepEqual(changes.map((c) => [c.rel, c.kind]), [["other/b", "modified"]], `check ${String(i)}`);
+          assert.ok(size() < 700_000, `with a limit it stays small: ${String(size())}`);
+        }
+        const last = yield* diffCageSnapshotsEffect(baseline, yield* check(100));
+        const done = yield* resolveCageChangesEffect(last, { reportOnly: false });
+        assert.deepEqual(done.map((c) => c.outcome), ["reverted"]);
+        assert.equal(read(dest, "other/b"), "b\n", "the baseline is still there");
+      }),
+    ),
+    PlatformLive,
+  );
+});
+
+test("the scope's store: a baseline stands alone after a failed start, reads a long chain of stores, counts packs, and stays in the git folder (MSN-0534 review)", NOT_ROOT, async () => {
+  const git = (cwd: string, ...args: string[]): string => {
+    const r = spawnSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.org", "-c", "commit.gpgsign=false", ...args], { cwd, env: gitChildEnv(), encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  // 1. A start that failed after git had stored a file: the next baseline must not lean on those objects.
+  const failed = repo("og-store-failed-", { a: "a\n", z: "z\n" });
+  fs.writeFileSync(path.join(failed, "a"), crypto.randomBytes(200_000));
+  git(failed, "add", "z");
+  fs.writeFileSync(path.join(failed, "z"), "changed\n");
+  fs.chmodSync(path.join(failed, "z"), 0);
+  const size = (): string => spawnSync("du", ["-s", path.join(failed, ".git/gantry-cage-journal/objects")], { encoding: "utf8" }).stdout.split("\t")[0]!;
+  const sizes = [1, 2, 3].map(() => {
+    fs.writeFileSync(path.join(failed, "a"), crypto.randomBytes(200_000));
+    assert.equal(live(failed, ["--report-only", "--allow-only", "src/**", "--", "true"]).status, 2);
+    return size();
+  });
+  assert.ok(Number(sizes[0]) > 100 && Number(sizes[2]) < 1.5 * Number(sizes[0]), `a failed start drops what the one before left: ${sizes.join(", ")}`);
+  fs.chmodSync(path.join(failed, "z"), 0o644);
+  const plan = await runTest(buildCagePlanEffect(failed, { allowOnly: ["src/**"] }), PlatformLive);
+  const old = fs.readFileSync(path.join(failed, "a"));
+  await runTest(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const scopeIndex = yield* cageScopeIndex(failed);
+        const baseline = yield* takeCageSnapshotEffect(plan, { ...SNAP, scopeIndex });
+        fs.rmSync(path.join(failed, ".git/gantry-cage-journal/objects/now"), { recursive: true });
+        fs.writeFileSync(path.join(failed, "a"), "gone\n");
+        yield* resolveCageChangesEffect(yield* diffCageSnapshotsEffect(baseline, yield* takeCageSnapshotEffect(plan, { ...SNAP, keepBytes: false, scopeIndex })), { reportOnly: false });
+      }),
+    ),
+    PlatformLive,
+  );
+  assert.ok(fs.readFileSync(path.join(failed, "a")).equals(old), "the uncommitted bytes come back");
+
+  // 2. git follows a chain of alternates five levels deep; the cage's own store must not cost one of them.
+  const chain = Array.from({ length: 7 }, (_, i) => repo(`og-store-chain-${String(i)}-`, {}));
+  const objects = (dir: string): string => path.join(dir, ".git", "objects");
+  chain.slice(0, -1).forEach((dir, i) => fs.writeFileSync(path.join(objects(dir), "info", "alternates"), `# next\n${objects(chain[i + 1]!)}\n`));
+  // The first of them in git's own quotes, with a name that JSON cannot read.
+  const [top, deepest] = [chain[0]!, chain.at(-1)!];
+  const accented = path.join(path.dirname(top), `og-store-é\v-${path.basename(top)}`);
+  fs.symlinkSync(objects(chain[1]!), accented);
+  fs.writeFileSync(path.join(objects(top), "info", "alternates"), `"${accented.replace("é", "\\303\\251").replace("\v", "\\v")}"\n`);
+  for (const dir of [deepest, top]) {
+    fs.writeFileSync(path.join(dir, "other"), "deep\n");
+    git(dir, "add", "other");
+  }
+  const deep = live(top, ["--allow-only", "src/**", "--", "sh", "-c", "echo evil > other"]);
+  assert.deepEqual([deep.status, read(top, "other"), /revert_failed/.test(deep.stderr)], [3, "deep\n", false], deep.stderr);
+
+  // 3. A path with a line break: nothing is written beside the repository.
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "og-store-newline-"));
+  const odd = path.join(parent, "part\n\vname");
+  fs.mkdirSync(odd);
+  git(odd, "init", "-q");
+  fs.writeFileSync(path.join(odd, "b"), "b\n");
+  const line = live(odd, ["--allow-only", "src/**", "--", "sh", "-c", "echo evil > b"]);
+  assert.deepEqual([line.status, read(odd, "b"), fs.readdirSync(parent)], [3, "b\n", ["part\n\vname"]], line.stderr);
 });

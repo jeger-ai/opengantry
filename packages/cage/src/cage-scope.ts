@@ -1,4 +1,5 @@
 import { Effect, type Scope } from "effect";
+import fs from "node:fs";
 import path from "node:path";
 import { GXT_ERROR, type GxtErrorCode } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
@@ -11,8 +12,8 @@ import { captureRawScopeTree, listRawScopeTree, readRawScopeBlob } from "./cage-
  * Baseline for a cage scope (`.cage.yaml` `allow_only:`, `--allow-only`; ADR-0048 decision 10). Everything git
  * would track outside the allowed area is protected, which is usually most of the repository: far too much to
  * hold in memory. Instead the working tree (tracked files and untracked files that are not gitignored, uncommitted
- * edits included) is written to the repository's object store as a tree, through a temporary index. The real
- * index, HEAD and refs are never touched. Changes are found by comparing blob ids; a restore reads the blob back
+ * edits included) is written as a tree, through a temporary index, to an object store of the cage's own in the git
+ * folder. The real index, objects, HEAD and refs are never touched. Changes are found by comparing blob ids; a restore reads the blob back
  * through the checkout filters. Trusted Git sessions instead select paths through a private index and
  * store the original working-tree bytes in host custody.
  */
@@ -73,11 +74,47 @@ function scopeError(code: GxtErrorCode, message: string, hint?: string): Refusal
 const gitFailed = (what: string, reason: string): Refusal =>
   scopeError("GXT_CAGE_SCOPE_GIT_FAILED", `scope: ${what} failed: ${reason}`);
 
-/** A git run the scope relies on; a failed or cut-short run (MSN-0389) is a refusal. */
-function git(root: string, args: string[], opts: { indexFile?: string } = {}): Effect.Effect<Buffer, Refusal, GitService> {
+/**
+ * The cage's own object store, one per work tree (one cage runs at a time): `base` holds the baseline, `now` what later
+ * checks add. git reads them and the repository's store, and writes to one of them, so `.git/objects` stays as it is.
+ * It lies in the journal's folder: a recovery reads the baseline from it, and it goes when the journal goes.
+ */
+interface ScopeStore {
+  dir: string;
+  /** The repository's alternates, then its store: git follows a chain only so far, and one level less behind the store. */
+  repository: string[];
+}
+const stores = new Map<string, ScopeStore>();
+
+/** A path in git's C quotes: octal bytes and one-letter escapes. */
+const C_ESCAPES: Record<string, string> = { a: "\x07", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v" };
+const unquoted = (line: string): string =>
+  Buffer.from(Buffer.from(line).toString("latin1").slice(1, -1).replace(/\\([0-7]{3}|.)/g, (_, c: string) => (c.length === 3 ? String.fromCharCode(parseInt(c, 8)) : (C_ESCAPES[c] ?? c))), "latin1").toString("utf8");
+
+function storeOf(root: string): Effect.Effect<ScopeStore, Refusal, GitService> {
   return Effect.gen(function* () {
+    let store = stores.get(root);
+    if (!store) {
+      const where = (...what: string[]) => Effect.map(git(root, ["rev-parse", "--path-format=absolute", ...what], { plain: true }), (out) => out.toString("utf8").replace(/\n$/, ""));
+      const objects = yield* where("--git-path", "objects");
+      const alternates = path.join(objects, "info", "alternates");
+      const next = fs.existsSync(alternates) ? fs.readFileSync(alternates, "utf8").split("\n").filter((l) => l && !l.startsWith("#")) : [];
+      const dir = path.join(yield* where("--git-dir"), "gantry-cage-journal", "objects");
+      stores.set(root, (store = { dir, repository: [...next.map((l) => path.resolve(objects, l.startsWith('"') ? unquoted(l) : l)), objects] }));
+    }
+    for (const part of ["base", "now"]) fs.mkdirSync(path.join(store.dir, part), { recursive: true, mode: 0o700 });
+    return store;
+  });
+}
+
+/** A git run the scope relies on; a failed or cut-short run (MSN-0389) is a refusal. `plain`: without the cage's store. */
+function git(root: string, args: string[], opts: { indexFile?: string; plain?: boolean; baseline?: boolean } = {}): Effect.Effect<Buffer, Refusal, GitService> {
+  return Effect.gen(function* () {
+    const store = opts.plain ? null : yield* storeOf(root);
+    // The baseline never leans on `now`, which can be emptied: git does not write what it finds elsewhere.
+    const [into, ...others] = opts.baseline ? ["base"] : ["now", "base"];
     const r = yield* (yield* GitService)
-      .runBytes(root, ["--no-replace-objects", ...args], { maxBuffer: MAX_BUFFER, ...(opts.indexFile ? { indexFile: opts.indexFile } : {}) })
+      .runBytes(root, ["--no-replace-objects", ...args], { maxBuffer: MAX_BUFFER, ...(opts.indexFile ? { indexFile: opts.indexFile } : {}), ...(store ? { objects: { dir: path.join(store.dir, into!), also: [...others.map((o) => path.join(store.dir, o)), ...store.repository] } } : {}) })
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: git that cannot run (spawn, maxBuffer) is the scope's git refusal, as before
       .pipe(Effect.mapError((e) => gitFailed(`git ${args[0] ?? ""}`, e.message.split("\n")[0] ?? "")));
     if (!r.ok) return yield* Effect.fail(gitFailed(`git ${args[0] ?? ""}`, r.stderr.trim().split("\n")[0] || `exit ${String(r.status)}`));
@@ -155,7 +192,7 @@ export function cageScopeIndex(root: string): Effect.Effect<string, Refusal | Fs
   return Effect.gen(function* () {
     const fsys = yield* FsService;
     const trusted = trustedCageGit(root);
-    const real = trusted?.indexFile ?? (yield* git(root, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).toString("utf8").trim();
+    const real = trusted?.indexFile ?? (yield* git(root, ["rev-parse", "--path-format=absolute", "--git-path", "index"], { plain: true })).toString("utf8").trim();
     const file = path.join(yield* fsys.mkdtempScoped("gantry-cage-scope-", trusted?.stateDir), "index");
     // No index yet (fresh repository): git starts an empty one. A trusted session fails on anything else.
     const bytes = yield* fsys.readBytes(real).pipe(
@@ -210,26 +247,43 @@ function captureTrusted(trusted: TrustedScopeGit, indexFile: string, opts: { per
   });
 }
 
+/** A long session rewrites files again and again: over the limit, drop what the checks added and go on from the baseline's index. */
+function emptyStore(root: string, indexFile: string, maxKib: number): Effect.Effect<void, Refusal, GitService> {
+  return Effect.gen(function* () {
+    const counted = (yield* git(root, ["count-objects", "-v"])).toString("utf8"); // git packs a large file at once
+    const kib = [...counted.matchAll(/^size(?:-pack)?: (\d+)$/gm)].reduce((n, m) => n + Number(m[1]), 0);
+    if (kib <= maxKib || !fs.existsSync(`${indexFile}.base`)) return;
+    fs.copyFileSync(`${indexFile}.base`, indexFile);
+    fs.rmSync(path.join((yield* storeOf(root)).dir, "now"), { recursive: true, force: true });
+    listings.clear();
+  });
+}
+
 /**
  * Write the working tree as a git tree through `indexFile` (a temporary index, never the real one) and list it.
  * Honours .gitignore, so ignored files are not in it.
  */
-export function captureCageScopeTree(root: string, indexFile: string, opts: { persist?: boolean; baselineTree?: string } = {}): ScopeStep<CageScopeTree> {
+export function captureCageScopeTree(root: string, indexFile: string, opts: { persist?: boolean; baselineTree?: string; maxKib?: number } = {}): ScopeStep<CageScopeTree> {
   const trusted = trustedCageGit(root);
   if (trusted) return captureTrusted(trusted, indexFile, opts);
   return Effect.gen(function* () {
     // The index is this session's own: a lock in it is left by a git that died, and would stop every later check.
     yield* (yield* FsService).remove(`${indexFile}.lock`);
+    const baseline = opts.persist === true || !fs.existsSync(`${indexFile}.base`); // a session's first tree, also when it only reports
+    // Without a journal the store is what a session left that never started.
+    const dir = (yield* storeOf(root)).dir;
+    if (baseline && !fs.existsSync(path.join(path.dirname(dir), "journal.json"))) fs.rmSync(dir, { recursive: true, force: true });
+    if (opts.maxKib && !baseline) yield* emptyStore(root, indexFile, opts.maxKib);
     // A nested repository without a commit (`git init` in a new folder) cannot be added and must not stop the check;
     // anything else git could not add would hide a change, so it still fails.
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure stands unless the leftovers are only such folders
-    yield* Effect.catch(git(root, ["add", "-A", "--ignore-errors", "--", "."], { indexFile }), (failed) =>
+    yield* Effect.catch(git(root, ["add", "-A", "--ignore-errors", "--", "."], { indexFile, baseline }), (failed) =>
       Effect.flatMap(git(root, ["ls-files", "-z", "--modified", "--others", "--exclude-standard"], { indexFile }), (left) => {
         const rest = left.toString("utf8").split("\0").filter(Boolean);
         return rest.length > 0 && rest.every((p) => p.endsWith("/")) ? Effect.void : Effect.fail(failed);
       }),
     );
-    const tree = (yield* git(root, ["write-tree"], { indexFile })).toString("utf8").trim();
+    const tree = (yield* git(root, ["write-tree"], { indexFile, baseline })).toString("utf8").trim();
     const key = `${root}\0${tree}`;
     let files = listings.get(key);
     if (!files) {
@@ -237,6 +291,7 @@ export function captureCageScopeTree(root: string, indexFile: string, opts: { pe
       listings.clear();
       listings.set(key, files);
     }
+    if (baseline) fs.copyFileSync(indexFile, `${indexFile}.base`);
     return { tree, files };
   });
 }
