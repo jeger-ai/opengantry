@@ -66,7 +66,12 @@ if [[ ${#orphans[@]} -gt 0 ]]; then
 fi
 
 # The verify package as a consumer gets it: no effect to install, and its types hold without one (MSN-0538).
-node --test --test-name-pattern "^types: a consumer|^package.json:" packages/opengantry-verify/tests/verify-package.test.mjs >&2
+# A pattern that matches nothing passes, so the count is checked too.
+consumer=$(node --test --test-reporter=tap --test-name-pattern "^types: a consumer|^package.json:" packages/opengantry-verify/tests/verify-package.test.mjs) || { printf '%s\n' "$consumer" >&2; exit 1; }
+if ! grep -qx '# pass 2' <<<"$consumer"; then
+  echo "npm-pack-check: expected the two consumer tests of verify-package.test.mjs to run; were they renamed?" >&2
+  exit 1
+fi
 
 # The owner-signed size budgets (ADR-0064, Signed budgets; MSN-0413).
 node scripts/size-budget-check.mjs

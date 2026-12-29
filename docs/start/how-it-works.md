@@ -9,7 +9,7 @@ order: 1
 
 OpenGantry is the open-source `gantry` CLI. It runs in your repository and your CI, not in a hosted console. It adds three things to the gates you already have:
 
-```
+```text
 OpenGantry = scoped work order + shell gates + structured verify output
 Executor   = the worker (Cursor, Claude Code, a CI bot, a human developer)
 ```
