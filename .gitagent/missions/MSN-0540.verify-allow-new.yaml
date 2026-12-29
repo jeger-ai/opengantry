@@ -1,0 +1,180 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0540]. Executor must not run until the [MSN-0540] legislation commit + pin.
+#
+# Legislated intent: only new files, also at the merge (issue 409, for 5.1): verify.yaml takes scope.allow_new for folders
+# where a change passes only when the file is new, and gantry adapt writes it.
+#
+# Owner request (2026-12-29). No trace rows: the evidence is .gitagent/runs/MSN-0540.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0540
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Conventions gains the MSN-0540 bullet; net.lines rises.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. How tests are judged does not change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. SARIF and JUnit keep their form.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Paths are judged as before; whether a file
+      is new is asked beside it.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: db05ad96bb09
+    kind: adr_conflict
+    question: Intent may relate to ADR-0059. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0059 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Decision 3: the folder becomes allow_new in the contract."
+    adr_refs:
+      - ADR-0052
+      - ADR-0059
+  - finding_id: df92f9563ab9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0051. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0051 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Decision 1 names scope.allow_new; decision 11
+      says it stays the task's.
+    adr_refs:
+      - ADR-0052
+      - ADR-0051
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. A cage scope is still not a mission contract.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+  - finding_id: f3eeaaa19de6
+    kind: adr_conflict
+    question: Intent may relate to ADR-0047. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0047 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. verify.yaml stays strict YAML with known keys only.
+    adr_refs:
+      - ADR-0052
+      - ADR-0047
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 0e94309820a2c3dc52e954e89c2464f12ec8f23c9a36f6e041b2091ca783612c
+declared_paths:
+  - .gitagent/missions/MSN-0540.verify-allow-new.yaml
+  - .gitagent/out-of-scope/ADR-0051-standalone-verify-contract.md
+  - .gitagent/out-of-scope/ADR-0059-plan-adapters.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0540.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - api-surface.5.0.txt
+  - docs/CHANGELOG.md
+  - docs/guides/plan-adapters.md
+  - docs/guides/verify-contract.md
+  - packages/cage/src/cage-scope.ts
+  - packages/cage/src/cage-snapshot.ts
+  - packages/core/src/path-glob.ts
+  - packages/opengantry-verify/README.md
+  - packages/verify/src/contract.ts
+  - packages/verify/src/plan-adapters.ts
+  - packages/verify/src/run.ts
+  - scripts/signed-budgets.mjs
+  - src/cli/tests/adapt.test.ts
+  - src/cli/tests/cage-allow-new.test.ts
+  - src/cli/tests/cold-start-budget.test.ts
+  - src/cli/tests/verify-allow-new.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0540.verify-allow-new.yaml
+    - .gitagent/out-of-scope/ADR-0051-standalone-verify-contract.md
+    - .gitagent/out-of-scope/ADR-0059-plan-adapters.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0540.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - api-surface.5.0.txt
+    - docs/CHANGELOG.md
+    - docs/guides/plan-adapters.md
+    - docs/guides/verify-contract.md
+    - packages/cage/src/cage-scope.ts
+    - packages/cage/src/cage-snapshot.ts
+    - packages/core/src/path-glob.ts
+    - packages/opengantry-verify/README.md
+    - packages/verify/src/contract.ts
+    - packages/verify/src/plan-adapters.ts
+    - packages/verify/src/run.ts
+    - scripts/signed-budgets.mjs
+    - src/cli/tests/adapt.test.ts
+    - src/cli/tests/cage-allow-new.test.ts
+    - src/cli/tests/cold-start-budget.test.ts
+    - src/cli/tests/verify-allow-new.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 551c7a16b5795c3a2fa32d06482ecf363fc670c33ce7275247b33fe3817dbdae
