@@ -16,7 +16,7 @@ order: 6
 | `--format sarif` | SARIF 2.1.0 |
 | `--format junit` | JUnit XML (`testsuite` named `gantry-verify`) |
 
-With `json`, `sarif` or `junit`, diagnostics (`gantry verify:` lines) go to **stderr** and the document is the only **stdout** payload. Redirect stdout only; do not pipe stderr into the SARIF or JUnit file. The exit code is still the verify result: `0` pass, `1` fail. These formats cannot be combined with `--fix`, and one run prints one document: with several changed missions, `--changed-missions` refuses them, so run `--mission <file>` for each. `--format` wins over `--json`.
+With `json`, `sarif` or `junit`, diagnostics (`gantry verify:` lines) go to **stderr** and the document is the only **stdout** payload. Redirect stdout only; do not pipe stderr into the SARIF or JUnit file. The exit code is still the verify result: `0` pass, `1` fail. These formats cannot be combined with `--fix`, and one run prints one document: with several changed missions, `--changed-missions` refuses them, so run `--mission <file>` for each. `--format sarif` and `junit` win over `--json`.
 
 The same formats work for a contract without missions: `gantry verify --contract … --format sarif` or `--format junit` (`testsuite` named `gantry-verify-contract`); the rule ids are listed in [Verify a change without missions](verify-contract.md#in-ci).
 
