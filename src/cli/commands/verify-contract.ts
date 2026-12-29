@@ -146,7 +146,7 @@ const runCheckResult = (o: VerifyContractCliOptions, file: string, base: { contr
 
 /** `gantry verify --contract`: exit 0 pass, 1 fail, 2 when it cannot run. */
 export function runVerifyContractCommand(o: VerifyContractCliOptions): CommandEffect {
-  const json = o.json === true || o.format === "json";
+  const json = o.format === "json" || (o.json === true && !exportFormat(o)); // one document: --format wins, as for a mission
   const body = Effect.gen(function* () {
     const problem = incompatible(o);
     if (problem) return yield* problem;

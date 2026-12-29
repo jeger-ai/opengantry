@@ -113,20 +113,21 @@ export function presentBreakGlassHuman(ctx: VerifyPresentContext): Effect.Effect
 /**
  * Structured verify document (JSON, SARIF or JUnit) on stdout. Diagnostics stay on stderr while
  * document stdout is active. JUnit has a case per phase when the phases ran (`result`).
+ * A null payload is the empty result of `--changed-missions` when nothing changed.
  */
 export function emitVerifyDocument(
-  payload: VerifyResultPayload,
+  payload: VerifyResultPayload | null,
   options: VerifyPresentContext["options"],
   reporter: Reporter,
   { root, result }: { root?: string; result?: VerifyPhaseResult } = {},
 ): Effect.Effect<void, never, FsService> {
   return Effect.gen(function* () {
     const format = resolveVerifyExportFormat(options) ?? "json";
-    if (format === "json") return reporter.document(JSON.stringify(payload, null, 2));
-    if (format === "junit") return reporter.document(junitXml("gantry-verify", "gantry.verify", payloadJUnitCases(payload, result)));
+    if (format === "json") return reporter.document(JSON.stringify(payload ?? { status: "ok", missions: [] }, null, 2));
+    if (format === "junit") return reporter.document(junitXml("gantry-verify", "gantry.verify", payload ? payloadJUnitCases(payload, result) : []));
     const directories = new Set<string>();
-    for (const uri of payloadUris(payload)) if (root && (yield* uriIsDirectory(uri, root))) directories.add(uri);
-    const findings = payloadExportFindings(payload, (uri) => uri.endsWith("/") || directories.has(uri));
+    for (const uri of payload ? payloadUris(payload) : []) if (root && (yield* uriIsDirectory(uri, root))) directories.add(uri);
+    const findings = payload ? payloadExportFindings(payload, (uri) => uri.endsWith("/") || directories.has(uri)) : [];
     reporter.document(JSON.stringify(sarifLog(CLI_VERSION, findings), null, 2));
   });
 }

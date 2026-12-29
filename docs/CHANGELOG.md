@@ -67,6 +67,8 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 - **The cage stops the whole process tree without `ps` (ADR-0048, MSN-0534).** In slim containers without `ps`, the halt and Ctrl-C ended only the command; a child could go on and change a protected file after the session. Linux now reads `/proc` there. When neither works, the cage says so at the start.
   - After `kill -9`, the next session ends only processes it can prove are left from the old one. One it cannot tell it names and leaves alone.
   - A session with a scope keeps its git objects in a store of its own and removes it at the end. Before, they stayed in `.git/objects` until `git gc`; what older versions left there, `git gc` still cleans up.
+- **A command with `--json` or a structured `--format` prints one document on stdout (MSN-0535).** `context-request --json` wrote it to stderr, `verify --changed-missions` printed nothing when no mission had changed, and `verify --contract --json --format junit` printed two. `runtime env` and `mission changed` now print for `GANTRY_AUDIENCE=verifier` too. Two commands still share stdout with the command they run: `gantry cage --json`, and `gantry runtime exec --json` unless you add `--no-stream`.
+  - **`verify --changed-missions` with `--json`, `sarif` or `junit` is refused with exit 2 when several missions changed.** It printed one document after the other. Run `gantry verify --mission <file>` for each.
 - **`effect` 4.2.2** (was 4.2.1, MSN-0530), which the verify library and `./kernel` re-export. Install the same version when you use it beside them. The help of `gantry cage` now shows the default of `--watch`.
 
 ### From v5.0.2 (file names as they are — v5.0.3)

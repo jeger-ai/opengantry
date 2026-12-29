@@ -166,7 +166,7 @@ npx @jeger-ai/opengantry-verify@5 path/to/gate.json --base main
 | `--sign keyless` | With `--out`: sign the result with Sigstore through the CI job's OIDC identity, no key needed (network) |
 | `--allowed-signers <file>` | With `--check-result`: also require a good SSH signature by a key in this `ssh-keygen` allowed-signers file |
 | `--certificate-identity <regexp>` | With `--check-result`: also require a keyless signature whose certificate identity matches; `--certificate-oidc-issuer <url>` sets the issuer (default GitHub Actions) |
-| `--json` | Print the result on stdout |
+| `--json` | Print the result on stdout (`--format sarif\|junit` wins over it) |
 | `--format sarif\|junit` | Print the result as SARIF 2.1.0 or JUnit XML on stdout, for code scanning and test dashboards; the summary stays on stderr |
 
 Without `--worktree`, verify judges the committed state and fails when the tree has uncommitted changes. Each check runs with `sh -c` at the repository root.

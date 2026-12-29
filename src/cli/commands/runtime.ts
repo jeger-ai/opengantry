@@ -3,7 +3,7 @@ import { EXIT_CODE } from "#core/exit-codes.js";
 import type { AgentErrorPayload } from "#missions/error-payloads.js";
 import { agentErrorAbsolutePath, serializeAgentErrorPayload } from "#missions/error-payloads.js";
 import { hintForbiddenZone, hintRuntimeHumanSummary } from "#missions/fix-hints.js";
-import { logFixHint, logError, logInfo, parseOptionalTimeoutMs, setExitCode } from "../output/cli-io.js";
+import { logFixHint, logError, logInfo, parseOptionalTimeoutMs, setExitCode, writeStdout } from "../output/cli-io.js";
 import { writeAiderTmvcScope } from "#missions/aider-scope.js";
 import { emitPinnedMissionBanner, resolveMissionArgEffect } from "../flows/mission-arg.js";
 import { resolveRuntimeEnv, resolvedRuntimeEnvToJsonPayload } from "#missions/runtime-env.js";
@@ -62,13 +62,13 @@ export const runRuntimeEnv = (options: RuntimeEnvCliOptions): CommandEffect =>
       if (fmt === "text") {
         emitPinnedMissionBanner(resolved); // the shell form is read by eval
         for (const [k, v] of Object.entries(payload)) {
-          logInfo(`${k}=${v}`);
+          writeStdout(`${k}=${v}`);
         }
         return;
       }
 
       for (const [k, v] of Object.entries(payload)) {
-        logInfo(`export ${k}='${escapeShellSingleQuotes(v)}'`);
+        writeStdout(`export ${k}='${escapeShellSingleQuotes(v)}'`);
       }
     }),
   );

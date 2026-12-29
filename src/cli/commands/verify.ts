@@ -60,7 +60,14 @@ const runVerifyChangedMissions = (options: VerifyOptions, reporter: Reporter) =>
     const missions = yield* discoverChangedMissionFiles(root, baseRef);
     if (missions.length === 0) {
       reporter.info(`gantry verify: no changed mission files vs ${baseRef}`);
+      if (structuredVerifyOutput(options)) yield* emitVerifyDocument(null, options, reporter);
       return 0;
+    }
+    if (missions.length > 1 && structuredVerifyOutput(options)) {
+      return yield* refusal(GXT_ERROR.INVALID_ARGUMENT, `gantry verify --changed-missions: --json and --format print one document, and ${String(missions.length)} mission files changed vs ${baseRef}`, {
+        exitCode: 2,
+        hint: `Run gantry verify --mission <file> for each: ${missions.join(", ")}`,
+      });
     }
     let worstExit = 0;
     for (const mission of missions) {

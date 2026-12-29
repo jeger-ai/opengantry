@@ -7,7 +7,7 @@ import {
   executorLogRepoRelative,
 } from "#missions/context-request.js";
 import { logError, logInfo, logWarn, setExitCode } from "../output/cli-io.js";
-import { type CommandEffect, reportedBy } from "../output/command-boundary.js";
+import { type CommandEffect, emitCliJson, reportedBy } from "../output/command-boundary.js";
 import { errorMessage } from "#core/user-error.js";
 import { resolveRuntimeEnv } from "#missions/runtime-env.js";
 import { resolvePinnedMission } from "#missions/mission/resolution.js";
@@ -77,20 +77,14 @@ export const runContextRequest = (options: ContextRequestCliOptions): CommandEff
         const executorLogRel = executorLogRepoRelative(workspace.root, executorLogPath);
 
         if (options.json) {
-          logInfo(
-            JSON.stringify(
-              {
-                status: "ok",
-                mission: resolved.mission_file,
-                msn_id: resolved.msn_id,
-                executor_log: executorLogRel,
-                line,
-                staged: stageResult.staged,
-              },
-              null,
-              2,
-            ),
-          );
+          emitCliJson({
+            status: "ok",
+            mission: resolved.mission_file,
+            msn_id: resolved.msn_id,
+            executor_log: executorLogRel,
+            line,
+            staged: stageResult.staged,
+          });
           return;
         }
 

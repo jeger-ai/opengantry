@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { CLI_NAME } from "#core/constants.js";
-import { logInfo, logWarn } from "../output/cli-io.js";
+import { logInfo, logWarn, writeStdout } from "../output/cli-io.js";
 import { type CommandEffect, runCommandEffect } from "../output/command-boundary.js";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal } from "#core/refusal.js";
@@ -42,6 +42,8 @@ export const runMissionChanged = (options: MissionChangedOptions = {}): CommandE
               `${CLI_NAME} mission changed: release-squash — listing [${result.purityMsn}] only (${String(result.companionCount)} companion mission file(s) in diff)`,
             );
           }
+          // Scripts read the list, so every audience gets it.
+          if (!options.json) return result.missions.forEach(writeStdout);
           return {
             json: {
               status: "ok",
@@ -51,7 +53,6 @@ export const runMissionChanged = (options: MissionChangedOptions = {}): CommandE
               base_sha: result.baseSha,
               head_sha: result.headSha,
             },
-            human: result.missions,
           };
         }
         case "contamination": {
