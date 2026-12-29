@@ -208,11 +208,11 @@ export class CageDecisionEngine {
         p.sha = (yield* this.currentChanges()).find((c) => c.abs === p.abs)?.after?.sha256 ?? null;
         return;
       }
-      const { entries } = this.input.baseline, // a file and one below its name cannot both be there: what is kept replaces the other
-        replaced = entry ? [...entries.values()].filter((e) => p.abs.startsWith(e.abs + path.sep) || e.abs.startsWith(p.abs + path.sep)) : [];
+      const { baseline } = this.input, entries = new Map(baseline.entries), replaced = entry ? [...entries.values()].filter((e) => p.abs.startsWith(e.abs + path.sep) || e.abs.startsWith(p.abs + path.sep)) : []; // a file and one below its name cannot both be there: what is kept replaces the other
       [p, ...replaced].forEach((gone) => entries.delete(gone.abs));
       if (entry) entries.set(p.abs, entry);
-      yield* this.input.journal.replaceBaseline(this.input.baseline);
+      yield* this.input.journal.replaceBaseline({ ...baseline, entries }); // a write that fails leaves the baseline as it was
+      baseline.entries = entries;
       this.pending.delete(p.abs);
       this.decisions.push({ path: p.rel, rule: p.rule, kind: p.kind, outcome: "accepted", sha256_after: p.shownSha ?? null, error_code: null });
       yield* this.input.log.append({ event: "accepted", path: p.rel, rule: p.rule, kind: p.kind, sha256_after: p.shownSha ?? null });

@@ -29,7 +29,7 @@ const read = (dest: string, rel: string): string => fs.readFileSync(path.join(de
 const cage = (dest: string, args: string[], extra: NodeJS.ProcessEnv = {}) =>
   spawnSync(process.execPath, [CLI, "cage", "--no-watch", ...args], { cwd: dest, encoding: "utf8", env: gitChildEnv(extra) });
 const live = (dest: string, args: string[], extra: NodeJS.ProcessEnv = {}) =>
-  spawnSync(process.execPath, [CLI, "cage", ...args], { cwd: dest, encoding: "utf8", env: gitChildEnv(extra) });
+  spawnSync(process.execPath, [CLI, "cage", ...args], { cwd: dest, encoding: "utf8", env: gitChildEnv(extra), timeout: 120_000 });
 
 /** A session cage killed with SIGKILL while its command runs; its journal is left behind. */
 async function killedSession(dest: string, ...flags: string[]): Promise<string> {
@@ -60,10 +60,10 @@ test("a folder in place of a protected file goes, and the file comes back; the n
     assert.deepEqual([atExit.status, /revert_failed/.test(atExit.stderr)], [3, false], atExit.stderr);
     same(dest, atExit.stderr);
     // While the command runs: it waits until every file is back.
-    const wait = files.map((f) => `until [ -f '${f}' ]; do sleep 0.1; done`).join("; ");
+    const wait = files.map((f) => `for i in $(seq 200); do [ -f '${f}' ] && break; sleep 0.1; done`).join("; ");
     const during = live(dest, ["--json", "--", "sh", "-c", `${change}; ${wait}`], { CI: "" });
     const report = JSON.parse(during.stdout) as { watch: { live_restores: number }; changes: { outcome: string }[] };
-    assert.deepEqual([during.status, report.watch.live_restores >= files.length, report.changes.some((c) => c.outcome === "revert_failed")], [3, true, false], during.stdout);
+    assert.deepEqual([during.status, report.watch.live_restores >= files.length, report.changes.some((c) => c.outcome === "revert_failed")], [3, true, false], during.stdout + during.stderr);
     same(dest, during.stderr);
     // The same after kill -9: recovery at the next start.
     await killedSession(dest);
@@ -116,58 +116,77 @@ test("a folder that a link leads to stays; a restore that works in the second pa
   }
 });
 
-test("cage watch: a folder in place of a protected file is undone by the answers, and at the end (MSN-0536)", POSIX_ONLY, async () => {
-  const root = repo("og-folder-watch-", { ".cage.yaml": "protect:\n  - glob: 'one/**'\n", "one/f": "OLD\n" });
+/** A `cage watch` over `one/**` at a terminal the test types into; it is stopped and waited for, also when an assertion fails. */
+async function watching(root: string, work: (w: { said: string[]; until: (text: string) => Promise<void>; press: (key: string) => void }) => Promise<void>): Promise<string[]> {
   const tty = Object.assign(new EventEmitter(), { isTTY: true, setRawMode: () => undefined, resume: () => undefined, pause: () => undefined });
   const said: string[] = [];
+  const done = runTest(runCageWatchEffect({ cwd: root, input: tty, watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined }), CagePlatformLive);
   const until = async (text: string): Promise<void> => {
     for (let i = 0; i < 400 && !said.some((l) => l.includes(text)); i++) await new Promise((r) => setTimeout(r, 25));
     assert.ok(said.some((l) => l.includes(text)), `${text}: ${said.join("\n")}`);
   };
-  const done = runTest(runCageWatchEffect({ cwd: root, input: tty, watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined }), CagePlatformLive);
-  await until("watching");
-  fs.mkdirSync(path.join(root, "made"));
-  fs.writeFileSync(path.join(root, "made/child"), "NEW\n");
-  fs.rmSync(path.join(root, "one/f"));
-  fs.renameSync(path.join(root, "made"), path.join(root, "one/f"));
-  // What lies in the folder is asked first, so both answers work.
-  await until("one/f/child changed");
-  tty.emit("data", "r");
-  await until("one/f changed");
-  tty.emit("data", "r");
-  await until("restored one/f (rejected)");
-  assert.equal(read(root, "one/f"), "OLD\n");
-  fs.rmSync(path.join(root, "one/f"));
-  fs.mkdirSync(path.join(root, "one/f/deep"), { recursive: true });
-  tty.emit("data", "\u0003");
-  await done;
+  try {
+    await until("watching");
+    await work({ said, until, press: (key) => void tty.emit("data", key) });
+  } finally {
+    tty.emit("data", "\u0003");
+    await done;
+  }
+  return said;
+}
+/** Put `rel` where `one/**` was, in one step, so the watch sees one change and not its parts. */
+function swap(root: string, rel: string): void {
+  fs.mkdirSync(path.join(root, "new", path.relative("one", path.dirname(rel))), { recursive: true });
+  fs.writeFileSync(path.join(root, "new", path.relative("one", rel)), "NEW\n");
+  fs.renameSync(path.join(root, "one"), path.join(root, "old"));
+  fs.renameSync(path.join(root, "new"), path.join(root, "one"));
+}
+const PROTECT_ONE = { ".cage.yaml": "protect:\n  - glob: 'one/**'\n" };
+
+test("cage watch: a folder in place of a protected file is undone by the answers, and at the end (MSN-0536)", POSIX_ONLY, async () => {
+  const root = repo("og-folder-watch-", { ...PROTECT_ONE, "one/f": "OLD\n" });
+  const said = await watching(root, async ({ until, press }) => {
+    swap(root, "one/f/child");
+    // What lies in the folder is asked first, so both answers work.
+    await until("one/f/child changed");
+    press("r");
+    await until("one/f changed");
+    press("r");
+    await until("restored one/f (rejected)");
+    assert.equal(read(root, "one/f"), "OLD\n");
+    fs.rmSync(path.join(root, "one/f"));
+    fs.mkdirSync(path.join(root, "one/f/deep"), { recursive: true });
+  });
   assert.deepEqual([read(root, "one/f"), said.filter((l) => l.includes("could not restore"))], ["OLD\n", []]);
 });
 
 test("cage watch: keeping a file below the name of a protected one, or the reverse, leaves a state that can be restored (MSN-0536 review)", POSIX_ONLY, async () => {
   for (const [before, after] of [["one/f", "one/f/child"], ["one/f/child", "one/f"]] as const) {
-    const root = repo("og-folder-keep-", { ".cage.yaml": "protect:\n  - glob: 'one/**'\n", [before]: "OLD\n" });
-    const tty = Object.assign(new EventEmitter(), { isTTY: true, setRawMode: () => undefined, resume: () => undefined, pause: () => undefined });
-    const said: string[] = [];
-    const done = runTest(runCageWatchEffect({ cwd: root, input: tty, watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined }), CagePlatformLive);
-    const until = async (text: string): Promise<void> => {
-      for (let i = 0; i < 400 && !said.some((l) => l.includes(text)); i++) await new Promise((r) => setTimeout(r, 25));
-      assert.ok(said.some((l) => l.includes(text)), `${text}: ${said.join("\n")}`);
-    };
-    await until("watching");
-    fs.renameSync(path.join(root, "one"), path.join(root, "old"));
-    fs.mkdirSync(path.join(root, "new", path.relative("one", path.dirname(after))), { recursive: true });
-    fs.writeFileSync(path.join(root, "new", path.relative("one", after)), "NEW\n");
-    fs.renameSync(path.join(root, "new"), path.join(root, "one"));
-    await until(`${after} changed`);
-    tty.emit("data", "a");
-    await until(`kept ${after}; with it goes ${before}`);
-    tty.emit("data", "\u0003");
-    await done;
+    const root = repo("og-folder-keep-", { ...PROTECT_ONE, [before]: "OLD\n" });
+    const said = await watching(root, async ({ until, press }) => {
+      swap(root, after);
+      await until(`${after} changed`);
+      press("a");
+      await until(`kept ${after}; with it goes ${before}`);
+    });
     assert.deepEqual([read(root, after), said.filter((l) => l.includes("could not restore"))], ["NEW\n", []]);
     assert.equal(fs.existsSync(await runTest(resolveCageJournalDirEffect(root), PlatformLive)), false, "no journal that blocks the next session");
     assert.equal(cage(root, ["--", "true"]).status, 0);
   }
+});
+
+test("cage watch: a change that could not be saved as kept is not kept (MSN-0536 review)", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
+  const root = repo("og-folder-unsaved-", { ...PROTECT_ONE, "one/f": "OLD\n" });
+  const journal = await runTest(resolveCageJournalDirEffect(root), PlatformLive);
+  const said = await watching(root, async ({ until, press }) => {
+    swap(root, "one/f/child");
+    await until("one/f/child changed");
+    fs.chmodSync(journal, 0o500);
+    press("a");
+    await until("EACCES");
+    fs.chmodSync(journal, 0o700);
+  });
+  assert.deepEqual([read(root, "one/f"), said.filter((l) => l.includes("kept one/f"))], ["OLD\n", []], said.join("\n"));
 });
 
 test("a file that became a folder in HEAD, or the reverse: the notice names what its checkout removes, and prints no rm for it (MSN-0536)", POSIX_ONLY, () => {
