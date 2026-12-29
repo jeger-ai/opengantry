@@ -86,6 +86,11 @@ interface ScopeStore {
 }
 const stores = new Map<string, ScopeStore>();
 
+/** A path in git's C quotes: octal bytes and one-letter escapes. */
+const C_ESCAPES: Record<string, string> = { a: "\x07", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v" };
+const unquoted = (line: string): string =>
+  Buffer.from(Buffer.from(line).toString("latin1").slice(1, -1).replace(/\\([0-7]{3}|.)/g, (_, c: string) => (c.length === 3 ? String.fromCharCode(parseInt(c, 8)) : (C_ESCAPES[c] ?? c))), "latin1").toString("utf8");
+
 function storeOf(root: string): Effect.Effect<ScopeStore, Refusal, GitService> {
   return Effect.gen(function* () {
     let store = stores.get(root);
@@ -95,7 +100,7 @@ function storeOf(root: string): Effect.Effect<ScopeStore, Refusal, GitService> {
       const alternates = path.join(objects, "info", "alternates");
       const next = fs.existsSync(alternates) ? fs.readFileSync(alternates, "utf8").split("\n").filter((l) => l && !l.startsWith("#")) : [];
       const dir = path.join(yield* where("--git-dir"), "gantry-cage-journal", "objects");
-      stores.set(root, (store = { dir, repository: [...next.map((l) => path.resolve(objects, l.startsWith('"') ? (JSON.parse(l) as string) : l)), objects] }));
+      stores.set(root, (store = { dir, repository: [...next.map((l) => path.resolve(objects, l.startsWith('"') ? unquoted(l) : l)), objects] }));
     }
     for (const part of ["base", "now"]) fs.mkdirSync(path.join(store.dir, part), { recursive: true, mode: 0o700 });
     return store;
@@ -264,7 +269,7 @@ export function captureCageScopeTree(root: string, indexFile: string, opts: { pe
   return Effect.gen(function* () {
     // The index is this session's own: a lock in it is left by a git that died, and would stop every later check.
     yield* (yield* FsService).remove(`${indexFile}.lock`);
-    const baseline = opts.persist === true;
+    const baseline = opts.persist === true || !fs.existsSync(`${indexFile}.base`); // a session's first tree, also when it only reports
     // Without a journal the store is what a session left that never started.
     const dir = (yield* storeOf(root)).dir;
     if (baseline && !fs.existsSync(path.join(path.dirname(dir), "journal.json"))) fs.rmSync(dir, { recursive: true, force: true });

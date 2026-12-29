@@ -88,13 +88,20 @@ A journal stays when the cage is killed with `kill -9`, or when its last check f
 
 A file that cannot be copied stays as it is, and so does the journal: the run stops with exit `2` and names the file.
 
-The journal also stays when a session could not restore a file (`revert_failed`): it holds the old content: files a rule protects under `blobs/`, by their sha256, and for a scope the id of the Git tree (`scope_tree` in `journal.json`), so `git show <tree>:<path>` prints a file. The next run tries again and does not start its command before the file is back. A `.cage.yaml` you changed after the interrupted session is replaced too; the cage says so, and your version is in the folder with the copies.
+The journal also stays when a session could not restore a file (`revert_failed`): it holds the old content: files a rule protects under `blobs/`, by their sha256, and for a scope the id of the Git tree (`scope_tree` in `journal.json`). The next run tries again and does not start its command before the file is back. A `.cage.yaml` you changed after the interrupted session is replaced too; the cage says so, and your version is in the folder with the copies.
+
+The tree of a scope lies in the cage's own store. To print a file from it, run this in the repository's root:
+
+```bash
+d=$(git rev-parse --absolute-git-dir)/gantry-cage-journal/objects/base
+GIT_ALTERNATE_OBJECT_DIRECTORIES=$(git rev-parse --git-path objects) GIT_OBJECT_DIRECTORY=$d git show <tree>:<path>
+```
 
 To keep the files as they are, remove the journal folder before the next run. Delete the kept copies yourself when you no longer need them: they can hold secrets.
 
 Recovery removes an added file only where the interrupted session's own rules covered it. A file that only today's rules cover, or that the session could not read when it started, stays and is listed as `kept`.
 
-It ends only processes that it can prove are left from that session, by number and start time, and names any other. It refuses to start while the earlier cage is still running (`GXT_CAGE_SESSION_ACTIVE`, exit `2`), and while another one is starting. A lock whose process is gone is cleared. When the lock does not say whose it is, the message names the file to remove. On any hash mismatch or missing blob it restores nothing from the untrusted journal and keeps it for inspection (`GXT_CAGE_JOURNAL_CORRUPT`, exit `2`); remove the directory to continue.
+It ends only processes that it can prove are left from that session, by number and start time. One it cannot tell it names and leaves alone; a number that another process uses by now is ignored. It refuses to start while the earlier cage is still running (`GXT_CAGE_SESSION_ACTIVE`, exit `2`), and while another one is starting. A lock whose process is gone is cleared. When the lock does not say whose it is, the message names the file to remove. On any hash mismatch or missing blob it restores nothing from the untrusted journal and keeps it for inspection (`GXT_CAGE_JOURNAL_CORRUPT`, exit `2`); remove the directory to continue.
 
 ## Options
 

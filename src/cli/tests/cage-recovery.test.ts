@@ -728,6 +728,11 @@ test("a scoped session leaves the repository's object store as it was, and resto
 
   const killed = spawnSync(process.execPath, [CLI, "cage", "--allow-only", "src/**", "--", "sh", "-c", "echo evil > other/b; kill -9 $PPID"], { cwd: dest, env: gitChildEnv(), encoding: "utf8" });
   assert.deepEqual([killed.signal, read(dest, "other/b"), fs.existsSync(store)], ["SIGKILL", "evil\n", true]);
+  // The way to a file of the baseline by hand, as docs/cage/report.md gives it.
+  const manual = /^d=.*\n.*git show <tree>:<path>$/m.exec(fs.readFileSync(path.join(getRepoRoot(), "docs/cage/report.md"), "utf8"))![0];
+  const { scope_tree: tree } = JSON.parse(fs.readFileSync(path.join(store, "journal.json"), "utf8")) as { scope_tree: string };
+  const shown = spawnSync("sh", ["-c", manual.replace("<tree>", tree).replace("<path>", "other/b")], { cwd: dest, env: gitChildEnv(), encoding: "utf8" });
+  assert.equal(shown.stdout, "not committed\n", shown.stderr);
   const next = cage(dest, ["--allow-only", "src/**", "--", "true"]);
   assert.deepEqual([next.status, read(dest, "other/b"), objects(), fs.existsSync(store)], [0, "not committed\n", before, false], next.stderr);
 });
@@ -780,7 +785,13 @@ test("the scope's store: a baseline stands alone after a failed start, reads a l
   git(failed, "add", "z");
   fs.writeFileSync(path.join(failed, "z"), "changed\n");
   fs.chmodSync(path.join(failed, "z"), 0);
-  assert.equal(live(failed, ["--report-only", "--allow-only", "src/**", "--", "true"]).status, 2);
+  const size = (): string => spawnSync("du", ["-s", path.join(failed, ".git/gantry-cage-journal/objects")], { encoding: "utf8" }).stdout.split("\t")[0]!;
+  const sizes = [1, 2, 3].map(() => {
+    fs.writeFileSync(path.join(failed, "a"), crypto.randomBytes(200_000));
+    assert.equal(live(failed, ["--report-only", "--allow-only", "src/**", "--", "true"]).status, 2);
+    return size();
+  });
+  assert.ok(Number(sizes[0]) > 100 && Number(sizes[2]) < 1.5 * Number(sizes[0]), `a failed start drops what the one before left: ${sizes.join(", ")}`);
   fs.chmodSync(path.join(failed, "z"), 0o644);
   const plan = await runTest(buildCagePlanEffect(failed, { allowOnly: ["src/**"] }), PlatformLive);
   const old = fs.readFileSync(path.join(failed, "a"));
@@ -802,7 +813,11 @@ test("the scope's store: a baseline stands alone after a failed start, reads a l
   const chain = Array.from({ length: 7 }, (_, i) => repo(`og-store-chain-${String(i)}-`, {}));
   const objects = (dir: string): string => path.join(dir, ".git", "objects");
   chain.slice(0, -1).forEach((dir, i) => fs.writeFileSync(path.join(objects(dir), "info", "alternates"), `# next\n${objects(chain[i + 1]!)}\n`));
+  // The first of them in git's own quotes, with a name that JSON cannot read.
   const [top, deepest] = [chain[0]!, chain.at(-1)!];
+  const accented = path.join(path.dirname(top), `og-store-é\v-${path.basename(top)}`);
+  fs.symlinkSync(objects(chain[1]!), accented);
+  fs.writeFileSync(path.join(objects(top), "info", "alternates"), `"${accented.replace("é", "\\303\\251").replace("\v", "\\v")}"\n`);
   for (const dir of [deepest, top]) {
     fs.writeFileSync(path.join(dir, "other"), "deep\n");
     git(dir, "add", "other");
@@ -812,10 +827,10 @@ test("the scope's store: a baseline stands alone after a failed start, reads a l
 
   // 3. A path with a line break: nothing is written beside the repository.
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), "og-store-newline-"));
-  const odd = path.join(parent, "part\nname");
+  const odd = path.join(parent, "part\n\vname");
   fs.mkdirSync(odd);
   git(odd, "init", "-q");
   fs.writeFileSync(path.join(odd, "b"), "b\n");
   const line = live(odd, ["--allow-only", "src/**", "--", "sh", "-c", "echo evil > b"]);
-  assert.deepEqual([line.status, read(odd, "b"), fs.readdirSync(parent)], [3, "b\n", ["part\nname"]], line.stderr);
+  assert.deepEqual([line.status, read(odd, "b"), fs.readdirSync(parent)], [3, "b\n", ["part\n\vname"]], line.stderr);
 });
