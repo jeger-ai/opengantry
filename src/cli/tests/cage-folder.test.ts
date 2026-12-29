@@ -144,6 +144,32 @@ test("cage watch: a folder in place of a protected file is undone by the answers
   assert.deepEqual([read(root, "one/f"), said.filter((l) => l.includes("could not restore"))], ["OLD\n", []]);
 });
 
+test("cage watch: keeping a file below the name of a protected one, or the reverse, leaves a state that can be restored (MSN-0536 review)", POSIX_ONLY, async () => {
+  for (const [before, after] of [["one/f", "one/f/child"], ["one/f/child", "one/f"]] as const) {
+    const root = repo("og-folder-keep-", { ".cage.yaml": "protect:\n  - glob: 'one/**'\n", [before]: "OLD\n" });
+    const tty = Object.assign(new EventEmitter(), { isTTY: true, setRawMode: () => undefined, resume: () => undefined, pause: () => undefined });
+    const said: string[] = [];
+    const done = runTest(runCageWatchEffect({ cwd: root, input: tty, watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined }), CagePlatformLive);
+    const until = async (text: string): Promise<void> => {
+      for (let i = 0; i < 400 && !said.some((l) => l.includes(text)); i++) await new Promise((r) => setTimeout(r, 25));
+      assert.ok(said.some((l) => l.includes(text)), `${text}: ${said.join("\n")}`);
+    };
+    await until("watching");
+    fs.renameSync(path.join(root, "one"), path.join(root, "old"));
+    fs.mkdirSync(path.join(root, "new", path.relative("one", path.dirname(after))), { recursive: true });
+    fs.writeFileSync(path.join(root, "new", path.relative("one", after)), "NEW\n");
+    fs.renameSync(path.join(root, "new"), path.join(root, "one"));
+    await until(`${after} changed`);
+    tty.emit("data", "a");
+    await until(`kept ${after}; with it goes ${before}`);
+    tty.emit("data", "\u0003");
+    await done;
+    assert.deepEqual([read(root, after), said.filter((l) => l.includes("could not restore"))], ["NEW\n", []]);
+    assert.equal(fs.existsSync(await runTest(resolveCageJournalDirEffect(root), PlatformLive)), false, "no journal that blocks the next session");
+    assert.equal(cage(root, ["--", "true"]).status, 0);
+  }
+});
+
 test("a file that became a folder in HEAD, or the reverse: the notice names what its checkout removes, and prints no rm for it (MSN-0536)", POSIX_ONLY, () => {
   const git = (dest: string, ...args: string[]): string => {
     const r = spawnSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.org", "-c", "commit.gpgsign=false", ...args], { cwd: dest, env: gitChildEnv(), encoding: "utf8" });

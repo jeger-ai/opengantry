@@ -102,14 +102,12 @@ export function inTheWay(changes: readonly CageResolvedChange[], before = "", af
 }
 
 export function resolveCageChangesEffect(changes: readonly CageChange[], opts: { reportOnly: boolean; keep?: KeepCopy }): Effect.Effect<CageResolvedChange[], never, CageScopeIo> {
-  const resolved = Effect.forEach(addedFirst(changes), (change): Effect.Effect<CageResolvedChange, never, CageScopeIo> => {
-    if (change.mode === "report") return Effect.succeed({ ...change, outcome: "kept", errorCode: null });
-    if (opts.reportOnly) return Effect.succeed({ ...change, outcome: "reported", errorCode: null });
+  return Effect.forEach(addedFirst(changes), (change): Effect.Effect<CageResolvedChange, never, CageScopeIo> => {
+    if (change.mode === "report" || opts.reportOnly) return Effect.succeed({ ...change, outcome: change.mode === "report" ? "kept" : "reported", errorCode: null });
     return Effect.scoped(Effect.flatMap(pinnedCageParent(change.abs, change.kind !== "added"), (pinned) => revertChange(change, pinned, opts.keep))).pipe(
       Effect.map((outcome): CageResolvedChange => ({ ...change, outcome, errorCode: null })),
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a failed restore is the revert_failed outcome with its errno, as the catch was
       Effect.catch((err) => Effect.succeed<CageResolvedChange>({ ...change, outcome: "revert_failed", errorCode: errnoCode(err) })),
     );
-  });
-  return Effect.map(resolved, (all) => all.sort((a, b) => a.rel.localeCompare(b.rel)));
+  }).pipe(Effect.map((all) => all.sort((a, b) => a.rel.localeCompare(b.rel))));
 }
