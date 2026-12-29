@@ -390,7 +390,7 @@ Signed by the owner in chat on 2026-11-28. The gzip limits apply on Node major 2
 | `cold.hook` | `gantry hook pre-commit`, repo with one commit and no mission | 2.29 × | `check:cold-start` |
 | `cold.cage-help` | `gantry-cage --help` | 2.57 × | `check:cold-start` |
 | `cold.verify-import` | verify library import (`index.js`) | 1.75 × | `check:cold-start` |
-| `net.lines` | net production lines over all layers since `v4.1.0` (signed 2026-12-23, raised by MSN-0511, MSN-0518, MSN-0521, MSN-0523, MSN-0529, MSN-0532, MSN-0533, MSN-0534, MSN-0535, MSN-0536 and MSN-0537) | 4,043 lines | `dev-validate.sh` |
+| `net.lines` | net production lines over all layers since `v4.1.0` (signed 2026-12-23, raised by MSN-0511, MSN-0518, MSN-0521, MSN-0523, MSN-0529, MSN-0532, MSN-0533, MSN-0534, MSN-0535, MSN-0536 and MSN-0537) | 4,045 lines | `dev-validate.sh` |
 <!-- budgets:signed:end -->
 
 The ratios come from the S1.2 table, each after/before × 1.25 rounded to two decimals: 294.9 / 159.6 × 1.25 = 2.310, 299.4 / 163.7 × 1.25 = 2.286, 79.4 / 38.6 × 1.25 = 2.571 and 92.6 / 66.0 × 1.25 = 1.754. They hold as the migration removes 4.x code, because the reference stays fixed: the three packages at 4.1.0, with their dependency ranges resolved as the registry stood on 2026-11-26 (`npm install --before`). A reference folder whose packages are not 4.1.0 is refused.

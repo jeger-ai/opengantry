@@ -75,7 +75,7 @@ test("evaluateScope and evaluateFunctionScope judge by the mission's contract to
   assert.deepEqual(["src/a/1.ts", "src/b/1.ts", "src/a/x/1.ts", "docs/a.md", "EXECUTOR_LOG.md"].map((p) => kind(narrow, p)), ["allowed", "outside_tmvc", "forbidden_zone", "outside_tmvc", "allowed"]);
   assert.deepEqual(["src/b/1.ts", "src/secret/k"].map((p) => kind(mission("ui", null), p)), ["allowed", "forbidden_zone"], "without a contract as before");
   assert.equal(kind(mission("ui", { tmvc_roots: ["src/secret/a"] }), "src/secret/a/k"), "forbidden_zone", "a contract opens nothing");
-  assert.equal(kind(mission("nobody", { tmvc_roots: ["src/a"] }), "src/a/1.ts"), "outside_tmvc", "a skill the manifest does not know");
+  for (const unknown of ["nobody", "constructor", "toString", "__proto__"]) assert.equal(kind(mission(unknown, { tmvc_roots: ["src/a"] }), "src/a/1.ts"), "outside_tmvc", `a skill the manifest does not know: ${unknown}`);
   assert.match(evaluateScope({ manifest, mission: narrow, repoRelPath: "src/b/1.ts" }).message ?? "", /skill ui and the mission's contract/);
   assert.deepEqual(["src::a::run", "src::b::run"].map((id) => kernel.evaluateFunctionScope(manifest, narrow, id).ok), [true, false]);
 });

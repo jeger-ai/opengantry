@@ -423,14 +423,16 @@ export function writeVerifyBaseline(opts: VerifyContractOptions = {}): Effect.Ef
 }
 
 const isObject = (v: unknown): boolean => typeof v === "object" && v !== null && !Array.isArray(v);
-const isText = (v: unknown): boolean => typeof v === "string";
+const isText = (v: unknown): boolean => typeof v === "string", isBoolean = (v: unknown): boolean => typeof v === "boolean";
 const orNull = (is: (v: unknown) => boolean) => (v: unknown): boolean => v === null || is(v);
 const listOf = (is: (v: unknown) => boolean) => (v: unknown): boolean => Array.isArray(v) && v.every(is);
-/** The basic form of each field of a stored result; `dependencies` has a schema of its own. */
+const withFields = (fields: Record<string, (v: unknown) => boolean>) => (v: unknown): boolean => isObject(v) && Object.entries(fields).every(([k, is]) => is((v as Record<string, unknown>)[k]));
+const findings = listOf(withFields({ name: isText, violations: listOf(isObject) })), texts = listOf(isText);
+/** The form of each field of a stored result, down to the lists a reader walks through; `dependencies` has a schema of its own. */
 const RESULT_FORM: Record<Exclude<keyof VerifyContractResult, "dependencies">, (v: unknown) => boolean> = {
   schema: isText, status: isText, mode: isText, head: isText, base: isText, written: isText,
-  contract: isObject, paths: isObject, size: isObject, criticality: isObject, inherited: orNull(isObject), tests: orNull(isObject), signature: isObject,
-  rules: listOf(isObject), imports: listOf(isObject), layers: listOf(isObject), checks: listOf(isObject), skipped: listOf(isText), problems: listOf(isText),
+  contract: isObject, paths: withFields({ changed: texts, outside: texts, forbidden: texts }), size: isObject, criticality: isObject, inherited: orNull(isObject), tests: orNull(isObject), signature: isObject,
+  rules: findings, imports: findings, layers: findings, checks: listOf(withFields({ name: isText, ok: isBoolean })), skipped: texts, problems: texts,
 };
 
 /** Whether a stored result passed in full mode for this HEAD and this contract, on a clean tree. */

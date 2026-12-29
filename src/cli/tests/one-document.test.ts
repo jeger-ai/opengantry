@@ -148,9 +148,9 @@ test("a failure before a command starts is one JSON document too, with the exit 
       const ran = await gantry(root, args.includes("--json") ? args : [...args, "--json"], { GIT_CEILING_DIRECTORIES: path.dirname(root) });
       try {
         const said = json(ran);
-        if (said.status !== "failed" || typeof said.exit_code !== "number") continue;
+        if (said.status !== "failed") continue;
         failures += 1;
-        assert.equal(said.exit_code, ran.code);
+        assert.equal(said.exit_code, ran.code, "exit_code is the one the command ends with");
       } catch (e) {
         bad.push(`${state}: ${args.join(" ")}: ${(e as Error).message}`);
       }

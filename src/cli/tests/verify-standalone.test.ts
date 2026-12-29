@@ -296,7 +296,7 @@ test("verify --check-result: only a passing full run for this HEAD and this cont
   assert.deepEqual({ ok, problems, signer }, { ok: true, problems: [], signer: null });
   // A field in another form than a result has is a problem, also when the rest passes (MSN-0537, issue #549).
   const stored = JSON.parse(fs.readFileSync(out, "utf8")) as Record<string, unknown>;
-  const wrong: Record<string, unknown>[] = [{ checks: "x" }, { checks: ["x"] }, { checks: null }, { paths: null }, { paths: [] }, { size: 1 }, { criticality: null }, { problems: [1] }, { written: 5 }, { inherited: "x" }, { signature: "x" }];
+  const wrong: Record<string, unknown>[] = [{ checks: "x" }, { checks: ["x"] }, { checks: null }, { paths: null }, { paths: [] }, { size: 1 }, { criticality: null }, { problems: [1] }, { written: 5 }, { inherited: "x" }, { signature: "x" }, { checks: [{}] }, { checks: [{ name: "ok", ok: "yes" }] }, { paths: { changed: null, outside: [], forbidden: [] } }, { rules: [{ name: "r" }] }, { imports: [{ name: "i", violations: ["x"] }] }];
   for (const fields of wrong) {
     save({ ...stored, ...fields });
     const checked = await runTest(checkVerifyResult(out, { cwd: dest, base }), VerifyLive);

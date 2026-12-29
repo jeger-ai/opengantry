@@ -26,7 +26,7 @@ export interface EvaluateScopeInput {
 export function evaluateScope(input: EvaluateScopeInput): ScopeEvaluationResult {
   const skillKey = input.mission.skillKey ?? "unknown";
   const norm = normalizeRepoRelativePath(input.repoRelPath);
-  const contract = input.manifest.skills[skillKey.trim()] ? input.mission.contract : null;
+  const contract = Object.hasOwn(input.manifest.skills, skillKey.trim()) ? input.mission.contract : null;
   const law = contract ? missionScopeLaw(input.manifest, skillKey, null, contract) : skillScopeLaw(input.manifest, skillKey);
   const classification = classifyScopePath(law, norm), whose = `skill ${skillKey}${contract ? " and the mission's contract" : ""}`;
 
