@@ -53,7 +53,7 @@ test("gantry adapt (lights-on): one step or the whole plan becomes allowed_paths
 
   const all = await runTest(adaptPlan(PLAN, { from: "lights-on", source: "plans/a.md", allowNew: ["src/greeting/"] }), PlatformLive);
   assert.deepEqual(all.scope.files, ["src/app.js", "src/format-greeting.js", "src/format-greeting.test.js", "src/old-greeting.js"]);
-  assert.deepEqual(all.cageAllowOnly.at(-1), "src/greeting", "an allowance joins the scope without its trailing slash");
+  assert.deepEqual([all.cageAllowOnly.includes("src/greeting"), all.cageAllowNew], [false, ["src/greeting"]], "a folder for new files, without its trailing slash (MSN-0539)");
 });
 
 test("gantry adapt: unknown formats, steps and broken notation fail closed (MSN-0349)", async () => {

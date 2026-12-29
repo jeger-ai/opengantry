@@ -4,7 +4,7 @@ import { refusal, type Refusal } from "#core/refusal.js";
 import { ProcService, type FsError, type FsService, type GitService } from "#git/services.js";
 import { hostCageLock } from "./cage-host-git.js";
 import { journalLeft, recoverCageJournalEffect, startCageAlone, resolveCageJournalDirEffect, writeCageJournalEffect, type CageJournal, type CageRecovery } from "./cage-journal.js";
-import { cageScopeReport, cageStartSuffix } from "./cage-report.js";
+import { type CageReport, cageScopeReport, cageStartSuffix } from "./cage-report.js";
 import { buildCagePlanEffect, type CagePlan } from "./cage-rules.js";
 import { assertCageScopeGitRoot, cageScopeIndex, type CageScopeIo } from "./cage-scope.js";
 import { CAGE_DEFAULT_MAX_FILE_BYTES, CAGE_DEFAULT_MAX_TOTAL_BYTES, resolveCageRoot } from "./cage-run.js";
@@ -18,7 +18,7 @@ import {
   type CageDecisionSummary,
 } from "./cage-watch-decisions.js";
 
-export const CAGE_WATCH_SCHEMA = "gantry.cage-watch.v1" as const;
+const CAGE_WATCH_SCHEMA = "gantry.cage-watch.v1" as const;
 
 /** What `gantry cage watch` cannot do; printed with every report. */
 export const CAGE_WATCH_LIMITS: readonly string[] = [
@@ -54,6 +54,8 @@ export interface CageWatchRunOptions {
   lockDeps?: boolean;
   /** `--allow-only <glob>`: everything git would track outside these globs is protected (with `.cage.yaml` `allow_only:`). */
   allowOnly?: readonly string[];
+  /** `--allow-new <dir>`: under these folders a file that is not there at the start may be added. */
+  allowNew?: readonly string[];
   /** Desktop notifications (default true); they only alert, they never answer. */
   notify?: boolean | ((alert: CageDecisionAlert) => void);
   /** Default `process.stdin`; must be a TTY. */
@@ -74,7 +76,7 @@ export interface CageWatchReport {
   dependencies: "revert" | "report";
   /** Allowed-area globs and their sources; null without a scope. */
   scope: string[] | null;
-  scope_sources: { cage_yaml: string[] | null; flag: string[] | null } | null;
+  scope_sources: CageReport["scope_sources"];
   protected_files: number;
   decisions: CageDecision[];
   kept: CageDecisionSummary["kept"];
@@ -141,7 +143,7 @@ function watchSession(opts: CageWatchRunOptions): Effect.Effect<CageWatchReport,
     const start = Effect.gen(function* () {
       const recovery = yield* recoverCageJournalEffect(root, journalDir, snap);
       if (recovery) opts.onRecovery?.(recovery);
-      const plan = yield* buildCagePlanEffect(root, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+      const plan = yield* buildCagePlanEffect(root, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, allowNew: opts.allowNew });
       if (plan.scope) {
         yield* assertCageScopeGitRoot(root);
         snap.scopeIndex = yield* cageScopeIndex(root);
@@ -149,7 +151,7 @@ function watchSession(opts: CageWatchRunOptions): Effect.Effect<CageWatchReport,
       const baseline = yield* takeCageSnapshotEffect(plan, snap);
       // Opened before the journal is written: a session that cannot start leaves none.
       const log = yield* openCageSessionLogEffect();
-      const journal = yield* writeCageJournalEffect(journalDir, root, baseline, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly });
+      const journal = yield* writeCageJournalEffect(journalDir, root, baseline, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, allowNew: opts.allowNew });
       return { root, plan, snap, baseline, log, journal, recovery };
     });
     return yield* watchWithPlan(opts, input, yield* startCageAlone(journalDir, start));

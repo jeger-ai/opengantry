@@ -14,7 +14,7 @@ import { cageReadsNoFollow, pinnedCageParent } from "./cage-write-path.js";
 import { buildCagePlanEffect, type CagePlan } from "./cage-rules.js";
 import { listCageScopeTree } from "./cage-scope.js";
 import {
-  addCageScopeEntries,
+  addScopeBaseline,
   diffCageSnapshotsEffect,
   takeCageSnapshotEffect,
   type CageChange,
@@ -77,6 +77,7 @@ interface JournalManifest {
   report_only?: boolean;
   /** `--allow-only` globs for this session; absent without a flag scope (MSN-0276). */
   allow_only?: string[];
+  allow_new?: string[];
   /** The scope tree out-of-scope entries are restored from; absent without a scope (MSN-0276). */
   scope_tree?: string;
   /** Paths present at startup whose deletion the operator accepted. */
@@ -234,7 +235,7 @@ export function writeCageJournalEffect(
   root: string,
   baseline: CageSnapshot,
   plan: CagePlan,
-  opts: { lockDeps?: boolean; allowOnly?: readonly string[]; reportOnly?: boolean } = {},
+  opts: { lockDeps?: boolean; allowOnly?: readonly string[]; allowNew?: readonly string[]; reportOnly?: boolean } = {},
 ): Effect.Effect<CageJournal, FsError, FsService | ProcService> {
   return Effect.gen(function* () {
     const fsys = yield* FsService;
@@ -255,6 +256,7 @@ export function writeCageJournalEffect(
       lock_deps: opts.lockDeps === true,
       ...(opts.reportOnly ? { report_only: true } : {}),
       ...(opts.allowOnly && opts.allowOnly.length > 0 ? { allow_only: [...opts.allowOnly] } : {}),
+      ...(opts.allowNew && opts.allowNew.length > 0 ? { allow_new: [...opts.allowNew] } : {}),
       ...(baseline.scopeTree ? { scope_tree: baseline.scopeTree } : {}),
       entries: yield* journalEntries(dir, baseline),
     };
@@ -457,8 +459,8 @@ export function recoverCageJournalEffect(root: string, dir: string, snap: CageSn
       });
     yield* restoreJournalConfig(root, dir, baseline, keep);
     const configReplaced = keptIn !== null;
-    const plan = yield* buildCagePlanEffect(root, { overrides: m.overrides, lockDeps: m.lock_deps === true, allowOnly: m.allow_only });
-    if (m.scope_tree && plan.scope) addCageScopeEntries(plan, baseline.entries, yield* listCageScopeTree(root, m.scope_tree));
+    const plan = yield* buildCagePlanEffect(root, { overrides: m.overrides, lockDeps: m.lock_deps === true, allowOnly: m.allow_only, allowNew: m.allow_new });
+    if (m.scope_tree && plan.scope) addScopeBaseline(plan, baseline, yield* listCageScopeTree(root, m.scope_tree));
     for (const rel of m.scope_deleted ?? []) baseline.entries.delete(path.join(root, rel));
     // Today's plan may cover more than the session's did (a new built-in rule, zone or hooks path): such a file has no
     // baseline entry but is not new, so it stays (MSN-0500). A journal of 4.x names no rules: nothing is removed.

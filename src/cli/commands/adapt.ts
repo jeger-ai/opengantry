@@ -26,7 +26,7 @@ export const runAdaptCommand = (plan: string, opts: AdaptCliOptions): CommandEff
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the read failure is refused here with its own code
       const text = yield* Effect.mapError(fs.readText(plan), (e) => refusal(GXT_ERROR.ADAPT_PLAN_INVALID, `adapt: cannot read plan ${plan}: ${e.message}`, { exitCode: 2 }));
       const adapted = yield* adaptPlan(text, { from: opts.from, source: plan, step: opts.step ?? null, allowNew: opts.allowNew, checks: opts.check });
-      const cageFlags = adapted.cageAllowOnly.flatMap((g) => ["--allow-only", g]);
+      const cageFlags = [...adapted.cageAllowOnly.flatMap((g) => ["--allow-only", g]), ...adapted.cageAllowNew.flatMap((d) => ["--allow-new", d])];
       if (opts.out) {
         yield* fs.makeDirectory(path.dirname(path.resolve(opts.out)));
         yield* writeTextInPlace(opts.out, adapted.verifyYaml);

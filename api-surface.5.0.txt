@@ -88,7 +88,7 @@
 @jeger-ai/opengantry-verify VerifyRefusal type Refusal | FsError
 @jeger-ai/opengantry-verify VerifyRule interface { files: string[]; forbid: string; name: string; why: string | null }
 @jeger-ai/opengantry-verify VerifyTestsRule interface { allowReduction: string[]; files: string[] }
-@jeger-ai/opengantry-verify adaptPlanEffect function (text: string, opts: AdaptOptions) => Effect.Effect<{ scope: PlanScope; verifyYaml: string; cageAllowOnly: string[]; }, AdaptRefusal>
+@jeger-ai/opengantry-verify adaptPlanEffect function (text: string, opts: AdaptOptions) => Effect.Effect<{ scope: PlanScope; verifyYaml: string; cageAllowOnly: string[]; cageAllowNew: string[]; }, AdaptRefusal>
 @jeger-ai/opengantry-verify checkKeylessSignatureEffect function (result: Partial<VerifyContractResult>, check: KeylessCheck) => Effect.Effect<{ problem: string | null; signer: string | null; }, KeylessRefusal, SigstoreApi>
 @jeger-ai/opengantry-verify checkVerifyResultEffect function (resultFile: string, opts?: VerifyContractOptions & { allowedSigners?: string; }) => Effect.Effect<{ ok: boolean; problems: string[]; signer: string | null; result: Partial<VerifyContractResult>; }, VerifyRefusal, VerifyEnv>
 @jeger-ai/opengantry-verify contentDigestAtEffect function (root: string, rev: string, rel: string) => Effect.Effect<string | null, never, GitService>

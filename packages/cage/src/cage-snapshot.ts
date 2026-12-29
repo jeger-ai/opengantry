@@ -7,8 +7,8 @@ import { refusal, type Refusal } from "#core/refusal.js";
 import { type FileInfo, type FsError, FsService } from "#git/services.js";
 import { cageReadsNoFollow, pinnedCageDirectory, pinnedCageParent } from "./cage-write-path.js";
 import { judgePath } from "#core/path-law.js";
-import { CAGE_SCAN_SKIP_DIRS, cageRuleSource, classifyCagePath, type CagePathRule, type CagePlan, type CageRuleId, type CageRuleMode } from "./cage-rules.js";
-import { assertCageScopeGitRoot, cageScopeIndex, cageScopeOmitted, captureCageScopeTree, readCageScopeBlob, type CageScopeFile, type CageScopeIo } from "./cage-scope.js";
+import { CAGE_SCAN_SKIP_DIRS, cageRuleSource, classifyCagePath, classifyKnowing, type CagePathRule, type CagePlan, type CageRuleId, type CageRuleMode } from "./cage-rules.js";
+import { assertCageScopeGitRoot, cageScopeIndex, cageScopeOmitted, captureCageScopeTree, newTo, readCageScopeBlob, type CageScopeFile, type CageScopeIo } from "./cage-scope.js";
 
 /** Baseline caps so an oversized or hostile protected set cannot stall the session. */
 export const CAGE_MAX_TARGETS = 5000;
@@ -46,6 +46,8 @@ export interface CageSnapshot {
   unreadable: string[];
   /** Fails when git could not list the scope: only the rule-held entries are in this snapshot (never in a baseline). */
   scopeFailure: Effect.Effect<void, Refusal | FsError>;
+  /** Baseline with `--allow-new`: the rule of a file added since. It knows every name at the start, also one the watch let go. */
+  classify?: (rel: string) => CagePathRule | null;
 }
 
 export interface CageSnapshotOptions {
@@ -53,7 +55,7 @@ export interface CageSnapshotOptions {
   keepBytes: boolean;
   maxFileBytes: number;
   maxTotalBytes: number;
-  /** Baseline only: abort when the protected set exceeds these caps (counts are reported). */
+  /** Baseline only, also one that just reports: abort when the protected set exceeds these caps (counts are reported). */
   limits?: { maxTargets: number; maxScanBytes: number };
   /** Temporary index for the scope tree, kept for the session so each snapshot only hashes what changed. */
   scopeIndex?: string;
@@ -251,7 +253,7 @@ function budgetError(ctx: CaptureContext): Refusal {
  * Add an `out_of_scope` entry for every file of a scope tree that lies outside the scope and that no other rule
  * already holds. No bytes: the blob in the object store is the baseline.
  */
-export function addCageScopeEntries(plan: CagePlan, entries: Map<string, CageEntry>, files: readonly CageScopeFile[]): void {
+function addCageScopeEntries(plan: CagePlan, entries: Map<string, CageEntry>, files: readonly CageScopeFile[]): void {
   for (const f of files) {
     const abs = path.join(plan.root, ...f.rel.split("/"));
     if (entries.has(abs)) continue;
@@ -274,7 +276,7 @@ export function addCageScopeEntries(plan: CagePlan, entries: Map<string, CageEnt
   }
 }
 
-function captureScope(plan: CagePlan, opts: CageSnapshotOptions, entries: Map<string, CageEntry>): Effect.Effect<{ tree: string; omitted: string[] }, Refusal | FsError, CageScopeIo> {
+function captureScope(plan: CagePlan, opts: CageSnapshotOptions, entries: Map<string, CageEntry>): Effect.Effect<{ tree: string; omitted: string[]; names: string[] }, Refusal | FsError, CageScopeIo> {
   return Effect.scoped(
     Effect.gen(function* () {
       if (opts.keepBytes) yield* assertCageScopeGitRoot(plan.root);
@@ -285,9 +287,19 @@ function captureScope(plan: CagePlan, opts: CageSnapshotOptions, entries: Map<st
         ...(opts.scopeBaselineTree ? { baselineTree: opts.scopeBaselineTree } : {}),
       });
       addCageScopeEntries(plan, entries, files);
-      return { tree, omitted: opts.keepBytes ? yield* cageScopeOmitted(plan.root, index) : [] };
+      return { tree, omitted: opts.keepBytes ? yield* cageScopeOmitted(plan.root, index) : [], names: files.map((f) => f.rel) };
     }),
   );
+}
+
+/** The `classify` of a baseline: `names` are the scope's files, `entries` what the rules hold. */
+const classifyAdded = (plan: CagePlan, entries: ReadonlyMap<string, CageEntry>, names: readonly string[]): ((rel: string) => CagePathRule | null) =>
+  classifyKnowing(plan, newTo([...[...entries.values()].map((e) => e.rel), ...names]));
+
+/** Give a baseline read from a journal the files of its scope tree, and with `--allow-new` their names. */
+export function addScopeBaseline(plan: CagePlan, baseline: CageSnapshot, files: readonly CageScopeFile[]): void {
+  addCageScopeEntries(plan, baseline.entries, files);
+  if (plan.scope?.allowNew) baseline.classify = classifyAdded(plan, baseline.entries, files.map((f) => f.rel));
 }
 
 export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions): Effect.Effect<CageSnapshot, Refusal | FsError, CageScopeIo> {
@@ -315,7 +327,7 @@ export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions
     let scopeFailure: Effect.Effect<void, Refusal | FsError> = Effect.void;
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the baseline still fails; a later check restores what the rules hold and then fails with it
     const scope = opts.keepBytes || opts.scopeBaselineTree ? yield* step : yield* Effect.catch(step, (e) => Effect.sync(() => ((scopeFailure = Effect.fail(e)), null)));
-    return { entries: ctx.entries, scopeTree: scope?.tree ?? null, omitted: scope?.omitted ?? [], unreadable: ctx.unreadable, scopeFailure };
+    return { entries: ctx.entries, scopeTree: scope?.tree ?? null, omitted: scope?.omitted ?? [], unreadable: ctx.unreadable, scopeFailure, ...((opts.keepBytes || opts.limits) && plan.scope?.allowNew ? { classify: classifyAdded(plan, ctx.entries, scope?.names ?? []) } : {}) };
   });
 }
 
@@ -349,6 +361,8 @@ function hydrate(e: CageEntry | null, side: "before" | "after"): Effect.Effect<C
   return Effect.catchCause(read, () => Effect.succeed(e));
 }
 
+const under = (roots: readonly string[], abs: string): boolean => roots.some((r) => abs === r || abs.startsWith(r + path.sep));
+
 export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapshot): Effect.Effect<CageChange[], never, CageScopeIo> {
   return Effect.gen(function* () {
     // A check that could not list the scope says nothing about its files (scopeFailure).
@@ -358,22 +372,21 @@ export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapsho
     for (const abs of keys) {
       const b = before.entries.get(abs) ?? null;
       const a = after.entries.get(abs) ?? null;
-      let kind: CageChange["kind"] | null = null;
-      if (b && !a) kind = "deleted";
-      else if (!b && a) kind = "added";
-      else if (b && a && entryChanged(b, a)) kind = "modified";
-      if (!kind) continue;
+      const kind = !b ? "added" : !a ? "deleted" : "modified";
+      if (b && a && !entryChanged(b, a)) continue;
       const ref = (b ?? a)!;
-      if (kind === "added" && ref.git && before.omitted.some((o) => abs === o || abs.startsWith(o + path.sep))) continue;
+      if (kind === "added" && ref.git && under(before.omitted, abs)) continue;
       // The cage removes only what it knows to be new: a file the baseline could not read is reported and left alone.
-      const known = kind !== "added" || !before.unreadable.some((u) => abs === u || abs.startsWith(u + path.sep));
+      const known = kind !== "added" || !under(before.unreadable, abs);
+      const rule = kind === "added" && ref.rule === "out_of_scope" && before.classify ? before.classify(ref.rel) : ref;
+      if (!rule) continue; // a new file in an --allow-new folder
       changes.push({
         abs,
         rel: ref.rel,
         kind,
-        rule: ref.rule,
-        mode: known ? ref.mode : "report",
-        overridden: ref.overridden,
+        rule: rule.rule,
+        mode: known ? rule.mode : "report",
+        overridden: rule.overridden,
         before: yield* hydrate(b, "before"),
         after: yield* hydrate(a, "after"),
       });

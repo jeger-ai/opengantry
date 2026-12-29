@@ -110,14 +110,14 @@ function withoutTrailingSlashes(dir: string): string {
   return dir.slice(0, end);
 }
 
-/** The `verify.yaml` text for a plan, and the cage scope (`--allow-only` globs) for a session that runs the step. */
-export function adaptPlan(text: string, opts: AdaptOptions): Effect.Effect<{ scope: PlanScope; verifyYaml: string; cageAllowOnly: string[] }, AdaptRefusal> {
+/** The `verify.yaml` text for a plan, and the cage scope (`--allow-only` files, `--allow-new` folders) for a session that runs the step. */
+export function adaptPlan(text: string, opts: AdaptOptions): Effect.Effect<{ scope: PlanScope; verifyYaml: string; cageAllowOnly: string[]; cageAllowNew: string[] }, AdaptRefusal> {
   const adapter = PLAN_ADAPTERS.find((a) => a.id === opts.from);
   if (!adapter) return planError(`unknown plan format ${opts.from} (known: ${PLAN_ADAPTERS.map((a) => a.id).join(", ")})`);
   return Effect.map(adapter.read(text, opts.step ?? null), (scope) => adapted(adapter, scope, opts));
 }
 
-function adapted(adapter: PlanAdapter, scope: PlanScope, opts: AdaptOptions): { scope: PlanScope; verifyYaml: string; cageAllowOnly: string[] } {
+function adapted(adapter: PlanAdapter, scope: PlanScope, opts: AdaptOptions): { scope: PlanScope; verifyYaml: string; cageAllowOnly: string[]; cageAllowNew: string[] } {
   const allowNew = (opts.allowNew ?? []).map(withoutTrailingSlashes);
   const allowed = [...scope.files, ...allowNew];
   const q = (s: string): string => JSON.stringify(s);
@@ -130,5 +130,5 @@ function adapted(adapter: PlanAdapter, scope: PlanScope, opts: AdaptOptions): { 
     `  forbidden_paths: [${ALWAYS_FORBIDDEN.map(q).join(", ")}]`,
     ...((opts.checks ?? []).length > 0 ? ["checks:", ...(opts.checks ?? []).map((c) => `  - { name: ${q(c)}, run: ${q(c)}, expect: exit0 }`)] : []),
   ];
-  return { scope, verifyYaml: `${lines.join("\n")}\n`, cageAllowOnly: allowed };
+  return { scope, verifyYaml: `${lines.join("\n")}\n`, cageAllowOnly: scope.files, cageAllowNew: allowNew };
 }

@@ -2,7 +2,7 @@ import type { CageRecovery } from "./cage-journal.js";
 import { cageRuleSource, type CageRuleId, type CageRuleSource, type CageScope } from "./cage-rules.js";
 import type { CageOutcome, CageResolvedChange } from "./cage-revert.js";
 
-export const CAGE_REPORT_SCHEMA = "gantry.cage-report.v1" as const;
+const CAGE_REPORT_SCHEMA = "gantry.cage-report.v1" as const;
 
 /** Limits with `--no-watch` (after-exit check only), stated in every such report. */
 export const CAGE_LIMITS: readonly string[] = [
@@ -87,7 +87,7 @@ export interface CageReport {
   /** Allowed-area globs (`.cage.yaml` `allow_only:` then `--allow-only`); null without a scope. */
   scope: string[] | null;
   /** Where the scope globs came from; with both, a path must match one glob of each list. */
-  scope_sources: { cage_yaml: string[] | null; flag: string[] | null } | null;
+  scope_sources: { cage_yaml: string[] | null; flag: string[] | null; /** `--allow-new` folders, when given. */ allow_new?: string[] } | null;
   /** Paths downgraded from revert to report for this run by `--allow-override`. */
   overrides: string[];
   changes: CageReportChange[];
@@ -131,7 +131,7 @@ export interface CageReportInput {
 const VIOLATION_EXIT_CODE = 3;
 const RUNTIME_ERROR_EXIT_CODE = 2;
 /** Distinct from 3 so a wrapper can tell "restored and finished" from "killed the command". */
-export const CAGE_HALT_EXIT_CODE = 4;
+const CAGE_HALT_EXIT_CODE = 4;
 const RESOLVED_OUTCOMES: ReadonlySet<CageOutcome> = new Set(["reverted", "removed"]);
 
 function cageStatus(input: CageReportInput): CageStatus {
@@ -156,16 +156,19 @@ export function cageScopeReport(scope: CageScope | null): Pick<CageReport, "scop
   if (!scope) return { scope: null, scope_sources: null };
   return {
     scope: [...(scope.config ?? []), ...(scope.flag ?? [])],
-    scope_sources: { cage_yaml: scope.config ? [...scope.config] : null, flag: scope.flag ? [...scope.flag] : null },
+    scope_sources: { cage_yaml: scope.config ? [...scope.config] : null, flag: scope.flag ? [...scope.flag] : null, ...(scope.allowNew ? { allow_new: [...scope.allowNew] } : {}) },
   };
 }
+
+/** The scope of a report as text. */
+export const cageScopeText = (r: Pick<CageReport, "scope" | "scope_sources">): string =>
+  [...(r.scope?.length ? [`scope: ${r.scope.join(", ")}`] : []), ...(r.scope_sources?.allow_new ? [`new files in: ${r.scope_sources.allow_new.join(", ")}`] : [])].join("; ");
 
 /** Start-line suffix naming the freeze and the scope. */
 export function cageStartSuffix(dependencies: "revert" | "report", scope: CageScope | null): string {
   const parts: string[] = [];
   if (dependencies === "revert") parts.push("dependencies frozen");
-  const globs = cageScopeReport(scope).scope;
-  if (globs) parts.push(`scope: ${globs.join(", ")}`);
+  if (scope) parts.push(cageScopeText(cageScopeReport(scope)));
   return parts.length > 0 ? ` (${parts.join("; ")})` : "";
 }
 
