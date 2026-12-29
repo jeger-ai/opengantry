@@ -1,0 +1,136 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0543]. Executor must not run until the [MSN-0543] legislation commit + pin.
+#
+# Legislated intent: small open points (issues 556 and 557, for 5.1): a generated page and its script match again, three
+# tests fail with their reason, a package check cannot run empty, and the example gets a fixed hono.
+#
+# Owner request (2026-12-29). No trace rows: the evidence is .gitagent/runs/MSN-0543.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0543
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 1a4b88b71538
+    kind: adr_conflict
+    question: Intent may relate to ADR-0001. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0001 before
+      legislation proceeds.
+    operator_answer: Not applicable. It is the example text of this folder; the
+      intent only shares the word example.
+    adr_refs:
+      - ADR-0052
+      - ADR-0001
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No test is weakened; three say more clearly
+      why they fail.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, docs/concepts/operation-admission-coverage.md,
+      docs/guides/admission-probe.md, docs/guides/verify-dependencies.md,
+      docs/reference/admission-capabilities.md, docs/start/how-it-works.md,
+      examples/iii-integration/package-lock.json, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0543.small-points.yaml,
+      .gitagent/runs/MSN-0543.json, scripts/gen-admission-capabilities.mjs,
+      scripts/npm-pack-check.sh, src/cli/tests/cage-folder.test.ts,
+      src/cli/tests/cage-recovery.test.ts. Changed: docs (start/how-it-works,
+      reference/admission-capabilities, concepts/operation-admission-coverage,
+      guides/admission-probe, guides/verify-dependencies, CHANGELOG),
+      scripts/gen-admission-capabilities.mjs, scripts/npm-pack-check.sh,
+      src/cli/tests/{cage-recovery,cage-folder}.test.ts,
+      examples/iii-integration/package-lock.json. Not changed: product code, the
+      published packages, limits, the version. Owner decisions (2026-12-29,
+      approved in chat): (1) the eight small points of the draft, without a
+      change of product code; (2) the page admission-capabilities.md is what its
+      script prints; (3) no limit rises, no review by a second model; (4) the
+      change belongs in 5.1, no release now; (5) the pull request merges once
+      all checks are green and issues 556 and 557 are closed. ADR stamp
+      (2026-12-29, approved in chat): ADR-0001 not applicable, ADR-0058 accept
+      unchanged. No trace rows: the evidence is .gitagent/runs/MSN-0543.json
+      written by gantry verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 68f079310a333346366fa81ed0d62b8b337a190d6c499a29e994cda942a257f0
+declared_paths:
+  - .gitagent/missions/MSN-0543.small-points.yaml
+  - .gitagent/runs/MSN-0543.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/concepts/operation-admission-coverage.md
+  - docs/guides/admission-probe.md
+  - docs/guides/verify-dependencies.md
+  - docs/reference/admission-capabilities.md
+  - docs/start/how-it-works.md
+  - examples/iii-integration/package-lock.json
+  - scripts/gen-admission-capabilities.mjs
+  - scripts/npm-pack-check.sh
+  - src/cli/tests/cage-folder.test.ts
+  - src/cli/tests/cage-recovery.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0543.small-points.yaml
+    - .gitagent/runs/MSN-0543.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/concepts/operation-admission-coverage.md
+    - docs/guides/admission-probe.md
+    - docs/guides/verify-dependencies.md
+    - docs/reference/admission-capabilities.md
+    - docs/start/how-it-works.md
+    - examples/iii-integration/package-lock.json
+    - scripts/gen-admission-capabilities.mjs
+    - scripts/npm-pack-check.sh
+    - src/cli/tests/cage-folder.test.ts
+    - src/cli/tests/cage-recovery.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: c5815b93ccb1948bc1d3606f8f74fe9383254bb5816ce4ba3b65ced08468b4e0
