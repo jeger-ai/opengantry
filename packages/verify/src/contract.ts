@@ -64,6 +64,8 @@ export interface VerifyContract {
   format: "verify_yaml" | "gate";
   base: string | null;
   allowedPaths: string[] | null;
+  /** `scope.allow_new`: folders where only files that are new may change (MSN-0540); null when the contract has none. */
+  allowNew: string[] | null;
   forbiddenPaths: string[];
   maxAddedLines: number | null;
   sizeExclude: string[];
@@ -302,6 +304,11 @@ function section(raw: unknown, where: string, keys: readonly string[]): Parse<Ob
   return raw === undefined || raw === null ? Effect.succeed({}) : mapping(raw, where, keys);
 }
 
+/** Folders by name: a pattern would quietly match nothing, and a key without a value must not read as "no limit". */
+const parseFolders = (raw: unknown, where: string): Parse<string[] | null> =>
+  raw === null ? invalid(`${where} is empty: list folders, or [] for none`) : Effect.flatMap(strList(raw, where), (dirs) => (dirs === null ? Effect.succeed(null) : Effect.forEach(dirs, (d, i) =>
+    /[*?]/.test(d) ? invalid(`${where}[${String(i)}]: ${d} is a pattern; name the folder`) : Effect.map(relPath(d, `${where}[${String(i)}]`), (p) => p.split("/").filter((part) => part !== "" && part !== ".").join("/") || "."))));
+
 const YAML_KEYS = ["schema", "base", "scope", "size", "rules", "checks", "imports", "layers", "path_aliases", "python_paths", "tests", "criticality", "dependencies"];
 
 /** `verify.yaml` (`opengantry.verify.v1`). */
@@ -313,12 +320,13 @@ export function parseVerifyYaml(text: string): Effect.Effect<VerifyContract, Con
     if (!isObj(data)) return yield* invalid("expected a mapping");
     yield* only(data, YAML_KEYS, "top level");
     if (data.schema !== VERIFY_CONTRACT_SCHEMA) return yield* invalid(`schema must be ${VERIFY_CONTRACT_SCHEMA}`);
-    const scope = yield* section(data.scope, "scope", ["allowed_paths", "forbidden_paths"]);
+    const scope = yield* section(data.scope, "scope", ["allowed_paths", "allow_new", "forbidden_paths"]);
     const size = yield* section(data.size, "size", ["max_added_lines", "exclude"]);
     return {
       format: "verify_yaml",
       base: yield* optStr(data.base, "base"),
       allowedPaths: yield* strList(scope.allowed_paths, "scope.allowed_paths"),
+      allowNew: yield* parseFolders(scope.allow_new, "scope.allow_new"),
       forbiddenPaths: (yield* strList(scope.forbidden_paths, "scope.forbidden_paths")) ?? [],
       maxAddedLines: yield* budget(size.max_added_lines, "size.max_added_lines"),
       sizeExclude: (yield* strList(size.exclude, "size.exclude")) ?? [],
@@ -415,6 +423,7 @@ function parseGateCheck(raw: unknown, i: number, ignored: Set<string>): Parse<Ve
       format: "gate",
       base: yield* optStr(data.base, "base"),
       allowedPaths: yield* strList(data.allowed_paths, "allowed_paths"),
+      allowNew: null,
       forbiddenPaths: (yield* strList(data.forbidden_paths, "forbidden_paths")) ?? [],
       maxAddedLines: yield* budget(data.max_added_lines, "max_added_lines"),
       sizeExclude: (yield* strList(data.size_exclude, "size_exclude")) ?? [],

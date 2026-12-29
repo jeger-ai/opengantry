@@ -28,8 +28,8 @@ import {
   type VerifyContract,
 } from "./contract.js";
 import { judgeDependencies, verifyDependenciesProblem, type VerifyDependencies } from "./dependencies.js";
-import { addedLinesOf, changedFiles, countAddedLines } from "./diff.js";
-import { patternCoversPath } from "#core/path-glob.js";
+import { addedLinesOf, changedFiles, countAddedLines, gitListing } from "./diff.js";
+import { newTo, patternCoversPath } from "#core/path-glob.js";
 import { judgePath, pathLaw } from "#core/path-law.js";
 import { diskSourceTree, evaluateImports, gitSourceTree, type ImportFindings, type SourceTree } from "./imports.js";
 import type { KeylessSignature, SigstoreApi } from "./keyless.js";
@@ -188,6 +188,7 @@ function prepare(opts: VerifyContractOptions): Verify<Prepared> {
     const forks = ((yield* gitStdout(root, ["merge-base", "--all", base, head])) ?? "").split("\n").filter(Boolean);
     if (forks.length > 1) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASE_INVALID, `the base and HEAD have ${String(forks.length)} merge bases, so the change cannot be told apart`, "Merge the base branch into this branch first."));
     const { contract, inherited } = yield* withRepositoryLaw(root, base, loaded);
+    if (contract.allowNew && forks.length === 0) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASE_INVALID, `allow_new needs the commit where the branch left ${base.slice(0, 12)}, and git finds none`, "Fetch the full history (actions/checkout: fetch-depth: 0)."));
     return { root, loaded: { ...loaded, contract }, base, fork: forks[0] ?? base, head, dirty: status.trim() !== "", inherited };
   });
 }
@@ -247,17 +248,24 @@ function loadBaseline(p: Prepared, opts: VerifyContractOptions): Verify<VerifyBa
   });
 }
 
-function judgePaths(p: Prepared, changed: string[], problems: string[]): VerifyContractResult["paths"] {
-  const c = p.loaded.contract;
+function judgePaths(p: Prepared, changed: string[], problems: string[]): Verify<VerifyContractResult["paths"]> {
+  const { allowedPaths, allowNew, forbiddenPaths } = p.loaded.contract;
   // allowed_paths is the area, forbidden_paths are deny rules (ADR-0053; no floor, ADR-0051 §7). A file outside the
   // area and forbidden is listed under both, so each half is judged on its own.
-  const area = pathLaw({ areas: c.allowedPaths ? [{ id: "outside_allowed_paths", source: "verify_contract", patterns: c.allowedPaths, overridable: false }] : [] });
-  const rules = pathLaw({ rules: [{ id: "forbidden_path", source: "verify_contract", patterns: c.forbiddenPaths, effect: "deny", overridable: false }] });
-  const outside = changed.filter((f) => judgePath(area, f) !== null);
-  const forbidden = changed.filter((f) => judgePath(rules, f) !== null);
-  if (outside.length > 0) problems.push(`${String(outside.length)} changed file(s) outside allowed_paths: ${outside.join(", ")}`);
-  if (forbidden.length > 0) problems.push(`forbidden path(s) changed: ${forbidden.join(", ")}`);
-  return { changed, outside, forbidden };
+  const patterns = allowedPaths ?? (allowNew && []);
+  const area = pathLaw({ areas: patterns ? [{ id: "outside_allowed_paths", source: "verify_contract", patterns, overridable: false }] : [] });
+  const rules = pathLaw({ rules: [{ id: "forbidden_path", source: "verify_contract", patterns: forbiddenPaths, effect: "deny", overridable: false }] });
+  const bare = (f: string): string => f.replace(/\/$/, ""), takesNew = (f: string): boolean => (allowNew ?? []).some((dir) => dir === "." || bare(f).startsWith(`${dir}/`)); // git names an untracked repository with a slash at the end
+  return Effect.map(allowNew ? gitListing(p.root, ["ls-tree", "-r", "-z", "--full-tree", "--name-only", p.fork], 512 * 1024 * 1024) : Effect.succeed([]), (there) => {
+    const isNew = newTo(there);
+    const outside = changed.filter((f) => judgePath(area, f) !== null && !(takesNew(f) && isNew(bare(f))));
+    const [old, other] = [outside.filter(takesNew), outside.filter((f) => !takesNew(f))];
+    const forbidden = changed.filter((f) => judgePath(rules, f) !== null);
+    if (other.length > 0) problems.push(`${String(other.length)} changed file(s) outside allowed_paths: ${other.join(", ")}`);
+    if (old.length > 0) problems.push(`${String(old.length)} changed file(s) that were there before, or in the place of one; allow_new takes new files only: ${old.join(", ")}`);
+    if (forbidden.length > 0) problems.push(`forbidden path(s) changed: ${forbidden.join(", ")}`);
+    return { changed, outside, forbidden };
+  });
 }
 
 function judgeSize(p: Prepared, changed: string[], worktree: boolean, problems: string[]): Verify<VerifyContractResult["size"]> {
@@ -299,7 +307,7 @@ export function runVerifyContract(opts: VerifyContractOptions = {}): Effect.Effe
     // not held to its own scope or line budget. A tracked contract comes from the base commit; edits to it stay judged.
     const own = p.loaded.source === "disk" ? path.relative(p.root, p.loaded.path).split(path.sep).join("/") : null;
     const judged = own ? changed.filter((f) => f !== own) : changed;
-    const paths = judgePaths(p, judged, problems);
+    const paths = yield* judgePaths(p, judged, problems);
     const size = yield* judgeSize(p, judged, worktree, problems);
     const rules = yield* judgeRules(p, changed, worktree, problems);
     const found = yield* judgeImports(p, changed, worktree, problems);
