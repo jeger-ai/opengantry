@@ -1,6 +1,6 @@
 // MSN-0449 (#400 S3.2b): the test files are read through a SourceTree, so the evaluation is an Effect.
 import { Effect } from "effect";
-import { blankComments } from "#core/import-scanner.js";
+import { blankComments, blankTemplates } from "#core/import-scanner.js";
 import { patternCoversPath } from "#core/path-glob.js";
 import type { SourceTree, Tree } from "./imports.js";
 import { blankPython } from "./python-imports.js";
@@ -11,8 +11,8 @@ import { blankPython } from "./python-imports.js";
  * assertions (fewer), skip and focus markers (`.skip`, `.only`, `xit`, `@pytest.mark.skip`), trivially true
  * assertions (`expect(true)`, `assert True`) and empty catch blocks (`catch {}`, `except: pass`). Totals over all
  * changed test files are compared, so splitting, moving or renaming a test file is fine and deleting tests is not.
- * A skip marker on a new test is fine while no test of the base is missing (MSN-0529).
- * Comments are blanked first; the counts are digests, never file contents.
+ * A skip marker on a new test is fine while no test of the base is missing (MSN-0529), and so are an always-true check and
+ * an empty catch (MSN-0544). Comments and the text of JS templates are blanked first; the counts are digests, never file contents.
  */
 
 export interface VerifyTestsRule {
@@ -27,7 +27,7 @@ export type TestMetric = "assertions" | "markers" | "tautologies" | "empty_catch
 export interface TestFileCounts {
   file: string;
   base: Record<TestMetric, number>;
-  /** As judged: without the markers and the assertions of new skipped tests. */
+  /** As judged: without the counts of new tests that skip, hold an always-true check or an empty catch. */
   head: Record<TestMetric, number>;
   /** Skip markers of new tests that were let through; absent when there are none. */
   new_skipped?: number;
@@ -103,8 +103,11 @@ function countReasons(code: string): number {
   return found;
 }
 
-const blank = (text: string, lang: TestLang): string => (lang === "js" ? blankComments(text) : blankPython(text));
-const read = (tree: SourceTree, file: string, lang: TestLang): Tree<string> => Effect.flatMap(tree.has(file), (has) => (has ? Effect.map(tree.read(file), (text) => blank(text ?? "", lang)) : Effect.succeed("")));
+const NOT_READ = /^#!|<\/[\w>]|\/>|<!--|-->/; // by the scanner: a `#!` line, and JSX and HTML comments, which no .ts file has
+const read = (tree: SourceTree, file: string): Tree<string> => Effect.flatMap(tree.has(file), (has) => (has ? Effect.map(tree.read(file), (text) => text ?? "") : Effect.succeed("")));
+
+/** The code of a file; JS without the text of templates, for a test in it does not run, or null when that cannot be read surely. */
+const codeOf = (file: string, lang: TestLang, text: string): string | null => (lang === "py" ? blankPython(text) : (/\.[mc]?ts$/.test(file) ? /^#!/ : NOT_READ).test(text) ? null : blankTemplates(text));
 
 function countCode(code: string, lang: TestLang): Record<TestMetric, number> {
   const table = lang === "js" ? JS : PY;
@@ -114,12 +117,12 @@ function countCode(code: string, lang: TestLang): Record<TestMetric, number> {
 }
 
 /** The four counts of one test file's text. */
-export const countTestSignals = (text: string, lang: TestLang): Record<TestMetric, number> => countCode(blank(text, lang), lang);
+export const countTestSignals = (text: string, lang: TestLang): Record<TestMetric, number> => countCode(codeOf("", lang, text) ?? blankComments(text), lang);
 
-interface Source { file: string; lang: TestLang; base: string; head: string } // both sides with comments blanked
+interface Source { file: string; lang: TestLang; base: string; head: string; titles: string[] } // the code of both sides, and the same with the text of templates
 
-/** A test from its declaration to the line `end`. No name: a computed title. A Python class (`group`) need not hold tests. */
-interface Block { name: string | undefined; group: boolean; start: number; end: number }
+/** A test from its declaration to the line `end`. No name: a computed title, or a block that was not read to its end. A Python class (`group`) need not hold tests. */
+interface Block { name: string | undefined; computed: boolean; group: boolean; start: number; end: number }
 
 const JS_CALL = /(?<![.\w$])(?:x?(?:describe|it|test|context|specify)|fit|fdescribe|suite|t\s*\.\s*(?:test|it|describe))(?:\s*\.\s*\w+)*\s*[(`]/g;
 const JS_TITLE = /^[\w.\s]+(?:(?:`[^`]*`|\((?:[^()]|\((?:[^()]|\([^()]*\))*\)){0,2000}\))[\w.\s]*){0,2}(?<!\b(?:skipIf|runIf|todoIf|if|each|for)\s*)\(\s*(["'`])((?:(?!\1|\$\{)[^\\]|\\[^]){0,400})\1\s*[,)]/; // the first argument of the call, after a `(condition)` and a table; no `${value}`
@@ -130,8 +133,8 @@ const PY_HEAD = /^[^]*?\bdef\s+\w+\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\)){0,200
 const FOCUS = /\.\s*only\b|\bonly\s*:|\b(?:fit|fdescribe)\s*\(/;
 
 /** The tests of a file: a declaration starts a line, and its block ends by indentation (template strings left out). */
-function blocksOf(code: string, lang: TestLang): Block[] {
-  const lines = code.split("\n");
+function blocksOf(code: string, lang: TestLang, titles: string): Block[] {
+  const [lines, text] = [code.split("\n"), titles.split("\n")];
   let ticks = 0;
   const indent = lines.map((line) => {
     const inTemplate = lang === "js" && ticks % 2 === 1;
@@ -147,12 +150,13 @@ function blocksOf(code: string, lang: TestLang): Block[] {
   let decorator = -1;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i]!.trim();
-    const own = lang === "js" && line.replace(/^await\s+/, "").search(JS_CALL) === 0 ? lines.slice(i, endOf(i)).join("\n").trim() : "";
-    if (own) out.push({ name: JS_CLOSED.test(own) ? JS_TITLE.exec(own)?.[2] : undefined, group: false, start: i, end: endOf(i) });
+    const own = lang === "js" && line.replace(/^await\s+/, "").search(JS_CALL) === 0 ? text.slice(i, endOf(i)).join("\n").trim() : "";
+    const name = JS_CLOSED.test(own) ? JS_TITLE.exec(own)?.[2] : undefined;
+    if (own) out.push({ name, computed: name === undefined && JS_CLOSED.test(own), group: false, start: i, end: endOf(i) });
     if (lang === "js" || !line) continue;
     const start = decorator >= 0 && indent[decorator] === indent[i] ? decorator : i;
     const found = PY_TEST.exec(line);
-    if (found) out.push({ name: found[1] ?? found[2], group: !found[1], start, end: endOf(i) });
+    if (found) out.push({ name: found[1] ?? found[2], computed: false, group: !found[1], start, end: endOf(i) });
     decorator = line.startsWith("@") ? start : -1;
     if (decorator >= 0) i = endOf(i) - 1;
   }
@@ -160,22 +164,24 @@ function blocksOf(code: string, lang: TestLang): Block[] {
 }
 
 /**
- * Each file's head code without its new skipped tests; their assertions go too, so a live test cannot be hollowed out
- * into a skipped one. Nothing goes when a test of the base is missing at the head (a rename counts), and no block that
+ * Each file's head code without its new tests that skip, or hold an always-true check or an empty catch; their assertions
+ * go too, so a live test cannot be hollowed out into one of them. Nothing goes when a test of the base is missing at the head (a rename counts), and no block that
  * holds a test of the base, a test call that was not read, or a focus marker. What cannot be read stays: its marker counts.
  */
 function withoutNewSkipped(sources: readonly Source[]): string[] {
-  const [before, after] = (["base", "head"] as const).map((side) => sources.map((s) => blocksOf(s[side], s.lang))) as [Block[][], Block[][]];
+  const [before, after] = (["base", "head"] as const).map((side, i) => sources.map((s) => blocksOf(s[side], s.lang, s.titles[i]!))) as [Block[][], Block[][]];
   const times = (all: Block[][]): Map<string | undefined, number> => all.flat().reduce((m, b) => (b.group ? m : m.set(b.name, (m.get(b.name) ?? 0) + 1)), new Map<string | undefined, number>());
   const [old, now] = [new Set(before.flat().map((b) => b.name)), times(after)];
   if ([...times(before)].some(([name, n]) => (now.get(name) ?? 0) < n)) return sources.map((s) => s.head);
-  const isNew = (b: Block): boolean => b.name !== undefined && !old.has(b.name);
+  const stayed = (times(after.filter((_, i) => sources[i]!.base !== "")).get(undefined) ?? 0) >= (times(before).get(undefined) ?? 0); // no computed title left its file
   return sources.map(({ lang, base, head }, i) => {
+    const isNew = (b: Block): boolean => (b.name === undefined ? b.computed && base === "" && stayed : !old.has(b.name));
     const [lines, source, blocks] = [head.split("\n"), head.split("\n"), after[i]!];
     const drop = ({ start, end, group }: Block): void => {
       const code = lines.slice(start, end).join("\n");
       const atImport = lang === "js" ? "" : group ? code : (PY_HEAD.exec(code)?.[0] ?? code);
-      if (countCode(code, lang).markers > 0 && !FOCUS.test(code) && !PY_MODULE.test(atImport) && (group || !/\bfixture\b/.test(atImport))) lines.fill("", start, end);
+      const { markers, tautologies, empty_catches } = countCode(code, lang);
+      if (markers + tautologies + empty_catches > 0 && !FOCUS.test(code) && !PY_MODULE.test(atImport) && (group || !/\bfixture\b/.test(atImport))) lines.fill("", start, end);
     };
     for (const b of blocks.filter(isNew).sort((x, y) => x.end - x.start - (y.end - y.start))) { // innermost first: a skipped test takes itself out, not its group
       const inside = blocks.filter((x) => x.start >= b.start && x.start < b.end);
@@ -207,15 +213,20 @@ export function evaluateTestIntegrity(rule: VerifyTestsRule, changed: readonly s
     const covered = changed.filter((f) => rule.files.some((g) => patternCoversPath(g, f)));
     const skipped: string[] = [];
     const sources: Source[] = [];
+    let sure = true;
     for (const file of covered) {
       const lang = languageOf(file);
-      if (lang) sources.push({ file, lang, base: yield* read(base, file, lang), head: yield* read(head, file, lang) });
-      else skipped.push(file);
+      if (!lang) { skipped.push(file); continue; }
+      const sides = [yield* read(base, file), yield* read(head, file)];
+      const [code, titles] = [sides.map((text) => codeOf(file, lang, text)), sides.map(lang === "js" ? blankComments : blankPython)];
+      sure &&= !code.includes(null);
+      sources.push({ file, lang, base: code[0]!, head: code[1]!, titles });
     }
+    if (!sure) for (const s of sources) [s.base, s.head] = s.titles as [string, string]; // all files alike: a test may have moved from one to another
     const kept = withoutNewSkipped(sources);
     const files = sources.map((s, i): TestFileCounts => {
-      const [all, { markers, assertions }] = [countCode(s.head, s.lang), countCode(kept[i]!, s.lang)];
-      return { file: s.file, base: countCode(s.base, s.lang), head: { ...all, markers, assertions }, ...(all.markers > markers ? { new_skipped: all.markers - markers } : {}) };
+      const [all, judged] = [countCode(s.head, s.lang), countCode(kept[i]!, s.lang)];
+      return { file: s.file, base: countCode(s.base, s.lang), head: judged, ...(all.markers > judged.markers ? { new_skipped: all.markers - judged.markers } : {}) };
     });
     const problems: string[] = [];
     const worse: TestMetric[] = [];
