@@ -62,6 +62,7 @@ test("a folder in place of a protected file goes, and the file comes back; the n
     // While the command runs: it waits until every file is back.
     const wait = files.map((f) => `for i in $(seq 200); do [ -f '${f}' ] && break; sleep 0.1; done`).join("; ");
     const during = live(dest, ["--json", "--", "sh", "-c", `${change}; ${wait}`], { CI: "" });
+    assert.match(during.stdout, /^\{[^]*\}\s*$/, `no report on stdout: ${during.stdout}\n${during.stderr}`);
     const report = JSON.parse(during.stdout) as { watch: { live_restores: number }; changes: { outcome: string }[] };
     assert.deepEqual([during.status, report.watch.live_restores >= files.length, report.changes.some((c) => c.outcome === "revert_failed")], [3, true, false], during.stdout + during.stderr);
     same(dest, during.stderr);
@@ -120,7 +121,8 @@ test("a folder that a link leads to stays; a restore that works in the second pa
 async function watching(root: string, work: (w: { said: string[]; until: (text: string) => Promise<void>; press: (key: string) => void }) => Promise<void>): Promise<string[]> {
   const tty = Object.assign(new EventEmitter(), { isTTY: true, setRawMode: () => undefined, resume: () => undefined, pause: () => undefined });
   const said: string[] = [];
-  const done = runTest(runCageWatchEffect({ cwd: root, input: tty, watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined }), CagePlatformLive);
+  let over = false;
+  const done = runTest(runCageWatchEffect({ cwd: root, input: tty, watchIntervalMs: 30, notify: false, say: (l) => said.push(l), bell: () => undefined }), CagePlatformLive).finally(() => (over = true));
   const until = async (text: string): Promise<void> => {
     for (let i = 0; i < 400 && !said.some((l) => l.includes(text)); i++) await new Promise((r) => setTimeout(r, 25));
     assert.ok(said.some((l) => l.includes(text)), `${text}: ${said.join("\n")}`);
@@ -129,7 +131,11 @@ async function watching(root: string, work: (w: { said: string[]; until: (text: 
     await until("watching");
     await work({ said, until, press: (key) => void tty.emit("data", key) });
   } finally {
-    tty.emit("data", "\u0003");
+    // Again and again until it has ended: a watch that is still starting does not listen yet.
+    while (!over) {
+      tty.emit("data", "\u0003");
+      await new Promise((r) => setTimeout(r, 25));
+    }
     await done;
   }
   return said;

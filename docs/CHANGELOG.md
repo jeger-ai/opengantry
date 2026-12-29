@@ -85,6 +85,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 - **New: `scope.allow_new` in `verify.yaml` (ADR-0051, MSN-0540).** In these folders `gantry verify --contract` passes new files only; a file that was there may not be edited, deleted, moved or replaced, unless `allowed_paths` covers it. The check needs the full history ([The contract](guides/verify-contract.md#the-contract)).
   - **`gantry adapt --allow-new <dir>` writes the folder to `allow_new` instead of `allowed_paths`.** Versions before 5.1 refuse such a contract (`unknown key "allow_new"`, exit 2), so update a pinned version in CI first. Existing contracts are judged as before.
 - **`effect` 4.2.2** (was 4.2.1, MSN-0530), which the verify library and `./kernel` re-export. Install the same version when you use it beside them. The help of `gantry cage` now shows the default of `--watch`.
+- **`hono` 4.13.28 in `examples/iii-integration`** (was 4.13.24, MSN-0543), for a low advisory (GHSA-fchq-xxfc-3c5m). The CLI installs `hono` too, through `@modelcontextprotocol/sdk`; a new installation gets a fixed version.
 
 ### From v5.0.2 (file names as they are — v5.0.3)
 

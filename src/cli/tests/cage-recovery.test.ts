@@ -341,8 +341,11 @@ test("the lock of a cage killed while it started is cleared, and of several that
     }));
     // The one that runs goes on until the other four have ended, however slow the machine is.
     for (let i = 0; i < 1200 && left > 1; i++) await new Promise((done) => setTimeout(done, 50));
+    const waiting = left - 1;
     fs.writeFileSync(path.join(dest, "go"), "");
-    assert.deepEqual([(await Promise.all(runs)).sort(), read(dest, "ran")], [[0, 2, 2, 2, 2], "x"], `round ${String(round)}`);
+    const codes = (await Promise.all(runs)).sort();
+    assert.equal(waiting, 0, `round ${String(round)}: ${String(waiting)} of the four cages that find the lock had not ended after 60 seconds, so the count below would not fit; exit codes ${codes.join(", ")}`);
+    assert.deepEqual([codes, read(dest, "ran")], [[0, 2, 2, 2, 2], "x"], `round ${String(round)}`);
     assert.deepEqual(beside(), []);
   }
 });
