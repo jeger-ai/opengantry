@@ -91,6 +91,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
   - **A change that passed before can fail now, rightly.** An allowed folder now also allows the folder of the same name in the other form. Reports name the file as it is on disk.
 - **The cage's rules ignore upper and lower case (ADR-0048, MSN-0546).** On macOS a tool that looks for `vitest.config.ts` or `.env` also opens `Vitest.config.ts` or `.ENV`, and the cage left those alone. In 5.0 too. It holds on every system, also for `cage check` and the push guard.
   - **An entry of your own can cover more on Linux:** `protect` with `docs/readme.md` covers `docs/README.md` too. What allows something is exact as before: allowed folders, `--allow-override` and `.env.example`. `gantry verify` does not change.
+- **Native Windows is not supported, and every program says so (MSN-0547, #554).** `gantry`, `gantry-cage` and `gantry-verify` print one line on stderr there; exit codes and stdout stay as they are. The docs said it for the session cage only. Use WSL2, which is Linux ([Platforms](cage/limits.md#platforms)).
 - **`hono` 4.13.28 in `examples/iii-integration`** (was 4.13.24, MSN-0543), for a low advisory (GHSA-fchq-xxfc-3c5m). The CLI installs `hono` too, through `@modelcontextprotocol/sdk`; a new installation gets a fixed version.
 
 ### From v5.0.2 (file names as they are — v5.0.3)
