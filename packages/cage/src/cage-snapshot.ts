@@ -252,12 +252,15 @@ function budgetError(ctx: CaptureContext): Refusal {
  */
 /**
  * Add an `out_of_scope` entry for every file of a scope tree that lies outside the scope and that no other rule
- * already holds. No bytes: the blob in the object store is the baseline.
+ * already holds. No bytes: the blob in the object store is the baseline. On macOS both Unicode forms of a name are one
+ * file, which git may list in the other form than the scan: it is held once, by its rule (MSN-0545).
  */
 function addCageScopeEntries(plan: CagePlan, entries: Map<string, CageEntry>, files: readonly CageScopeFile[]): void {
+  const one = (abs: string): string => (process.platform === "darwin" ? abs.normalize("NFC") : abs);
+  const held = new Set([...entries.keys()].map(one));
   for (const f of files) {
     const abs = path.join(plan.root, ...f.rel.split("/"));
-    if (entries.has(abs)) continue;
+    if (held.has(one(abs))) continue;
     const resolved = judgePath({ ...plan.law, rules: [] }, f.rel, plan.overrides);
     if (!resolved) continue;
     entries.set(abs, {

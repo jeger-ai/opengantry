@@ -147,3 +147,25 @@ test("newTo: names, names above and folders of names are not new", () => {
   assert.deepEqual(["a.ts", "a.ts/b", "src", "src/parts", "src/parts/y.ts/z", "src/line\nbreak"].map(isNew), [false, false, false, false, false, false]);
   assert.deepEqual(["b.ts", "src/x.ts", "src/parts/x.ts", "src/parts/deep/x.ts", "src/part"].map(isNew), [true, true, true, true, true]);
 });
+
+test("a path of the contract covers a file in either Unicode form, and allow_new takes none that is there in the other (MSN-0545)", async () => {
+  const C = (s: string): string => s.normalize("NFC");
+  const D = (s: string): string => s.normalize("NFD");
+  const seen = process.platform === "darwin" ? C : String; // one file there, and git names it as it knows it
+  for (const [rule, name] of [[C, C], [C, D], [D, C], [D, D]] as const) {
+    const [there, twin] = [name("prüfung/schlüssel.txt"), (name === C ? D : C)("prüfung/schlüssel.txt")];
+    const start = async (scope: string, edit: string) => {
+      const dest = repo(scope);
+      sh(dest, `mkdir -p "$(dirname "${there}")"; echo OLD > "${there}"`);
+      git(dest, "add", "-A");
+      git(dest, "commit", "-qm", "names");
+      return judge(dest, `mkdir -p "$(dirname "${edit}")"; echo E > "${edit}"`);
+    };
+    for (const edit of [there, twin]) {
+      assert.deepEqual((await start(`scope: { forbidden_paths: ["${rule("prüfung")}"] }`, edit)).paths.forbidden.map(seen), [seen(edit)]);
+      assert.deepEqual((await start(`scope: { allowed_paths: ["${rule("prüfung")}"] }`, edit)).paths.outside, []);
+      assert.deepEqual((await start(`scope: { allow_new: ["${rule("prüfung")}"] }`, edit)).paths.outside.map(seen), [seen(edit)]);
+    }
+    assert.deepEqual((await start(`scope: { allow_new: ["${rule("prüfung")}"] }`, name("prüfung/größe.txt"))).problems, []);
+  }
+});

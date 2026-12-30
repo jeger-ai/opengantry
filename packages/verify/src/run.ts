@@ -256,7 +256,7 @@ function judgePaths(p: Prepared, changed: string[], problems: string[]): Verify<
   const patterns = allowedPaths ?? (allowNew && []);
   const area = pathLaw({ areas: patterns ? [{ id: "outside_allowed_paths", source: "verify_contract", patterns, overridable: false }] : [] });
   const rules = pathLaw({ rules: [{ id: "forbidden_path", source: "verify_contract", patterns: forbiddenPaths, effect: "deny", overridable: false }] });
-  const bare = (f: string): string => f.replace(/\/$/, ""), takesNew = (f: string): boolean => (allowNew ?? []).some((dir) => dir === "." || bare(f).startsWith(`${dir}/`)); // git names an untracked repository with a slash at the end
+  const bare = (f: string): string => f.replace(/\/$/, ""), takesNew = (f: string): boolean => (allowNew ?? []).some((dir) => dir === "." || bare(f).normalize("NFC").startsWith(`${dir.normalize("NFC")}/`)); // git names an untracked repository with a slash at the end
   return Effect.map(allowNew ? gitListing(p.root, ["ls-tree", "-r", "-z", "--full-tree", "--name-only", p.fork], 512 * 1024 * 1024) : Effect.succeed([]), (there) => {
     const isNew = newTo(there);
     const outside = changed.filter((f) => judgePath(area, f) !== null && !(takesNew(f) && isNew(bare(f))));

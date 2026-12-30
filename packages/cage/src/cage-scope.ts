@@ -34,7 +34,7 @@ export interface CageScope {
 
 /** Whether a path lies in an `--allow-new` folder (a name, no pattern), and inside `.cage.yaml` `allow_only:` when that is set. */
 export const mayAddTo = (scope: CageScope | null, rel: string): boolean =>
-  (scope?.allowNew ?? []).some((dir) => rel.startsWith(`${dir}/`)) && (scope?.config ?? [rel]).some((g) => patternCoversPath(g, rel));
+  (scope?.allowNew ?? []).some((dir) => rel.normalize("NFC").startsWith(`${dir.normalize("NFC")}/`)) && (scope?.config ?? [rel]).some((g) => patternCoversPath(g, rel));
 
 /** {@link newTo} the files of a commit; null when git cannot list them, so that nothing passes as new. */
 export const newToCommit = (root: string, commit: string): Effect.Effect<((file: string) => boolean) | null, never, GitService> =>
