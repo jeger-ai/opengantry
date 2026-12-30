@@ -59,7 +59,11 @@ Every form of the cage prints its limits in its report. Read them before you rel
 
 The session cage is tested in CI on Linux with every change, and on macOS at night, when GitHub has a free Mac; a night without one tests nothing, and the run says so. It resolves its root to the real path first, so a root reached through a symlink, such as a macOS temp directory behind `/var` → `/private/var`, keeps the git control rules on `.git/config`, `.git/hooks` and the active `core.hooksPath`.
 
-Windows is not supported yet for the session cage. On Windows it lists no descendants, so it cannot reach processes that outlive the command or kill orphans left by a `kill -9` on the cage; a command still running at the end of the grace period gets `taskkill /T`. The `sh` push guard is untested there.
+Native Windows is not supported, for no command: nothing is tested there, and every program says so when it starts. Use WSL2, which is Linux; we have not tested WSL2 itself. What we know from the code:
+
+- **`gantry verify --contract`** runs your check commands with `sh`, which Windows does not have by itself.
+- **Mission gates** run in `cmd.exe`, where the same command can mean something else.
+- **The session cage** lists no descendants, so it cannot reach processes that outlive the command or kill orphans left by a `kill -9` on the cage; a command still running at the end of the grace period gets `taskkill /T`. The `sh` push guard is untested there.
 
 ## When you need more
 

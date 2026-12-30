@@ -22,8 +22,12 @@ const presenter: CliOutput.Presenter = {
 
 const CliLive = Layer.mergeAll(CliPlatformLive, CliConfig.layer({ builtIns: [GlobalFlag.Help, GlobalFlag.Version] }), CliOutput.layerPresenter(presenter));
 
+/** On stderr, so that a `--json` reader sees no difference; it stops nothing (MSN-0547, issue #554). */
+const WINDOWS = "gantry: native Windows is not supported and not tested; use WSL2, which is Linux. The cage cannot stop every process there.\n";
+
 /** Run `command` on `argv` after the script, rewritten by `normalize` (argv.ts; a refusal it throws is reported), under runMain with the exit mapper. */
 export function runBin<Name extends string, Input, ContextInput, E>(command: Command.Command<Name, Input, ContextInput, E, never>, normalize: (args: readonly string[]) => string[]): void {
+  if (process.platform === "win32") process.stderr.write(WINDOWS);
   const program = Effect.suspend(() => Command.runWith(command, { version: CLI_VERSION })(normalize(process.argv.slice(2))));
   runMain(program.pipe(Effect.provide(CliLive)), { disableErrorReporting: true, teardown: cliTeardown });
 }
