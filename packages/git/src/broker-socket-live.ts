@@ -26,8 +26,12 @@ export const BrokerSocketLive = Layer.succeed(
           });
           server.listen(path, () => {
             process.umask(oldMask);
-            fs.chmodSync(path, 0o600);
-            resume(Effect.succeed(server));
+            try {
+              fs.chmodSync(path, 0o600);
+              resume(Effect.succeed(server));
+            } catch (err) {
+              server.close(() => resume(Effect.fail(socketFailed(path, err))));
+            }
           });
         }),
         (server) =>

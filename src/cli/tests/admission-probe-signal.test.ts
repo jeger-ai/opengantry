@@ -1,7 +1,8 @@
 // MSN-0488 (#400 S5.9d): a signal during `gantry admission probe` stops the sandbox run and the broker it started and
 // removes its temporary folders before gantry ends by that signal. In 4.1 all three were left behind. The runtime, bwrap
 // and socat are stand-ins: the first sandbox run, the control, only waits. The broker launcher is tested by itself.
-import test from "node:test";
+import net from "node:net";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -9,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { Effect } from "effect";
 import { fixtureScoped } from "#cage/sandbox-probe/fixture.js";
+import { runSandboxProbeEffect } from "#cage/sandbox-probe/probe.js";
 import { runTest } from "#core/testing/run-test.js";
 import { getRepoRoot } from "./test-git.js";
 import { PlatformLive } from "#git/platform.js";
@@ -74,3 +76,47 @@ test("admission probe: the broker of a canary stops with its scope, also when th
   assert.deepEqual(naming(socket), [], "the broker is stopped");
   assert.equal(fs.existsSync(socket), false, "it closed its socket itself");
 });
+
+test("admission probe: a fixture whose folder cannot be resolved is removed", async () => {
+  const realpath = fs.realpathSync;
+  let made = "";
+  const failing = mock.method(fs, "realpathSync", ((p: string) => {
+    if (!path.basename(p).startsWith("og-canary-")) return realpath(p);
+    made = p;
+    throw new Error("EIO: i/o error, realpath");
+  }) as typeof fs.realpathSync);
+  try {
+    await assert.rejects(runTest(Effect.scoped(fixtureScoped({ npm: false })), PlatformLive), /EIO/);
+  } finally {
+    failing.mock.restore();
+  }
+  assert.ok(made !== "", "the folder was made");
+  assert.equal(fs.existsSync(made), false, "it is removed");
+});
+
+// The probe's own listeners: the unix socket first, then a pair of ports, an IPv6 one, and UDP.
+for (const [name, fails] of [["the first port", 0], ["the adjacent port", 1]] as const) {
+  test(`admission probe: no listener stays open when ${name} cannot be bound`, { skip: process.platform !== "linux" }, async () => {
+    const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-probe-listen-")));
+    const listen = net.Server.prototype.listen;
+    const opened: net.Server[] = [];
+    const failing = mock.method(net.Server.prototype, "listen", function (this: net.Server, ...args: unknown[]) {
+      const at = args[0] === 0 ? 0 : 1;
+      if (typeof args[0] === "number" && at === fails) {
+        queueMicrotask(() => this.emit("error", new Error("EADDRINUSE")));
+        return this;
+      }
+      opened.push(this);
+      return (listen as (...a: unknown[]) => net.Server).apply(this, args);
+    } as typeof listen);
+    const runtime = { cli: path.join(base, "no-runtime.js"), root: path.join(base, "runtime"), version: "0", digest: "0", seccompHelper: null };
+    const probe = runSandboxProbeEffect({ runtime, diagnostic: true, generatePolicy: () => Effect.succeed('{"sandbox":{"enabled":true}}') } as unknown as Parameters<typeof runSandboxProbeEffect>[0]);
+    try {
+      await assert.rejects(runTest(probe, PlatformLive), /no free pair of loopback ports/);
+    } finally {
+      failing.mock.restore();
+    }
+    assert.ok(opened.length >= 1, "the unix socket was opened");
+    assert.deepEqual(opened.filter((s) => s.listening), [], "every opened listener is closed");
+  });
+}

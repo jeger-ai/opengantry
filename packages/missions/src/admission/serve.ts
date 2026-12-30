@@ -74,6 +74,11 @@ export const BrokerSetupError = Object.defineProperty(
   { value: (u: unknown): boolean => isRefusal(u) && "code" in u && SETUP_CODES[u.code as SetupCode] === u.gxtCode },
 ) as unknown as { new (code: SetupCode, message: string): BrokerSetupError; [Symbol.hasInstance](u: unknown): u is BrokerSetupError };
 
+/** `body` with a refusal thrown in it as its failure (MSN-0550); anything else thrown stays a defect. */
+const refusing = <A, E, R>(body: Effect.Effect<A, E, R>): Effect.Effect<A, E | Refusal, R> =>
+  // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a thrown refusal becomes the failure it is
+  Effect.catchDefect(body, (thrown) => (isRefusal(thrown) ? Effect.fail(thrown) : Effect.die(thrown)));
+
 /** The physical path, also for one that does not exist yet: the nearest existing ancestor resolved, the rest appended. */
 function physicalPath(p: string): string {
   const missing: string[] = [];
@@ -217,8 +222,8 @@ const planBroker = (opts: ServeOptions): Effect.Effect<BrokerPlan, Refusal, GitS
  * strict schema, and the credential's own checks (the App key's location and mode) at start, so a misplaced or loose
  * key refuses the broker instead of the first push. `adminDir` is `<state root>/admission`, where the key must live.
  */
-export const loadHostBrokers = (file: string, adminDir: string): Effect.Effect<Omit<HostBrokerContext, "gitDir" | "root">, BrokerSetupError> =>
-  Effect.suspend(() => githubHostBrokers(readHostConfiguration(file), adminDir));
+export const loadHostBrokers = (file: string, adminDir: string): Effect.Effect<Omit<HostBrokerContext, "gitDir" | "root">, Refusal> =>
+  refusing(Effect.suspend(() => githubHostBrokers(readHostConfiguration(file), adminDir)));
 
 function readHostConfiguration(file: string): unknown {
   const problem = policyFileProblem(file);
@@ -484,7 +489,7 @@ function refuseConnection(socket: Duplex, summary: AdmissionInputSummary, clock:
 }
 
 /** `exec/` in the broker's state dir: where `process.spawn` writes its private copy of an executable. Emptied at start. */
-function preparePrivateDir(stateDir: string): Effect.Effect<string> {
+function preparePrivateDir(stateDir: string): Effect.Effect<string, Error> {
   return Effect.gen(function* () {
     const dir = path.join(stateDir, "exec");
     yield* recoverDescendantScopes(dir);
@@ -552,7 +557,7 @@ export interface RunningBroker {
 }
 
 /** Start the broker; it runs until the scope closes ({@link brokerScoped}). */
-export const startBroker = (opts: ServeOptions): Effect.Effect<RunningBroker, Error, BrokerEnv | Scope.Scope> => Effect.provide(brokerScoped(opts), BrokerSocketLive);
+export const startBroker = (opts: ServeOptions): Effect.Effect<RunningBroker, Error, BrokerEnv | Scope.Scope> => refusing(Effect.provide(brokerScoped(opts), BrokerSocketLive));
 
 type BrokerRecord = { pid?: unknown; socket?: unknown; startTime?: unknown; cmdline?: unknown };
 
@@ -585,18 +590,18 @@ function recordedProcessRuns(info: BrokerRecord): boolean {
  * The relay's check (MSN-0394): `socket` must be the socket this repository's `broker.json` records, and the broker that
  * recorded it must still run. A same-user socket named by an editable environment (an MCP config's `env`) is no broker.
  */
-export const recordedBrokerProblem = (root: string, socket: string, env: NodeJS.ProcessEnv = process.env): Effect.Effect<string | null, never, GitService> =>
-  Effect.gen(function* () {
+export const recordedBrokerProblem = (root: string, socket: string, env: NodeJS.ProcessEnv = process.env): Effect.Effect<string | null, Refusal, GitService> =>
+  refusing(Effect.gen(function* () {
     const info = yield* readBrokerRecord(root, env);
     if (info === null) return "no admission broker is recorded for this repository (broker.json)";
     if (typeof info.socket !== "string" || physicalPath(socket) !== info.socket) return `${socket} is not the socket this repository's broker.json records`;
     if (!recordedProcessRuns(info)) return `the broker recorded in broker.json (pid ${String(info.pid)}) is not running`;
     return null;
-  });
+  }));
 
 /** `gantry admission stop`: signal the broker named in this repository's `broker.json` (same user only). */
-export const stopBroker = (root: string, env: NodeJS.ProcessEnv = process.env): Effect.Effect<{ pid: number; socket: string }, never, GitService> =>
-  Effect.gen(function* () {
+export const stopBroker = (root: string, env: NodeJS.ProcessEnv = process.env): Effect.Effect<{ pid: number; socket: string }, Refusal, GitService> =>
+  refusing(Effect.gen(function* () {
     const info = yield* readBrokerRecord(root, env);
     if (info === null) throw new BrokerSetupError("not_running", "no admission broker is recorded for this repository");
     if (!Number.isSafeInteger(info.pid) || (info.pid as number) <= 1) throw new BrokerSetupError("not_running", "broker.json names no valid pid");
@@ -611,7 +616,7 @@ export const stopBroker = (root: string, env: NodeJS.ProcessEnv = process.env): 
       throw new BrokerSetupError("not_running", `the recorded broker (pid ${String(info.pid)}) is not running; remove broker.lock, broker.json and its socket if no broker runs`);
     }
     return { pid: info.pid as number, socket: String(info.socket) };
-  });
+  }));
 
 /** The `provenance.observer` of an operator assertion: no broker observed anything, the operator asserted it. */
 const OPERATOR_ASSERTION_OBSERVER = "operator-assertion";
@@ -639,7 +644,7 @@ interface AssumedFailure {
  * while a broker runs and cannot run inside the sandbox. The next broker replays the record at start.
  */
 export const assumeAttemptFailed = (rootIn: string, attempt: string, env: NodeJS.ProcessEnv = process.env): Effect.Effect<AssumedFailure, Error, FsService | GitService> =>
-  Effect.gen(function* () {
+  refusing(Effect.gen(function* () {
     const parts = attempt.split("/");
     if (parts.length !== 2 || parts.some((p) => !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(p))) throw new BrokerSetupError("config", "--assume-failed takes <operationId>/<attemptId>");
     const [operationId, attemptId] = parts as [string, string];
@@ -675,4 +680,4 @@ export const assumeAttemptFailed = (rootIn: string, attempt: string, env: NodeJS
     // A signal waits for the record: an interrupted append would leave the journal's last line in doubt.
     const locked = Effect.acquireRelease(Effect.sync(() => acquireInstanceLock(brokerStateDir(root, gitDir, env), null, gitDir)), (lock) => Effect.sync(() => lock.release()));
     return yield* Effect.uninterruptible(Effect.scoped(Effect.andThen(locked, append)));
-  });
+  }));

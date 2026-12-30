@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { Effect, Exit, Fiber, type Layer, Scope } from "effect";
+import { Cause, Effect, Exit, Fiber, type Layer, Scope } from "effect";
 import { gitChildEnv } from "#git/git-env.js";
 import { BrokerSocketLive } from "#git/broker-socket-live.js";
 import { BrokerSocket, SocketFailed } from "#git/services.js";
@@ -17,7 +17,9 @@ import { BrokerSocketTest } from "#git/testing/broker-socket-test.js";
 import { admissionJournalPath } from "#missions/admission/journal-file.js";
 import { sendBrokerRaw } from "#missions/admission/client.js";
 import { sendBrokerMessage } from "./client-helpers.js";
-import { BrokerSetupError } from "#missions/admission/serve.js";
+import { recoverDescendantScopes } from "#missions/admission/dispatch.js";
+import { launchWithBroker } from "#missions/admission/launch.js";
+import { BrokerSetupError, assumeAttemptFailed, loadHostBrokers, startBroker, stopBroker } from "#missions/admission/serve.js";
 import { CONTRACT_DIGEST, brokerRepo, openBroker, spawnMessage, writePolicy, runningBroker } from "./fixtures.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -70,6 +72,87 @@ test("a startup refused after the socket directory was prepared leaves no socket
   fs.rmSync(journal);
   const running = await runningBroker(opts);
   await running.close();
+});
+
+// MSN-0550: these were thrown inside Effect.gen, so they left their Effect as defects, past every typed handler.
+test("every broker refusal is a failure of its Effect, not a defect", async () => {
+  const opts = brokerOptions();
+  const state = opts.env;
+  const refusals: Record<string, Effect.Effect<unknown, unknown, never>> = {};
+  const add = <R>(name: string, body: Effect.Effect<unknown, unknown, R>): void => {
+    refusals[name] = Effect.provide(Effect.scoped(body as Effect.Effect<unknown, unknown, never>), PlatformLive);
+  };
+  add("config: contract digest", startBroker({ ...opts, contractDigest: "bad" }));
+  add("config: host", startBroker({ ...opts, harness: "none" }));
+  add("config: socket in the work tree", startBroker({ ...opts, socket: path.join(opts.root, "b.sock") }));
+  add("config: harness command", launchWithBroker({ ...opts, command: ["og-no-such-command"] }));
+  add("config: attempt name", assumeAttemptFailed(opts.root, "bad", state));
+  add("config: host config", loadHostBrokers(path.join(opts.root, "missing.json"), opts.root));
+  add("not_running: no broker", stopBroker(opts.root, state));
+  for (const [name, body] of Object.entries(refusals)) {
+    const exit = await Effect.runPromiseExit(body);
+    assert.ok(Exit.isFailure(exit), name);
+    assert.deepEqual(exit.cause.reasons.map((r) => r._tag), ["Fail"], `${name}: ${Cause.pretty(exit.cause)}`);
+    const refused = Cause.squash(exit.cause);
+    assert.ok(refused instanceof BrokerSetupError && refused.code === name.split(":")[0], `${name}: ${String(refused)}`);
+  }
+  const running = await runningBroker(opts);
+  try {
+    const second = await Effect.runPromiseExit(Effect.provide(Effect.scoped(startBroker(opts)), PlatformLive));
+    assert.ok(Exit.isFailure(second));
+    assert.deepEqual(second.cause.reasons.map((r) => r._tag), ["Fail"]);
+    assert.ok((Cause.squash(second.cause) as BrokerSetupError).code === "locked");
+  } finally {
+    await running.close();
+  }
+});
+
+test("a socket whose mode cannot be set fails with SocketFailed, and neither listener nor socket file is left", async () => {
+  const socket = socketPath();
+  const failing = mock.method(fs, "chmodSync", () => {
+    throw Object.assign(new Error("EIO: i/o error, chmod"), { code: "EIO" });
+  });
+  try {
+    const listening = Effect.flatMap(BrokerSocket, (b) => b.listen(socket, () => {}));
+    const failed = await Effect.runPromise(Effect.provide(Effect.scoped(Effect.flip(listening)), BrokerSocketLive));
+    assert.ok(failed instanceof SocketFailed && failed.code === "EIO", String(failed));
+  } finally {
+    failing.mock.restore();
+  }
+  assert.equal(fs.existsSync(socket), false);
+});
+
+test("a recorded descendant scope that cannot be stopped is refused, and its folder is closed", { skip: process.platform !== "linux" && "the broker dispatches on Linux only" }, async () => {
+  const dir = path.dirname(socketPath());
+  const name = "gantry-spawn-abc123";
+  const real = path.join(dir, "leaf");
+  fs.mkdirSync(real);
+  const id = fs.statSync(real, { bigint: true });
+  const boot = fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
+  const leaf = `/sys/fs/cgroup/${name}`;
+  fs.writeFileSync(path.join(dir, name), JSON.stringify([boot, leaf, String(id.dev), String(id.ino)]));
+  // The recorded leaf opens as a plain folder: right identity and path, but no cgroup.
+  const open = fs.openSync;
+  let opened = 0;
+  const opening = mock.method(fs, "openSync", (p: fs.PathLike, ...rest: [fs.OpenMode, fs.Mode?]) => (p === leaf ? (opened++, open(real, ...rest)) : open(p, ...rest)));
+  const readlink = fs.readlinkSync as (p: fs.PathLike) => string;
+  const linking = mock.method(fs, "readlinkSync", (p: fs.PathLike) => (readlink(p) === real ? leaf : readlink(p)));
+  try {
+    const failed = await Effect.runPromise(Effect.flip(recoverDescendantScopes(dir)));
+    assert.match(failed.message, /cannot confirm cleanup/);
+  } finally {
+    opening.mock.restore();
+    linking.mock.restore();
+  }
+  assert.equal(opened, 1);
+  const held = fs.readdirSync("/proc/self/fd").filter((fd) => {
+    try {
+      return fs.readlinkSync(`/proc/self/fd/${fd}`) === real;
+    } catch {
+      return false;
+    }
+  });
+  assert.deepEqual(held, []);
 });
 
 test("interrupting a listening scope stops the listener and removes the socket file", async () => {

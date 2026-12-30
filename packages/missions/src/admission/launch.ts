@@ -60,9 +60,9 @@ const executable = (file: string): boolean => {
  * Refuse a harness that cannot start before the trampoline runs, with the error a direct spawn would give: execvp's
  * search, a name with a slash relative to `cwd`, a bare name on the child's PATH.
  */
-function assertStartable(file: string, cwd: string, env: NodeJS.ProcessEnv): void {
+function assertStartable(file: string, cwd: string, env: NodeJS.ProcessEnv): Effect.Effect<void, BrokerSetupError> {
   const found = file.includes("/") ? executable(path.resolve(cwd, file)) : (env.PATH ?? "").split(path.delimiter).some((d) => d !== "" && executable(path.join(path.resolve(cwd, d), file)));
-  if (!found) throw new BrokerSetupError("config", `the harness command ${file} could not start: not found or not executable`);
+  return found ? Effect.void : Effect.fail(new BrokerSetupError("config", `the harness command ${file} could not start: not found or not executable`));
 }
 
 /** Start the broker, run `command` under it, stop the broker; the harness's exit status. */
@@ -82,7 +82,7 @@ export function launchWithBroker(opts: ServeOptions & { command: string[]; onRea
     if (early !== null) return { exitCode: signalExitCode(early), ...started, interrupted: early };
     opts.onReady?.(running);
     const env = { ...(opts.env ?? process.env), GANTRY_BROKER_SOCKET: plan.socket };
-    assertStartable(file, plan.root, env);
+    yield* assertStartable(file, plan.root, env);
     const trampoline = fdClosingSpawn([file, ...args], [], "gantry-admission-launch");
     const harness = Effect.gen(function* () {
       const proc = yield* (yield* ProcService)

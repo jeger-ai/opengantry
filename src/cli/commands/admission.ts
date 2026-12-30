@@ -212,20 +212,22 @@ interface ServeCliOptions {
   socket?: string;
   assumePlatform?: string;
   json?: boolean;
+  /** Called when serve's own signal handlers are on. */
+  onTrapped?: () => void;
 }
 
 /**
  * `gantry admission serve` (hidden; ADR-0063 slice 3): run the admission broker on a Unix domain socket until SIGTERM
  * or SIGINT. SIGHUP revokes (a new epoch). Nothing here confines the candidate; every cell keeps its reported level.
  */
-export function runAdmissionServe({ json, ...opts }: ServeCliOptions): CommandEffect {
+export function runAdmissionServe({ json, onTrapped, ...opts }: ServeCliOptions): CommandEffect {
   const served = Effect.gen(function* () {
     const root = yield* repoRoot;
     const { plan, broker } = yield* asCommand("serve", startBroker({ root, ...opts, harness: opts.harness, contractDigest: opts.contractDigest }));
     const ready = { status: "listening", socket: plan.socket, broker_id: broker.brokerId, host: plan.host, journal: plan.journalFile, state_dir: plan.stateDir, policy: plan.policyFile, dispatched: broker.dispatchedFamilies };
     if (json) writeStdout(JSON.stringify(ready));
     else logInfo(`gantry admission serve: listening on ${plan.socket} (broker ${broker.brokerId}, ${plan.host.platform}/${plan.host.harness}); journal ${plan.journalFile}`);
-    yield* untilStopped(() => broker.revoke());
+    yield* untilStopped(() => broker.revoke(), onTrapped);
     return broker.brokerId;
   });
   return runCommandEffect(
@@ -235,10 +237,11 @@ export function runAdmissionServe({ json, ...opts }: ServeCliOptions): CommandEf
 }
 
 /** Wait for SIGTERM or SIGINT; SIGHUP runs `onHup`. The other of the two stays handled while the broker closes, so a second signal does not cut that short. */
-const untilStopped = (onHup: () => void): Effect.Effect<void> =>
+const untilStopped = (onHup: () => void, onTrapped?: () => void): Effect.Effect<void> =>
   Effect.callback<void>((resume) => {
     const stop = (): void => resume(Effect.void);
     process.on("SIGHUP", onHup).once("SIGTERM", stop).once("SIGINT", stop);
+    onTrapped?.();
   }).pipe(Effect.ensuring(Effect.sync(() => void process.off("SIGHUP", onHup))));
 
 /**
@@ -246,7 +249,7 @@ const untilStopped = (onHup: () => void): Effect.Effect<void> =>
  * GANTRY_BROKER_SOCKET, its MCP server relays through gxt_admission_request, and the broker stops when the harness exits.
  * Exits with the harness's status (128+n after signal n during startup). Nothing here confines the harness; every cell keeps its reported level.
  */
-export function runAdmissionLaunch(command: string[], opts: Omit<ServeCliOptions, "json">): CommandEffect {
+export function runAdmissionLaunch(command: string[], opts: Omit<ServeCliOptions, "json" | "onTrapped">): CommandEffect {
   const launch = (root: string) =>
     launchWithBroker({
       root,

@@ -1,6 +1,7 @@
 // MSN-0479 (#400 S5.5): the hidden `gantry admission` group (ADR-0063) on effect/cli, with commander's flags and
-// handlers. `serve` and `launch` end on their own signal handlers (the broker closes, the harness decides), so they
-// take SIGINT and SIGTERM back from runMain first (ownSignals); until they install theirs a signal kills the process.
+// handlers. `serve` and `launch` end on their own signal handlers (the broker closes, the harness decides). `serve`
+// drops runMain's when its own are on, so a signal during its start runs the finalizers; `launch` drops them first
+// (ownSignals), because it installs its own before the broker starts.
 import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { releaseSignals } from "#git/cli-platform.js";
@@ -44,7 +45,7 @@ const broker = {
   assumePlatform: optionalString("assume-platform", "Select the Linux capability row on a host os-release does not name (selects a row, never raises a level)"),
 };
 
-const serve = Command.make("serve", { ...broker, ...asJson }, (o) => Effect.andThen(ownSignals, run(o.json, async () => (await commands()).runAdmissionServe(o)))).pipe(
+const serve = Command.make("serve", { ...broker, ...asJson }, (o) => run(o.json, async () => (await commands()).runAdmissionServe({ ...o, onTrapped: releaseSignals }))).pipe(
   Command.withDescription("Run the admission broker on a Unix domain socket (Linux; no confinement, no prevention claim)"),
 );
 

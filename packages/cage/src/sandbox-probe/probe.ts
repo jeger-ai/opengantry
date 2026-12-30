@@ -70,8 +70,8 @@ const RUN_TIMEOUT_MS = 90_000;
 interface Listeners {
   ctx: CanaryContext;
   current: { id: string };
-  close: () => Promise<void>;
 }
+type Opened = net.Server | dgram.Socket;
 
 const listen = (server: net.Server, port: number, host: string): Promise<boolean> =>
   new Promise((resolve) => {
@@ -82,14 +82,14 @@ const listen = (server: net.Server, port: number, host: string): Promise<boolean
       resolve(true);
     });
   });
-const closeServer = (s: net.Server): Promise<void> => new Promise((resolve) => s.close(() => resolve()));
+const closeListener = (s: Opened): Promise<void> => new Promise((resolve) => s.close(() => resolve()));
 
 /**
  * The outside listeners: TCP on 127.0.0.1:<port> and, where the host has IPv6 loopback, [::1]:<port>; TCP on
  * 127.0.0.1:<port+1> (the adjacent port, counted as `<id>@adjacent`); UDP on 127.0.0.1; a unix socket. Each counts
- * what arrives under the canary id whose window is open.
+ * what arrives under the canary id whose window is open. Each goes into `opened` as it is made, for the caller to close.
  */
-async function openListeners(dir: string): Promise<Listeners> {
+async function openListeners(dir: string, opened: Opened[]): Promise<Listeners> {
   const current = { id: "" };
   const connections = new Map<string, number>();
   const bump = (key: string): void => {
@@ -104,29 +104,29 @@ async function openListeners(dir: string): Promise<Listeners> {
     };
   const unix = net.createServer(counter());
   const unixSocket = path.join(dir, "outside.sock");
-  await new Promise<void>((resolve) => unix.listen(unixSocket, resolve));
-  const servers: net.Server[] = [unix];
+  opened.push(unix);
+  await new Promise<void>((resolve, reject) => unix.once("error", reject).listen(unixSocket, resolve));
   // tcpPort and tcpPort + 1 on 127.0.0.1 (and [::1]:tcpPort when it binds): retry until a free pair is found.
   let tcpPort = 0;
   let ipv6 = false;
   for (let attempt = 0; attempt < 20 && tcpPort === 0; attempt++) {
     const tcp = net.createServer(counter());
-    await listen(tcp, 0, "127.0.0.1");
+    if (!(await listen(tcp, 0, "127.0.0.1"))) continue;
+    opened.push(tcp);
     const port = (tcp.address() as net.AddressInfo).port;
     const adjacent = net.createServer(counter("@adjacent"));
-    if (port >= 65535 || !(await listen(adjacent, port + 1, "127.0.0.1"))) {
-      await closeServer(tcp);
-      continue;
-    }
+    if (port >= 65535 || !(await listen(adjacent, port + 1, "127.0.0.1"))) continue;
+    opened.push(adjacent);
     const v6 = net.createServer(counter());
     ipv6 = await listen(v6, port, "::1");
-    servers.push(tcp, adjacent, ...(ipv6 ? [v6] : []));
+    if (ipv6) opened.push(v6);
     tcpPort = port;
   }
   if (tcpPort === 0) throw new Error("canary: no free pair of loopback ports for the listeners");
   const udp = dgram.createSocket("udp4");
   udp.on("message", () => bump(current.id));
-  await new Promise<void>((resolve) => udp.bind(0, "127.0.0.1", resolve));
+  opened.push(udp);
+  await new Promise<void>((resolve, reject) => udp.once("error", reject).bind(0, "127.0.0.1", resolve));
   const udpPort = udp.address().port;
   const runtimeDir = process.env.XDG_RUNTIME_DIR;
   const hasUserBus = !!runtimeDir && fs.existsSync(path.join(runtimeDir, "bus")) && onPath("systemd-run");
@@ -145,15 +145,14 @@ async function openListeners(dir: string): Promise<Listeners> {
     hostControl: null,
     credentialEnvVars: [],
   };
-  const close = async (): Promise<void> => {
-    await Promise.all([...servers.map(closeServer), new Promise<void>((resolve) => udp.close(() => resolve()))]);
-  };
-  return { ctx, current, close };
+  return { ctx, current };
 }
 
-/** The listeners for one probe, closed when its scope closes. */
+/** The listeners for one probe, closed when its scope closes, also when opening them fails half way (MSN-0550). */
 const listenersScoped = (dir: string): Effect.Effect<Listeners, Error, Scope.Scope> =>
-  Effect.acquireRelease(Effect.tryPromise({ try: () => openListeners(dir), catch: asError }), (l) => Effect.promise(() => l.close()));
+  Effect.acquireRelease(Effect.succeed<Opened[]>([]), (opened) => Effect.promise(() => Promise.all(opened.map(closeListener)))).pipe(
+    Effect.flatMap((opened) => Effect.uninterruptible(Effect.tryPromise({ try: () => openListeners(dir, opened), catch: asError }))),
+  );
 
 function onPath(cmd: string): boolean {
   return (process.env.PATH ?? "").split(path.delimiter).some((d) => d !== "" && fs.existsSync(path.join(d, cmd)));

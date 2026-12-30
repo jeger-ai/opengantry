@@ -94,9 +94,13 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 - **Native Windows is not supported, and every program says so (MSN-0547, #554).** `gantry`, `gantry-cage` and `gantry-verify` print one line on stderr there; exit codes and stdout stay as they are. The docs said it for the session cage only. Use WSL2, which is Linux ([Platforms](cage/limits.md#platforms)).
 - **Four failures that were passed over are handled now (MSN-0549).** All four are in 5.0 too.
   - **`gantry verify` stops when git cannot say where the change left the base** (`GXT_VERIFY_GIT_FAILED`, exit 2). A failed `git merge-base` counted as "no common commit". The mission check is as strict: when git cannot tell how old the Planner stamp is, it fails with `GXT_MISSION_UNSTAMPED`.
-  - **Ctrl-C or a `SIGTERM` while `gantry cage` or `gantry cage watch` starts leaves no temporary folder, lock or journal.** The process still ends by the signal, and the command never runs.
+  - **Ctrl-C or a `SIGTERM` while `gantry cage` or `gantry cage watch` starts leaves no temporary folder, lock or journal.** The process still ends by the signal, and the command does not run. Only a Ctrl-C in the very moment the cage takes over the signals may have to be pressed again.
   - **A lock file whose write fails, for example on a full disk, is removed.** It stayed, and every later run was refused until somebody deleted it.
   - **`gantry npm ci` closes a refused download at once.** A server that kept sending after an error or a redirect held the process.
+- **Experimental: the admission broker and the sandbox probe clean up when they fail (MSN-0550).** Both faults are in 5.0 too.
+  - **The broker returns its refusals.** Some of them, and a socket whose rights cannot be set, ended the process as a crash instead of a refusal with its own code.
+  - **`gantry admission serve` gives its locks back when it is stopped while starting.** They stayed, and the next start had to find out that the process was gone.
+  - **`gantry admission probe` leaves no open listener and no folder behind** when one of its first steps fails.
 - **`hono` 4.13.28 in `examples/iii-integration`** (was 4.13.24, MSN-0543), for a low advisory (GHSA-fchq-xxfc-3c5m). The CLI installs `hono` too, through `@modelcontextprotocol/sdk`; a new installation gets a fixed version.
 
 ### From v5.0.2 (file names as they are — v5.0.3)
