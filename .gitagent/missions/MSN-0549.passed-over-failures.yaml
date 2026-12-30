@@ -1,0 +1,199 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0549]. Executor must not run until the [MSN-0549] legislation commit + pin.
+#
+# Legislated intent: four failures that gantry verify, gantry cage and gantry npm ci passed over are handled (final
+# check of issue 400, for 5.1): a failed git merge-base is refused, a signal while the cage starts leaves nothing
+# behind, a lock file whose write fails is removed, and a refused download is closed at once.
+#
+# Owner request (2026-12-30). No trace rows: the evidence is .gitagent/runs/MSN-0549.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0549
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 18377d44c5d2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0055. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0055 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No new network path; npm ci closes a
+      download it already refused.
+    adr_refs:
+      - ADR-0052
+      - ADR-0055
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Nothing is sent to the control plane or
+      received from it differently.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. What the cage judges and restores stays as
+      it is; only an interrupted start leaves nothing behind.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: 7748f7aac634
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      docs/DEVELOPMENT.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0549.passed-over-failures.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0549.json, packages/cage/src/cage-process.ts,
+      packages/cage/src/cage-run.ts, packages/cage/src/cage-watch-run.ts,
+      packages/git/src/cli-platform.ts, packages/git/src/fs-service.ts,
+      packages/git/tests/fs-service.test.ts,
+      packages/missions/src/admission/serve.ts,
+      packages/missions/src/draft-token.ts, packages/missions/src/git-io.ts,
+      packages/missions/src/mission-verify/contract.ts,
+      packages/missions/src/npm-ci/fetch.ts, packages/verify/src/run.ts,
+      scripts/signed-budgets.mjs, src/cli/commands/cage.ts,
+      src/cli/effect-cli/admission.ts, src/cli/effect-cli/cage.ts,
+      src/cli/tests/admission/broker-process.test.ts,
+      src/cli/tests/cage-start-signal.test.ts, src/cli/tests/cli-root.test.ts,
+      src/cli/tests/cold-start-budget.test.ts,
+      src/cli/tests/draft-token.test.ts,
+      src/cli/tests/git-output-fail-closed.test.ts,
+      src/cli/tests/npm-ci.test.ts, src/cli/tests/verify-changed-paths.test.ts.
+      Changed: packages/verify/src/run.ts, packages/missions/src
+      (mission-verify/contract.ts, git-io.ts, draft-token.ts,
+      admission/serve.ts, npm-ci/fetch.ts), packages/git/src (fs-service.ts,
+      cli-platform.ts), packages/cage/src (cage-run.ts, cage-watch-run.ts,
+      cage-process.ts), src/cli (commands/cage.ts, effect-cli/cage.ts,
+      effect-cli/admission.ts), their tests, docs (CHANGELOG, DEVELOPMENT),
+      ADR-0064, scripts/signed-budgets.mjs and cold-start-budget.test.ts (the
+      limit), ARCH_BASELINE.json. Not changed: exit codes, how a session or a
+      watch that already runs ends, what git answers with exit 1,
+      size.verify.gzip, the version."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The formats stay as they are; the new
+      refusal uses the existing code GXT_VERIFY_GIT_FAILED.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 025349a7c3135c5ca762e4495c5886367590842fceb6c6045d3a7ed1a0334795
+declared_paths:
+  - .gitagent/missions/MSN-0549.passed-over-failures.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0549.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - packages/cage/src/cage-process.ts
+  - packages/cage/src/cage-run.ts
+  - packages/cage/src/cage-watch-run.ts
+  - packages/git/src/cli-platform.ts
+  - packages/git/src/fs-service.ts
+  - packages/git/tests/fs-service.test.ts
+  - packages/missions/src/admission/serve.ts
+  - packages/missions/src/draft-token.ts
+  - packages/missions/src/git-io.ts
+  - packages/missions/src/mission-verify/contract.ts
+  - packages/missions/src/npm-ci/fetch.ts
+  - packages/verify/src/run.ts
+  - scripts/signed-budgets.mjs
+  - src/cli/commands/cage.ts
+  - src/cli/effect-cli/admission.ts
+  - src/cli/effect-cli/cage.ts
+  - src/cli/tests/admission/broker-process.test.ts
+  - src/cli/tests/cage-start-signal.test.ts
+  - src/cli/tests/cli-root.test.ts
+  - src/cli/tests/cold-start-budget.test.ts
+  - src/cli/tests/draft-token.test.ts
+  - src/cli/tests/git-output-fail-closed.test.ts
+  - src/cli/tests/npm-ci.test.ts
+  - src/cli/tests/verify-changed-paths.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0549.passed-over-failures.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0549.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - packages/cage/src/cage-process.ts
+    - packages/cage/src/cage-run.ts
+    - packages/cage/src/cage-watch-run.ts
+    - packages/git/src/cli-platform.ts
+    - packages/git/src/fs-service.ts
+    - packages/git/tests/fs-service.test.ts
+    - packages/missions/src/admission/serve.ts
+    - packages/missions/src/draft-token.ts
+    - packages/missions/src/git-io.ts
+    - packages/missions/src/mission-verify/contract.ts
+    - packages/missions/src/npm-ci/fetch.ts
+    - packages/verify/src/run.ts
+    - scripts/signed-budgets.mjs
+    - src/cli/commands/cage.ts
+    - src/cli/effect-cli/admission.ts
+    - src/cli/effect-cli/cage.ts
+    - src/cli/tests/admission/broker-process.test.ts
+    - src/cli/tests/cage-start-signal.test.ts
+    - src/cli/tests/cli-root.test.ts
+    - src/cli/tests/cold-start-budget.test.ts
+    - src/cli/tests/draft-token.test.ts
+    - src/cli/tests/git-output-fail-closed.test.ts
+    - src/cli/tests/npm-ci.test.ts
+    - src/cli/tests/verify-changed-paths.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: caef16e96c28cbc6f4778071f0cee4dadfe0a891c63ab6b76226025ec0a8e3a7
