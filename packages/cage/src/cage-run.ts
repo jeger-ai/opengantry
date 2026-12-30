@@ -186,6 +186,9 @@ function defaultRecoveryNotice(r: CageRecovery): void {
   );
 }
 
+/** Two event-loop turns: a signal that came during synchronous work is delivered while it can still end the start (MSN-0549). */
+const pendingSignals = Effect.andThen(Effect.yieldNow, Effect.yieldNow);
+
 /**
  * Run the command with the session log, live watcher, push guard and pid journal, all in this scope: the push guard's
  * hooks dir, the watcher, the pid refresh and the command's process tree are released on success, failure and
@@ -215,6 +218,7 @@ function runSession(
     });
     // The session marker lets setup-only commands (cage suggest) refuse to run inside the cage.
     const graceMs = opts.haltGraceMs ?? CAGE_DEFAULT_HALT_GRACE_MS;
+    yield* pendingSignals;
     onSpawn();
     const child = yield* startCaged(opts.command, s.cwd, { ...guard?.env, [CAGE_SESSION_ENV]: "1" }, { graceMs, interactive: opts.interactive, onTrapped: opts.onTrapped });
     // Journal the command and its descendants so a kill -9 on the wrapper can be cleaned up next time.

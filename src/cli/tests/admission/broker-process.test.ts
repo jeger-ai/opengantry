@@ -543,9 +543,8 @@ test("serve refuses a policy file whose directory is group or world writable", a
 
 test("admission serve: a lock whose write fails (disk full) is not left behind (MSN-0549)", () => {
   const f = fixture();
-  const [cli, ...args] = serveArgs(f);
-  const script = `process.on("SIGXFSZ", () => {}); process.argv = ${JSON.stringify([process.execPath, cli, ...args])}; await import(${JSON.stringify(cli)});`;
-  const r = spawnSync("sh", ["-c", 'ulimit -f 0; exec "$NODE_BIN" --input-type=module -'], { cwd: f.root, input: script, encoding: "utf8", env: { ...f.env, NODE_BIN: process.execPath } });
+  const script = 'process.on("SIGXFSZ", () => {}); process.argv = JSON.parse(process.env.SERVE_ARGV); await import(process.argv[1]);';
+  const r = spawnSync("sh", ["-c", 'ulimit -f 0; exec "$NODE_BIN" --input-type=module -'], { cwd: f.root, input: script, encoding: "utf8", env: { ...f.env, NODE_BIN: process.execPath, SERVE_ARGV: JSON.stringify([process.execPath, ...serveArgs(f)]) } });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /EFBIG/);
   assert.equal(fs.existsSync(path.join(f.root, ".git", "opengantry-admission.lock")), false);

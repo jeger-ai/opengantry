@@ -43,10 +43,39 @@ const WATCH = `
   import { runCageWatchEffect } from ${JSON.stringify(path.join(DIST, "packages", "cage", "src", "cage-watch-run.js"))};
   const input = Object.assign(new EventEmitter(), { isTTY: true, setRawMode() {}, resume() {}, pause() {} });
   runMain(Effect.provide(runCageWatchEffect({ input, allowOnly: ["src"], notify: false, onTrapped: releaseSignals }), CagePlatformLive), { disableErrorReporting: false, teardown: Runtime.defaultTeardown });`;
+/** A session that gets its signal in synchronous work right before the command starts, on a terminal: node delivers it a turn later. */
+const LATE = (signal: string): string => `
+  ${EFFECT_IMPORTS}
+  import { Effect, Runtime } from ${JSON.stringify(import.meta.resolve("effect"))};
+  import { releaseSignals, runMain } from ${JSON.stringify(path.join(DIST, "packages", "git", "src", "cli-platform.js"))};
+  import { runCageEffect } from ${JSON.stringify(path.join(DIST, "packages", "cage", "src", "cage-run.js"))};
+  const onStart = () => {
+    process.kill(process.pid, ${JSON.stringify(signal)});
+    for (const until = Date.now() + 100; Date.now() < until; );
+  };
+  runMain(Effect.provide(runCageEffect({ command: ["sh", "-c", "touch src/ran"], allowOnly: ["src"], interactive: true, onStart, onTrapped: releaseSignals }), CagePlatformLive), { disableErrorReporting: false, teardown: Runtime.defaultTeardown });`;
 const RUNS = [
   { name: "gantry cage", argv: [path.join(DIST, "cli", "index.js"), "cage", "--allow-only", "src", "--", "sh", "-c", "touch src/ran"], at: Object.keys(AT) },
   { name: "gantry cage watch", argv: ["--input-type=module", "-e", WATCH], at: ["while it fills the temporary index"] },
 ] as const;
+
+function assertNothingLeft(f: { repo: string; tmp: string }): void {
+  // The session log stays, as after every run: its path was shown when the session started.
+  assert.deepEqual(fs.readdirSync(f.tmp).filter((n) => !/^gantry-cage-\d+-[0-9a-f]+\.log$/.test(n)), [], "no temporary folder is left");
+  // The cage's own object store may stay, as after a refused start; the next run uses and removes it.
+  const left = fs.readdirSync(path.join(f.repo, ".git")).filter((n) => n.includes("cage")).flatMap((n) => fs.readdirSync(path.join(f.repo, ".git", n)));
+  assert.deepEqual(left.filter((n) => n !== "objects"), [], "no journal and no lock is left");
+  assert.equal(fs.existsSync(path.join(f.repo, "src", "ran")), false, "the command never ran");
+}
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  test(`gantry cage: ${signal} in the last synchronous work before the command starts ends the start and leaves nothing`, POSIX_ONLY, () => {
+    const f = fixture("never");
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", LATE(signal)], { cwd: f.repo, env: f.env, encoding: "utf8", timeout: 60_000 });
+    assert.deepEqual([r.status, r.signal], [null, signal], r.stderr);
+    assertNothingLeft(f);
+  });
+}
 
 for (const run of RUNS) {
   for (const where of run.at) {
@@ -67,11 +96,7 @@ for (const run of RUNS) {
         } finally {
           child.kill("SIGKILL");
         }
-        assert.deepEqual(fs.readdirSync(f.tmp), [], "no temporary folder is left");
-        // The cage's own object store may stay, as after a refused start; the next run uses and removes it.
-        const left = fs.readdirSync(path.join(f.repo, ".git")).filter((n) => n.includes("cage")).flatMap((n) => fs.readdirSync(path.join(f.repo, ".git", n)));
-        assert.deepEqual(left.filter((n) => n !== "objects"), [], "no journal and no lock is left");
-        assert.equal(fs.existsSync(path.join(f.repo, "src", "ran")), false, "the command never ran");
+        assertNothingLeft(f);
       });
     }
   }
