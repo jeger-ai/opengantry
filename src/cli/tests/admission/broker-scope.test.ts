@@ -17,6 +17,7 @@ import { BrokerSocketTest } from "#git/testing/broker-socket-test.js";
 import { admissionJournalPath } from "#missions/admission/journal-file.js";
 import { sendBrokerRaw } from "#missions/admission/client.js";
 import { sendBrokerMessage } from "./client-helpers.js";
+import { recoverDescendantScopes } from "#missions/admission/dispatch.js";
 import { launchWithBroker } from "#missions/admission/launch.js";
 import { BrokerSetupError, assumeAttemptFailed, loadHostBrokers, startBroker, stopBroker } from "#missions/admission/serve.js";
 import { CONTRACT_DIGEST, brokerRepo, openBroker, spawnMessage, writePolicy, runningBroker } from "./fixtures.js";
@@ -119,6 +120,39 @@ test("a socket whose mode cannot be set fails with SocketFailed, and neither lis
     failing.mock.restore();
   }
   assert.equal(fs.existsSync(socket), false);
+});
+
+test("a recorded descendant scope that cannot be stopped is refused, and its folder is closed", { skip: process.platform !== "linux" && "the broker dispatches on Linux only" }, async () => {
+  const dir = path.dirname(socketPath());
+  const name = "gantry-spawn-abc123";
+  const real = path.join(dir, "leaf");
+  fs.mkdirSync(real);
+  const id = fs.statSync(real, { bigint: true });
+  const boot = fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
+  const leaf = `/sys/fs/cgroup/${name}`;
+  fs.writeFileSync(path.join(dir, name), JSON.stringify([boot, leaf, String(id.dev), String(id.ino)]));
+  // The recorded leaf opens as a plain folder: right identity and path, but no cgroup.
+  const open = fs.openSync;
+  let opened = 0;
+  const opening = mock.method(fs, "openSync", (p: fs.PathLike, ...rest: [fs.OpenMode, fs.Mode?]) => (p === leaf ? (opened++, open(real, ...rest)) : open(p, ...rest)));
+  const readlink = fs.readlinkSync as (p: fs.PathLike) => string;
+  const linking = mock.method(fs, "readlinkSync", (p: fs.PathLike) => (readlink(p) === real ? leaf : readlink(p)));
+  try {
+    const failed = await Effect.runPromise(Effect.flip(recoverDescendantScopes(dir)));
+    assert.match(failed.message, /cannot confirm cleanup/);
+  } finally {
+    opening.mock.restore();
+    linking.mock.restore();
+  }
+  assert.equal(opened, 1);
+  const held = fs.readdirSync("/proc/self/fd").filter((fd) => {
+    try {
+      return fs.readlinkSync(`/proc/self/fd/${fd}`) === real;
+    } catch {
+      return false;
+    }
+  });
+  assert.deepEqual(held, []);
 });
 
 test("interrupting a listening scope stops the listener and removes the socket file", async () => {

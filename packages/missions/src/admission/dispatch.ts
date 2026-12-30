@@ -430,14 +430,12 @@ export function recoverDescendantScopes(dir: string): Effect.Effect<void, Error>
         if (!fs.lstatSync(leaf, { throwIfNoEntry: false })) continue;
         return yield* Effect.fail(new Error(directory.detail));
       }
-      try {
-        const held = fdPath(directory.fd);
-        if (fs.statfsSync(held).type !== 0x63677270 || !(yield* stopDescendantScope(leaf, held))) {
-          return yield* Effect.fail(new Error("cannot confirm cleanup of recorded descendant scope"));
-        }
-      } finally {
-        closeQuietly(directory.fd);
-      }
+      const held = fdPath(directory.fd);
+      const stopped = yield* Effect.ensuring( // a finally would not run when a yield fails
+        Effect.suspend(() => fs.statfsSync(held).type === 0x63677270 ? stopDescendantScope(leaf, held) : Effect.succeed(false)),
+        Effect.sync(() => closeQuietly(directory.fd)),
+      );
+      if (!stopped) return yield* Effect.fail(new Error("cannot confirm cleanup of recorded descendant scope"));
     }
   });
 }
