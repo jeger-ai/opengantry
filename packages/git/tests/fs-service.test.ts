@@ -142,7 +142,7 @@ for (const { name, run } of LAYERS) {
         const tags = ${JSON.stringify([full, held])}.map((lock) => Effect.runPromise(Effect.provide(Effect.flip(Effect.scoped(Effect.flatMap(Effect.service(FsService), (fs) => fs.lockScoped(lock)))), layer)));
         process.stdout.write((await Promise.all(tags)).map((e) => e._tag).join(" "));
       `;
-      const r = spawnSync("sh", ["-c", 'ulimit -f 0; exec "$0" "$@"', process.execPath, "--input-type=module", "-e", script], { encoding: "utf8" });
+      const r = spawnSync("sh", ["-c", 'ulimit -f 0; exec "$NODE_BIN" --input-type=module -'], { input: script, encoding: "utf8", env: { ...process.env, NODE_BIN: process.execPath } });
       assert.equal(r.stdout, "FsFailed Locked", r.stderr);
       assert.deepEqual(readdirSync(dir), ["held.lock"]);
       assert.equal(readFileSync(held, "utf8"), "someone else");

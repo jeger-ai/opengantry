@@ -183,7 +183,7 @@ test("draft-token: a lock whose write fails (disk full) is not left behind (MSN-
     ${EFFECT_IMPORTS}
     import { createDraftTokenEffect } from ${JSON.stringify(path.join(getRepoRoot(), "dist", "packages", "missions", "src", "draft-token.js"))};
     await runTest(createDraftTokenEffect(${JSON.stringify(getRepoRoot())}, ${JSON.stringify({ title: "t", msn_id: "MSN-0101", skill_key: "gantry", gate_command: "npm test", ...emptyDraftTokenInterrogationFields() })}), PlatformLive);`;
-  const r = spawnSync("sh", ["-c", 'ulimit -f 0; exec "$0" "$@"', process.execPath, "--input-type=module", "-e", script], { encoding: "utf8", env: { ...process.env, GANTRY_STATE_DIR: state } });
+  const r = spawnSync("sh", ["-c", 'ulimit -f 0; exec "$NODE_BIN" --input-type=module -'], { input: script, encoding: "utf8", env: { ...process.env, NODE_BIN: process.execPath, GANTRY_STATE_DIR: state } });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /EFBIG/);
   assert.deepEqual(fs.readdirSync(state), []);
