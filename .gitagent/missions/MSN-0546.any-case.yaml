@@ -1,0 +1,132 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0546]. Executor must not run until the [MSN-0546] legislation commit + pin.
+#
+# Legislated intent: the cage's rules ignore upper and lower case (for 5.1): what protects or reports covers a name in any
+# case on every system, what allows something stays exact; and the nightly Mac job is a run of its own, so that a night
+# without a free Mac is no failure.
+#
+# Owner request (2026-12-30). No trace rows: the evidence is .gitagent/runs/MSN-0546.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0546
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: "Accept, amend. Decision 15: a rule covers a name in any case;
+      what allows something is exact."
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: cea4434bfa6a
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/cage/protected-paths.md,
+      docs/CHANGELOG.md, docs/DEVELOPMENT.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0546.any-case.yaml,
+      .gitagent/out-of-scope/ADR-0048-cage-trust-model.md,
+      .gitagent/out-of-scope/ADR-0053-one-path-law.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0546.json, .github/workflows/cage-macos-nightly.yml,
+      .github/workflows/cage-macos-run.yml, packages/cage/src/cage-rules.ts,
+      packages/cage/src/cage-snapshot.ts, packages/core/src/path-law.ts,
+      packages/core/tests/path-law.test.ts, scripts/signed-budgets.mjs,
+      src/cli/tests/cage-any-case.test.ts,
+      src/cli/tests/cold-start-budget.test.ts. Changed:
+      packages/core/src/path-law.ts, packages/cage/src/cage-rules.ts,
+      packages/cage/src/cage-snapshot.ts, packages/core/tests/path-law.test.ts,
+      src/cli/tests/cage-any-case.test.ts,
+      .github/workflows/cage-macos-nightly.yml,
+      .github/workflows/cage-macos-run.yml, docs (cage/protected-paths,
+      DEVELOPMENT, CHANGELOG), ADR-0048, ADR-0053, ADR-0064,
+      scripts/signed-budgets.mjs and cold-start-budget.test.ts (the limit),
+      ARCH_BASELINE.json. Not changed: gantry verify, mission scope, the
+      perimeter, allowed areas, overrides, exceptions, exit codes, the version."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 5cb7a7b105426ea6387de9d941aab033487cd6e06d570eb762d8cf176aa23661
+declared_paths:
+  - .gitagent/missions/MSN-0546.any-case.yaml
+  - .gitagent/out-of-scope/ADR-0048-cage-trust-model.md
+  - .gitagent/out-of-scope/ADR-0053-one-path-law.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0546.json
+  - .github/workflows/cage-macos-nightly.yml
+  - .github/workflows/cage-macos-run.yml
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - docs/cage/protected-paths.md
+  - packages/cage/src/cage-rules.ts
+  - packages/cage/src/cage-snapshot.ts
+  - packages/core/src/path-law.ts
+  - packages/core/tests/path-law.test.ts
+  - scripts/signed-budgets.mjs
+  - src/cli/tests/cage-any-case.test.ts
+  - src/cli/tests/cold-start-budget.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0546.any-case.yaml
+    - .gitagent/out-of-scope/ADR-0048-cage-trust-model.md
+    - .gitagent/out-of-scope/ADR-0053-one-path-law.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0546.json
+    - .github/workflows/cage-macos-nightly.yml
+    - .github/workflows/cage-macos-run.yml
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - docs/cage/protected-paths.md
+    - packages/cage/src/cage-rules.ts
+    - packages/cage/src/cage-snapshot.ts
+    - packages/core/src/path-law.ts
+    - packages/core/tests/path-law.test.ts
+    - scripts/signed-budgets.mjs
+    - src/cli/tests/cage-any-case.test.ts
+    - src/cli/tests/cold-start-budget.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: c1b9a697019c8c01faf4906373163d8b6dc5e63ce19dc85eb8ac23555f9dc767

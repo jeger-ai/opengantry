@@ -17,6 +17,8 @@ export interface PathLawRule {
   /** Covered paths the rule leaves alone. */
   except?: string[];
   effect: PathEffect;
+  /** The rule covers a path in upper or lower case alike (its exceptions do not): the cage's rules, as macOS opens one file by both (MSN-0546). */
+  anyCase?: boolean;
   /** False for rules a runtime override must never relax (the harness itself). */
   overridable: boolean;
 }
@@ -55,7 +57,14 @@ export function pathLaw(partial: Partial<PathLaw> = {}): PathLaw {
 }
 
 const covers = (patterns: readonly string[], path: string): boolean => patterns.some((p) => patternCoversPath(p, path));
-const coveringPattern = (patterns: readonly string[], path: string): string | null => patterns.find((p) => patternCoversPath(p, path)) ?? null;
+/** One spelling for both cases, as on a file system that ignores case: `ſ` is `S`, `ß` is `SS`. Never lower case: a Greek sigma there depends on its place. */
+const fold = (s: string): string => s.toLowerCase().toUpperCase();
+const foldedPatterns = new Map<string, string>(); // once per pattern: the cage judges every file with each
+const foldOnce = (p: string): string => foldedPatterns.get(p) ?? (foldedPatterns.set(p, fold(p.normalize("NFC"))), fold(p.normalize("NFC")));
+/** The same without the letters that become two, for a `?` that stands for one. */
+const foldSingles = (s: string): string => s.normalize("NFC").replace(/./gsu, (c) => (fold(c).length === c.length ? fold(c) : c));
+const coveringPattern = ({ patterns, anyCase }: PathLawRule, path: string, folded: string): string | null =>
+  patterns.find((p) => (!anyCase ? patternCoversPath(p, path) : patternCoversPath(foldOnce(p), folded) || (folded.length !== path.length && patternCoversPath(foldSingles(p), foldSingles(path))))) ?? null;
 
 /**
  * The rule that decides the path, or null. Overrides first lower an overridable deny to report, so a non-overridable
@@ -63,10 +72,10 @@ const coveringPattern = (patterns: readonly string[], path: string): string | nu
  */
 export function judgePath(law: PathLaw, path: string, overrides: readonly string[] = []): PathJudgment | null {
   if (covers(law.exempt, path)) return null;
-  const overridden = covers(overrides, path);
+  const overridden = covers(overrides, path), name = path.normalize("NFC"), folded = fold(name);
   const hits: { id: string; source: string; effect: PathEffect; overridable: boolean; pattern: string | null }[] = [
     ...law.rules.flatMap((r) => {
-      const pattern = covers(r.except ?? [], path) ? null : coveringPattern(r.patterns, path);
+      const pattern = covers(r.except ?? [], path) ? null : coveringPattern(r, name, folded);
       return pattern === null ? [] : [{ ...r, pattern }];
     }),
     ...law.areas.filter((a) => !covers(a.patterns, path)).map((a) => ({ ...a, effect: "deny" as const, pattern: null })),

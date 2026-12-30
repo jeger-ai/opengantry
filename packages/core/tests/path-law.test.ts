@@ -113,3 +113,23 @@ test("names are compared in one Unicode form; only the raw glob keeps its own (M
   const [c, d] = forms("pakete/ü") as [string, string];
   assert.deepEqual([globToRegExp(d).test(d), globToRegExp(d).test(c)], [true, false], "npm's workspace names are compared as npm writes them");
 });
+
+test("a rule with anyCase covers a path in any case; areas, overrides, exceptions and other rules are exact (MSN-0546)", () => {
+  const any = pathLaw({ rules: floor.map((r) => ({ ...r, anyCase: true })), areas: [{ id: "out_of_scope", source: "flag", patterns: ["src", "**/.env*"], overridable: true }] });
+  assert.deepEqual(rule(any, "src/.ENV"), { rule: "secrets", source: "builtin", effect: "deny", pattern: "**/.env", overridden: false }, "the pattern as it is written");
+  assert.equal(rule(any, "src/.GitHub/workflows/x")?.rule, undefined, "a path is still a path");
+  assert.equal(rule(any, ".GitHub/Workflows/x")?.rule, "ci_config");
+  assert.equal(rule(any, "src/\u017fecrets/K.PEM")?.rule, "cage_protect");
+  assert.equal(rule(any, "\u017fecrets/k")?.rule, "manifest_forbidden_zone", "the long s is an s in upper case");
+  const own = (pattern: string, anyCase: boolean) => pathLaw({ rules: [{ ...deny("cage_protect", "cage_yaml", [pattern]), anyCase }] });
+  for (const [pattern, path] of [["stra?e", "straße"], ["?stanbul", "\u0130stanbul"], ["STRASSE/x", "straße/x"], ["STRA\u1E9EE", "straße"], ["stra?e", "STRAßE"], ["λόγος.*", "λόγος.txt"], ["λόγος.*", "ΛΌΓΟΣ.TXT"], ["vitest.config.*", "vitest.con\uFB01g.ts"], ["??.pem", "\u{1F511}.PEM"], ["\u1F80\u0301.txt", "\u03B1\u0313\u0301\u0345.txt"], ["stra?e/\u00FC", "STRAßE/u\u0308"]] as const) {
+    assert.ok(judgePath(own(pattern, true), path), `${pattern} ${path}`);
+  }
+  assert.ok(judgePath(own("stra?e", false), "straße"), "covered before, and still");
+  assert.equal(rule(any, "src/.env.example"), null);
+  assert.equal(rule(any, "src/.ENV.example")?.rule, "secrets");
+  assert.equal(rule(any, "SRC/a.ts")?.rule, "out_of_scope");
+  assert.equal(rule(any, "src/.ENV", ["src/.env"])?.effect, "deny");
+  assert.equal(rule(any, "src/.ENV", ["src/.ENV"])?.effect, "report");
+  assert.equal(rule(cage, ".ENV"), null, "without anyCase nothing changes");
+});

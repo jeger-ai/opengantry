@@ -1,0 +1,44 @@
+# Every cage suite and the slim @jeger-ai/opengantry-cage tests on a Mac. Started by cage-macos-nightly.yml, which judges it;
+# by hand it runs for any branch, before a merge too.
+#
+# A run of its own (MSN-0546): when GitHub has no Mac it marks the whole run as failed, whatever another job of it says.
+# "failure" with a job that has no step means that nothing was tested.
+#
+# Repository-only: this file is not in templates/ and is not shipped to adopters by gantry init or upgrade.
+name: cage macOS run
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cage:
+    name: cage (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      # No git credentials needed: the job never fetches or pushes.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install Node deps
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        run: npm run build
+
+      # cage, cage-watch, cage-suggest and cage-symlink-root. macOS temp dirs sit behind /var -> /private/var,
+      # so these suites also exercise a symlinked cage root on every run.
+      - name: Cage suites
+        run: node --import ./dist/cli/tests/test-tmpdir-setup.js --test --test-concurrency=1 "dist/cli/tests/cage*.test.js"
+
+      - name: Slim package tests (@jeger-ai/opengantry-cage)
+        run: npm run test:cage
