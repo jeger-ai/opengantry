@@ -1,6 +1,7 @@
 import { getRepoRoot, gitOutput } from "./test-git.js";
 import { runTest } from "#core/testing/run-test.js";
 import { PlatformLive } from "#git/platform.js";
+import { PlatformFaulty } from "#git/testing/platform-test.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -56,7 +57,7 @@ function work(dest: string, msn: string, files: Record<string, string>): string 
   return gitOutput(dest, ["rev-parse", "HEAD"]).trim();
 }
 
-async function runPhase(dest: string, msn: string, options: { record?: boolean } = {}) {
+async function runPhase(dest: string, msn: string, options: { record?: boolean; baseRef?: string } = {}, platform = PlatformLive) {
   return await runTest(evaluateContractPhase({
     root: dest,
     manifest: await runTest(loadManifestEffect(dest), PlatformLive),
@@ -65,7 +66,7 @@ async function runPhase(dest: string, msn: string, options: { record?: boolean }
     executorLogPath: path.join(dest, "EXECUTOR_LOG.md"),
     proofMsnId: msn,
     missionRel: missionRel(msn),
-  }), PlatformLive);
+  }), platform);
 }
 
 const recordJson = (msn: string, head: string): string => `${JSON.stringify({ msn_id: msn, head })}\n`;
@@ -150,4 +151,28 @@ test("verify changed paths: a run record head missing from history fails closed 
   if (r.kind !== "fail") return;
   assert.equal(r.failure.code, GXT_ERROR.FORBIDDEN_ZONE);
   assert.match(r.failure.message, /fetch-depth: 0/);
+});
+
+test("verify changed paths: a merge-base that git cannot answer is no \"no\" (MSN-0549)", async () => {
+  const dest = scaffold("MSN-0968", "ui", null);
+  const git = (...args: string[]): string => gitOutput(dest, ["-c", "user.email=executor@example.com", "-c", "user.name=x", "-c", "commit.gpgsign=false", ...args]);
+  // The stamp is the first commit here, so the target branch gets a first commit of its own, without the mission file.
+  git("branch", "target", git("commit-tree", "-m", "base", "4b825dc642cb6eb9a060e54bf8d69288fbee4904").trim());
+  work(dest, "MSN-0968", { "src/ui/a.ts": "a\n" });
+  git("merge", "-q", "--no-edit", "--allow-unrelated-histories", "target");
+  git("checkout", "-q", "target");
+  write(dest, { "src/db/theirs.ts": "t\n" });
+  gitCommit(dest, "other work", EXECUTOR);
+  git("checkout", "-q", "-");
+  git("merge", "-q", "--no-edit", "target");
+  const at = (match: (args: ReadonlyArray<string>) => boolean) => runPhase(dest, "MSN-0968", { baseRef: "target" }, PlatformFaulty(match, "fail"));
+  const honest = await runPhase(dest, "MSN-0968", { baseRef: "target" });
+  assert.equal(honest.kind, "ok", JSON.stringify(honest));
+  // Which merge bases there are is unknown: everything is judged, also what the target branch brought.
+  const several = await at((a) => a.includes("merge-base") && a.includes("--all"));
+  assert.equal(several.kind === "fail" && several.failure.findings?.[0]?.offending_file, "src/db/theirs.ts");
+  // Whether the stamp is older than the pull request is unknown: refused.
+  const older = await at((a) => a.includes("--is-ancestor"));
+  assert.ok(older.kind === "fail" && older.failure.code === GXT_ERROR.MISSION_UNSTAMPED, JSON.stringify(older));
+  assert.match(older.kind === "fail" ? older.failure.message : "", /git cannot tell whether the Planner stamp/);
 });

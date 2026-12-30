@@ -51,14 +51,14 @@ function request(url: string, file: string, opts: FetchOptions): Effect.Effect<H
       },
       (res) => {
         const status = res.statusCode ?? 0;
+        // Nothing reads the body of an answer that is not the tarball: a server that keeps sending must not hold the process (MSN-0549).
+        if (status !== 200) res.destroy();
         if (status >= 300 && status < 400) {
-          res.resume();
           const location = res.headers.location;
           done(location ? { kind: "redirect", location } : { kind: "error", code: "fetch_failed", detail: `HTTP ${String(status)} without a location` });
           return;
         }
         if (status !== 200) {
-          res.resume();
           done({ kind: "error", code: "fetch_failed", detail: `HTTP ${String(status)}` });
           return;
         }

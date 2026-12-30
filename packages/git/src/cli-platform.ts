@@ -21,10 +21,10 @@ const ENDING = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 let dropSignalListeners = (): void => {};
 
 /**
- * Takes these signals back from {@link runMain} (MSN-0479) for a command that ends on its own handlers; until it
- * installs them a signal kills the process, as in 4.1. One event-loop turn first delivers a signal still pending.
+ * Takes these signals back from {@link runMain} (MSN-0479) for a command that ends on its own handlers: called in the
+ * moment those are on, so that until then a signal ends the command cleaned up (MSN-0549).
  */
-export const ownSignals: Effect.Effect<void> = Effect.andThen(Effect.yieldNow, Effect.sync(() => dropSignalListeners()));
+export const releaseSignals = (): void => dropSignalListeners();
 
 /**
  * NodeRuntime.runMain, except for a signal (MSN-0476, #400 S5.2): it interrupts the program, its
@@ -51,6 +51,6 @@ const runUntilSignal = Runtime.makeRunMain(({ fiber, teardown }) => {
   });
 });
 
-/** The bins' runner; it yields before the end, as ownSignals does: a program that ends can leave a server running (mcp serve). */
+/** The bins' runner; it yields before the end, which delivers a signal still pending: a program that ends can leave a server running (mcp serve). */
 export const runMain = <E, A>(program: Effect.Effect<A, E>, options: { readonly disableErrorReporting: boolean; readonly teardown: Runtime.Teardown }): void =>
   runUntilSignal(Effect.ensuring(program, Effect.yieldNow), options);

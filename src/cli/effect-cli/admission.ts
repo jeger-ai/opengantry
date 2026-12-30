@@ -1,12 +1,14 @@
 // MSN-0479 (#400 S5.5): the hidden `gantry admission` group (ADR-0063) on effect/cli, with commander's flags and
 // handlers. `serve` and `launch` end on their own signal handlers (the broker closes, the harness decides), so they
-// take SIGINT and SIGTERM back from runMain first (ownSignals).
+// take SIGINT and SIGTERM back from runMain first (ownSignals); until they install theirs a signal kills the process.
 import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { ownSignals } from "#git/cli-platform.js";
+import { releaseSignals } from "#git/cli-platform.js";
 import { bool, json, optionalString, run } from "./command.js";
 
 const commands = () => import("../commands/admission.js");
+/** One event-loop turn first delivers a signal still pending. */
+const ownSignals = Effect.andThen(Effect.yieldNow, Effect.sync(releaseSignals));
 const asJson = { json: json("JSON") };
 
 const capabilities = Command.make(

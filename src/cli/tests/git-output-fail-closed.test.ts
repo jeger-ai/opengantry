@@ -332,3 +332,21 @@ test("ledger chain: an unreadable tip is a broken chain, a missing ledger ref is
   assert.equal(r.ok, false);
   assert.match(r.errors.join("\n"), /cannot read the ledger tip/);
 });
+
+test("verify: a merge-base that fails is refused, not taken for \"no common commit\" (MSN-0549)", async () => {
+  const { dest } = newRepo("og-fork-point-", { "verify.yaml": "schema: opengantry.verify.v1\nchecks: []\n" });
+  git(dest, "checkout", "-q", "-b", "work");
+  commit(dest, { "mine.txt": "mine\n" }, "mine");
+  git(dest, "checkout", "-q", "main");
+  commit(dest, { "theirs.txt": "theirs\n" }, "theirs");
+  git(dest, "checkout", "-q", "work");
+  const run = async () => runTest(runVerifyContract({ cwd: dest, base: "main" }), verifyPlatform());
+  assert.deepEqual((await run()).paths.changed, ["mine.txt"]);
+  inject(has("merge-base"), "fail");
+  await assert.rejects(run, (err) => gitFailed("GXT_VERIFY_GIT_FAILED")(err) && /cannot tell where the change left the base: fatal: injected failure/.test((err as Error).message));
+  // Exit 1 stays git's answer "none": the diff that needs a common commit then says so, as before.
+  current = PlatformLive;
+  git(dest, "checkout", "-q", "--orphan", "alone");
+  commit(dest, { "alone.txt": "alone\n" }, "alone");
+  await assert.rejects(run, /git diff --name-only .* failed/);
+});

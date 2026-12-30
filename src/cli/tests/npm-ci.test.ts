@@ -531,6 +531,33 @@ test("a tarball is streamed to disk under a size cap and an overall deadline, an
   }
 });
 
+test("an answer that is refused is closed at once, however long the server keeps sending (MSN-0549)", T, async () => {
+  const closed = new Map<string, Promise<boolean>>();
+  const server = https.createServer({ key: cert.key, cert: cert.cert }, (req, res) => {
+    const [status, headers] = req.url === "/moved.tgz" ? [302, { location: "https://evil.example/a.tgz" }] as const : [503, {}] as const;
+    res.writeHead(status, headers);
+    const drip = setInterval(() => res.write("x"), 20);
+    closed.set(req.url ?? "", new Promise((resolve) => {
+      const late = setTimeout(() => resolve(false), 5_000);
+      res.on("close", () => (clearInterval(drip), clearTimeout(late), resolve(true)));
+    }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `https://127.0.0.1:${String((server.address() as AddressInfo).port)}/`;
+  const opts = { registries: [base], ca: cert.cert, maxBytes: 1 << 20, timeoutMs: 20_000, deadlineMs: 20_000, maxRedirects: 1 };
+  const work = fs.mkdtempSync(path.join(tmp, "refused-"));
+  try {
+    for (const [name, code] of [["down.tgz", "fetch_failed"], ["moved.tgz", "redirect_refused"]] as const) {
+      const r = await live(fetchTarball(`${base}${name}`, path.join(work, name), opts));
+      assert.equal(r.ok ? "ok" : r.code, code);
+      assert.equal(await closed.get(`/${name}`), true, `${name}: the connection is closed`);
+    }
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
 test("a redirect within the registry origin but outside its base path is refused and never followed", T, async () => {
   reset();
   const a = A();
