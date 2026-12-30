@@ -1,0 +1,117 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0547]. Executor must not run until the [MSN-0547] legislation commit + pin.
+#
+# Legislated intent: native Windows is not supported, and every program and the docs say so (issue 554, for 5.1): one line
+# on stderr from gantry, gantry-cage and gantry-verify, no change of exit codes or stdout, and the same sentence in the
+# install page, the cage pages and the READMEs.
+#
+# Owner request (2026-12-30). No trace rows: the evidence is .gitagent/runs/MSN-0547.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0547
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No rule changes; the cage only names what is
+      not supported.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: 4ebd9f67f396
+    kind: adr_conflict
+    question: Intent may relate to ADR-0050. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0050 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The forms of the cage stay as they are.
+    adr_refs:
+      - ADR-0052
+      - ADR-0050
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. SARIF and JUnit keep their form; the line
+      goes to stderr.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 14bcfdd91d6d77b1f35746f1a8c1c56ee841346fa0756dab1b8edb68a781269b
+declared_paths:
+  - .gitagent/missions/MSN-0547.native-windows.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0547.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - README.md
+  - docs/CHANGELOG.md
+  - docs/cage/limits.md
+  - docs/cage/session.md
+  - docs/start/install.md
+  - packages/opengantry-cage/README.md
+  - packages/opengantry-verify/README.md
+  - scripts/signed-budgets.mjs
+  - src/cli/effect-cli/run.ts
+  - src/cli/tests/cold-start-budget.test.ts
+  - src/cli/tests/native-windows.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0547.native-windows.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0547.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - README.md
+    - docs/CHANGELOG.md
+    - docs/cage/limits.md
+    - docs/cage/session.md
+    - docs/start/install.md
+    - packages/opengantry-cage/README.md
+    - packages/opengantry-verify/README.md
+    - scripts/signed-budgets.mjs
+    - src/cli/effect-cli/run.ts
+    - src/cli/tests/cold-start-budget.test.ts
+    - src/cli/tests/native-windows.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: c3885ad605c9c09c0d95613baac711317b5f019478de997ddc472992e4e02bd5
