@@ -37,7 +37,7 @@ The three differ in ways that look essential but are not:
 
 Since MSN-0307 the perimeter, the cage scope and verify match paths with `patternCoversPath` in `packages/core/src/path-glob.ts`. Mission roots and zones and the cage's path targets still use a prefix test (`isPathUnderRoot`, `underPath`), which is that rule for a pattern without wildcards. The rule models are what is left to merge.
 
-Patterns and paths are compared in one Unicode form, NFC (MSN-0545): `ü` as one character and `ü` as `u` with a mark are one name to a rule, on every system. Reports name the file as it is on disk. Upper and lower case stay different.
+Patterns and paths are compared in one Unicode form, NFC (MSN-0545): `ü` as one character and `ü` as `u` with a mark are one name to a rule, on every system. Reports name the file as it is on disk. Upper and lower case stay different, except for a rule with `anyCase` (MSN-0546): the cage sets it on all its rules, never on areas, overrides or exceptions. `gantry verify`, mission scope and the perimeter judge the names in git, where two cases are two files.
 
 Not everything in these modules is path law:
 

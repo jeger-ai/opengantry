@@ -64,4 +64,6 @@ A scope is a guard rail for one task, not a reviewed plan. When the area itself 
 - **Secrets.** `cage check` sees a `.env` only once it is committed; an edit to a gitignored `.env` never reaches a commit. The watch and the session cage see it on disk.
 - **Where the rules come from.** `cage check` reads `.cage.yaml` and the manifest zones from the base commit. The watch and the session cage read them from the working tree when they start.
 
+**Upper and lower case.** The rules cover a name in any case, on every system, because macOS opens one file by all of them. What allows something is exact: `allow_only`, `--allow-only`, `--allow-new`, `--allow-override` and `.env.example`.
+
 The whole-tree scan for `.env*`, lockfiles, frozen dependency manifests and `.cage.yaml` globs skips `node_modules`, `.git`, `.venv`, `venv` and `__pycache__`.

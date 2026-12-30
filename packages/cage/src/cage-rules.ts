@@ -180,7 +180,8 @@ export interface CagePathRule {
  * The plan as a path law, in today's precedence: path targets inside the root (CI, git control, `.cage.yaml`, manifest
  * zones, `.cage.yaml` paths), the floor rules, then `.cage.yaml` globs; equal effects keep the earlier rule. Targets
  * outside the root (a linked worktree's git dir) stay capture targets the snapshot classifies itself. A scope list is
- * an area; rules come before areas, so the git dir is git_control's even outside the scope.
+ * an area; rules come before areas, so the git dir is git_control's even outside the scope. Rules cover a name in any
+ * case (macOS opens `vitest.config.ts` by `Vitest.config.ts`); what allows something, areas and exceptions, is exact (MSN-0546).
  */
 export function cagePlanLaw(plan: Omit<CagePlan, "law">): PathLaw {
   const targets = plan.targets.flatMap((t): PathLawRule[] => {
@@ -191,7 +192,7 @@ export function cagePlanLaw(plan: Omit<CagePlan, "law">): PathLaw {
   const globs = plan.globs.map((g): PathLawRule => ({ id: "cage_protect", source: g.source, patterns: [g.pattern], effect: effectOf(g.mode), overridable: true }));
   const lists = plan.scope ? [plan.scope.config, plan.scope.flag].filter((l): l is string[] => l !== null) : [];
   return pathLaw({
-    rules: [...targets, ...cageFloorRules(plan.dependencies), ...globs],
+    rules: [...targets, ...cageFloorRules(plan.dependencies), ...globs].map((rule) => ({ ...rule, anyCase: true })),
     areas: lists.map((l) => ({ id: "out_of_scope", source: cageRuleSource("out_of_scope"), patterns: [...l], overridable: true })),
   });
 }

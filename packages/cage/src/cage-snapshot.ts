@@ -200,11 +200,14 @@ function walkTree(ctx: CaptureContext, absDir: string, skipDirs: ReadonlySet<str
   });
 }
 
+/** One key for the names that are one file: on Linux the name in either Unicode form, on macOS in any case too (MSN-0545, MSN-0546). */
+const oneFile = (name: string): string => (process.platform === "darwin" ? name.normalize("NFC").toLowerCase().toUpperCase().toLowerCase() : name.normalize("NFC"));
+
 /** A target as it is spelled on disk: a name with other letters than ASCII can stand there in either Unicode form, on Linux in both. One the listing does not show, as in a folder without read permission, keeps the rule's spelling (MSN-0545). */
 function spelled(ctx: CaptureContext, abs: string): Effect.Effect<string[], never, FsService> {
-  const rel = toPosixRel(ctx.plan.root, abs), plain = (s: string): boolean => /^[ -~]*$/.test(s);
+  const rel = toPosixRel(ctx.plan.root, abs), plain = (s: string): boolean => process.platform !== "darwin" && /^[ -~]*$/.test(s);
   if (rel.startsWith("../") || plain(rel)) return Effect.succeed([abs]);
-  const names = (all: string[], part: string): string[] => ((same) => (same.length > 0 ? same : [part]))(all.filter((name) => name.normalize("NFC") === part.normalize("NFC")));
+  const names = (all: string[], part: string): string[] => ((same) => (same.length > 0 ? same : [part]))(all.filter((name) => oneFile(name) === oneFile(part)));
   return Effect.reduce(rel.split("/"), () => [ctx.plan.root], (dirs, part) =>
     plain(part) ? Effect.succeed(dirs.map((dir) => path.join(dir, part))) : Effect.map(Effect.forEach(dirs, (dir) => Effect.map(listed(ctx, dir), (all) => names(all.map((d) => d.name), part).map((name) => path.join(dir, name)))), (found) => found.flat()),
   );
@@ -265,11 +268,11 @@ function budgetError(ctx: CaptureContext): Refusal {
  */
 /**
  * Add an `out_of_scope` entry for every file of a scope tree that lies outside the scope and that no other rule
- * already holds. No bytes: the blob in the object store is the baseline. On macOS both Unicode forms of a name are one
- * file, which git may list in the other form than the scan: it is held once, by its rule (MSN-0545).
+ * already holds. No bytes: the blob in the object store is the baseline. On macOS both Unicode forms of a name, and
+ * upper and lower case, are one file, which git may list otherwise than the scan: it is held once, by its rule (MSN-0545).
  */
 function addCageScopeEntries(plan: CagePlan, entries: Map<string, CageEntry>, files: readonly CageScopeFile[]): void {
-  const one = (abs: string): string => (process.platform === "darwin" ? abs.normalize("NFC") : abs);
+  const one = (abs: string): string => (process.platform === "darwin" ? oneFile(abs) : abs);
   const held = new Set([...entries.keys()].map(one));
   for (const f of files) {
     const abs = path.join(plan.root, ...f.rel.split("/"));
