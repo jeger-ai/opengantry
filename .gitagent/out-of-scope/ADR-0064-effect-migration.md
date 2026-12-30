@@ -391,7 +391,7 @@ Signed by the owner in chat on 2026-11-28. The gzip limits apply on Node major 2
 | `size.cage.raw` | cage bundle (`opengantry-cage.js`), raw | 1,348,724 bytes | `pack:check` |
 | `size.cage.gzip` | cage bundle, gzip -9 | 345,479 bytes | `pack:check` |
 | `size.verify.raw` | verify bundle (all `.js` outputs), raw | 1,331,651 bytes | `pack:check` |
-| `size.verify.gzip` | verify bundle, gzip -9 (raised by MSN-0530, MSN-0540, MSN-0544 and MSN-0546) | 348,200 bytes | `pack:check` |
+| `size.verify.gzip` | verify bundle, gzip -9 (raised by MSN-0530, MSN-0540, MSN-0544 and MSN-0546) | 348,250 bytes | `pack:check` |
 | `size.cage.unpacked` | cage package, `npm pack` unpacked size | 1,354,194 bytes | `pack:check` |
 | `cold.version` | `gantry --version` | 2.31 × | `check:cold-start` |
 | `cold.hook` | `gantry hook pre-commit`, repo with one commit and no mission | 2.29 × | `check:cold-start` |

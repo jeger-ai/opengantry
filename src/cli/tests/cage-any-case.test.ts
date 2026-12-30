@@ -65,6 +65,14 @@ test("a rule undoes a new file whatever the case of its name", POSIX_ONLY, async
   }));
 });
 
+test("a path rule holds where the scan does not look: every spelling that is there, a file and a folder", POSIX_ONLY, async () => {
+  await Promise.all(["node_modules/keys/a.pem", "node_modules/keys"].map(async (entry) => {
+    const dest = repo({ ".cage.yaml": `protect:\n  - path: "${entry}"\n`, "node_modules/Keys/A.pem": "OLD\n", ...(ONE_FILE ? {} : { "node_modules/keys/a.pem": "OLD\n" }) });
+    const r = await cage(dest, "for f in node_modules/[Kk]eys/[Aa].pem; do echo NEW > \"$f\"; done", "--no-watch");
+    assert.deepEqual([r.status, r.changes.map((c) => [c.path, c.outcome]).sort()], [3, [["node_modules/Keys/A.pem", "reverted"], ...(ONE_FILE ? [] : [["node_modules/keys/a.pem", "reverted"]])]], r.said);
+  }));
+});
+
 test("live restore, cage check and the push guard say the same", POSIX_ONLY, async () => {
   const live = await cage(repo({ "Vitest.config.ts": "OLD\n" }), "echo NEW > Vitest.config.ts; for i in $(seq 200); do [ \"$(cat Vitest.config.ts)\" = OLD ] && exit 7; sleep 0.1; done");
   assert.match(live.said, /"command_exit_code": 7/, "restored while the command ran");

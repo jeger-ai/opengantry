@@ -200,16 +200,16 @@ function walkTree(ctx: CaptureContext, absDir: string, skipDirs: ReadonlySet<str
   });
 }
 
-/** One key for the names that are one file: on Linux the name in either Unicode form, on macOS in any case too (MSN-0545, MSN-0546). */
-const oneFile = (name: string): string => (process.platform === "darwin" ? name.normalize("NFC").toLowerCase().toUpperCase().toLowerCase() : name.normalize("NFC"));
+/** One key for the names a rule takes for one: either Unicode form, upper or lower case (MSN-0545, MSN-0546). */
+const oneName = (name: string): string => name.normalize("NFC").toLowerCase().toUpperCase();
 
-/** A target as it is spelled on disk: a name with other letters than ASCII can stand there in either Unicode form, on Linux in both. One the listing does not show, as in a folder without read permission, keeps the rule's spelling (MSN-0545). */
+/** A target as it is spelled on disk, on Linux in every spelling that is there. One the listing does not show, as in a folder without read permission, keeps the rule's spelling. */
 function spelled(ctx: CaptureContext, abs: string): Effect.Effect<string[], never, FsService> {
-  const rel = toPosixRel(ctx.plan.root, abs), plain = (s: string): boolean => process.platform !== "darwin" && /^[ -~]*$/.test(s);
-  if (rel.startsWith("../") || plain(rel)) return Effect.succeed([abs]);
-  const names = (all: string[], part: string): string[] => ((same) => (same.length > 0 ? same : [part]))(all.filter((name) => oneFile(name) === oneFile(part)));
+  const rel = toPosixRel(ctx.plan.root, abs);
+  if (rel.startsWith("../")) return Effect.succeed([abs]);
+  const names = (all: string[], part: string): string[] => ((same) => (same.length > 0 ? same : [part]))(all.filter((name) => oneName(name) === oneName(part)));
   return Effect.reduce(rel.split("/"), () => [ctx.plan.root], (dirs, part) =>
-    plain(part) ? Effect.succeed(dirs.map((dir) => path.join(dir, part))) : Effect.map(Effect.forEach(dirs, (dir) => Effect.map(listed(ctx, dir), (all) => names(all.map((d) => d.name), part).map((name) => path.join(dir, name)))), (found) => found.flat()),
+    Effect.map(Effect.forEach(dirs, (dir) => Effect.map(listed(ctx, dir), (all) => names(all.map((d) => d.name), part).map((name) => path.join(dir, name)))), (found) => found.flat()),
   );
 }
 
@@ -272,11 +272,10 @@ function budgetError(ctx: CaptureContext): Refusal {
  * upper and lower case, are one file, which git may list otherwise than the scan: it is held once, by its rule (MSN-0545).
  */
 function addCageScopeEntries(plan: CagePlan, entries: Map<string, CageEntry>, files: readonly CageScopeFile[]): void {
-  const one = (abs: string): string => (process.platform === "darwin" ? oneFile(abs) : abs);
-  const held = new Set([...entries.keys()].map(one));
+  const held = new Set(process.platform === "darwin" ? [...entries.keys()].map(oneName) : []);
   for (const f of files) {
     const abs = path.join(plan.root, ...f.rel.split("/"));
-    if (held.has(one(abs))) continue;
+    if (entries.has(abs) || (held.has(oneName(abs)) && judgePath({ ...plan.law, areas: [] }, f.rel) !== null)) continue;
     const resolved = judgePath({ ...plan.law, rules: [] }, f.rel, plan.overrides);
     if (!resolved) continue;
     entries.set(abs, {

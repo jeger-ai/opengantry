@@ -122,7 +122,7 @@ test("a rule with anyCase covers a path in any case; areas, overrides, exception
   assert.equal(rule(any, "src/\u017fecrets/K.PEM")?.rule, "cage_protect");
   assert.equal(rule(any, "\u017fecrets/k")?.rule, "manifest_forbidden_zone", "the long s is an s in upper case");
   const own = (pattern: string, anyCase: boolean) => pathLaw({ rules: [{ ...deny("cage_protect", "cage_yaml", [pattern]), anyCase }] });
-  for (const [pattern, path] of [["stra?e", "straße"], ["?stanbul", "\u0130stanbul"], ["STRASSE/x", "straße/x"], ["STRA\u1E9EE", "straße"]] as const) {
+  for (const [pattern, path] of [["stra?e", "straße"], ["?stanbul", "\u0130stanbul"], ["STRASSE/x", "straße/x"], ["STRA\u1E9EE", "straße"], ["stra?e", "STRAßE"], ["λόγος.*", "λόγος.txt"], ["λόγος.*", "ΛΌΓΟΣ.TXT"], ["vitest.config.*", "vitest.con\uFB01g.ts"], ["??.pem", "\u{1F511}.PEM"]] as const) {
     assert.ok(judgePath(own(pattern, true), path), `${pattern} ${path}`);
   }
   assert.ok(judgePath(own("stra?e", false), "straße"), "covered before, and still");
