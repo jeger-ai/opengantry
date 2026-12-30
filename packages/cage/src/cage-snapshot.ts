@@ -45,6 +45,8 @@ export interface CageSnapshot {
   omitted: string[];
   /** Protected files and folders that were there but could not be read: what shows up there later is not new. */
   unreadable: string[];
+  /** Path targets that were surely not there, also in a folder that cannot be listed: what shows up there later is new. A journal does not keep them. */
+  absent?: string[];
   /** Fails when git could not list the scope: only the rule-held entries are in this snapshot (never in a baseline). */
   scopeFailure: Effect.Effect<void, Refusal | FsError>;
   /** Baseline with `--allow-new`: the rule of a file added since. It knows every name at the start, also one the watch let go. */
@@ -83,6 +85,7 @@ interface CaptureContext {
   budget: number;
   entries: Map<string, CageEntry>;
   unreadable: string[];
+  absent: string[];
   /** Files and bytes in the protected set, counted against `opts.limits`. */
   scanned: { files: number; bytes: number; over: boolean; seen: Set<string> };
   /**
@@ -216,7 +219,8 @@ function spelled(ctx: CaptureContext, abs: string): Effect.Effect<string[], neve
 function captureTarget(abs: string, rule: CageRuleId, mode: CageRuleMode, ctx: CaptureContext): Effect.Effect<void, never, FsService> {
   return Effect.gen(function* () {
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a target that cannot be read is not captured, and is remembered as unreadable
-    const st = yield* Effect.catch(lstatPinned(abs), (e) => Effect.as(missed(ctx, abs)(e), null));
+    const st = yield* Effect.catch(lstatPinned(abs), (e) => Effect.as(missed(ctx, abs)(e), undefined));
+    if (st === null) ctx.absent.push(abs);
     if (!st) return;
     const outsideRoot: CagePathRule = { rule, source: cageRuleSource(rule), mode, overridden: false };
     if (st.info.kind === "directory") return yield* walkTree(ctx, abs, null, (child) => captureEntry(child, ctx, outsideRoot));
@@ -329,6 +333,7 @@ export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions
       budget: opts.maxTotalBytes,
       entries: new Map(),
       unreadable: [],
+      absent: [],
       scanned: { files: 0, bytes: 0, over: false, seen: new Set() },
       caps: { tooLarge: [], wantedBytes: 0 },
     };
@@ -346,7 +351,7 @@ export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions
     let scopeFailure: Effect.Effect<void, Refusal | FsError> = Effect.void;
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the baseline still fails; a later check restores what the rules hold and then fails with it
     const scope = opts.keepBytes || opts.scopeBaselineTree ? yield* step : yield* Effect.catch(step, (e) => Effect.sync(() => ((scopeFailure = Effect.fail(e)), null)));
-    return { entries: ctx.entries, scopeTree: scope?.tree ?? null, omitted: scope?.omitted ?? [], unreadable: ctx.unreadable, scopeFailure, ...((opts.keepBytes || opts.limits) && plan.scope?.allowNew ? { classify: classifyAdded(plan, ctx.entries, scope?.names ?? []) } : {}) };
+    return { entries: ctx.entries, scopeTree: scope?.tree ?? null, omitted: scope?.omitted ?? [], unreadable: ctx.unreadable, absent: ctx.absent, scopeFailure, ...((opts.keepBytes || opts.limits) && plan.scope?.allowNew ? { classify: classifyAdded(plan, ctx.entries, scope?.names ?? []) } : {}) };
   });
 }
 
@@ -381,6 +386,7 @@ function hydrate(e: CageEntry | null, side: "before" | "after"): Effect.Effect<C
 }
 
 const under = (roots: readonly string[], abs: string): boolean => roots.some((r) => abs === r || abs.startsWith(r + path.sep));
+const surelyNew = (before: CageSnapshot, abs: string): boolean => !under(before.unreadable, abs) || under(before.absent ?? [], abs);
 
 export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapshot): Effect.Effect<CageChange[], never, CageScopeIo> {
   return Effect.gen(function* () {
@@ -396,7 +402,7 @@ export function diffCageSnapshotsEffect(before: CageSnapshot, after: CageSnapsho
       const ref = (b ?? a)!;
       if (kind === "added" && ref.git && under(before.omitted, abs)) continue;
       // The cage removes only what it knows to be new: a file the baseline could not read is reported and left alone.
-      const known = kind !== "added" || !under(before.unreadable, abs);
+      const known = kind !== "added" || surelyNew(before, abs);
       const rule = kind === "added" && ref.rule === "out_of_scope" && before.classify ? before.classify(ref.rel) : ref;
       if (!rule) continue; // a new file in an --allow-new folder
       changes.push({

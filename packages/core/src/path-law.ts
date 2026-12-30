@@ -60,9 +60,9 @@ const covers = (patterns: readonly string[], path: string): boolean => patterns.
 /** One spelling for both cases, as on a file system that ignores case: `ſ` is `S`, `ß` is `SS`. Never lower case: a Greek sigma there depends on its place. */
 const fold = (s: string): string => s.toLowerCase().toUpperCase();
 const foldedPatterns = new Map<string, string>(); // once per pattern: the cage judges every file with each
-const foldOnce = (p: string): string => foldedPatterns.get(p) ?? (foldedPatterns.set(p, fold(p)), fold(p));
+const foldOnce = (p: string): string => foldedPatterns.get(p) ?? (foldedPatterns.set(p, fold(p.normalize("NFC"))), fold(p.normalize("NFC")));
 /** The same without the letters that become two, for a `?` that stands for one. */
-const foldSingles = (s: string): string => s.replace(/./gsu, (c) => (fold(c).length === c.length ? fold(c) : c));
+const foldSingles = (s: string): string => s.normalize("NFC").replace(/./gsu, (c) => (fold(c).length === c.length ? fold(c) : c));
 const coveringPattern = ({ patterns, anyCase }: PathLawRule, path: string, folded: string): string | null =>
   patterns.find((p) => (!anyCase ? patternCoversPath(p, path) : patternCoversPath(foldOnce(p), folded) || (folded.length !== path.length && patternCoversPath(foldSingles(p), foldSingles(path))))) ?? null;
 
@@ -72,10 +72,10 @@ const coveringPattern = ({ patterns, anyCase }: PathLawRule, path: string, folde
  */
 export function judgePath(law: PathLaw, path: string, overrides: readonly string[] = []): PathJudgment | null {
   if (covers(law.exempt, path)) return null;
-  const overridden = covers(overrides, path), folded = fold(path);
+  const overridden = covers(overrides, path), name = path.normalize("NFC"), folded = fold(name);
   const hits: { id: string; source: string; effect: PathEffect; overridable: boolean; pattern: string | null }[] = [
     ...law.rules.flatMap((r) => {
-      const pattern = covers(r.except ?? [], path) ? null : coveringPattern(r, path, folded);
+      const pattern = covers(r.except ?? [], path) ? null : coveringPattern(r, name, folded);
       return pattern === null ? [] : [{ ...r, pattern }];
     }),
     ...law.areas.filter((a) => !covers(a.patterns, path)).map((a) => ({ ...a, effect: "deny" as const, pattern: null })),

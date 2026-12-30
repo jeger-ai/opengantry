@@ -73,6 +73,16 @@ test("a path rule holds where the scan does not look: every spelling that is the
   }));
 });
 
+test("a path target that was not there is removed, also from a folder that cannot be listed", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
+  const dest = repo({ ".cage.yaml": 'protect:\n  - path: "node_modules/keys/a.pem"\n', "node_modules/keys/b.txt": "OLD\n" });
+  const keys = path.join(dest, "node_modules/keys");
+  fs.chmodSync(keys, 0o333);
+  const r = await cage(dest, "echo NEW > node_modules/keys/a.pem", "--no-watch");
+  fs.chmodSync(keys, 0o755);
+  assert.deepEqual([r.status, r.changes.map((c) => [c.path, c.kind, c.outcome])], [3, [["node_modules/keys/a.pem", "added", "removed"]]], r.said);
+  assert.deepEqual(fs.readdirSync(keys), ["b.txt"]);
+});
+
 test("live restore, cage check and the push guard say the same", POSIX_ONLY, async () => {
   const live = await cage(repo({ "Vitest.config.ts": "OLD\n" }), "echo NEW > Vitest.config.ts; for i in $(seq 200); do [ \"$(cat Vitest.config.ts)\" = OLD ] && exit 7; sleep 0.1; done");
   assert.match(live.said, /"command_exit_code": 7/, "restored while the command ran");
