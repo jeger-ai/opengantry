@@ -33,6 +33,7 @@ import { GXT_ERROR } from "#core/error-codes.js";
 import { EXIT_CODE } from "#core/exit-codes.js";
 import { isRefusal, refusal, type Refusal } from "#core/refusal.js";
 import { BrokerSocketLive } from "#git/broker-socket-live.js";
+import { createFile } from "#git/fs-service.js";
 import { BrokerSocket, type FsService, type GitService, type ProcService } from "#git/services.js";
 import { decodeStrict, formatSchemaProblems, schemaProblems } from "#core/schemas/issues.js";
 import { hostConfigSchema } from "./host-config.js";
@@ -313,7 +314,7 @@ function acquireInstanceLock(stateDir: string, info: object | null, gitDir: stri
 function acquireLock(lock: string, info: object | null): { release: () => void } {
   const owner = `${JSON.stringify({ token: crypto.randomUUID(), pid: process.pid })}\n`;
   try {
-    fs.writeFileSync(lock, owner, { flag: "wx", mode: 0o600 });
+    createFile(lock, owner, 0o600);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
     throw new BrokerSetupError("locked", `another admission broker holds ${lock}, or one crashed holding it; delete it (and its socket) only if no broker is running`);

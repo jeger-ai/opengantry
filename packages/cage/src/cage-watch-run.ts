@@ -1,4 +1,4 @@
-import { Cause, Deferred, Effect, Exit, FiberSet, Semaphore, type Scope } from "effect";
+import { Deferred, Effect, FiberSet, Semaphore, type Scope } from "effect";
 import { GXT_ERROR } from "#core/error-codes.js";
 import { refusal, type Refusal } from "#core/refusal.js";
 import { ProcService, type FsError, type FsService, type GitService } from "#git/services.js";
@@ -63,6 +63,8 @@ export interface CageWatchRunOptions {
   say?: (line: string) => void;
   bell?: () => void;
   onRecovery?: (recovery: CageRecovery) => void;
+  /** Called in the moment the watch's own signal handlers are on; before that an interrupt ends the start and removes what it made. */
+  onTrapped?: () => void;
 }
 
 /** Digest-only exit report: paths, rules and hashes, never file bodies. */
@@ -140,6 +142,7 @@ function watchSession(opts: CageWatchRunOptions): Effect.Effect<CageWatchReport,
       maxTotalBytes: CAGE_DEFAULT_MAX_TOTAL_BYTES,
     };
     const journalDir = yield* resolveCageJournalDirEffect(root);
+    const watching = { on: false };
     const start = Effect.gen(function* () {
       const recovery = yield* recoverCageJournalEffect(root, journalDir, snap);
       if (recovery) opts.onRecovery?.(recovery);
@@ -151,14 +154,22 @@ function watchSession(opts: CageWatchRunOptions): Effect.Effect<CageWatchReport,
       const baseline = yield* takeCageSnapshotEffect(plan, snap);
       // Opened before the journal is written: a session that cannot start leaves none.
       const log = yield* openCageSessionLogEffect();
-      const journal = yield* writeCageJournalEffect(journalDir, root, baseline, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, allowNew: opts.allowNew });
-      return { root, plan, snap, baseline, log, journal, recovery };
+      // Interrupted, or without a terminal, before anything was watched or decided: drop the journal rather than have a
+      // later run restore this baseline over edits made since.
+      const journal = yield* Effect.acquireRelease(
+        writeCageJournalEffect(journalDir, root, baseline, plan, { lockDeps: opts.lockDeps, allowOnly: opts.allowOnly, allowNew: opts.allowNew }),
+        // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the failure of the start itself still fails the watch; only the journal removal is best effort
+        (j) => (watching.on ? Effect.void : Effect.ignore(j.dispose)),
+      );
+      return { watching, root, plan, snap, baseline, log, journal, recovery };
     });
     return yield* watchWithPlan(opts, input, yield* startCageAlone(journalDir, start));
   });
 }
 
 interface WatchSetup {
+  /** Set once the terminal and the signal handlers are on. */
+  watching: { on: boolean };
   root: string;
   plan: CagePlan;
   snap: CageSnapshotOptions;
@@ -172,7 +183,7 @@ interface WatchSetup {
  * The terminal and the signal traps for the session's scope; `stopped` completes on Ctrl-C in the watch terminal (null)
  * or on SIGINT, SIGTERM or SIGHUP (the signal). Other keys go to `onKey`.
  */
-function listen(input: CageWatchInput, stopped: Deferred.Deferred<string | null>, onKey: (key: string) => void): Effect.Effect<void, never, Scope.Scope> {
+function listen(input: CageWatchInput, stopped: Deferred.Deferred<string | null>, onKey: (key: string) => void, onTrapped?: () => void): Effect.Effect<void, never, Scope.Scope> {
   const finish = (signal: string | null): void => void Effect.runSync(Deferred.succeed(stopped, signal));
   const onData = (chunk: Buffer | string): void => {
     for (const key of chunk.toString()) {
@@ -186,6 +197,7 @@ function listen(input: CageWatchInput, stopped: Deferred.Deferred<string | null>
       Effect.sync(() => {
         input.on("data", onData);
         for (const [sig, h] of handlers) process.on(sig, h);
+        onTrapped?.();
       }),
       () =>
         Effect.sync(() => {
@@ -237,18 +249,15 @@ function watchWithPlan(opts: CageWatchRunOptions, input: CageWatchInput, w: Watc
     });
     const trapped = yield* Effect.scoped(
       Effect.gen(function* () {
-        yield* listen(input, stopped, (key) => void run(step(engine.answerEffect(key))));
+        yield* listen(input, stopped, (key) => void run(step(engine.answerEffect(key))), opts.onTrapped);
+        w.watching.on = true;
         const every = opts.watchIntervalMs ?? CAGE_DEFAULT_WATCH_INTERVAL_MS;
         yield* Effect.forkScoped(Effect.forever(Effect.andThen(Effect.sleep(every), step(engine.tickEffect()))));
         return yield* Deferred.await(stopped);
       }),
     ).pipe(
-      // The terminal could not be set up, so nothing was watched or decided: drop the journal rather than have a later
-      // run restore this baseline over edits made since.
-      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: the setup failure itself still fails the watch; only the journal removal is best effort
-      Effect.onExit((exit) => (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause) ? Effect.ignore(journal.dispose) : Effect.void)),
       // eslint-disable-next-line no-restricted-syntax -- refusal-ok: an interrupted watch restores as Ctrl-C does; a failed restore keeps the journal for recovery
-      Effect.onInterrupt(() => Effect.ignore(finish)),
+      Effect.onInterrupt(() => (w.watching.on ? Effect.ignore(finish) : Effect.void)),
     );
     // If the final restore fails, the journal stays on disk on purpose: the next cage or watch run recovers from it.
     const summary = yield* Effect.onError(finish, () => Effect.sync(() => journalLeft(journal.dir, journal.startedAt)));

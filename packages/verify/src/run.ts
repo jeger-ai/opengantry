@@ -186,7 +186,13 @@ function prepare(opts: VerifyContractOptions): Verify<Prepared> {
       ),
     );
     // The change is measured from the merge base, with --worktree too: what the base branch changed since is not part of it (MSN-0533).
-    const forks = ((yield* gitStdout(root, ["merge-base", "--all", base, head])) ?? "").split("\n").filter(Boolean);
+    const merged = yield* Effect.flatMap(Effect.service(GitService), (g) => g.run(root, ["merge-base", "--all", base, head])).pipe(
+      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a git that broke is refused right below, as a failed one
+      Effect.catchTag("GitBroken", (e) => Effect.succeed({ ok: false, status: null, stdout: "", stderr: e.message })),
+    );
+    // Exit 1 is git's answer "no common commit"; any other failure is no answer (MSN-0549).
+    if (!merged.ok && merged.status !== 1) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_GIT_FAILED, `cannot tell where the change left the base: ${merged.stderr.trim().split("\n")[0] || "git merge-base failed"}`));
+    const forks = merged.stdout.split("\n").filter(Boolean);
     if (forks.length > 1) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASE_INVALID, `the base and HEAD have ${String(forks.length)} merge bases, so the change cannot be told apart`, "Merge the base branch into this branch first."));
     const { contract, inherited } = yield* withRepositoryLaw(root, base, loaded);
     if (contract.allowNew && forks.length === 0) return yield* Effect.fail(prep(GXT_ERROR.VERIFY_BASE_INVALID, `allow_new needs the commit where the branch left ${base.slice(0, 12)}, and git finds none`, "Fetch the full history (actions/checkout: fetch-depth: 0)."));

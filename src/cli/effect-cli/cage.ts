@@ -1,9 +1,8 @@
 // MSN-0480 (#400 S5.6): `gantry cage -- <command>` with check, watch, suggest and policy, and the gantry-cage bin, on
 // effect/cli. The command to run comes after `--`, verbatim (I4); argv.ts refuses one given without it (owner
-// decision). A session and a watch end on their own signal handlers (exit 143), so they run ownSignals first.
-import { Effect } from "effect";
+// decision). A session and a watch end on their own signal handlers (exit 143) and take the signals when those are on.
 import { Argument, Command, Flag } from "effect/cli";
-import { ownSignals } from "#git/cli-platform.js";
+import { releaseSignals } from "#git/cli-platform.js";
 import { bool, json, optionalString, run } from "./command.js";
 import { cageGuardCommand, readGuardCommand } from "./guards.js";
 
@@ -36,7 +35,7 @@ const CAGE_HELP =
 
 /** The cage session under `name`: `gantry cage` and the gantry-cage bin are the same command. */
 const session = <const Name extends string>(name: Name) =>
-  Command.make(name, sessionInput, (o) => Effect.andThen(ownSignals, run(o.json, async () => (await commands()).runCageCommand({ ...o, command: [...o.command] })))).pipe(
+  Command.make(name, sessionInput, (o) => run(o.json, async () => (await commands()).runCageCommand({ ...o, command: [...o.command], onTrapped: releaseSignals }))).pipe(
     Command.withDescription(CAGE_HELP),
   );
 
@@ -65,7 +64,7 @@ const watch = Command.make(
     allowNew: many("allow-new", ALLOW_NEW_HELP),
     json: json("Emit the digest-only gantry.cage-watch.v1 report on stdout when the watch stops"),
   },
-  (o) => Effect.andThen(ownSignals, run(o.json, async () => (await commands()).runCageWatchCommand(o))),
+  (o) => run(o.json, async () => (await commands()).runCageWatchCommand({ ...o, onTrapped: releaseSignals })),
 ).pipe(Command.withDescription("Watch protected files on disk (gitignored .env and .git hooks included); you accept or reject every change in this terminal"));
 
 const suggest = Command.make(

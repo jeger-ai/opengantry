@@ -540,3 +540,12 @@ test("serve refuses a policy file whose directory is group or world writable", a
   fs.chmodSync(dir, 0o775);
   await assert.rejects(runningBroker(inProcessOptions(f, { policy })), /directory .* group or world writable/);
 });
+
+test("admission serve: a lock whose write fails (disk full) is not left behind (MSN-0549)", () => {
+  const f = fixture();
+  const quiet = ["--import", "data:text/javascript,process.on('SIGXFSZ',()=>{})"];
+  const r = spawnSync("sh", ["-c", 'ulimit -f 0; exec "$0" "$@"', process.execPath, ...quiet, ...serveArgs(f)], { cwd: f.root, encoding: "utf8", env: f.env });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /EFBIG/);
+  assert.equal(fs.existsSync(path.join(f.root, ".git", "opengantry-admission.lock")), false);
+});

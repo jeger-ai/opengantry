@@ -36,11 +36,15 @@ const PLATFORM_KIND: Partial<Record<FileSystem.File.Type, FileKind>> = { File: "
 
 const attempt = <A>(path: string, f: () => A): Effect.Effect<A, FsError> => Effect.try({ try: f, catch: (e) => fromErrno(path, e) });
 
-function writeSync(file: string, data: string | Uint8Array, mode: number | undefined, durable: boolean): void {
+/** Creates `file` and never replaces one. A write that fails (a full disk) takes the new file back: no lock stays that nobody holds (MSN-0549). */
+export function createFile(file: string, data: string | Uint8Array, mode?: number, durable = false): void {
   const fd = fs.openSync(file, "wx", mode);
   try {
     fs.writeFileSync(fd, data);
     if (durable) fs.fsyncSync(fd);
+  } catch (e) {
+    fs.rmSync(file, { force: true });
+    throw e;
   } finally {
     fs.closeSync(fd);
   }
@@ -125,6 +129,23 @@ function moveNode(from: string, to: string): Effect.Effect<void, FsError> {
   });
 }
 
+/** An owned lock file; its release removes it only while it still holds this owner. */
+function lockNode(path: string): Effect.Effect<void, Locked | FsError, Scope.Scope> {
+  const owner = ownerToken();
+  const acquire = Effect.try({
+    try: () => createFile(path, owner, 0o600),
+    catch: (e): Locked | FsError => ((e as NodeJS.ErrnoException).code === "EEXIST" ? new Locked({ path, message: lockedMessage(path) }) : fromErrno(path, e)),
+  });
+  const release = Effect.sync(() => {
+    try {
+      if (fs.readFileSync(path, "utf8") === owner) fs.rmSync(path);
+    } catch {
+      // Gone or unreadable: someone else's now, or nothing to release.
+    }
+  });
+  return Effect.acquireRelease(acquire, () => release);
+}
+
 /** The operations both layers run over node:fs (see each helper for why effect's FileSystem cannot). */
 const NODE_OPERATIONS = {
   openAppendScoped: (path: string, options: { readonly mode?: number } = {}) => openAppendNode(path, options.mode ?? 0o600),
@@ -134,9 +155,10 @@ const NODE_OPERATIONS = {
   readLink: readLinkNode,
   makeSymlink: makeSymlinkNode,
   openRegularScoped: openRegularNode,
+  lockScoped: lockNode,
 } satisfies Partial<FsService["Service"]>;
 
-export function makeFsSync(): FsService["Service"] {
+function makeFsSync(): FsService["Service"] {
   return {
     readText: (path) => attempt(path, () => fs.readFileSync(path, "utf8")),
     readBytes: (path) => attempt(path, () => new Uint8Array(fs.readFileSync(path))),
@@ -176,7 +198,7 @@ export function makeFsSync(): FsService["Service"] {
       attempt(path, () => {
         const tmp = tempNameFor(path);
         try {
-          writeSync(tmp, data, options.mode, options.durable === true);
+          createFile(tmp, data, options.mode, options.durable === true);
           if (options.exactMode === true && options.mode !== undefined) fs.chmodSync(tmp, options.mode);
           fs.renameSync(tmp, path);
         } catch (err) {
@@ -199,21 +221,6 @@ export function makeFsSync(): FsService["Service"] {
     ...NODE_OPERATIONS,
     remove: (path, options = {}) => attempt(path, () => fs.rmSync(path, { recursive: options.recursive === true, force: true })),
     chmod: (path, mode) => attempt(path, () => fs.chmodSync(path, mode)),
-    lockScoped: (path) => {
-      const owner = ownerToken();
-      const acquire = Effect.try({
-        try: () => fs.writeFileSync(path, owner, { flag: "wx", mode: 0o600 }),
-        catch: (e): Locked | FsError => ((e as NodeJS.ErrnoException).code === "EEXIST" ? new Locked({ path, message: lockedMessage(path) }) : fromErrno(path, e)),
-      });
-      const release = Effect.sync(() => {
-        try {
-          if (fs.readFileSync(path, "utf8") === owner) fs.rmSync(path);
-        } catch {
-          // Gone or unreadable: someone else's now, or nothing to release.
-        }
-      });
-      return Effect.acquireRelease(acquire, () => release);
-    },
   };
 }
 
@@ -321,17 +328,6 @@ export const FsAsyncLive = Layer.effect(
       ...NODE_OPERATIONS,
       remove: (path, options = {}) => fsys.remove(path, { recursive: options.recursive === true, force: true }).pipe(Effect.mapError((e) => fromPlatform(path, e))),
       chmod: (path, mode) => fsys.chmod(path, mode).pipe(Effect.mapError((e) => fromPlatform(path, e))),
-      lockScoped: (path) => {
-        const owner = ownerToken();
-        const acquire = fsys
-          .writeFileString(path, owner, { flag: "wx", mode: 0o600 })
-          .pipe(Effect.mapError((e): Locked | FsError => (e.reason._tag === "AlreadyExists" ? new Locked({ path, message: lockedMessage(path) }) : fromPlatform(path, e))));
-        const release = fsys.readFileString(path).pipe(
-          Effect.flatMap((held) => (held === owner ? fsys.remove(path) : Effect.void)),
-          Effect.ignore,
-        );
-        return Effect.acquireRelease(acquire, () => release);
-      },
     });
   }),
 );

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { execSync } from "node:child_process";
+import { execSync, spawnSync } from "node:child_process";
 import {
   createDraftTokenEffect,
   verifyDraftTokenEffect,
@@ -13,6 +13,7 @@ import {
 } from "#missions/draft-token.js";
 import { canonicalJson } from "#core/canonical-json.js";
 import { getRepoRoot } from "./test-git.js";
+import { EFFECT_IMPORTS } from "./test-shared.js";
 import { emptyDraftTokenInterrogationFields } from "./test-fixtures.js";
 
 test("draft-token: stateless sign/verify roundtrip", async () => {
@@ -173,4 +174,17 @@ test("draft-token: gate_adapter round-trips through the signed payload; generic 
   } finally {
     process.chdir(prevCwd);
   }
+});
+
+test("draft-token: a lock whose write fails (disk full) is not left behind (MSN-0549)", { skip: process.platform === "win32" ? "ulimit" : false }, () => {
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), "og-draft-full-"));
+  const script = `
+    process.on("SIGXFSZ", () => {});
+    ${EFFECT_IMPORTS}
+    import { createDraftTokenEffect } from ${JSON.stringify(path.join(getRepoRoot(), "dist", "packages", "missions", "src", "draft-token.js"))};
+    await runTest(createDraftTokenEffect(${JSON.stringify(getRepoRoot())}, ${JSON.stringify({ title: "t", msn_id: "MSN-0101", skill_key: "gantry", gate_command: "npm test", ...emptyDraftTokenInterrogationFields() })}), PlatformLive);`;
+  const r = spawnSync("sh", ["-c", 'ulimit -f 0; exec "$0" "$@"', process.execPath, "--input-type=module", "-e", script], { encoding: "utf8", env: { ...process.env, GANTRY_STATE_DIR: state } });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /EFBIG/);
+  assert.deepEqual(fs.readdirSync(state), []);
 });

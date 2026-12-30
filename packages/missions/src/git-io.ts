@@ -14,11 +14,11 @@ export function gitRunOk(root: string, args: string[]): Effect.Effect<{ ok: bool
   );
 }
 
-/** git's run with its stderr, as gitRun read it: a run that did not reach an exit is a failed one with the reason as stderr. */
-export function gitRun(root: string, args: string[]): Effect.Effect<{ ok: boolean; stdout: string; stderr: string }, never, GitService> {
+/** git's run with its stderr, as gitRun read it: a run that did not reach an exit is a failed one, status null, with the reason as stderr. */
+export function gitRun(root: string, args: string[]): Effect.Effect<{ ok: boolean; status: number | null; stdout: string; stderr: string }, never, GitService> {
   return Effect.flatMap(Effect.service(GitService), (git) =>
     // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a broken git run reads as a failed one, as gitRun did
-    Effect.catch(git.run(root, args), (e) => Effect.succeed({ ok: false, stdout: "", stderr: e.message })),
+    Effect.catch(git.run(root, args), (e) => Effect.succeed({ ok: false, status: null, stdout: "", stderr: e.message })),
   );
 }
 

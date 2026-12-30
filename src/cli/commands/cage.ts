@@ -32,6 +32,8 @@ export interface CageCliOptions {
   lockDeps?: boolean;
   allowOnly?: string[];
   allowNew?: string[];
+  /** Hands the signals over in the moment the session has its own traps. */
+  onTrapped?: () => void;
 }
 
 const usageError = (message: string): CommandEffect =>
@@ -73,6 +75,7 @@ export function runCageCommand(options: CageCliOptions): CommandEffect {
         lockDeps: options.lockDeps,
         allowOnly: options.allowOnly,
         allowNew: options.allowNew,
+        onTrapped: options.onTrapped,
         // The only lines printed before the command starts; nothing is written while it runs except a bell.
         onStart: ({ sessionLog, protectedFiles, watch, overrides, configCommitted, dependencies, scope }) => {
           const mode = watch ? "watching" : "checking at exit";
@@ -194,6 +197,8 @@ export interface CageWatchCliOptions {
   lockDeps?: boolean;
   allowOnly?: string[];
   allowNew?: string[];
+  /** Hands the signals over in the moment the watch has its own handlers. */
+  onTrapped?: () => void;
 }
 
 /** `gantry cage watch`: accept or reject every protected change in this terminal until Ctrl-C. */
@@ -215,6 +220,7 @@ export function runCageWatchCommand(options: CageWatchCliOptions): CommandEffect
         lockDeps: options.lockDeps,
         allowOnly: options.allowOnly,
         allowNew: options.allowNew,
+        onTrapped: options.onTrapped,
         onRecovery: (r) =>
           console.error(`cage watch: recovered an interrupted session (pid ${String(r.previousPid)}): restored ${String(r.restored.length)} protected path(s)${keptNotice(r)}`),
       }), CagePlatformLive);

@@ -61,7 +61,7 @@ Commands are `effect/cli` commands under `gantryCommand` in `root.ts`; `run.ts` 
 | **Typed adapter** | Names differ or values need coercion | `verify`: `verifyOptionsFromCli` in `src/cli/flows/cli-options.ts` (`--reason` → `breakGlassReason`, `--scan-depth` string → number) |
 | **Value forms** | Callers write `--flag a b` or an optional value | `effect-cli/argv.ts` rewrites them per command before parsing |
 
-A command in `src/cli/commands/` returns a `CommandEffect`. `run()` (`command.ts`) loads its module and the platform only when it runs, sets the reporter, reports a failure once, and interrupts the command on a signal. A command that ends on its own signal handlers runs `ownSignals` first. Every command name is in `.gitagent/registry/commands.yaml`.
+A command in `src/cli/commands/` returns a `CommandEffect`. `run()` (`command.ts`) loads its module and the platform only when it runs, sets the reporter, reports a failure once, and interrupts the command on a signal. A command that ends on its own signal handlers calls `releaseSignals` (`cli-platform.ts`) when those are on. Every command name is in `.gitagent/registry/commands.yaml`.
 
 ## Mission graph (required for substantive work)
 

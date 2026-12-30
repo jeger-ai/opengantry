@@ -7,6 +7,7 @@ import { GANTRY_STATE_HOME_REL } from "#core/secret-paths.js";
 import { fromPosix } from "#core/posix-path.js";
 import { CLI_NAME } from "#core/constants.js";
 import { canonicalJson } from "#core/canonical-json.js";
+import { createFile } from "#git/fs-service.js";
 import type { GitService } from "#git/services.js";
 import { DEFAULT_GATE_ADAPTER, isGateAdapterId, type GateAdapterId } from "#core/gate-adapter.js";
 import { type MissionContract } from "#core/contract-types.js";
@@ -173,7 +174,7 @@ const lockUnclear = (): DraftTokenRefused => stateError("lock ownership is uncle
 function acquireLock(lock: string, owner: string, sleep: Effect.Effect<void>): Effect.Effect<void, DraftTokenRefused> {
   const tryCreate = Effect.sync(() => {
     try {
-      fs.writeFileSync(lock, owner, { flag: "wx", mode: 0o600 });
+      createFile(lock, owner, 0o600);
       return true;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;

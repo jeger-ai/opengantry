@@ -119,8 +119,8 @@ function judgeChangedPaths(input: ContractPhaseInput, scope: EffectiveScope, sta
     const ahead = yield* Effect.forEach(upstream, (r) => names(["diff", "--name-only", "-z", "--no-renames", `${r}...HEAD`]));
     if (!changed || !since || ahead.includes(null)) return judged(input, scope, stampHash, baseRef ? null : changed);
     // What a sync brought and left as it is upstream is not this mission's; a merge that undoes upstream's change is. With
-    // several merge bases git compares with one of them only, so everything is judged.
-    const several = (yield* Effect.forEach(upstream, (r) => gitRun(input.root, ["merge-base", "--all", r, "HEAD"]))).some((r) => r.stdout.trim().includes("\n"));
+    // several merge bases git compares with one of them only, so everything is judged; also when git cannot say (not exit 1).
+    const several = (yield* Effect.forEach(upstream, (r) => gitRun(input.root, ["merge-base", "--all", r, "HEAD"]))).some((r) => (!r.ok && r.status !== 1) || r.stdout.trim().includes("\n"));
     const mine = changed.filter((p) => several || since.has(p) || ahead.every((d) => d!.has(p)));
     if (!baseRef) return judged(input, scope, stampHash, mine);
     // CI knows the range: a forbidden zone it changed before the stamp or after the record fails too. A release range
@@ -187,7 +187,9 @@ export function evaluateContractPhase(input: ContractPhaseInput): Effect.Effect<
     const { baseRef } = input.options;
     // A squash or rebase merge leaves the stamp commit off the base, but the base's history once held the file it approved.
     const reused = stampHash && baseRef ? (yield* gitRun(input.root, ["log", "-1", "--format=%H", "--full-history", `--find-object=${stampHash}:${input.missionRel}`, baseRef, "--", input.missionRel])).stdout.trim() !== "" : false;
-    if (stampHash && baseRef && (reused || (yield* gitRun(input.root, ["merge-base", "--is-ancestor", stampHash, baseRef])).ok)) {
+    const older = stampHash && baseRef && !reused ? yield* gitRun(input.root, ["merge-base", "--is-ancestor", stampHash, baseRef]) : null;
+    if (older && !older.ok && older.status !== 1) return contractFailure(input, GXT_ERROR.MISSION_UNSTAMPED, `git cannot tell whether the Planner stamp ${stampHash} is older than this pull request. ${SHALLOW_HISTORY_HINT}`);
+    if (reused || older?.ok) {
       return contractFailure(input, GXT_ERROR.MISSION_UNSTAMPED, `the Planner stamp ${stampHash} is older than this pull request; an approval covers one pull request, so have the Planner change the mission file (a comment line is enough) and commit it again`);
     }
     const sealFailure = stampHash ? yield* checkSeal(input, stampHash) : null;

@@ -33,6 +33,8 @@ interface CageSpawnOptions {
    * itself and is treated like SIGTERM. Defaults to `process.stdin.isTTY`.
    */
   interactive?: boolean;
+  /** Called in the moment the cage's own signal traps are on. */
+  onTrapped?: () => void;
 }
 
 /** Shell convention: a child killed by signal N exits 128 + N. */
@@ -155,7 +157,7 @@ export function startCaged(
     let onSignal = (sig: NodeJS.Signals): void => void (early ??= sig);
     const trap = (sig: NodeJS.Signals): void => onSignal(sig);
     yield* Effect.acquireRelease(
-      Effect.sync(() => TRAPPED_SIGNALS.forEach((sig) => process.on(sig, trap))),
+      Effect.sync(() => (TRAPPED_SIGNALS.forEach((sig) => process.on(sig, trap)), opts.onTrapped?.())),
       () => Effect.sync(() => TRAPPED_SIGNALS.forEach((sig) => process.off(sig, trap))),
     );
     const spawned = yield* proc.spawnScoped(command!, args, { cwd, env, stdio: ["inherit", "inherit", "inherit"], group: false }).pipe(

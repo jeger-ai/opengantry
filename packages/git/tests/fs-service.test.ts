@@ -8,7 +8,7 @@
 import { runTest } from "#core/testing/run-test.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -26,7 +26,6 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 const PLATFORM_JS = fileURLToPath(new URL("../src/platform.js", import.meta.url));
 const SERVICES_JS = fileURLToPath(new URL("../src/services.js", import.meta.url));
 
-// eslint-disable-next-line no-restricted-syntax -- refusal-ok: the tests assert on the whole exit
 const runOver = (layer: typeof PlatformLive) => <A, E>(e: Effect.Effect<A, E, Platform>): Promise<Exit.Exit<A, E>> => Effect.runPromiseExit(Effect.provide(e, layer));
 const LAYERS = [
   { name: "CagePlatformLive", run: runOver(CagePlatformLive) },
@@ -127,6 +126,26 @@ for (const { name, run } of LAYERS) {
       assert.ok(!existsSync(lock));
       assert.ok(Exit.isSuccess(await run(Effect.scoped(Effect.flatMap(fsOf, (fs) => fs.lockScoped(lock))))));
       assert.ok(!existsSync(lock));
+    });
+
+    test("lockScoped: a lock whose write fails (disk full) is not left behind; another run's lock is (MSN-0549)", { skip: process.platform === "win32" ? "ulimit" : false }, () => {
+      const dir = dirIn(name);
+      const [full, held] = [path.join(dir, "full.lock"), path.join(dir, "held.lock")];
+      writeFileSync(held, "someone else");
+      const script = `
+        import { createRequire } from "node:module";
+        process.on("SIGXFSZ", () => {});
+        const load = createRequire(${JSON.stringify(import.meta.url)});
+        const { Effect } = load("effect");
+        const { FsService } = load(${JSON.stringify(SERVICES_JS)});
+        const layer = load(${JSON.stringify(PLATFORM_JS)})[${JSON.stringify(name)}];
+        const tags = ${JSON.stringify([full, held])}.map((lock) => Effect.runPromise(Effect.provide(Effect.flip(Effect.scoped(Effect.flatMap(Effect.service(FsService), (fs) => fs.lockScoped(lock)))), layer)));
+        process.stdout.write((await Promise.all(tags)).map((e) => e._tag).join(" "));
+      `;
+      const r = spawnSync("sh", ["-c", 'ulimit -f 0; exec "$0" "$@"', process.execPath, "--input-type=module", "-e", script], { encoding: "utf8" });
+      assert.equal(r.stdout, "FsFailed Locked", r.stderr);
+      assert.deepEqual(readdirSync(dir), ["held.lock"]);
+      assert.equal(readFileSync(held, "utf8"), "someone else");
     });
 
     test("readText: a missing path and a path under a file are NotFound", async () => {
