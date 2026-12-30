@@ -62,6 +62,17 @@ test("a protect rule covers a file in either form, and an allowed folder allows 
   }));
 });
 
+test("a path rule covers a file in either form where the scan does not look, also below a folder and beside its twin", POSIX_ONLY, async () => {
+  await Promise.all(FORMS.map(async ([rule, name]) => {
+    const file = name("node_modules/prüfung/größe.txt");
+    for (const entry of ["node_modules/prüfung/größe.txt", "node_modules/prüfung"]) {
+      const files = { ".cage.yaml": `protect:\n  - path: "${rule(entry)}"\n`, [C(file)]: "OLD\n", [file]: "OLD\n", [name("node_modules/prüfung/free.txt")]: "OLD\n" };
+      const r = await write(repo(files), file);
+      assert.deepEqual([r.status, r.changes, r.after], [3, [C(`${file} modified cage_protect`)], "OLD\n"], `${entry} ${r.said}`);
+    }
+  }));
+});
+
 test("a rule for another name does not cover it", POSIX_ONLY, async () => {
   const file = "src/prufung.txt"; // no mark at all: another letter
   const r = await write(repo({ ".cage.yaml": `protect:\n  - path: "${D("src/prüfung.txt")}"\n`, [file]: "OLD\n" }), file);
@@ -99,9 +110,9 @@ test("the push guard refuses a commit that changes a protected file in either fo
 test("on macOS both forms are one file: written or made again under the other one, it comes back once", MAC_ONLY, async () => {
   for (const [stored, used] of [[D, C], [C, D]] as const) {
     const [file, other] = [stored("src/prüfung.txt"), used("src/prüfung.txt")];
-    for (const flags of [[], ["--allow-only", "free/**"]]) {
+    for (const [flags, entry] of [[[], `glob: "${C("**/prüfung.*")}"`], [[], `path: "${used("src/prüfung.txt")}"`], [["--allow-only", "free/**"], `path: "${used("src/prüfung.txt")}"`], [["--allow-only", "free/**"], `glob: "${C("**/prüfung.*")}"`]] as const) {
       for (const again of ["", "fs.rmSync(f); "]) {
-        const dest = repo({ ".cage.yaml": `protect:\n  - glob: "${C("**/prüfung.*")}"\n`, [file]: "OLD\n" });
+        const dest = repo({ ".cage.yaml": `protect:\n  - ${entry}\n`, [file]: "OLD\n" });
         fs.chmodSync(path.join(dest, file), 0o664);
         const work = `const fs = require("fs"), f = ${JSON.stringify(other)}; ${again}fs.writeFileSync(f, "NEW\\n")`;
         const r = await cage(dest, "--json", ...flags, "--", process.execPath, "-e", work);

@@ -178,15 +178,18 @@ function captureEntry(abs: string, ctx: CaptureContext, outsideRoot: CagePathRul
   );
 }
 
+/** What a directory holds. */
+function listed(ctx: CaptureContext, absDir: string) {
+  return Effect.flatMap(Effect.service(FsService), (fsys) => Effect.scoped(Effect.flatMap(pinnedCageDirectory(absDir, false), (pinned) => fsys.readDirectoryEntries(pinned)))).pipe(
+    // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a directory that cannot be listed adds nothing and is remembered as unreadable
+    Effect.catch((e) => Effect.as(missed(ctx, absDir)(e), [])),
+  );
+}
+
 /** Visit files and symlinks under `absDir` without following directory symlinks. */
 function walkTree(ctx: CaptureContext, absDir: string, skipDirs: ReadonlySet<string> | null, visit: (abs: string) => Effect.Effect<void, never, FsService>): Effect.Effect<void, never, FsService> {
   return Effect.gen(function* () {
-    const fsys = yield* FsService;
-    const entries = yield* Effect.scoped(Effect.flatMap(pinnedCageDirectory(absDir, false), (pinned) => fsys.readDirectoryEntries(pinned))).pipe(
-      // eslint-disable-next-line no-restricted-syntax -- refusal-ok: a directory that cannot be listed adds nothing and is remembered as unreadable
-      Effect.catch((e) => Effect.as(missed(ctx, absDir)(e), [])),
-    );
-    for (const d of entries) {
+    for (const d of yield* listed(ctx, absDir)) {
       const child = path.join(absDir, d.name);
       if (d.kind === "directory") {
         if (!skipDirs?.has(d.name)) yield* walkTree(ctx, child, skipDirs, visit);
@@ -195,6 +198,16 @@ function walkTree(ctx: CaptureContext, absDir: string, skipDirs: ReadonlySet<str
       if (d.kind === "file" || d.kind === "symlink") yield* visit(child);
     }
   });
+}
+
+/** A target as it is spelled on disk: a name with other letters than ASCII can stand there in either Unicode form, on Linux in both (MSN-0545). */
+function spelled(ctx: CaptureContext, abs: string): Effect.Effect<string[], never, FsService> {
+  const rel = toPosixRel(ctx.plan.root, abs), plain = (s: string): boolean => /^[ -~]*$/.test(s);
+  if (rel.startsWith("../") || plain(rel)) return Effect.succeed([abs]);
+  const same = (name: string, part: string): boolean => name.normalize("NFC") === part.normalize("NFC");
+  return Effect.reduce(rel.split("/"), () => [ctx.plan.root], (dirs, part) =>
+    plain(part) ? Effect.succeed(dirs.map((dir) => path.join(dir, part))) : Effect.map(Effect.forEach(dirs, (dir) => Effect.map(listed(ctx, dir), (all) => all.filter((d) => same(d.name, part)).map((d) => path.join(dir, d.name)))), (found) => found.flat()),
+  );
 }
 
 function captureTarget(abs: string, rule: CageRuleId, mode: CageRuleMode, ctx: CaptureContext): Effect.Effect<void, never, FsService> {
@@ -317,7 +330,7 @@ export function takeCageSnapshotEffect(plan: CagePlan, opts: CageSnapshotOptions
       scanned: { files: 0, bytes: 0, over: false, seen: new Set() },
       caps: { tooLarge: [], wantedBytes: 0 },
     };
-    for (const target of plan.targets) yield* captureTarget(target.abs, target.rule, target.mode, ctx);
+    for (const target of plan.targets) for (const abs of yield* spelled(ctx, target.abs)) yield* captureTarget(abs, target.rule, target.mode, ctx);
     // Areas decide out-of-scope files below (blob ids, no bytes); the scan only captures what a rule covers.
     const rulesOnly = { ...plan.law, areas: [] };
     yield* walkTree(ctx, plan.root, CAGE_SCAN_SKIP_DIRS, (abs) => captureScanned(abs, ctx, rulesOnly));
