@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { globToRegExp, newTo, pathMatchesGlobPattern, patternCoversPath } from "../src/path-glob.js";
 import { judgePath, pathLaw, tightenPathLaw, type PathLawRule } from "../src/path-law.js";
 
 // Today's cage rule table (packages/cage/src/cage-rules.ts) written as a path law: the fixture step 3 ports onto.
@@ -97,4 +98,18 @@ test("tightenPathLaw appends levels: a lower level narrows and can never widen o
   assert.equal(rule(contract, ".gitagent/foreman/x")?.source, "skill", "upper rules come first among equals");
   assert.deepEqual(contract.exempt, ["EXECUTOR_LOG.md"]);
   assert.equal(rule(pathLaw(), "anything/at/all"), null);
+});
+
+test("names are compared in one Unicode form; only the raw glob keeps its own (MSN-0545)", () => {
+  const forms = (s: string): string[] => [s.normalize("NFC"), s.normalize("NFD")];
+  for (const file of forms("a/prüfung/ñ.txt")) {
+    for (const p of [...forms("a/prüfung"), ...forms("**/ñ.*"), "a/pr?fung"]) assert.ok(patternCoversPath(p, file), `${p} ${file}`);
+    for (const p of forms("**/prüfung/ñ.txt")) assert.ok(pathMatchesGlobPattern(file, p));
+    for (const p of ["a/prufung", ...forms("a/prüfun")]) assert.equal(patternCoversPath(p, file), false);
+    for (const there of forms("a/prüfung/ñ.txt")) assert.equal(newTo([there])(file), false);
+    for (const there of forms("a/prüfung")) assert.equal(newTo([there])(file), false, "below a file");
+    assert.equal(newTo(["a/prufung/n.txt"])(file), true);
+  }
+  const [c, d] = forms("pakete/ü") as [string, string];
+  assert.deepEqual([globToRegExp(d).test(d), globToRegExp(d).test(c)], [true, false], "npm's workspace names are compared as npm writes them");
 });
