@@ -1,0 +1,203 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0545]. Executor must not run until the [MSN-0545] legislation commit + pin.
+#
+# Legislated intent: a path rule covers a file name in both Unicode forms (issue 554, for 5.1): the cage, its push guard,
+# verify and mission scope compare patterns and paths in NFC, and a file that is there in the other form is not new.
+#
+# Owner request (2026-12-30). No trace rows: the evidence is .gitagent/runs/MSN-0545.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0545
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2aea3d179aa2
+    kind: adr_conflict
+    question: Intent may relate to ADR-0064. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0064 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Conventions gains the MSN-0545 bullet; net.lines
+      and the baselines of core and cage rise.
+    adr_refs:
+      - ADR-0052
+      - ADR-0064
+  - finding_id: 4367eadf9a61
+    kind: adr_conflict
+    question: Intent may relate to ADR-0048. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0048 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. No protection is loosened and there is no new option.
+    adr_refs:
+      - ADR-0052
+      - ADR-0048
+  - finding_id: 9ecdd9a8e878
+    kind: adr_conflict
+    question: Intent may relate to ADR-0027. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0027 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. SARIF and JUnit keep their form.
+    adr_refs:
+      - ADR-0052
+      - ADR-0027
+  - finding_id: af1d22b3b043
+    kind: adr_conflict
+    question: Intent may relate to ADR-0053. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0053 before
+      legislation proceeds.
+    operator_answer: Accept, amend. Rules and names are compared in one Unicode form.
+    adr_refs:
+      - ADR-0052
+      - ADR-0053
+  - finding_id: cea4434bfa6a
+    kind: undefined_boundary
+    question: Paths are not mapped to any TARGET_ARCHITECTURE layer (tier Tier-2).
+      Confirm boundary for all listed paths.
+    hypothesis: Operator authorizes work within declared TMVC and documents boundary
+      decision on the record.
+    operator_answer: "Confirmed. Boundary for all listed paths: substrate (Tier-3).
+      contract.tmvc_roots: ARCH_BASELINE.json, docs/CHANGELOG.md,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0545.one-name.yaml,
+      .gitagent/out-of-scope/ADR-0053-one-path-law.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0545.json, packages/cage/src/cage-scope.ts,
+      packages/cage/src/cage-snapshot.ts, packages/core/src/path-glob.ts,
+      packages/core/tests/path-law.test.ts, packages/verify/src/run.ts,
+      scripts/signed-budgets.mjs, src/cli/tests/cage-name-forms.test.ts,
+      src/cli/tests/cold-start-budget.test.ts,
+      src/cli/tests/verify-allow-new.test.ts. Changed:
+      packages/core/src/path-glob.ts, packages/cage/src/cage-scope.ts,
+      packages/cage/src/cage-snapshot.ts, packages/verify/src/run.ts,
+      packages/core/tests/path-law.test.ts,
+      src/cli/tests/cage-name-forms.test.ts,
+      src/cli/tests/verify-allow-new.test.ts, docs/CHANGELOG.md, ADR-0053,
+      ADR-0064, scripts/signed-budgets.mjs and cold-start-budget.test.ts (the
+      limit), ARCH_BASELINE.json. Not changed: upper and lower case, the names
+      in reports, the contract format, exit codes, the version."
+    adr_refs:
+      - ADR-0052
+      - ADR-0024
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0545.one-name.yaml,
+      .gitagent/out-of-scope/ADR-0053-one-path-law.md,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0545.json, packages/cage/src/cage-scope.ts,
+      packages/cage/src/cage-snapshot.ts, packages/core/src/path-glob.ts,
+      packages/core/tests/path-law.test.ts, packages/verify/src/run.ts,
+      scripts/signed-budgets.mjs, src/cli/tests/cage-name-forms.test.ts,
+      src/cli/tests/cold-start-budget.test.ts,
+      src/cli/tests/verify-allow-new.test.ts. Changed:
+      packages/core/src/path-glob.ts, packages/cage/src/cage-scope.ts,
+      packages/cage/src/cage-snapshot.ts, packages/verify/src/run.ts,
+      packages/core/tests/path-law.test.ts,
+      src/cli/tests/cage-name-forms.test.ts,
+      src/cli/tests/verify-allow-new.test.ts, docs/CHANGELOG.md, ADR-0053,
+      ADR-0064, scripts/signed-budgets.mjs and cold-start-budget.test.ts (the
+      limit), ARCH_BASELINE.json. Not changed: upper and lower case, the names
+      in reports, the contract format, exit codes, the version. Owner decisions
+      (2026-12-30, approved in chat): (1) rules and names are compared in one
+      Unicode form, on every system; an allowed folder also allows its twin in
+      the other form; (2) a file that is there in the other form is not new; (3)
+      upper and lower case is a change of its own; (4) on macOS the cage holds a
+      file once, by its rule, when git and the scan list it in two forms; the
+      Mac tests run after the merge; (5) limits: net.lines 4,179, baselines of
+      core 6,837 and cage 6,184 lines; (6) one review by a second model; (7) the
+      change belongs in 5.1, no release now; (8) the pull request merges once
+      all checks are green. ADR stamp (2026-12-30, approved in chat): ADR-0053
+      and ADR-0064 accept and amend, ADR-0027, ADR-0045 and ADR-0048 accept
+      unchanged. No trace rows: the evidence is .gitagent/runs/MSN-0545.json
+      written by gantry verify --record (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: e98547caadb1
+    kind: adr_conflict
+    question: Intent may relate to ADR-0045. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0045 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The form of the mission contract does not change.
+    adr_refs:
+      - ADR-0052
+      - ADR-0045
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: 79a6f4cd10c33eb1ce77994befb26d433bb9c4f43f772800a125865b5dc9fd4f
+declared_paths:
+  - .gitagent/missions/MSN-0545.one-name.yaml
+  - .gitagent/out-of-scope/ADR-0053-one-path-law.md
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0545.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - packages/cage/src/cage-scope.ts
+  - packages/cage/src/cage-snapshot.ts
+  - packages/core/src/path-glob.ts
+  - packages/core/tests/path-law.test.ts
+  - packages/verify/src/run.ts
+  - scripts/signed-budgets.mjs
+  - src/cli/tests/cage-name-forms.test.ts
+  - src/cli/tests/cold-start-budget.test.ts
+  - src/cli/tests/verify-allow-new.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0545.one-name.yaml
+    - .gitagent/out-of-scope/ADR-0053-one-path-law.md
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0545.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - packages/cage/src/cage-scope.ts
+    - packages/cage/src/cage-snapshot.ts
+    - packages/core/src/path-glob.ts
+    - packages/core/tests/path-law.test.ts
+    - packages/verify/src/run.ts
+    - scripts/signed-budgets.mjs
+    - src/cli/tests/cage-name-forms.test.ts
+    - src/cli/tests/cold-start-budget.test.ts
+    - src/cli/tests/verify-allow-new.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: dc756ae8a132e57d41ffc1857ebc7cf2759db9012240eb6989bf1459c542041b
