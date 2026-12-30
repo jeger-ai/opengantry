@@ -80,10 +80,11 @@ function packNpmCanary(fx: Omit<Fixture, "npmTarball" | "brokerPolicy">): Effect
 /** A fresh fixture, removed with its directory when the scope closes, also when building it fails part way. */
 export const fixtureScoped = (opts: { npm: boolean; broker?: boolean }): Effect.Effect<Fixture, Error, GitService | ProcService | Scope.Scope> =>
   Effect.gen(function* () {
-    const base = yield* Effect.acquireRelease(
-      Effect.sync(() => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "og-canary-")))),
+    const made = yield* Effect.acquireRelease(
+      Effect.sync(() => fs.mkdtempSync(path.join(os.tmpdir(), "og-canary-"))),
       (dir) => Effect.sync(() => fs.rmSync(dir, { recursive: true, force: true })),
     );
+    const base = fs.realpathSync(made);
     const home = path.join(base, "home");
     const repo = path.join(base, "repo");
     const stateEnv = path.join(base, "state-env");

@@ -116,6 +116,31 @@ async function spawnDispatch(socket: string, cwd: string, argv: string[]): Promi
   return { type: "dispatch", request: buildAdmissionRequest(res.template as RequestTemplate, resource, args), args };
 }
 
+// MSN-0550: until its own handlers were on, a signal killed the broker, and both locks stayed for the operator to remove.
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+  test(`${signal} while the broker starts gives its locks back`, async () => {
+    const f = fixture();
+    const journal = (await runTest(admissionJournalPath(f.root), PlatformLive))!;
+    fs.mkdirSync(path.dirname(journal), { recursive: true });
+    // Another writer's lock on the journal: the broker holds its own locks and waits for this one.
+    fs.writeFileSync(`${journal}.lock`, "{}");
+    const lock = path.join(f.root, ".git", "opengantry-admission.lock");
+    const child = spawn(process.execPath, serveArgs(f), { cwd: f.root, env: f.env, stdio: ["ignore", "ignore", "pipe"] });
+    brokers.add(child);
+    const ended = new Promise<string>((resolve) => child.once("exit", (code, by) => resolve(String(by ?? code))));
+    for (let i = 0; i < 1500 && child.exitCode === null && !fs.existsSync(lock); i += 1) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(fs.existsSync(lock), "the broker holds its lock");
+    child.kill(signal);
+    assert.equal(await ended, signal);
+    brokers.delete(child);
+    assert.equal(fs.existsSync(lock), false, "the repository's lock is given back");
+    const left = fs.readdirSync(f.stateDir, { recursive: true }).filter((e) => /broker\.(lock|json)$/.test(String(e)));
+    assert.deepEqual(left, [], "the state dir's lock and record are gone");
+    fs.rmSync(`${journal}.lock`);
+    await stop(await serve(f));
+  });
+}
+
 test("socket: malformed and oversized input gets a deny and the broker keeps serving", async () => {
   const f = fixture();
   const child = await serve(f);

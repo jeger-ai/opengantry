@@ -411,11 +411,11 @@ function stopDescendantScope(leaf: string, held = leaf): Effect.Effect<boolean> 
 }
 
 /** Called under both broker locks, before replacing the previous private exec directory. */
-export function recoverDescendantScopes(dir: string): Effect.Effect<void> {
+export function recoverDescendantScopes(dir: string): Effect.Effect<void, Error> {
   return Effect.gen(function* () {
     if (!fs.lstatSync(dir, { throwIfNoEntry: false })) return;
     const problem = checkPrivateDir(dir);
-    if (problem) throw new Error(problem);
+    if (problem) return yield* Effect.fail(new Error(problem));
     for (const name of fs.readdirSync(dir).filter(entry => /^gantry-spawn-[a-zA-Z0-9]{6}$/.test(entry))) {
       const digits = Schema.String.check(Schema.isPattern(/^\d+$/u));
       const [boot, leaf, device, inode] = Schema.decodeUnknownSync(Schema.Tuple([Schema.String.check(Schema.isUUID()), Schema.String, digits, digits]))(
@@ -423,17 +423,17 @@ export function recoverDescendantScopes(dir: string): Effect.Effect<void> {
       );
       if (boot !== fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()) continue;
       if (!leaf.startsWith("/sys/fs/cgroup/") || path.resolve(leaf) !== leaf || path.basename(leaf) !== name) {
-        throw new Error("invalid recorded descendant scope");
+        return yield* Effect.fail(new Error("invalid recorded descendant scope"));
       }
       const directory = holdDirectory({ path: leaf, identity: { scheme: "posix", device, inode } });
       if ("detail" in directory) {
         if (!fs.lstatSync(leaf, { throwIfNoEntry: false })) continue;
-        throw new Error(directory.detail);
+        return yield* Effect.fail(new Error(directory.detail));
       }
       try {
         const held = fdPath(directory.fd);
         if (fs.statfsSync(held).type !== 0x63677270 || !(yield* stopDescendantScope(leaf, held))) {
-          throw new Error("cannot confirm cleanup of recorded descendant scope");
+          return yield* Effect.fail(new Error("cannot confirm cleanup of recorded descendant scope"));
         }
       } finally {
         closeQuietly(directory.fd);
