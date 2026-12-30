@@ -73,6 +73,15 @@ test("a path rule covers a file in either form where the scan does not look, als
   }));
 });
 
+test("a path rule holds in a folder that can be opened but not listed", { skip: process.platform === "win32" || process.getuid?.() === 0 }, async () => {
+  const [folder, file] = ["node_modules/private", C("node_modules/private/prüfung.txt")];
+  const dest = repo({ ".cage.yaml": `protect:\n  - path: "${file}"\n`, [file]: "OLD\n" });
+  fs.chmodSync(path.join(dest, folder), 0o311);
+  const r = await write(dest, file);
+  fs.chmodSync(path.join(dest, folder), 0o755);
+  assert.deepEqual([r.status, r.changes, r.after], [3, [`${file} modified cage_protect`], "OLD\n"], r.said);
+});
+
 test("a rule for another name does not cover it", POSIX_ONLY, async () => {
   const file = "src/prufung.txt"; // no mark at all: another letter
   const r = await write(repo({ ".cage.yaml": `protect:\n  - path: "${D("src/prüfung.txt")}"\n`, [file]: "OLD\n" }), file);

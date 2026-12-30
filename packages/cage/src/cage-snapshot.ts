@@ -200,13 +200,13 @@ function walkTree(ctx: CaptureContext, absDir: string, skipDirs: ReadonlySet<str
   });
 }
 
-/** A target as it is spelled on disk: a name with other letters than ASCII can stand there in either Unicode form, on Linux in both (MSN-0545). */
+/** A target as it is spelled on disk: a name with other letters than ASCII can stand there in either Unicode form, on Linux in both. One the listing does not show, as in a folder without read permission, keeps the rule's spelling (MSN-0545). */
 function spelled(ctx: CaptureContext, abs: string): Effect.Effect<string[], never, FsService> {
   const rel = toPosixRel(ctx.plan.root, abs), plain = (s: string): boolean => /^[ -~]*$/.test(s);
   if (rel.startsWith("../") || plain(rel)) return Effect.succeed([abs]);
-  const same = (name: string, part: string): boolean => name.normalize("NFC") === part.normalize("NFC");
+  const names = (all: string[], part: string): string[] => ((same) => (same.length > 0 ? same : [part]))(all.filter((name) => name.normalize("NFC") === part.normalize("NFC")));
   return Effect.reduce(rel.split("/"), () => [ctx.plan.root], (dirs, part) =>
-    plain(part) ? Effect.succeed(dirs.map((dir) => path.join(dir, part))) : Effect.map(Effect.forEach(dirs, (dir) => Effect.map(listed(ctx, dir), (all) => all.filter((d) => same(d.name, part)).map((d) => path.join(dir, d.name)))), (found) => found.flat()),
+    plain(part) ? Effect.succeed(dirs.map((dir) => path.join(dir, part))) : Effect.map(Effect.forEach(dirs, (dir) => Effect.map(listed(ctx, dir), (all) => names(all.map((d) => d.name), part).map((name) => path.join(dir, name)))), (found) => found.flat()),
   );
 }
 
