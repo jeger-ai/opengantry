@@ -101,6 +101,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
   - **The broker returns its refusals.** Some of them, and a socket whose rights cannot be set, ended the process as a crash instead of a refusal with its own code.
   - **`gantry admission serve` gives its locks back when it is stopped while starting.** They stayed, and the next start had to find out that the process was gone.
   - **`gantry admission probe` leaves no open listener and no folder behind** when one of its first steps fails.
+- **For contributors: `node:fs` only in the files that already use it (MSN-0551).** The rule `OWNER-NODE-FS` in `TARGET_ARCHITECTURE.yaml` names them, and [ADR-0064](../.gitagent/out-of-scope/ADR-0064-effect-migration.md) says why each one stays. The record also names what the 5.0 migration cannot prove afterwards. Nothing changes for users.
 - **`hono` 4.13.28 in `examples/iii-integration`** (was 4.13.24, MSN-0543), for a low advisory (GHSA-fchq-xxfc-3c5m). The CLI installs `hono` too, through `@modelcontextprotocol/sdk`; a new installation gets a fixed version.
 
 ### From v5.0.2 (file names as they are — v5.0.3)

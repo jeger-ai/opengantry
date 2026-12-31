@@ -31,8 +31,8 @@ importers "platform-node-shared importers" "@effect/platform-node-shared(/[^\"']
 # S1.3: bridge calls into ported code (0: S6.3 deleted the bridges), and the L1 disables that give a refusal-ok reason (reviewers read each).
 row "bridges"             '\brunBridge(Sync|Promise)\('
 row "refusal-ok disables" 'refusal-ok:'
-# S1.4: the *Test layer files (G11), and spawn calls outside the git platform files (0 once the last OWNER-CHILD-PROCESS
-# exception is ported; MSN-0465 S3.8a). The sandbox probe stays an exception, so its files are left out of the row.
+# S1.4: the *Test layer files (G11), and spawn calls outside the git platform files. The one left is final: the script text
+# in admission/dispatch.ts (MSN-0551). The sandbox probe is left out of the row, it only names spawn calls in its scripts.
 printf '%-30s files=%s\n' "testing layer files" "$(find packages/*/src/testing -name '*.ts' 2>/dev/null | wc -l)"
 PLATFORM_FILES='^packages/(git/src/(platform|proc-service|git-service|fs-service)|cage/src/sandbox-probe/(fixture|host|probe))\.ts:'
 printf '%-30s calls=%-4s files=%s\n' "spawn outside platform files" \
