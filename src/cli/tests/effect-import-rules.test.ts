@@ -218,7 +218,7 @@ test("node import rules: the network built-ins only in the named exception files
   ] as const) {
     assert.deepEqual(await ruleIds(file, FORMS.named!(m)), [], file);
   }
-  for (const s of ["node:fs", "node:path", "./net.js", "netmask", "node:crypto", "httpx"]) {
+  for (const s of ["node:path", "./net.js", "netmask", "node:crypto", "httpx"]) {
     assert.deepEqual(await ruleIds(MISSIONS_FILE, FORMS.named!(s)), [], s);
   }
 });
@@ -242,6 +242,22 @@ test("node import rules: node:child_process only in the platform files and the n
   }
 });
 
+test("node import rules: node:fs only in the files ADR-0064 names (MSN-0551)", async () => {
+  const FS = "OWNER-NODE-FS";
+  for (const s of ["node:fs", "fs", "node:fs/promises", "fs/promises"]) {
+    for (const [form, body] of Object.entries(FORMS)) {
+      for (const file of [MISSIONS_FILE, "packages/cage/src/fixture.ts", "src/cli/commands/fixture.ts"]) assert.deepEqual(await ruleIds(file, body(s)), [FS], `${form} import of ${s} in ${file}`);
+    }
+  }
+  assert.deepEqual(await ruleIds(MISSIONS_FILE, `export const f = process.getBuiltinModule("fs");\n`), [FS]);
+  for (const s of ["./fs.js", "#git/fs-service.js", "fs-extra"]) assert.deepEqual(await ruleIds(MISSIONS_FILE, FORMS.named!(s)), [], s);
+  // Every named file still needs its place: one that no longer uses node:fs leaves the list.
+  const rule = dogfood.rules.find((r) => r.id === FS);
+  const owners = rule?.kind === "owner" ? rule.owners : [];
+  assert.equal(owners.length, 28);
+  for (const file of owners) assert.match(fs.readFileSync(path.join(ROOT, file), "utf8"), /["'](?:node:)?fs(?:\/promises)?["']/, file);
+});
+
 test("node import rules: the current exception files pass on their own source", async () => {
   for (const file of [
     "packages/git/src/proc-service.ts",
@@ -256,14 +272,16 @@ test("node import rules: the current exception files pass on their own source", 
 test("core purity: no file, process, OS or terminal module, with or without node: (MSN-0499)", async () => {
   // The substring rules on scanned specifiers belong to it too; the budgets and registries have no files here.
   const law = { ...dogfood, rules: dogfood.rules.filter((r) => !["budget", "registry", "dependency", "duplicate", "cycles"].includes(r.kind ?? "")) };
+  const ownerOf: Record<string, string> = { fs: "OWNER-NODE-FS", "fs/promises": "OWNER-NODE-FS", child_process: "OWNER-CHILD-PROCESS" };
   for (const mod of ["fs", "fs/promises", "os", "child_process", "worker_threads", "readline", "tty"]) {
     for (const spec of [mod, `node:${mod}`]) {
       const scanned: Record<string, string> = { fs: "RULE-CORE-NO-FS", "fs/promises": "RULE-CORE-NO-FS", os: "RULE-CORE-NO-OS", child_process: "RULE-CORE-NO-CHILD-PROCESS" };
       const rule = (spec.startsWith("node:") && scanned[mod]) || "RULE-CORE-NO-IO";
-      const expected = mod === "child_process" ? ["OWNER-CHILD-PROCESS", rule].sort() : [rule];
+      const owner = ownerOf[mod];
+      const expected = owner ? [owner, rule].sort() : [rule];
       assert.deepEqual(await ruleIds(CORE_FILE, FORMS["named"]!(spec), law), expected, spec);
     }
-    if (mod !== "child_process") assert.deepEqual(await ruleIds(MISSIONS_FILE, FORMS["named"]!(mod)), [], `${mod} outside core`);
+    if (!ownerOf[mod]) assert.deepEqual(await ruleIds(MISSIONS_FILE, FORMS["named"]!(mod)), [], `${mod} outside core`);
   }
   assert.deepEqual(await ruleIds(CORE_FILE, 'import fs from /* a comment */ "node:fs";\nexport const y = fs;\n', law), ["RULE-CORE-NO-FS"], "a comment inside the import hides nothing");
   for (const spec of ["node:crypto", "node:path", "node:zlib", "./fs.js", "#core/os.js"]) assert.deepEqual(await ruleIds(CORE_FILE, FORMS["named"]!(spec), law), [], spec);
