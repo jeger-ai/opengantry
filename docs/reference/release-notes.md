@@ -9,6 +9,30 @@ order: 6
 
 Install the latest release with `npm install -g @jeger-ai/opengantry`, or pin a version listed here. Upgrade steps and behaviour changes for each version are in [`CHANGELOG.md`](https://github.com/jeger-ai/opengantry/blob/main/docs/CHANGELOG.md).
 
+## 5.1.0
+
+A repository on 5.0.3 needs no migration. **On a Mac, or with umlauts in file names, upgrade soon:** the first two points close gaps that 5.0 has.
+
+- **The cage ignores upper and lower case:** on a Mac, a tool that looks for `vitest.config.ts` also opens `Vitest.config.ts`, and the cage left such a file alone. What you allow is still matched exactly.
+- **A rule covers a name in both Unicode forms:** `ü` can be stored in two ways that look the same. A rule in one form missed a file in the other, in the cage, `gantry verify` and mission scope.
+- **The base commit decides which `verify.yaml` counts,** also when the change took the file out of git. `git replace` and grafts no longer change what the checks see.
+- **New files only:** `gantry cage --allow-new <dir>` and `scope.allow_new` in `verify.yaml` let a task add files to a folder without touching the ones that are there.
+- **Fewer wrong stops:** a new test may be skipped, and test code inside a template string no longer counts. `--worktree` judges your work only, not what `main` changed meanwhile.
+- **The cage holds in more places:** it stops all child processes in containers without `ps`, puts a file back when a folder took its place, and names the files a pull changed.
+- **Output for programs:** `--json` prints one document, also on failure.
+- **Failures are not passed over:** verify stops when git cannot name the base, and Ctrl-C while the cage starts leaves nothing behind.
+- **A smaller verify package:** a fresh install of `@jeger-ai/opengantry-verify` takes about 16 MB instead of 102 MB.
+- **Native Windows is not supported,** and every program says so. Use WSL2, which we have not tested. The cage is tested on macOS again.
+
+What can stop or change a run that worked before:
+
+- **Verify:** a file that only looked allowed or unprotected because of its Unicode form, an existing test moved into a template string, a removed `expect.poll` or `expect.soft`, and `--worktree` on a branch with several merge bases.
+- **Cage:** your own `protect` entries cover other spellings in upper and lower case, on Linux too.
+- **Classifier:** it can only raise the criticality of a change. Set `default_level` to the lowest level you accept.
+- **Scripts:** a broken manifest or mission exits 2 instead of 1. `verify --changed-missions` with `--json`, `sarif` or `junit` is refused when several missions changed.
+- **Plans:** `gantry adapt --allow-new` writes contracts that versions before 5.1 refuse. Update pinned versions in CI first.
+- **Libraries:** `evaluateScope` also applies the mission's contract. TypeScript code must import `Effect` from the verify package.
+
 ## 5.0.3
 
 A repository on 5.0.2 needs no migration.
@@ -106,15 +130,7 @@ Breaking changes:
 
 ## 3.9
 
-- **3.9.0** Two new cage commands (full package only):
-  - **`gantry cage check`** checks the commits in `base..head` against the cage rules and exits `3` when one changes a protected path, also for IDE, desktop and cloud agents that cannot be wrapped. The rules come from the base commit, every commit in the range counts, and `--json` emits a digest-only report.
-  - **`gantry cage watch`** watches the protected files on disk in its own terminal, gitignored `.env` and `.git` hooks included, and asks you to accept or reject every change; no answer within 20 seconds restores it, accept applies only to the content shown, and a path rejected three times is restored without asking.
-  - **Session push guard** also refuses a push whose commits rename a protected file away or edit a protected path inside a merge commit.
-  - **Documentation reorganized** into cage, start, guides, concepts and reference, led by the check in CI. Old paths remain as pointers.
-  - **Cage on macOS.** A root reached through a symlink, as every macOS temp directory is, keeps its git control rules. CI runs every cage test on Linux and macOS; Windows is not supported.
-  - **Shipped CI** installs the iii integration example's dependencies where a repository has it.
-  - **Dependencies:** yaml 2.9.1 and `@modelcontextprotocol/sdk` 1.32.1 (lockfile only), `@eslint/js` 10.0.1 for development, and TypeScript 7.0.2 in the iii integration example.
-  - **Gates in linked worktrees.** A gate that a hook runs in a linked worktree acts on that worktree, because it no longer inherits the hook's `GIT_*` variables.
+- **3.9.0** `gantry cage check` checks the commits in `base..head` against the cage rules, and `gantry cage watch` asks you about every change to a protected file on disk. Both are in the full package only. The session push guard also refuses renames and edits inside merge commits. The documentation is reorganized; old paths remain as pointers.
 
 ## 3.8
 
@@ -129,37 +145,18 @@ Breaking changes:
 
 ## 3.6 to 3.0
 
-- **3.6.0** Typed `tsc` and `eslint` gate adapters fail closed on chained commands. `gantry hooks install` makes the pre-commit scope check block. Optional local contract drift index.
-- **3.5.0** Byte-identical Cursor MCP launcher. `gantry verify --format sarif|junit` writes only the document on stdout. Advisory, fail-open contract preflight.
-- **3.4.0** Mission contracts: a Planner-sealed, tighten-only scope and import cage per mission, with `gantry contract propose|check|show` and `gantry legislate --from-intent`.
-- **3.3.0** Git-native org control plane: tighten-only org policy floor, compliance ledger on `refs/gxt/ledger` with a SOC 2 export, cross-repository `depends_on`. Breaking for the kernel: `verifyMission` is async.
-- **3.2.6** `gantry report` localhost dashboard. Findings schema v3. Pluggable gate execution in `verifyMission`.
-- **3.2.3** The manifesto, and graph terminology for missions and retry edges.
-- **3.2.2** Breaking: the package exposes only `.` (the CLI) and `./kernel`. Kernel library with `evaluateScope`, `verifyMission` and HMAC verdict tokens.
-- **3.2.1** `gantry legislate` as the single entry point, with gap analysis built in.
-- **3.2.0** Interrogation gate: legislation refuses to proceed until every computed gap has an operator answer. Signed receipt attribution and CI export.
-- **3.1.1** `gantry pin` and `unpin`, an active-mission banner, `gantry receipt list|show`.
-- **3.1.0** Hash-only flight telemetry, `gantry attest` and `verify --receipt`, `doctor --policy`. `bounded_content` trusted automation. Advisory performance judge.
-- **3.0.1** Documentation cleanup and discovery scanner hardening.
-- **3.0.0** A domain-agnostic governance layer: `gantry init --discover`, `gantry blueprint`, `gantry perimeter check`, the content adapter, and the standard `findings[]` envelope.
+- **3.6.0** Typed `tsc` and `eslint` gate adapters; the pre-commit scope check can block.
+- **3.4.0** Mission contracts: a scope and import cage per mission, sealed by the Planner.
+- **3.3.0** Org policy floor and compliance ledger. Breaking for the kernel: `verifyMission` is async.
+- **3.2.2** Breaking: the package exposes only `.` (the CLI) and `./kernel`.
+- **3.2.0** Legislation refuses to proceed until every gap has an operator answer.
+- **3.0.0** A governance layer for any domain, with the standard `findings[]` envelope.
 
 ## 2.x
 
-- **2.7.0** Quality and governance consolidation: typed verify failures, a single verify pipeline, `GantryUserError` naming.
-- **2.6.0** Defensive profile presets and severity tiers; file-scope, churn and test-to-code guards; profile onboarding in `gantry init`.
-- **2.5.0** Generic `arch check` roots, a `TARGET_ARCHITECTURE.yaml` scaffold, schema 0.2.0, the net lines-changed guard.
-- **2.4.0** `gantry arch fetch`, `gantry verify --format sarif|junit`, `TARGET_ARCHITECTURE.yaml` with `gantry arch check`, the advisory architecture rubric.
-- **2.3.1** Breaking: Planner and Executor naming (`gantry planner`, `.gitagent/planner/`, `EXECUTOR_LOG.md`, `GXT_PLANNER_*`, `GXT_EXECUTOR_*`). MCP write guard, break-glass, optional Planner signature tier.
-- **2.3.0** Generated dogfood scripts, audience-tagged `start`, doctor checks for `EXECUTOR_LOG.md`, a unified verify failure contract. The deprecated `upgrade --apply` and `--dry-run` parent flags were removed.
-- **2.2.5** Quality remediation: recursive test discovery, dead code removal.
-- **2.2.4** Unified `gantry` naming; positioning as vendor-neutral local governance, distinct from Gantry.io.
-- **2.2.3** Declarative `trusted_automation` policy.
-- **2.2.2** The public time-to-scaffold benchmark.
-- **2.2.1** One verify-failure contract; race-safe `context-feed` writes.
-- **2.2.0** `gantry context-feed`, `gantry audit-rigor`, virtual capture.
+- **2.4.0** `gantry arch check`, and `gantry verify --format sarif|junit`.
+- **2.3.1** Breaking: Planner and Executor naming.
 
 ## 1.x and earlier
 
-- **1.1.0** Mission isolation, stale trace evidence, `verify --json`, doctor substrate drift.
-- **1.0.0** `gantry init --tutorial`, global `--audience`.
-- **0.9.0** `gantry start`, `verify --fix`, `status --json`, `onboarding`, `GXT_*` error codes.
+- **1.0.0** `gantry init --tutorial`. Every note of the versions before 4 is in the [5.0.3 edition of this page](https://github.com/jeger-ai/opengantry/blob/v5.0.3/docs/reference/release-notes.md).

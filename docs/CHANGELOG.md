@@ -14,7 +14,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Current substrate notes
 
-- **Versions:** `MANIFEST.yaml` `schema_version` **0.5.0**; CLI **5.0.3** (see `package.json`).
+- **Versions:** `MANIFEST.yaml` `schema_version` **0.5.0**; CLI **5.1.0** (see `package.json`).
 - **Law files are YAML:** `MANIFEST.yaml`, `config.yaml`, `ARCHITECTURE.pointer.yaml` and `POLICY.pointer.yaml`.
   - A 3.x JSON file is still read when the YAML form is absent.
   - If both forms exist and differ, the CLI fails closed (`GXT_LAW_FILE_AMBIGUOUS`).
@@ -53,7 +53,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Upgrade notes
 
-### From v5.0.3 (new tests may be skipped — v5.1.0, not released yet)
+### From v5.0.3 (one rule for every spelling of a name, new files only, fewer wrong stops — v5.1.0)
 
 - **A skip marker on a new test passes (ADR-0058, MSN-0529):** `tests` in `verify.yaml` stopped a new test that is skipped on Windows, though nothing got weaker. It stops a marker now only on a test of the base, or when a test of the base is missing (a rename counts). Focus markers always stop.
   - The assertions of a new skipped test do not count. **A change that moves a live test's body into a skipped one still fails,** now for its assertions.
@@ -103,6 +103,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
   - **`gantry admission probe` leaves no open listener and no folder behind** when one of its first steps fails.
 - **For contributors: `node:fs` only in the files that already use it (MSN-0551).** The rule `OWNER-NODE-FS` in `TARGET_ARCHITECTURE.yaml` names them, and [ADR-0064](../.gitagent/out-of-scope/ADR-0064-effect-migration.md) says why each one stays. The record also names what the 5.0 migration cannot prove afterwards. Nothing changes for users.
 - **`hono` 4.13.28 in `examples/iii-integration`** (was 4.13.24, MSN-0543), for a low advisory (GHSA-fchq-xxfc-3c5m). The CLI installs `hono` too, through `@modelcontextprotocol/sdk`; a new installation gets a fixed version.
+- **`minimatch` 11.0.31** (was 11.0.12, MSN-0548), for a medium advisory (GHSA-p9q2-3w37-w9wr): in the repository's lockfile and in `examples/iii-integration`. A new installation resolves a fixed version by itself.
 
 ### From v5.0.2 (file names as they are — v5.0.3)
 
