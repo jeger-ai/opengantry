@@ -104,6 +104,7 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 - **For contributors: `node:fs` only in the files that already use it (MSN-0551).** The rule `OWNER-NODE-FS` in `TARGET_ARCHITECTURE.yaml` names them, and [ADR-0064](../.gitagent/out-of-scope/ADR-0064-effect-migration.md) says why each one stays. The record also names what the 5.0 migration cannot prove afterwards. Nothing changes for users.
 - **`hono` 4.13.28 in `examples/iii-integration`** (was 4.13.24, MSN-0543), for a low advisory (GHSA-fchq-xxfc-3c5m). The CLI installs `hono` too, through `@modelcontextprotocol/sdk`; a new installation gets a fixed version.
 - **`minimatch` 11.0.31** (was 11.0.12, MSN-0548), for a medium advisory (GHSA-p9q2-3w37-w9wr): in the repository's lockfile and in `examples/iii-integration`. A new installation resolves a fixed version by itself.
+- **`ws` 8.23.4** (MSN-0552) in the lockfiles of the repository and of `examples/iii-integration`, for four high advisories (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525). The CLI opens no WebSocket with it, and a new installation resolves a fixed version by itself.
 
 ### From v5.0.2 (file names as they are — v5.0.3)
 
