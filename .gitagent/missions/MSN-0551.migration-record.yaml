@@ -1,0 +1,128 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0551]. Executor must not run until the [MSN-0551] legislation commit + pin.
+#
+# Legislated intent: node:fs is allowed only in the 28 package files that use it today, and the migration record says
+# why they do, what is final and what cannot be proven afterwards (final check of issue 400, for 5.1).
+#
+# Owner request (2026-12-30). No trace rows: the evidence is .gitagent/runs/MSN-0551.json written by gantry verify
+# --record (RULES §3).
+msn_id: MSN-0551
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: 2121e0ae69d9
+    kind: adr_conflict
+    question: Intent may relate to ADR-0037. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0037 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Only the word migration matches; the plane,
+      its ingestion and CI stay as they are.
+    adr_refs:
+      - ADR-0052
+      - ADR-0037
+  - finding_id: 86b29146b6aa
+    kind: adr_conflict
+    question: Intent may relate to ADR-0058. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0058 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. Only the word only matches; how verify
+      counts tests stays as it is.
+    adr_refs:
+      - ADR-0052
+      - ADR-0058
+  - finding_id: d585ecf2924b
+    kind: risk_escalation
+    question: "Triage escalated: No confident skill_key match in intent (ambiguous
+      or missing). Which skill_key and TMVC scope authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/ARCHITECTURE.md, docs/CHANGELOG.md, docs/DEVELOPMENT.md,
+      docs/STYLE.md, EXECUTOR_LOG.md,
+      .gitagent/missions/MSN-0551.migration-record.yaml,
+      .gitagent/out-of-scope/ADR-0064-effect-migration.md,
+      .gitagent/runs/MSN-0551.json, scripts/effect-inventory.sh,
+      src/cli/tests/effect-import-rules.test.ts, TARGET_ARCHITECTURE.yaml.
+      Changed: TARGET_ARCHITECTURE.yaml (the rule OWNER-NODE-FS and one
+      comment), ADR-0064, docs/ARCHITECTURE.md, docs/DEVELOPMENT.md,
+      docs/STYLE.md, docs/CHANGELOG.md, a comment in scripts/effect-inventory.sh
+      and src/cli/tests/effect-import-rules.test.ts. Not changed: any file under
+      packages/*/src or src/cli outside the tests, every other rule, the
+      budgets, the version. Owner decisions (2026-12-30, approved in chat): (1)
+      the record of the migration is corrected and one owner rule is added, as
+      in the draft after the final check of issue 400; no program code changes;
+      (2) no limit is raised; (3) the pull request merges once all checks are
+      green. ADR stamp (2026-12-31, approved in chat): ADR-0037 and ADR-0058
+      accept, unchanged; ADR-0064 accept and amend with the rule OWNER-NODE-FS,
+      why its 28 files stay, what is final, what cannot be shown afterwards, and
+      the corrected sentences. No trace rows: the evidence is
+      .gitagent/runs/MSN-0551.json written by gantry verify --record (RULES
+      §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: b72123edc69f8c765427c5bcd76c9afddb8da20d418ee8365369529ecd1f8962
+declared_paths:
+  - .gitagent/missions/MSN-0551.migration-record.yaml
+  - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+  - .gitagent/runs/MSN-0551.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - TARGET_ARCHITECTURE.yaml
+  - docs/ARCHITECTURE.md
+  - docs/CHANGELOG.md
+  - docs/DEVELOPMENT.md
+  - docs/STYLE.md
+  - scripts/effect-inventory.sh
+  - src/cli/tests/effect-import-rules.test.ts
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0551.migration-record.yaml
+    - .gitagent/out-of-scope/ADR-0064-effect-migration.md
+    - .gitagent/runs/MSN-0551.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - TARGET_ARCHITECTURE.yaml
+    - docs/ARCHITECTURE.md
+    - docs/CHANGELOG.md
+    - docs/DEVELOPMENT.md
+    - docs/STYLE.md
+    - scripts/effect-inventory.sh
+    - src/cli/tests/effect-import-rules.test.ts
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+  allow_dynamic_specifiers: true
+contract_sha256: 512cce6fe4261de3a9127029de72c4090b0671d1a4f2818d0722e889ae07b8a5
