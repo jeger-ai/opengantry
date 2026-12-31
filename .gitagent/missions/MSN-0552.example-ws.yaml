@@ -1,0 +1,101 @@
+# OpenGantry mission scaffold (Planner: fill gate, TMVC narrowing, trace rows).
+# Legislated by Planner stamp [MSN-0552]. Executor must not run until the [MSN-0552] legislation commit + pin.
+#
+# Legislated intent: a fixed version of ws in the lockfile of the iii-integration folder (four high advisories, before
+# 5.1.0).
+#
+# Owner request (2026-12-31). No trace rows: the evidence is .gitagent/runs/MSN-0552.json written by gantry verify
+# --record (RULES §3).
+
+msn_id: MSN-0552
+skill_key: substrate
+gate_command: npm run lint && npm run build && node --test
+  packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+  ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js" &&
+  npm run test:packages && npm run test:cage && npm run test:verify && npm run
+  pack:check && npm run test:conformance && node
+  scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+  arch check
+trace_rows: []
+interrogation:
+  - finding_id: b4974aa295c5
+    kind: adr_conflict
+    question: Intent may relate to ADR-0057. Accept ADR decision, reject
+      applicability, or cite superseding rationale?
+    hypothesis: Operator explicitly accepts or rejects ADR ADR-0057 before
+      legislation proceeds.
+    operator_answer: Accept, unchanged. The rule is for updates made by a bot. This
+      one is made by hand, so it has its own mission.
+    adr_refs:
+      - ADR-0052
+      - ADR-0057
+  - finding_id: db4a881ab72c
+    kind: risk_escalation
+    question: "Triage escalated: Multiple skill matches: iii-integration,
+      iii-architecture — escalate to Teacher. Which skill_key and TMVC scope
+      authorize this work?"
+    hypothesis: Planner assigns explicit skill_key and narrows TMVC in the mission
+      after operator confirmation.
+    operator_answer: "substrate (Tier-3). contract.tmvc_roots: ARCH_BASELINE.json,
+      docs/CHANGELOG.md, examples/iii-integration/package-lock.json,
+      EXECUTOR_LOG.md, .gitagent/missions/MSN-0552.example-ws.yaml,
+      .gitagent/runs/MSN-0552.json. Changed:
+      examples/iii-integration/package-lock.json (ws 8.23.2 to 8.23.4) and one
+      line in docs/CHANGELOG.md. Not changed: product code, the published
+      packages, limits, the version, the other two lockfiles (#587, #588). Owner
+      decisions (2026-12-31, approved in chat): (1) ws 8.23.4 goes into the
+      lockfiles before the 5.1.0 tag: #587 and #588 by Dependabot,
+      examples/iii-integration by this mission; (2) GANTRY_HOOK_LOCAL_BUILD=1 is
+      approved per command for MSN-0552 only; it is never exported; (3) the pull
+      request merges once all checks are green. ADR stamp (2026-12-31, approved
+      in chat): ADR-0057 accept unchanged. No baseline raise. No trace rows: the
+      evidence is .gitagent/runs/MSN-0552.json written by gantry verify --record
+      (RULES §3)."
+    adr_refs:
+      - ADR-0052
+      - ADR-0049
+  - finding_id: fffc3e4a27d4
+    kind: missing_test_criteria
+    question: Gate command is not on the skill allowlist. Authorize this gate and
+      its success criteria on the record.
+    hypothesis: Planner accepts gate_command "npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check" with documented success substring for verify.
+    operator_answer: Authorized. gate_command `npm run lint && npm run build && node
+      --test packages/opengantry-cage/tests/bundle-net.test.mjs && node --import
+      ./dist/cli/tests/test-tmpdir-setup.js --test "dist/cli/tests/**/*.test.js"
+      && npm run test:packages && npm run test:cage && npm run test:verify &&
+      npm run pack:check && npm run test:conformance && node
+      scripts/conformance-ledger-check.mjs origin/main && node dist/cli/index.js
+      arch check` runs the named commands one after another, each of which must
+      exit 0. It does not run ./scripts/dev-validate-core.sh; pull request CI
+      runs the steps of that script the gate leaves out (MSN-0499).
+    adr_refs:
+      - ADR-0052
+      - ADR-0039
+interrogation_sha256: a81684842b3e465b17c8bec7b74d1fc97978d480c35176c677dabb29a6c05662
+declared_paths:
+  - .gitagent/missions/MSN-0552.example-ws.yaml
+  - .gitagent/runs/MSN-0552.json
+  - ARCH_BASELINE.json
+  - EXECUTOR_LOG.md
+  - docs/CHANGELOG.md
+  - examples/iii-integration/package-lock.json
+contract:
+  tmvc_roots:
+    - .gitagent/missions/MSN-0552.example-ws.yaml
+    - .gitagent/runs/MSN-0552.json
+    - ARCH_BASELINE.json
+    - EXECUTOR_LOG.md
+    - docs/CHANGELOG.md
+    - examples/iii-integration/package-lock.json
+  forbidden_zones:
+    - .gitagent/foreman/
+    - .github/workflows/
+    - TARGET_ARCHITECTURE.yaml
+  allow_dynamic_specifiers: true
+contract_sha256: 14d4bd11a83e6a5ac9e4c1720cf69e7c46876adebeca0c70203c0312fb542cb9
