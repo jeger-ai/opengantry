@@ -53,6 +53,10 @@ Install: `npm install -g @jeger-ai/opengantry` or pin a specific release from th
 
 ## Upgrade notes
 
+### From v5.1.0 (not released yet)
+
+- **`glob` 14.0.9** (MSN-0553) in the repository's lockfile, for two medium advisories (GHSA-c2rc-mfgr-7g6v, GHSA-hp5p-9wvv-f553). The published packages do not change, and a new installation resolves it by itself.
+
 ### From v5.0.3 (one rule for every spelling of a name, new files only, fewer wrong stops — v5.1.0)
 
 - **A skip marker on a new test passes (ADR-0058, MSN-0529):** `tests` in `verify.yaml` stopped a new test that is skipped on Windows, though nothing got weaker. It stops a marker now only on a test of the base, or when a test of the base is missing (a rename counts). Focus markers always stop.
